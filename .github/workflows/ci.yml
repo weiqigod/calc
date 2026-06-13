@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: state integrity (tasks · backlog · golden)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # reconcile-backlog needs full git history
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - run: pip install --quiet pyyaml jsonschema
+      - name: Validate task YAML against schema
+        run: python3 scripts/validate-tasks.py
+      - name: Reconcile backlog with git
+        run: bash scripts/reconcile-backlog.sh
+      - name: Golden corpus is fresh
+        run: python3 scripts/gen-golden.py --check
+
+  gate:
+    name: build · test · format (when solution exists)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect .NET solution
+        id: detect
+        run: |
+          if ls ./*.sln >/dev/null 2>&1 || find src -name '*.csproj' 2>/dev/null | grep -q .; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No .NET solution yet — skipping build/test (harness-only bootstrap)."
+          fi
+      - uses: actions/setup-dotnet@v4
+        if: steps.detect.outputs.exists == 'true'
+        with:
+          dotnet-version: "9.0.x"
+      - name: Build
+        if: steps.detect.outputs.exists == 'true'
+        run: dotnet build -warnaserror
+      - name: Test
+        if: steps.detect.outputs.exists == 'true'
+        run: dotnet test --no-build
+      - name: Format check
+        if: steps.detect.outputs.exists == 'true'
+        run: dotnet format --verify-no-changes

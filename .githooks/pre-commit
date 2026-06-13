@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Block commits to main/master. Development happens on feature branches.
+# Emergency bypass: ALLOW_MAIN_COMMIT=1 git commit ...   (or git commit --no-verify)
+branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+  if [ "${ALLOW_MAIN_COMMIT:-0}" != "1" ]; then
+    echo "✗ pre-commit: refusing to commit on '$branch'." >&2
+    echo "  Create a feature branch: git checkout -b feature/<TASK-ID>-description" >&2
+    echo "  (bootstrap only: ALLOW_MAIN_COMMIT=1 git commit ...)" >&2
+    exit 1
+  fi
+fi
+exit 0
