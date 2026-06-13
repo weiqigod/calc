@@ -1,0 +1,41 @@
+# ---- .NET ----
+bin/
+obj/
+out/
+publish/
+*.user
+*.suo
+*.userprefs
+.vs/
+project.lock.json
+artifacts/
+
+# Build output / single-file binary
+/calc
+/calc.exe
+src/**/bin/
+src/**/obj/
+
+# ---- Test / coverage ----
+TestResults/
+[Cc]overage/
+*.coverage
+*.coveragexml
+coverage*.cobertura.xml
+coverage*.opencover.xml
+*.trx
+[Cc]over.out
+coverage.out
+coverage.json
+
+# ---- Tooling ----
+.idea/
+*.swp
+.DS_Store
+
+# ---- Local config ----
+config.local.toml
+
+# ---- Claude harness: keep commands/skills, ignore local-only bits ----
+.claude/settings.local.json
+.claude/*.lock
