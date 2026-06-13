@@ -1,0 +1,30 @@
+id: P1-016
+title: "Division-by-zero error, integer-overflow promotion, float-overflow error, power edge cases"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-014
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "1 / 0"` prints `Error[division-by-zero]` and exits 3.
+  - `dotnet run --project src/Calc.Cli -- -e "9223372036854775807 + 1"` prints `9.22337e18`.
+  - `dotnet run --project src/Calc.Cli -- -e "0 ^ 0"` prints `1`.
+behaviors:
+  - 'Given `1 / 0` and `0 / 0`, when evaluated, then each raises `Error[division-by-zero]` with a span and the process exits 3 (calc never produces Inf).'
+  - 'Given `9223372036854775807 + 1`, when evaluated, then it prints `9.22337e18` (integer overflow silently promotes to float, no wraparound).'
+  - 'Given `1e308 * 10`, when evaluated, then `Error[overflow]` is raised and the process exits 3.'
+  - 'Given `0 ^ 0`, when evaluated, then it prints `1` (standard convention).'
+  - 'Given `5 / 2` and `7 / 1`, when evaluated, then they print `2.5` and `7` (all division produces a float; integer/float mixing promotes to float).'
+  - 'Given `2 + 3.0`, when evaluated, then it prints `5` (the integer is promoted to a float before the operation).'
+scope: |
+  Harden the Evaluator numeric paths in Calc.Core: `/` and `%` by zero raise ErrorKind.DivisionByZero; integer arithmetic that overflows IntegerValue range promotes the result to ScalarValue (float) rather than wrapping; float arithmetic that exceeds the decimal/representable range raises ErrorKind.Overflow; `0^0` returns `1`. Codify the integer-to-float promotion rule for mixed operations. These rules cross-cut all arithmetic operators added so far.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (division-by-zero, overflow, and promotion)
+complexity: medium
+estimated_effort: "3-6 hours"

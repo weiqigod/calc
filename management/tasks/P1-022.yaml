@@ -1,0 +1,33 @@
+id: P1-022
+title: "Interactive REPL loop: prompt, evaluate, history, --repl flag"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+# note: the --repl flag is introduced here (rather than waiting for the CLI slice P1-027) so
+# scripted REPL sessions can be driven via piped stdin in tests; piped sessions end at EOF
+# (Ctrl-D). The stdin-as-script semantics and full exit-code mapping land in P1-027.
+dependencies:
+  - P1-005
+observable: |
+  - `printf '2 + 3\nans * 10\n' | dotnet run --project src/Calc.Cli -- --repl` prints a prompt-prefixed transcript printing `5` then `50`, then exits 0 at end-of-input.
+  - `printf 'let x = 5\nx ^ 2\n' | dotnet run --project src/Calc.Cli -- --repl` prints `25` for the second line.
+behaviors:
+  - 'Given no CLI arguments at a TTY, when `calc` starts, then it opens the REPL showing the prompt `calc(rad, p=12)>` and does not crash.'
+  - 'Given the REPL session `2 + 3` then `ans * 10`, when entered, then it prints `5` then `50`.'
+  - 'Given `let x = 5` then `x ^ 2`, when entered, then the `let` line prints nothing and `x ^ 2` prints `25`.'
+  - 'Given a bare `let` binding entered in the REPL, when evaluated, then no result line is printed (bindings are silent).'
+  - 'Given an expression that errors such as `1 / 0`, when entered, then the error is printed and the REPL continues to the next prompt without exiting.'
+  - 'Given session inputs, when the history file at $XDG_STATE_HOME/calc/history is written, then prior inputs are persisted across sessions.'
+  - 'Given EOF (Ctrl-D, or end of piped input) at the prompt, when received, then the REPL exits cleanly with code 0.'
+scope: |
+  Build the Calc.Repl read-eval-print loop: print the `calc(<angle>, p=<precision>)>` prompt, read a line, evaluate it against a shared session environment (mutable across iterations), print bare-expression results, and keep `ans` across iterations. Errors are caught and printed without exiting. Add line editing and arrow-key history navigation with persistence at $XDG_STATE_HOME/calc/history. Calc.Cli launches the REPL when no `-e` is given, and a `--repl` flag forces the REPL (used to drive scripted sessions via piped stdin); EOF exits with code 0.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - REPL prompt and help text reflect the interactive surface
+  - Integration test exercises the real binary via a scripted (piped) --repl session
+complexity: high
+estimated_effort: "6-12 hours"

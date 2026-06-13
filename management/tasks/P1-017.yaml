@@ -1,0 +1,30 @@
+id: P1-017
+title: "String literals with equality-only semantics"
+status: backlog
+priority: 3
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-007
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e '"hello"'` prints `hello`.
+  - `dotnet run --project src/Calc.Cli -- -e '"a" == "a"'` prints `true`.
+  - `dotnet run --project src/Calc.Cli -- -e '"a" + "b"'` prints `Error[type]` and exits 3.
+behaviors:
+  - 'Given `"hello"`, when evaluated, then it prints `hello` (no surrounding quotes in text mode).'
+  - 'Given `"a" == "a"` and `"a" != "b"`, when evaluated, then they print `true` and `true`.'
+  - 'Given `"a" < "b"`, when evaluated, then `Error[type]` is raised (strings have no ordering).'
+  - 'Given `"a" + "b"`, when evaluated, then `Error[type]` is raised (strings cannot participate in arithmetic).'
+  - 'Given `let label = "Grade: A"; if 90 > 80 then label else "fail"`, when evaluated, then it prints `Grade: A` (strings as conditional results).'
+  - 'Given a string bound with `let` and returned via `ans`, when evaluated, then `ans` prints the string.'
+scope: |
+  Add double-quoted string-literal lexing and the StringValue variant of CalcValue to Calc.Core. The Evaluator supports only `==`/`!=` on strings; all ordering comparisons, arithmetic, and unit attachment raise ErrorKind.Type. The text formatter prints strings unquoted; strings can be bound with `let`, returned from functions/conditionals, and held by `ans`.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (string equality + type error on arithmetic)
+complexity: low
+estimated_effort: "2-3 hours"

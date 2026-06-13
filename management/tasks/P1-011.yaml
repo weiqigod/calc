@@ -1,0 +1,31 @@
+id: P1-011
+title: "atan2, hypot, clamp, lerp, gcd, lcm, rem builtins"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-009
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "hypot 3 4"` prints `5`.
+  - `dotnet run --project src/Calc.Cli -- -e "clamp 15 0 10"` prints `10`.
+  - `dotnet run --project src/Calc.Cli -- -e "rem -7 3"` prints `2`.
+behaviors:
+  - 'Given `hypot 3 4`, when evaluated, then it prints `5`, and `atan2 1 1` prints approximately `0.785398163397`.'
+  - 'Given `clamp 15 0 10`, `clamp -3 0 10`, `clamp 5 0 10`, when evaluated, then they print `10`, `0`, `5` (bounded to [lo, hi]).'
+  - 'Given `lerp 0 100 0.25`, when evaluated, then it prints `25` (a + t*(b-a)).'
+  - 'Given `gcd 12 8` and `lcm 4 6`, when evaluated, then they print `4` and `12`.'
+  - 'Given `rem 7 3`, `rem -7 3`, `rem 7 -3`, `rem -7 -3`, when evaluated, then they print `1`, `2`, `1`, `2` respectively (Euclidean remainder, always non-negative).'
+  - 'Given `rem 5 0`, when evaluated, then `Error[division-by-zero]` is raised and the process exits 3.'
+  - 'Given `clamp 5 10 0` where lo > hi, when evaluated, then `Error[domain]` is raised (invalid bounds).'
+scope: |
+  Add the multi-argument math builtins atan2 hypot clamp lerp gcd lcm rem to the Calc.Core Functions registry, each with arity checks. rem implements Euclidean (always-non-negative) remainder, distinct from the `%` floored-modulo operator. Division-by-zero in rem raises ErrorKind.DivisionByZero; invalid bounds in clamp raise ErrorKind.Domain. gcd/lcm operate on integer-valued inputs.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (rem sign + clamp bounds error)
+complexity: medium
+estimated_effort: "3-6 hours"

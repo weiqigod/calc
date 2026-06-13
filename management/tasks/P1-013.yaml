@@ -1,0 +1,31 @@
+id: P1-013
+title: "Scientific notation + hex/binary integer literals"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-002
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "1.23e-4"` prints `0.000123`.
+  - `dotnet run --project src/Calc.Cli -- -e "0xFF"` prints `255`.
+  - `dotnet run --project src/Calc.Cli -- -e "0b1010"` prints `10`.
+behaviors:
+  - 'Given `1.23e-4`, when evaluated, then it prints `0.000123`, and `1.5e2` prints `150`.'
+  - 'Given `0xFF` and `0xff`, when evaluated, then both print `255` (hex literals are case-insensitive).'
+  - 'Given `0b1010`, when evaluated, then it prints `10`.'
+  - 'Given `0xFF + 1`, when evaluated, then it prints `256` (hex literals participate in arithmetic as integers).'
+  - 'Given `2e3 * 2`, when evaluated, then it prints `4000`.'
+  - 'Given a malformed literal such as `0xG1` or `0b102`, when lexed, then `Error[parse]` is raised with a span and the process exits 2.'
+  - 'Given `1e` with no exponent digits, when lexed, then `Error[parse]` is raised.'
+scope: |
+  Extend the Calc.Core Lexer to recognise scientific-notation float literals (mantissa e signed-exponent), hex (0x...) and binary (0b...) integer literals, producing IntegerValue/ScalarValue as appropriate. Malformed numeric literals raise ErrorKind.Parse with accurate spans. Display of these values uses the default auto-notation, precision-12 text formatter from P1-001.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (literal forms + malformed-literal exit code)
+complexity: low
+estimated_effort: "2-3 hours"

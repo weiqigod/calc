@@ -1,0 +1,31 @@
+id: P1-026
+title: "REPL :load/:reload/:watch/:unwatch/:reset for .calc scripts"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-024
+  - P1-020
+observable: |
+  - With a fixture `testdata/physics.calc` defining `let g = 9.80665` and `let h t = g * t`, `printf ':load testdata/physics.calc\nh 2\n:quit\n' | dotnet run --project src/Calc.Cli -- --repl` prints a "loaded N bindings" line then `19.6133`.
+  - `printf ':load testdata/physics.calc\n:reset\ng\n:quit\n' | dotnet run --project src/Calc.Cli -- --repl` re-runs the file and prints `9.80665`.
+behaviors:
+  - 'Given `:load testdata/physics.calc` containing several bindings, when entered, then it prints `loaded N bindings: ...` and the bindings merge into the session (callable immediately).'
+  - 'Given a loaded script then `:reload`, when entered, then bindings from the previous load are cleared and the file is re-executed, printing the updated `loaded N bindings` line.'
+  - 'Given `:load` of a file with a syntax error, when entered, then the error is shown inline with a `K of N bindings loaded (stopped at first error)` message and the REPL does not crash.'
+  - 'Given `:load nonexistent.calc`, when entered, then `Error[file-not-found]` is printed and the REPL continues.'
+  - 'Given `:watch testdata/physics.calc` then `:unwatch`, when entered, then it prints `watching ...`, re-runs on file change, and `stopped watching ...` on unwatch.'
+  - 'Given a loaded file then `:reset`, when entered, then all user bindings are cleared and the loaded/watched file is re-run, giving a clean slate.'
+  - 'Given a circular load (file A loads file B which loads A), when `:load A` is entered, then a circular-load error is raised.'
+scope: |
+  Wire Calc.Repl to Calc.IO for `:load` (execute a .calc file's statements in the session scope, reporting loaded binding names), `:reload` (clear the previous load's bindings then re-execute), `:watch`/`:unwatch` (file-watch loop that re-runs on change), and `:reset` (clear user bindings then re-run the loaded/watched file). Script errors are reported inline (K of N bindings loaded) without crashing. Missing files raise ErrorKind.FileNotFound; circular loads are detected via a load-stack and errored. CSV/JSON loading is out of scope (P4) — only .calc.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - REPL :help text lists :load/:reload/:watch/:unwatch/:reset
+  - Integration test exercises the real binary with a testdata/*.calc fixture
+complexity: high
+estimated_effort: "6-12 hours"

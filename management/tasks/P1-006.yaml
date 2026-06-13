@@ -1,0 +1,33 @@
+id: P1-006
+title: "if/then/else conditional expressions (with minimal true/false literals)"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+# note: minimal true/false BooleanValue literals are folded into this slice so the
+# conditional is independently runnable (engineering §12 places if/then/else before
+# comparisons). The comparison/equality operators that also produce booleans land in P1-007.
+dependencies:
+  - P1-005
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "if true then 1 else 2"` prints `1`.
+  - `dotnet run --project src/Calc.Cli -- -e "if false then 10 else 20"` prints `20`.
+  - `dotnet run --project src/Calc.Cli -- -e "if false then 1 else if true then 2 else 3"` prints `2`.
+behaviors:
+  - 'Given `if true then 1 else 2`, when evaluated, then it prints `1` (the then-branch is taken when the condition is true).'
+  - 'Given `if false then 1 else 2`, when evaluated, then it prints `2` (the else-branch is taken when the condition is false).'
+  - 'Given `if false then 1 else if true then 2 else 3`, when evaluated, then it prints `2` (else-if chaining works via nested if-expressions).'
+  - 'Given `if 1 then 2 else 3` where the condition is not a boolean, when evaluated, then `Error[type]` is raised (the condition must be a boolean).'
+  - 'Given `if true then 10 else 20 * 2`, when evaluated, then it prints `10`, and `if false then 10 else 20 * 2` prints `40` (if binds looser than arithmetic).'
+  - 'Given an `if` with no `else` such as `if true then 1`, when parsed, then `Error[parse]` is raised (both branches are required).'
+scope: |
+  Add the `if`/`then`/`else` keywords to the Lexer plus minimal `true`/`false` boolean literals (BooleanValue) so the conditional is runnable on its own. Add a conditional parselet to Calc.Core/Parser at precedence level 10 (looser than logical, tighter than `=>`), producing an IfExpr AST node with both branches mandatory. The Evaluator evaluates the condition, requires a BooleanValue, and returns the chosen branch. Introduce ErrorKind.Type for a non-boolean condition. The comparison/equality operators that produce booleans are added in P1-007.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (if/then/else branches)
+complexity: low
+estimated_effort: "2-3 hours"

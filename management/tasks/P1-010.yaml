@@ -1,0 +1,31 @@
+id: P1-010
+title: "Trig + inverse trig, exp/log/ln/log10, round(x[,n])"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-009
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "sin (pi / 6)"` prints `0.5`.
+  - `dotnet run --project src/Calc.Cli -- -e "log 1000"` prints `3`.
+  - `dotnet run --project src/Calc.Cli -- -e "round 3.14159 2"` prints `3.14`.
+behaviors:
+  - 'Given `sin (pi / 6)`, `cos (pi / 3)`, `tan (pi / 4)`, when evaluated in default (radian) mode, then they print `0.5`, `0.5`, `1` respectively.'
+  - 'Given `asin 0.5`, `acos 0.5`, `atan 1`, when evaluated, then they print approximately `0.523598775598`, `1.0471975512`, `0.785398163397` (radians at precision 12).'
+  - 'Given `exp 1`, `ln (exp 3)`, `log 1000`, `log10 100`, when evaluated, then they print `2.71828182846`, `3`, `3`, `2` respectively (`log` is base-10).'
+  - 'Given `round 3.14159`, when evaluated, then it prints `3` (nearest integer), and `round 3.14159 2` prints `3.14` (to N decimal places).'
+  - 'Given `round 2.5` with round-half-even, when evaluated, then it prints `2`, and `round 3.5` prints `4`.'
+  - 'Given `log -1` (base-10 log of a negative) in default mode, when evaluated, then `Error[domain]` is raised.'
+  - 'Given `ln 0`, when evaluated, then `Error[domain]` is raised.'
+scope: |
+  Add the trig family (sin cos tan asin acos atan), the exponential/log family (exp ln log log10, with log == base-10) and round (1-arg nearest-integer with round-half-even, 2-arg to-N-decimal-places) to the Calc.Core Functions registry. Trig operates in radians by default (the angle-mode flag is a P5 concern; default radian is fixed here). Domain violations raise ErrorKind.Domain. Uses decimal-based implementations consistent with the decimal engine.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (trig/log results + domain error)
+complexity: medium
+estimated_effort: "3-6 hours"

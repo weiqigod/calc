@@ -1,0 +1,31 @@
+id: P1-002
+title: "Power (right-assoc), floored modulo, unary minus, full arithmetic precedence"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-001
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "2 ^ 3 ^ 2"` prints `512`.
+  - `dotnet run --project src/Calc.Cli -- -e "-2^2"` prints `-4`.
+  - `dotnet run --project src/Calc.Cli -- -e "-7 % 3"` prints `2`.
+behaviors:
+  - 'Given `2 ^ 3 ^ 2`, when evaluated, then it prints `512` (`^` is right-associative).'
+  - 'Given `-2^2`, when evaluated, then it prints `-4` (unary minus binds looser than `^`), and `(-2)^2` prints `4`.'
+  - 'Given `7 % 3`, `-7 % 3`, `7 % -3`, and `-7 % -3`, when evaluated, then they print `1`, `2`, `-2`, and `-1` respectively (floored modulo: result takes the sign of the divisor).'
+  - 'Given `5 % 0`, when evaluated, then `Error[division-by-zero]` is printed to stderr and the process exits 3.'
+  - 'Given `2 * 3 % 4`, when evaluated, then it prints `2` (`*` and `%` share precedence level and are left-associative).'
+  - 'Given `5 ^ -1`, when evaluated, then it prints `0.2` (negative exponent yields a float).'
+  - 'Given `--2`, when evaluated, then it prints `2` (double unary minus) and `- 3 + 4` prints `1`.'
+scope: |
+  Extend the Calc.Core Pratt binding-power table with the `^`/`%` levels (right-associative power, left-associative `%` at the multiplicative level) and a prefix parselet for unary `-`. Add Power and Modulo operations to the Evaluator implementing floored-modulo semantics on decimal. Introduce ErrorKind.DivisionByZero for `% 0` (exit code 3 mapping in Calc.Cli) and the ErrorKind.Runtime plumbing for the loosest runtime-error path. No new value types.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (stdout + exit code)
+complexity: medium
+estimated_effort: "3-6 hours"

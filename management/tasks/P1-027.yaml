@@ -1,0 +1,34 @@
+id: P1-027
+title: "CLI stdin piping as script, exit codes 0/2/3"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+# note: the --repl flag is introduced in P1-022; this slice finalizes the non-TTY
+# stdin-as-script semantics and the exit-code mapping (0/2/3).
+dependencies:
+  - P1-020
+  - P1-022
+observable: |
+  - `echo "sqrt(144)" | dotnet run --project src/Calc.Cli` prints `12`.
+  - `printf 'let x = 5\nx^2\n' | dotnet run --project src/Calc.Cli` prints `25`.
+  - `dotnet run --project src/Calc.Cli -- --repl < /dev/null` starts then exits the REPL.
+behaviors:
+  - 'Given `echo "sqrt(144)" | calc`, when run with piped stdin, then it prints `12` (piped input is treated as a script, equivalent to `-f -`).'
+  - 'Given multi-line piped input `let x = 5` then `x^2`, when run, then it prints `25` (evaluated as a complete script, not line-by-line).'
+  - 'Given `--repl` with input piped, when run, then the REPL is forced even though stdin is not a TTY.'
+  - 'Given a piped script that parses cleanly and evaluates, when run, then the process exits 0.'
+  - 'Given a piped script with a parse error, when run, then `Error[parse]` is printed to stderr and the process exits 2.'
+  - 'Given a piped script with a runtime error such as `1/0`, when run, then `Error[division-by-zero]` is printed and the process exits 3.'
+  - 'Given a piped script mixing an expression and a `let`, when run, then bare expressions print and `let` lines are silent.'
+scope: |
+  Finalize Calc.Cli argument dispatch: detect non-TTY stdin and treat piped input as a script (`-f -` semantics) processed as one program in a shared scope; the `--repl` flag (from P1-022) forces interactive mode even on non-TTY stdin. Map outcomes to exit codes: 0 success, 2 parse error, 3 runtime error. (`-f` file loading and codes 4/5/130 are P4.) Help text lists `-e`, `--repl`, and stdin behavior. This closes the cli_core capability for P1.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Help text documents stdin piping and exit codes
+  - Integration test exercises the real binary (piped script + exit codes 0/2/3)
+complexity: medium
+estimated_effort: "3-6 hours"

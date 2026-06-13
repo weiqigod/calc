@@ -1,0 +1,29 @@
+id: P1-021
+title: "Reserved-word enforcement for identifiers and bindings"
+status: backlog
+priority: 3
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-018
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "let if = 5"` prints `Error[reserved-word]` and exits 3.
+  - `dotnet run --project src/Calc.Cli -- -e "let my_var = 5; my_var"` prints `5`.
+behaviors:
+  - 'Given `let if = 5`, when evaluated, then `Error[reserved-word]` stating `if` cannot be used as an identifier is raised and the process exits 3.'
+  - 'Given each reserved word (`let if then else for in true false ans unit load NaN`) used as a binding name, when evaluated, then `Error[reserved-word]` is raised.'
+  - 'Given `let my_var = 5; my_var` where `my_var` contains underscores, when evaluated, then it prints `5` (only a bare `_` is reserved; embedded underscores are fine).'
+  - 'Given `let _ = 5`, when evaluated, then an error is raised (`_` is the reserved lambda placeholder, not a valid identifier).'
+  - 'Given `let sin x = x + 1; sin 2`, when evaluated, then it prints `3` but a warning is emitted (built-in names may be shadowed with a warning, but are not reserved).'
+  - 'Given a reserved word used as a function parameter name such as `let f if = if`, when evaluated, then `Error[reserved-word]` is raised.'
+scope: |
+  Add reserved-word validation in the Calc.Core Parser/binder for binding names and function parameter names against the reserved set (let if then else for in true false ans unit load NaN) plus a bare `_`, raising ErrorKind.ReservedWord. Shadowing a built-in function name is allowed but emits a non-fatal warning surfaced by the Cli (exit code unaffected). This consolidates the reserved-word checks scattered across earlier slices into one enforced policy.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (reserved-word rejection + builtin-shadow warning)
+complexity: low
+estimated_effort: "2-3 hours"
