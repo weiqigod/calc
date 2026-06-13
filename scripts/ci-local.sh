@@ -20,6 +20,24 @@ have_solution() {
   ls ./*.sln >/dev/null 2>&1 || find src -name '*.csproj' 2>/dev/null | grep -q .
 }
 
+# --- state-integrity validators (always run; fast; no .NET needed) ---
+echo "=== validate tasks ==="
+if command -v python3 >/dev/null 2>&1; then
+  python3 scripts/validate-tasks.py
+else
+  echo "python3 not found — skipping task validation"
+fi
+
+echo "=== reconcile backlog ==="
+bash scripts/reconcile-backlog.sh
+
+echo "=== golden corpus fresh ==="
+if command -v python3 >/dev/null 2>&1; then
+  python3 scripts/gen-golden.py --check
+else
+  echo "python3 not found — skipping golden freshness check"
+fi
+
 if ! have_solution; then
   echo "=== ci-local: no .NET solution yet ==="
   echo "No *.sln or src/**/*.csproj found. Nothing to build."

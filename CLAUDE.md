@@ -183,6 +183,7 @@ Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 ## Build Commands
 
 ```bash
+./scripts/install-hooks.sh                    # ONE-TIME per clone: enable git hooks
 dotnet build                                  # Build the solution
 dotnet run --project src/Calc.Cli -- -e "2+2" # Run the CLI
 dotnet test                                   # Run all tests
@@ -191,6 +192,21 @@ dotnet format --verify-no-changes             # Format / style check (lint)
 ./smoke/run.sh                                # Smoke test the built binary
 ./scripts/ci-local.sh                         # Full local CI gate (authoritative)
 ```
+
+## Enforced Guards (mechanism, not discipline)
+
+Beyond the prompt-level rules above, these are enforced automatically — see
+`docs/WORKFLOW_HARDENING.md`:
+
+- **No commits to `main`** — git `pre-commit` hook + a Claude PreToolUse hook.
+- **Conventional commit subjects** — git `commit-msg` hook.
+- **Task YAML schema** — `scripts/validate-tasks.py` (PostToolUse hook on task
+  edits, pre-push, CI), against `management/schemas/task.schema.json`.
+- **Backlog ↔ git consistency** — `scripts/reconcile-backlog.sh` (pre-push, CI).
+- **Golden corpus freshness** — `scripts/gen-golden.py --check` (pre-push, CI):
+  the spec's `#=>` examples are the unfakeable test oracle.
+
+Run `./scripts/install-hooks.sh` once per clone to activate the git hooks.
 
 ## Quality Gates
 

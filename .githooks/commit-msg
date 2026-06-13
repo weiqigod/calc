@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Enforce the conventional-commit subject line: type(scope): description
+# Types: feat fix refactor test docs chore. Merge/Revert/fixup commits pass.
+subject="$(head -1 "$1")"
+
+case "$subject" in
+  Merge*|Revert*|"fixup!"*|"squash!"*) exit 0 ;;
+esac
+
+if ! printf '%s' "$subject" | grep -qE '^(feat|fix|refactor|test|docs|chore)(\([a-z0-9-]+\))?: .+'; then
+  echo "✗ commit-msg: subject must be 'type(scope): description'." >&2
+  echo "  types: feat|fix|refactor|test|docs|chore" >&2
+  echo "  got:   $subject" >&2
+  exit 1
+fi
+
+if [ "${#subject}" -gt 72 ]; then
+  echo "⚠ commit-msg: subject is ${#subject} chars (aim for ≤ 50, hard cap 72)." >&2
+fi
+exit 0

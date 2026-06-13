@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Fast state-integrity gate before pushing. Keeps the heavy dotnet build/test in
+# CI and /verify; this only runs the cheap validators so pushing stays quick.
+# Bypass: git push --no-verify
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root" || exit 1
+fail=0
+
+if command -v python3 >/dev/null 2>&1; then
+  python3 scripts/validate-tasks.py || fail=1
+  python3 scripts/gen-golden.py --check || fail=1
+else
+  echo "⚠ pre-push: python3 not found — skipping task/golden validation." >&2
+fi
+
+bash scripts/reconcile-backlog.sh || fail=1
+
+if [ "$fail" -ne 0 ]; then
+  echo "✗ pre-push: state-integrity checks failed. Fix, or bypass with --no-verify." >&2
+  exit 1
+fi
+exit 0
