@@ -1,0 +1,22 @@
+schema_version: "2.0"
+project: calc
+
+# Completed tasks are recorded here as they are verified+merged by /verify.
+# Each entry: { id, completed_date, verified_by, merged_pr? }
+completed: []
+
+# Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
+# tasks from calc-unified-spec.md §21. See
+# .claude/skills/backlog/milestone-mapping.md for the capability keys and the
+# dependency DAG.
+#
+# Each capability:
+#   <capability_key>:
+#     description: "..."
+#     phase: P<N>
+#     tasks:
+#       - id: P<N>-NNN
+#         status: backlog
+#
+# No tasks generated yet. Start with: /backlog P1
+capabilities: {}
