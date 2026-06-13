@@ -17,6 +17,102 @@ completed: []
 #     tasks:
 #       - id: P<N>-NNN
 #         status: backlog
-#
-# No tasks generated yet. Start with: /backlog P1
-capabilities: {}
+capabilities:
+  scaffold_arithmetic:
+    description: "Solution scaffold + lexer/parser/evaluator for + - * / ^ %, precedence, parens, statement separators; calc -e works"
+    phase: P1
+    tasks:
+      - id: P1-001
+        status: backlog
+      - id: P1-002
+        status: backlog
+      - id: P1-003
+        status: backlog
+
+  bindings:
+    description: "let (immutable, shadowing), environment/scope, ans"
+    phase: P1
+    tasks:
+      - id: P1-004
+        status: backlog
+      - id: P1-005
+        status: backlog
+
+  conditionals:
+    description: "if/then/else expressions"
+    phase: P1
+    tasks:
+      - id: P1-006
+        status: backlog
+
+  booleans_logic:
+    description: "true/false, comparison operators, && || !, comparison chaining"
+    phase: P1
+    tasks:
+      - id: P1-007
+        status: backlog
+      - id: P1-008
+        status: backlog
+
+  math_functions:
+    description: "sqrt/cbrt/abs/round/floor/ceil; trig + inverse; log/ln/log10/exp; atan2/sign/hypot/clamp/lerp/factorial/gcd/lcm/nCr/nPr; constants"
+    phase: P1
+    tasks:
+      - id: P1-009
+        status: backlog
+      - id: P1-010
+        status: backlog
+      - id: P1-011
+        status: backlog
+      - id: P1-012
+        status: backlog
+
+  numbers:
+    description: "Complex literals, scientific notation, hex/binary; NaN, division-by-zero->error, overflow->error, numeric promotion; string literals"
+    phase: P1
+    tasks:
+      - id: P1-013
+        status: backlog
+      - id: P1-014
+        status: backlog
+      - id: P1-015
+        status: backlog
+      - id: P1-016
+        status: backlog
+      - id: P1-017
+        status: backlog
+
+  functions:
+    description: "Single-line function defs; then INDENT/DEDENT in lexer; then multi-line bodies"
+    phase: P1
+    tasks:
+      - id: P1-018
+        status: backlog
+      - id: P1-019
+        status: backlog
+      - id: P1-020
+        status: backlog
+
+  repl:
+    description: "REPL loop, history, multiline continuation, :quit/:help/:vars/:clear/:undo/:type/:info, :load/:reload/:watch/:unwatch/:reset"
+    phase: P1
+    tasks:
+      - id: P1-022
+        status: backlog
+      - id: P1-023
+        status: backlog
+      - id: P1-024
+        status: backlog
+      - id: P1-025
+        status: backlog
+      - id: P1-026
+        status: backlog
+
+  cli_core:
+    description: "-e, --repl, stdin piping (script semantics), exit codes 0/2/3, reserved-word enforcement"
+    phase: P1
+    tasks:
+      - id: P1-021
+        status: backlog
+      - id: P1-027
+        status: backlog
