@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#
+# smoke/run.sh — fast end-to-end sanity check of the real calc binary.
+#
+# This is the "can a human use it in under a minute?" test from
+# docs/DEVELOPMENT_PHILOSOPHY.md. It grows with the tool: each slice that adds a
+# user-facing capability adds a smoke assertion here.
+#
+# Until the CLI project exists (harness-only bootstrap), this exits 0 with a
+# notice.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+CLI_PROJECT="src/Calc.Cli"
+
+if [ ! -d "${CLI_PROJECT}" ]; then
+  echo "smoke: ${CLI_PROJECT} does not exist yet — skipping (harness-only bootstrap)."
+  exit 0
+fi
+
+run() { dotnet run --project "${CLI_PROJECT}" --no-build -- "$@"; }
+
+fail=0
+check() {
+  local desc="$1" expected="$2" actual="$3"
+  if [ "${actual}" = "${expected}" ]; then
+    echo "ok   - ${desc}"
+  else
+    echo "FAIL - ${desc}: expected [${expected}], got [${actual}]"
+    fail=1
+  fi
+}
+
+# Build once so --no-build runs are fast.
+dotnet build "${CLI_PROJECT}" >/dev/null
+
+# --- assertions (extend as slices land) ---
+check "arithmetic: 2 + 2"        "4"   "$(run -e '2 + 2' | tr -d '[:space:]')"
+check "precedence: 2 * 3 + 1"    "7"   "$(run -e '2 * 3 + 1' | tr -d '[:space:]')"
+
+if [ "${fail}" -ne 0 ]; then
+  echo "smoke: FAIL"
+  exit 1
+fi
+echo "smoke: PASS"
