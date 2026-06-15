@@ -409,6 +409,29 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
+    // --- P1-019: multi-line indented function body integration tests ---
+
+    [Fact]
+    public void Cli_MultiLineIndentedBody_PrintsResultExit0()
+    {
+        // The task's observable, passed as a single multi-line -e argument.
+        var script = "let f x =\n    let y = x * 2\n    y + 1\nf 5";
+        var result = RunCli("-e", script);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("11", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_MixedTabsAndSpacesIndent_WritesParseErrorExit2()
+    {
+        var script = "let f x =\n \ty\nf 5";
+        var result = RunCli("-e", script);
+        Assert.Equal(2, result.ExitCode);            // parse error → exit 2
+        Assert.Contains("Error[parse]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // --- P1-022: --repl integration tests ---
 
     [Fact]
