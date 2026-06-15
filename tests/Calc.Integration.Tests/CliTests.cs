@@ -149,6 +149,15 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
+    [Fact]
+    public void Cli_RedundantSeparators_PrintsSingleResult()
+    {
+        var result = RunCli("-e", ";;2+2;;");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCli(params string[] args)
     {
         var startInfo = new ProcessStartInfo("dotnet")
