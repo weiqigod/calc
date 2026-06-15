@@ -1,3 +1,4 @@
+using System.Globalization;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 
@@ -22,5 +23,78 @@ public sealed class Lexer
     /// </summary>
     /// <returns>The tokens in source order.</returns>
     /// <exception cref="CalcError">An unexpected character was encountered.</exception>
-    public IReadOnlyList<Token> Tokenize() => throw new NotImplementedException();
+    public IReadOnlyList<Token> Tokenize()
+    {
+        var tokens = new List<Token>();
+        var line = 1;
+        var column = 1;
+        var i = 0;
+
+        while (i < _source.Length)
+        {
+            var c = _source[i];
+
+            if (c == '\n')
+            {
+                line++;
+                column = 1;
+                i++;
+                continue;
+            }
+
+            if (char.IsWhiteSpace(c))
+            {
+                column++;
+                i++;
+                continue;
+            }
+
+            if (char.IsAsciiDigit(c))
+            {
+                var start = i;
+                var startColumn = column;
+                while (i < _source.Length && char.IsAsciiDigit(_source[i]))
+                {
+                    i++;
+                    column++;
+                }
+
+                var lexeme = _source[start..i];
+                var value = long.Parse(lexeme, CultureInfo.InvariantCulture);
+                tokens.Add(new Token(
+                    TokenKind.Integer,
+                    lexeme,
+                    new SourceSpan(line, startColumn, lexeme.Length),
+                    value));
+                continue;
+            }
+
+            var kind = SingleCharKind(c);
+            if (kind is null)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse,
+                    new SourceSpan(line, column, 1),
+                    $"unexpected character '{c}'");
+            }
+
+            tokens.Add(new Token(kind.Value, c.ToString(), new SourceSpan(line, column, 1), null));
+            column++;
+            i++;
+        }
+
+        tokens.Add(new Token(TokenKind.Eof, string.Empty, new SourceSpan(line, column, 0), null));
+        return tokens;
+    }
+
+    private static TokenKind? SingleCharKind(char c) => c switch
+    {
+        '+' => TokenKind.Plus,
+        '-' => TokenKind.Minus,
+        '*' => TokenKind.Star,
+        '/' => TokenKind.Slash,
+        '(' => TokenKind.LParen,
+        ')' => TokenKind.RParen,
+        _ => null,
+    };
 }
