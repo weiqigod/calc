@@ -146,4 +146,60 @@ public class LexerTests
         Assert.Single(tokens);
         Assert.Equal(TokenKind.Eof, tokens[0].Kind);
     }
+
+    [Fact]
+    public void Tokenize_Identifier_ProducesIdentifierToken()
+    {
+        var tokens = new Lexer("x").Tokenize();
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
+        Assert.Equal("x", tokens[0].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
+    }
+
+    [Theory]
+    [InlineData("foo")]
+    [InlineData("my_var")]
+    [InlineData("_x")]
+    [InlineData("x1")]
+    [InlineData("temp_c")]
+    public void Tokenize_IdentifierForms_AreSingleIdentifierToken(string src)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
+        Assert.Equal(src, tokens[0].Lexeme);
+    }
+
+    [Fact]
+    public void Tokenize_Let_ProducesLetKeyword()
+    {
+        var tokens = new Lexer("let").Tokenize();
+        Assert.Equal(TokenKind.Let, tokens[0].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_LetBinding_ProducesLetIdentEqExpr()
+    {
+        var tokens = new Lexer("let x = 5").Tokenize();
+        Assert.Equal(TokenKind.Let, tokens[0].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[1].Kind);
+        Assert.Equal(TokenKind.Equals, tokens[2].Kind);
+        Assert.Equal(TokenKind.Integer, tokens[3].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_Equals_ProducesEqualsToken()
+    {
+        var tokens = new Lexer("=").Tokenize();
+        Assert.Equal(TokenKind.Equals, tokens[0].Kind);
+        Assert.Equal("=", tokens[0].Lexeme);
+    }
+
+    [Fact]
+    public void Tokenize_IdentifierAdjacentToDigitRun_LexesIdentifierThenStops()
+    {
+        // "x2" is one identifier; "2x" is integer '2' then identifier 'x'.
+        var two = new Lexer("2x").Tokenize();
+        Assert.Equal(TokenKind.Integer, two[0].Kind);
+        Assert.Equal(TokenKind.Identifier, two[1].Kind);
+    }
 }
