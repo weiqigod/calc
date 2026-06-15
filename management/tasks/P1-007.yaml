@@ -1,6 +1,6 @@
 id: P1-007
 title: "Comparison and equality operators (== != < <= > >=)"
-status: backlog
+status: planned
 priority: 2
 created: 2026-06-13
 phase: "P1: Core Calculator"
