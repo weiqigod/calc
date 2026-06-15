@@ -218,6 +218,51 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P1-009: constants and builtin function integration tests
+
+    [Theory]
+    [InlineData("pi", "3.14159265359")]
+    [InlineData("tau", "6.28318530718")]
+    [InlineData("e", "2.71828182846")]
+    [InlineData("phi", "1.61803398875")]
+    [InlineData("sqrt 49", "7")]
+    [InlineData("sqrt(49)", "7")]
+    [InlineData("cbrt 27", "3")]
+    [InlineData("abs -42", "42")]
+    [InlineData("floor 3.7", "3")]
+    [InlineData("floor -2.3", "-3")]
+    [InlineData("ceil 3.2", "4")]
+    [InlineData("ceil -2.7", "-2")]
+    [InlineData("sign -5", "-1")]
+    [InlineData("sign 0", "0")]
+    [InlineData("sqrt 49 * 2", "14")]
+    public void Cli_BuiltinAndConstant_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_UndefinedFunction_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "frobnicate 3");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+        Assert.Contains("frobnicate", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_SqrtNegative_WritesDomainErrorExit3()
+    {
+        var result = RunCli("-e", "sqrt -1");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[domain]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // P1-006: if/then/else integration tests
 
     [Theory]

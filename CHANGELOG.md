@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Constants and core unary math builtins (P1-009).** `calc -e` now evaluates
+  the four mathematical constants (`pi` → `3.14159265359`, `tau` → `6.28318530718`,
+  `e` → `2.71828182846`, `phi` → `1.61803398875`) and six unary functions:
+  `sqrt`, `cbrt`, `abs`, `sign`, `floor`, `ceil`. Function application is
+  space-separated (`sqrt 49` → `7`) or parenthesised (`sqrt(49)` → `7`);
+  application binds tighter than all operators (`sqrt 49 * 2` → `14`). Negative
+  arguments work without parentheses (`abs -42` → `42`). `sqrt` of a negative
+  raises `Error[domain]` (exit 3); undefined names in function position raise
+  `Error[undefined]` (exit 3). User `let` bindings shadow constants
+  (`let pi = 3; pi` → `3`). Decimal literals (e.g. `3.7`) are now parsed.
 - **`if`/`then`/`else` conditionals and `true`/`false` literals (P1-006).**
   `calc -e` now evaluates conditional expressions: `if true then 1 else 2` → `1`,
   `if false then 10 else 20` → `20`. Conditionals are expressions and chain via
