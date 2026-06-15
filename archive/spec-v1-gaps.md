@@ -1,5 +1,7 @@
 # calc v1 Specification Gaps
 
+> **ARCHIVED — historical, do not action.** The gaps catalogued below have been resolved and folded into the current `calc-unified-spec.md` and `calc-engineering-design.md` (e.g. `if/then/else`, string values). This document is retained for provenance only; its present-tense "what's missing" claims describe the spec *before* those revisions and no longer reflect calc's design. It is not an open work list.
+
 **Purpose:** Catalogue everything missing or underspecified in `calc-unified-spec.md` that should be resolved before shipping a solid v1. Each item includes rationale for why it matters and a suggested resolution direction. Organised by priority tier.
 
 ---

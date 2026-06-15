@@ -48,6 +48,22 @@ Every slice must honour a completeness contract before it's considered done:
 
 **Tests that exercise the real binary.** Not just unit tests of internal functions — at least one integration test that launches `calc`, feeds it input, and asserts on stdout/stderr and the exit code. This catches wiring failures unit tests miss, and it's something a human could reproduce by hand.
 
+## Test-First: Red, Green, Refactor
+
+The slices above describe *what* ships; test-driven development is *how* it gets written. Every change to calc — without exception — begins with a failing test. This is not a stylistic preference bolted onto the always-runnable constraint; it is what keeps "done" honest. A test written first is a contract: it states the behaviour a slice must produce before any code exists to produce it, so there is no room to quietly retrofit the definition of success to whatever the code happened to do.
+
+The cycle is three beats, repeated per behaviour:
+
+**Red.** Write a failing test that pins down the next increment of behaviour — a specific input and the exact value, error kind, or exit code it must produce. Run it and watch it fail for the *right* reason: the feature is missing, not the test miswired. A test that passes on its first run proved nothing.
+
+**Green.** Write the minimum code that makes the test pass — no more. Not the general case, not the feature you can see coming three slices out; just enough to turn this test green without breaking the others. Over-building here is exactly how unrun inventory creeps back in.
+
+**Refactor.** With the test green, improve the code — extract a helper, collapse a duplicated branch, sharpen a name — then re-run the suite to confirm nothing regressed. The tests are the safety net that makes refactoring a routine step instead of a gamble.
+
+This rhythm is why the completeness contract is achievable rather than aspirational: the sad path ships with the happy path because the error case was a red test of its own, and the integration test that launches the real binary was written before the wiring it verifies. Test-first is also the natural partner of one-thing-at-a-time — you cannot have two half-written features in flight when every line of implementation has to be summoned by a failing test.
+
+The operational mechanics — the commit pattern (`test(...)` before `feat(...)`), the per-cycle quality gate — live in CLAUDE.md's TDD rules and the `/execute` command. The principle they serve is the one stated here: no implementation code without a failing test first.
+
 ## Handling What Doesn't Exist Yet
 
 An always-runnable build has, at any point, a large surface of things it doesn't do yet. How it handles those boundaries is a design decision that must be settled early and applied consistently.
