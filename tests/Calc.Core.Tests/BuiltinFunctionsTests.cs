@@ -55,6 +55,17 @@ public class BuiltinFunctionsTests
     }
 
     [Fact]
+    public void Apply_CbrtNonPerfectCube_ReturnsFloatScalar()
+    {
+        // cbrt(2) ≈ 1.25992104989 — not an integer, so FromRoot must return
+        // a float ScalarValue, not an IntegerValue.
+        var result = BuiltinFunctions.Apply("cbrt", new IntegerValue(2), Span());
+        var scalar = Assert.IsType<ScalarValue>(result);
+        Assert.True(scalar.IsFloat);
+        Assert.Equal("1.25992104989", ValueFormatter.Format(scalar));
+    }
+
+    [Fact]
     public void Apply_UnknownFunction_ThrowsInvalidOperation()
     {
         Assert.Throws<InvalidOperationException>(
