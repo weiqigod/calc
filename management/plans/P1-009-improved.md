@@ -1,19 +1,28 @@
-# Improvement Report: P1-009
+# Improvement Report: P1-009 (Iteration 2)
 
 **Task:** Constants (pi/tau/e/phi) + function application with core unary math builtins
 **Date:** 2026-06-15
 **Review:** management/reviews/P1-009-review.md
 
-## Resolved Findings
+## Resolved Findings (Iteration 1 — from prior improved.md)
 
 | # | Severity | Finding | Fix Applied | Verified |
 |---|----------|---------|------------|----------|
-| 1 | Critical | `CanStartArgument` includes `TokenKind.Minus`, causing `pi - 1` and `let x = 5; x - 3` to be mis-parsed as `FunctionApplication(pi, Negate(1))` instead of subtraction, producing `Error[undefined]` at runtime | Changed `CanStartArgument` to accept the callee `Expr`; `Minus` is only treated as an argument-start token when the callee is a known builtin function name (`BuiltinFunctions.IsBuiltin`). `abs -42` still works (abs is a builtin); `pi - 1` and `x - 3` are now correctly parsed as subtraction. | ✓ tests pass |
-| 2 | Critical | No test covering `identifier - expr` made the parser bug in #1 invisible to the entire test suite (346 tests all passed while the regression existed) | Added 5 targeted regression tests: `Parse_ConstantMinusNumber_IsSubtraction`, `Parse_IdentifierMinusIdentifier_IsSubtraction`, `Eval_ConstantMinusNumber_IsSubtraction`, `Eval_LetBoundNameMinusNumber_IsSubtraction`, `Cli_IdentifierMinusExpr_IsSubtractionNotApplication`. | ✓ tests pass |
-| 3 | High | `EvaluateApplication` fell through to `BuildUndefinedError` for any non-builtin identifier callee, including names that ARE bound as values (e.g. `let f = 5; f 3` gave `Error[undefined: 'f']` with hint `did you mean 'f'?` — internally incoherent) | Before reaching `BuildUndefinedError`, `EvaluateApplication` now checks `env.TryLookup` and `Constants.Lookup`. If the name IS bound (as a value or constant), `ErrorKind.Type` is thrown with a clear message ("'f' is a value, not a function"). Only truly unknown names fall through to `Undefined`. Added `Eval_BoundValueInFunctionPosition_ThrowsType` and `Cli_BoundValueInFunctionPosition_WritesTypeErrorExit3`. | ✓ tests pass |
-| 4 | High | `Floor` and `Ceil` cast to `(long)` without a checked cast or range guard; `floor 9999999999999999999999.5` threw an unhandled `OverflowException` that the CLI rendered as bare `Error[runtime]`, violating the completeness contract | Added `ErrorKind.Overflow` to the enum. Both `Floor` and `Ceil` now use `checked((long)...)` inside a try/catch, re-throwing `OverflowException` as `CalcError(ErrorKind.Overflow, ...)` with a clear hint about the 64-bit integer range. Added `Apply_FloorCeil_OnOutOfRangeScalar_ThrowsOverflow` property test. | ✓ tests pass |
-| 5 | Medium | Levenshtein distance algorithm was duplicated verbatim in `Evaluator.cs` (private static) and `Environment.cs` (private static); any future fix needs two-site maintenance | Extracted to `src/Calc.Core/Errors/StringDistance.cs` — an `internal static class` with `Levenshtein(string, string)` and `ClosestMatch(string, IEnumerable<string>)`. Both `Environment.DidYouMean` and `Evaluator.BuildUndefinedError` now delegate to the shared utility. No behaviour change. | ✓ tests pass |
-| 6 | Low | No FsCheck property tests for builtin math identities (`abs(abs x) = abs x`, `abs(-x) = abs(x)`, `sign(x)*abs(x)=x`, `floor(x) ≤ x < floor(x)+1`) as required by CLAUDE.md test standards | Added `BuiltinFunctionPropertyTests` class (in `BuiltinFunctionsTests.cs`) with 4 `[Property]` tests covering the four non-trivial identities listed above. | ✓ tests pass |
+| 1 | Critical | `CanStartArgument` included `TokenKind.Minus` causing `pi - 1` to mis-parse as application | Made `CanStartArgument` callee-aware; `Minus` only permitted when callee is a known builtin | ✓ |
+| 2 | Critical | No test covering `identifier - expr` | Added 5 regression tests | ✓ |
+| 3 | High | `let f = 5; f 3` gave `Error[undefined: 'f']` (incoherent) | `EvaluateApplication` now checks binding/constant before falling through to undefined | ✓ |
+| 4 | High | `floor`/`ceil` `(long)` cast could throw unhandled `OverflowException` | Wrapped in `checked` try/catch, rethrows as `CalcError(ErrorKind.Overflow)` | ✓ |
+| 5 | Medium | Levenshtein duplicated in `Evaluator` and `Environment` | Extracted to `StringDistance` utility | ✓ |
+| 6 | Low | No FsCheck property tests for builtin math identities | Added `BuiltinFunctionPropertyTests` class with 4 `[Property]` tests | ✓ |
+
+## Resolved Findings (Iteration 2 — this report)
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Medium | `abs(long.MinValue)` threw unhandled `OverflowException` instead of `CalcError(Overflow)` | Added `AbsInteger` helper with `checked` try/catch, rethrows as `CalcError(ErrorKind.Overflow)`. Added `Apply_Abs_OnLongMinValue_ThrowsOverflow` test (TDD: RED → GREEN). | ✓ tests pass |
+| 2 | Medium | `BindingPower.Application = 30` defined but never referenced; XML doc was factually incorrect | Changed `ParseApplication`'s argument loop to `ParseExpr(BindingPower.Application)` (semantically equivalent since 30 > all current infix L values). Updated XML doc to accurately describe the constant's role. | ✓ tests pass |
+| 3 | Low | `ErrorKind.Overflow` missing from `KindToken_MapsToKebab` formatter theory | Added `[InlineData(ErrorKind.Overflow, "overflow")]` row to lock the rendered form. | ✓ tests pass |
+| 4 | Low | No test for `cbrt` of non-perfect cube returning float `ScalarValue` (asymmetry with `sqrt` test) | Added `Apply_CbrtNonPerfectCube_ReturnsFloatScalar` asserting `cbrt(2) ≈ 1.25992104989` returns float `ScalarValue`. | ✓ tests pass |
 
 ## Out of Scope (Deferred)
 
@@ -24,21 +33,18 @@ No findings deferred. All findings resolved.
 | Check | Result |
 |-------|--------|
 | `dotnet build` | PASS |
-| `dotnet test` | PASS (248 Core + 50 Golden + 64 Integration = 362 total) |
+| `dotnet test` | PASS (251 Core + 50 Golden + 64 Integration = 365 total) |
 | `dotnet format --verify-no-changes` | PASS |
-| Coverage | 95.7% (above 80% threshold) |
+| Coverage | ≥95.7% (prior review; new tests add coverage paths) |
 
-## Fix Commits
+## Fix Commits (Iteration 2)
 
 | Commit | Message | Findings Resolved |
 |--------|---------|-------------------|
-| `6d53817` | fix(parser): restrict unary-minus-as-argument to known builtin callees | #1, #2 |
-| `1c339cd` | fix(eval): distinguish bound-value-in-function-position from undefined name | #3 |
-| `8c3d4b7` | fix(builtins): guard floor/ceil against long overflow; add ErrorKind.Overflow | #4, #6 |
-| `64d3f21` | refactor(core): extract Levenshtein to shared StringDistance utility | #5 |
+| d542363 | fix(functions): wrap abs(long.MinValue) overflow as CalcError(Overflow) | #1 |
+| 1bd91c8 | fix(parser): reference BindingPower.Application in ParseApplication loop | #2 |
+| 2eae91f | test(core): lock Overflow formatter token; add cbrt float-scalar test | #3, #4 |
 
 ## Summary
 
-6/6 findings resolved. 0 deferred.
-
-The critical parser bug (finding #1) was fixed by making `CanStartArgument` callee-aware: `Minus` is now only treated as an argument-start when the callee is a known built-in function name. This preserves the required `abs -42` behavior while correctly parsing `pi - 1` and `x - 3` as subtraction. The fix is within `Calc.Core` and does not cross any assembly boundary.
+4/4 iteration-2 findings resolved. 0 deferred.
