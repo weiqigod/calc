@@ -96,7 +96,9 @@ capabilities:
     phase: P1
     tasks:
       - id: P1-009
-        status: backlog
+        status: planned
+        planned_date: 2026-06-15
+        branch: feature/P1-009-constants-and-builtin-functions
       - id: P1-010
         status: backlog
       - id: P1-011
