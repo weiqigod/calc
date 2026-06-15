@@ -55,4 +55,24 @@ public class ValueFormatterTests
 
         Assert.Equal(expected, ValueFormatter.Format(value));
     }
+
+    // Characterization tests for the interim (P1-001) fixed-point-only formatter.
+    // The spec "auto" notation switches to scientific for magnitudes > 10^precision
+    // or < 10^-4 (calc-unified-spec.md §1097). The P1-001 formatter uses fixed-point
+    // only; these tests lock the CURRENT interim rendering so future slices can see
+    // exactly what changes when they implement the auto→scientific switch.
+    // (The plan's claim that these regimes are "unreachable for P1-001 inputs" was
+    // incorrect — `1 / 10000000` and `1000000000000 / 1` are valid P1-001 syntax.)
+    [Theory]
+    [InlineData("0.0000001", "0.0000001")]           // spec auto: 1e-7; interim: fixed 0.0000001
+    [InlineData("0.000001", "0.000001")]             // magnitude -7 < -4; spec would use scientific
+    public void Format_SmallDecimalFloat_InterimFixed_Characterization(string input, string expected)
+    {
+        // NOTE: this characterization is intentionally NOT the final spec behaviour.
+        // When the auto→scientific switch is implemented, these assertions must be
+        // updated to reflect the new notation (e.g. "1e-7", "1e-6").
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: true);
+
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
 }
