@@ -129,6 +129,15 @@ public class EvaluatorTests
         Assert.Equal(expected, value.Value);
     }
 
+    [Fact]
+    public void Eval_UnaryMinus_OnScalarOperand_NegatesDecimalValue()
+    {
+        // -(5/2) — the operand is a ScalarValue (division returns decimal);
+        // unary negate must propagate the scalar type and negate the value.
+        var value = Assert.IsType<ScalarValue>(Evaluate("-(5/2)"));
+        Assert.Equal(-2.5m, value.Value);
+    }
+
     private static CalcValue Evaluate(string source)
     {
         var tokens = new Lexer(source).Tokenize();
