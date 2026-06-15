@@ -63,3 +63,35 @@ let quadratic ... ; quadratic 1 -2 1 3 → 4 (in-chain negative arg: still works
 ## Summary
 
 3/3 findings resolved. 0 deferred.
+
+---
+
+## Iteration 2 (Post Review #2)
+
+**Date:** 2026-06-16
+**Review:** management/reviews/P1-018-review.md (Iteration 2)
+
+### Resolved Findings
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | High | Task YAML behavior #4 still documented `myabs -7` → `7`, inconsistent with the implemented and tested semantics of `myabs (-7)` → `7`. | Updated `management/tasks/P1-018.yaml` behavior #4 to use `myabs (-7)` and added a clarifying note about the parenthesisation requirement for negative first arguments to non-builtin functions. Schema validation passes. | ✓ `validate-tasks.py` OK; all 489 tests pass; build and format clean |
+
+### Quality Gate
+
+| Check | Result |
+|-------|--------|
+| `dotnet build` | PASS |
+| `dotnet test` (489 total) | PASS |
+| `dotnet format --verify-no-changes` | PASS |
+| Schema validation (`validate-tasks.py`) | PASS |
+
+### Fix Commits
+
+| Commit | Message | Findings Resolved |
+|--------|---------|-------------------|
+| ffb7fc3 | fix(task): update behavior #4 to use myabs (-7) in P1-018 YAML | #1 |
+
+### Summary
+
+1/1 finding resolved. 0 deferred.
