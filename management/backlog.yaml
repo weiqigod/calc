@@ -39,7 +39,9 @@ capabilities:
         completed_date: 2026-06-15
         branch: feature/P1-002-power-modulo-unary-minus
       - id: P1-003
-        status: backlog
+        status: planned
+        planned_date: 2026-06-15
+        branch: feature/P1-003-statement-separators
 
   bindings:
     description: "let (immutable, shadowing), environment/scope, ans"
