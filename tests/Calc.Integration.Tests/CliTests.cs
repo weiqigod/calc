@@ -127,6 +127,8 @@ public class CliTests
     {
         var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
         var tfm = Path.GetFileName(baseDir);
+        // AppContext.BaseDirectory is always a deep test-output path (e.g. bin/Debug/net10.0),
+        // never a filesystem root, so GetDirectoryName returns a non-null parent directory.
         var config = Path.GetFileName(Path.GetDirectoryName(baseDir)!);
 
         var dir = new DirectoryInfo(baseDir);
