@@ -7,6 +7,9 @@ completed:
   - id: P1-001
     completed_date: 2026-06-15
     verified_by: ai
+  - id: P1-002
+    completed_date: 2026-06-15
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -31,8 +34,9 @@ capabilities:
         completed_date: 2026-06-15
         branch: feature/P1-001-scaffold-arithmetic
       - id: P1-002
-        status: review
+        status: done
         planned_date: 2026-06-15
+        completed_date: 2026-06-15
         branch: feature/P1-002-power-modulo-unary-minus
       - id: P1-003
         status: backlog
