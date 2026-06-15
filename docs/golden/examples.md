@@ -18,30 +18,39 @@ output, single line.
 As `calc-unified-spec.md` adopts `` ```calc `` fences with `#=>` on its examples,
 those flow into the corpus automatically — this file is the curated seed.
 
-> **Provisional outputs.** These expected values follow the spec's documented
-> formatting rules. The number formatter lands in Phase 1 (P1); the first golden
-> run reconciles any formatting detail, and from then on the corpus is the lock.
+> **Invisible until built.** Only examples the current build can evaluate live in
+> a `` ```calc `` fence. Examples for not-yet-implemented capabilities sit in a
+> plain (unscanned) fence below until the slice that lands them moves them up.
 
-## Arithmetic and precedence (spec §5)
+## Arithmetic and precedence (spec §5) — P1-001
 
 ```calc
 2 + 2          #=> 4
 2 * 3 + 1      #=> 7
 (1 + 2) * 3    #=> 9
-2 ^ 10         #=> 1024
-2 ^ 3 ^ 2      #=> 512
 10 - 4 - 3     #=> 3
-7 % 3          #=> 1
-abs(-5)        #=> 5
-sqrt(144)      #=> 12
+2 + 3 * 4      #=> 14
+(2 + 3) * 4    #=> 20
+10 - 2 - 3     #=> 5
+5 / 2          #=> 2.5
+20 / 5 / 2     #=> 2
 ```
 
-## Comparison and logic (spec §4, §12)
+## Not yet evaluable (land in later slices)
 
-```calc
-3 < 5          #=> true
-3 == 3         #=> true
-2 + 2 == 5     #=> false
-true && false  #=> false
-!false         #=> true
+These are hand-verified against the spec but the build cannot evaluate them yet,
+so they live in a plain fence (never scanned into the corpus). Each moves up into
+a `` ```calc `` fence in the slice noted beside it.
+
+```text
+2 ^ 10         #=> 1024     # exponentiation — scaffold_arithmetic (P1-002/P1-003)
+2 ^ 3 ^ 2      #=> 512      # right-associative ^ — scaffold_arithmetic
+7 % 3          #=> 1        # modulo — scaffold_arithmetic
+abs(-5)        #=> 5        # math functions — math_functions (P1-009+)
+sqrt(144)      #=> 12       # math functions — math_functions (P1-009+)
+3 < 5          #=> true     # comparison — booleans_logic (P1-007)
+3 == 3         #=> true     # comparison — booleans_logic (P1-007)
+2 + 2 == 5     #=> false    # comparison — booleans_logic (P1-007)
+true && false  #=> false    # boolean logic — booleans_logic (P1-008)
+!false         #=> true     # boolean logic — booleans_logic (P1-008)
 ```
