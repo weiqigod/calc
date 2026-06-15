@@ -362,6 +362,35 @@ public class EvaluatorTests
         Assert.Equal("1.41421356237", Calc.Core.Evaluation.ValueFormatter.Format(result));
     }
 
+    [Theory]
+    [InlineData("pi - 1", "2.14159265359")]
+    [InlineData("e - 1", "1.71828182846")]
+    public void Eval_ConstantMinusNumber_IsSubtraction(string src, string expected)
+    {
+        // "pi - 1" must evaluate as subtraction (pi minus 1), NOT as function application.
+        // Regression for the parser bug where identifier followed by "- N" was parsed as App.
+        var value = Evaluate(src);
+        Assert.Equal(expected, Calc.Core.Evaluation.ValueFormatter.Format(value));
+    }
+
+    [Theory]
+    [InlineData("let x = 5; x - 3", 2L)]
+    [InlineData("let a = 10; let b = 3; a - b", 7L)]
+    public void Eval_LetBoundNameMinusNumber_IsSubtraction(string src, long expected)
+    {
+        // "let x = 5; x - 3" must be subtraction, not function application.
+        // Regression guard: bound names are not functions.
+        Assert.Equal(expected, Assert.IsType<IntegerValue>(EvaluateAll(src).Last()).Value);
+    }
+
+    [Fact]
+    public void Eval_BoundValueInFunctionPosition_ThrowsType()
+    {
+        // "let f = 5; f 3" parses as App(f, 3); evaluating should give Type error, not Undefined.
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let f = 5; f 3"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

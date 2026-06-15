@@ -263,6 +263,28 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    [Theory]
+    [InlineData("pi - 1", "2.14159265359")]
+    [InlineData("let x = 5; x - 3", "2")]
+    public void Cli_IdentifierMinusExpr_IsSubtractionNotApplication(string expr, string expected)
+    {
+        // Regression test: "pi - 1" and "x - 3" must be subtraction, not function application.
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_BoundValueInFunctionPosition_WritesTypeErrorExit3()
+    {
+        // "let f = 5; f 3" — applying a bound value as a function — must be Type error, not Undefined.
+        var result = RunCli("-e", "let f = 5; f 3");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // P1-006: if/then/else integration tests
 
     [Theory]

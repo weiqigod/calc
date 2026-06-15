@@ -382,6 +382,28 @@ public class ParserTests
         Assert.IsType<UnaryOp>(app.Argument);
     }
 
+    [Fact]
+    public void Parse_ConstantMinusNumber_IsSubtraction()
+    {
+        // "pi - 1" must be BinaryOp(pi, Sub, 1), NOT FunctionApplication(pi, Negate(1)).
+        // Constants are not callable; a trailing "- N" is always subtraction for identifiers
+        // that are not known builtin function names.
+        var bin = Assert.IsType<BinaryOp>(Parse("pi - 1"));
+        Assert.Equal(BinaryOperator.Sub, bin.Op);
+        Assert.IsType<Identifier>(bin.Left);
+        AssertInteger(1, bin.Right);
+    }
+
+    [Fact]
+    public void Parse_IdentifierMinusIdentifier_IsSubtraction()
+    {
+        // "x - y" must never be parsed as function application.
+        var bin = Assert.IsType<BinaryOp>(Parse("x - y"));
+        Assert.Equal(BinaryOperator.Sub, bin.Op);
+        Assert.IsType<Identifier>(bin.Left);
+        Assert.IsType<Identifier>(bin.Right);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);

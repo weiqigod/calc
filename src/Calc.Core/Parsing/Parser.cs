@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
+using Calc.Core.Functions;
 using Calc.Core.Lexing;
 
 namespace Calc.Core.Parsing;
@@ -117,7 +118,7 @@ public sealed class Parser
         // Only identifiers are callable in this slice. Numbers, booleans, etc. cannot
         // be applied, so we never enter the argument loop for them — this preserves
         // `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
-        while (callee is Identifier && CanStartArgument())
+        while (callee is Identifier && CanStartArgument(callee))
         {
             var argument = ParsePrefix();
             callee = new FunctionApplication(callee, argument, calleeSpan)
@@ -130,11 +131,25 @@ public sealed class Parser
     }
 
     // A token begins a function argument when it starts a prefix atom: a number,
-    // identifier, '(', a boolean literal, an 'if', or a prefix '-'. Operators,
-    // ')', separators, 'then'/'else', and EOF do not.
-    private bool CanStartArgument() => Current.Kind is
-        TokenKind.Integer or TokenKind.Identifier or TokenKind.LParen or
-        TokenKind.True or TokenKind.False or TokenKind.If or TokenKind.Minus;
+    // identifier, '(', a boolean literal, an 'if', or a prefix '-'.
+    //
+    // Special rule for '-': it is only treated as an argument-start when the callee
+    // is a known built-in function name (e.g. `abs -42` → App(abs, Negate(42))).
+    // This prevents `pi - 1` and `x - 3` from being mis-parsed as function
+    // application: constants and user-bound names are not functions, so a trailing
+    // `- N` for those identifiers is always binary subtraction.
+    //
+    // All other operators, ')', separators, 'then'/'else', and EOF do not start arguments.
+    private bool CanStartArgument(Expr callee) => Current.Kind switch
+    {
+        TokenKind.Minus =>
+            // Only allow unary-minus-as-argument when the callee is a known builtin.
+            // `abs -42` → argument; `pi - 1` → infix subtraction.
+            callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name),
+        _ => Current.Kind is
+            TokenKind.Integer or TokenKind.Identifier or TokenKind.LParen or
+            TokenKind.True or TokenKind.False or TokenKind.If,
+    };
 
     private Expr ParsePrefix()
     {
