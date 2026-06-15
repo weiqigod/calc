@@ -36,6 +36,15 @@ internal static class BindingPower
     public static readonly (int L, int R) Power = (22, 21);
 
     /// <summary>
+    /// Function application (left-associative, tightest precedence). Used as the
+    /// recursion floor for each argument in the prefix-tail loop so an argument
+    /// never swallows a trailing infix operator: <c>sqrt 49 * 2</c> parses as
+    /// <c>(sqrt 49) * 2</c>. Its binding power must exceed every infix operator
+    /// in the table (the current highest is <see cref="Power"/> at 22).
+    /// </summary>
+    public const int Application = 30;
+
+    /// <summary>
     /// The recursion floor for the three sub-expressions of an <c>if/then/else</c>
     /// (spec §9 precedence level 10): looser than all arithmetic/comparison/logical
     /// operators, tighter than a future <c>=&gt;</c> conversion. Every operator in the

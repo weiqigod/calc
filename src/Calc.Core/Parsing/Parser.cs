@@ -84,11 +84,12 @@ public sealed class Parser
         }
     }
 
-    // Precedence climbing: parse a prefix, then fold in any infix operator whose
-    // left binding power is at least minBp, recursing on its right binding power.
+    // Precedence climbing: parse a prefix (with application), then fold in any infix
+    // operator whose left binding power is at least minBp, recursing on its right
+    // binding power.
     private Expr ParseExpr(int minBp)
     {
-        var left = ParsePrefix();
+        var left = ParseApplication();
 
         while (PeekInfix() is { } infix && infix.L >= minBp)
         {
@@ -100,6 +101,40 @@ public sealed class Parser
 
         return left;
     }
+
+    // Parse a prefix atom, then greedily fold space-/paren-separated arguments while
+    // the callee is an Identifier (only identifiers can be functions in this slice)
+    // and the next token can begin an argument. Left-associative: `f x y` =>
+    // App(App(f, x), y). Each argument is parsed via ParsePrefix so it picks up its
+    // own prefix operators (unary minus, etc.) — `abs -42` becomes App(abs, Negate(42)).
+    // Restricting the loop to an Identifier callee prevents `10 - 2` from being
+    // mistaken for application: the `-` infix operator is left for the infix loop.
+    private Expr ParseApplication()
+    {
+        var callee = ParsePrefix();
+        var calleeSpan = callee.Span;
+
+        // Only identifiers are callable in this slice. Numbers, booleans, etc. cannot
+        // be applied, so we never enter the argument loop for them — this preserves
+        // `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
+        while (callee is Identifier && CanStartArgument())
+        {
+            var argument = ParsePrefix();
+            callee = new FunctionApplication(callee, argument, calleeSpan)
+            {
+                Span = SpanOf(callee, argument),
+            };
+        }
+
+        return callee;
+    }
+
+    // A token begins a function argument when it starts a prefix atom: a number,
+    // identifier, '(', a boolean literal, an 'if', or a prefix '-'. Operators,
+    // ')', separators, 'then'/'else', and EOF do not.
+    private bool CanStartArgument() => Current.Kind is
+        TokenKind.Integer or TokenKind.Identifier or TokenKind.LParen or
+        TokenKind.True or TokenKind.False or TokenKind.If or TokenKind.Minus;
 
     private Expr ParsePrefix()
     {
