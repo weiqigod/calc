@@ -30,6 +30,8 @@ public class CliTests
         var result = RunCli("-e", "5 % 0");
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("Error[division-by-zero]", result.Stderr);
+        Assert.Contains("at col 3", result.Stderr); // anchored at the '%' operator, per spec
+        Assert.Contains("hint: check that the divisor is non-zero", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
