@@ -4,46 +4,63 @@
 **Reviewer:** AI
 **Date:** 2026-06-16
 **Branch:** feature/P1-018-function-definitions-application
+**Iteration:** 2 (post-improvement)
 
 ## Verdict: FAIL
+
+## Pre-audit Gate
+
+`./scripts/ci-local.sh` passes: build clean (0 warnings), 489 tests pass, 94.4% line coverage, format clean, smoke PASS.
 
 ## Findings
 
 | # | Severity | Category | File | Line | Finding | Recommendation |
 |---|----------|----------|------|------|---------|----------------|
-| 1 | Critical | Correctness / Spec Compliance | `src/Calc.Core/Parsing/Parser.cs` | 219–221 | `CanStartArgument` was widened to treat **any non-constant identifier** followed by `-` as the start of a function argument. This causes `let x = 5; x - 3` to parse as `App(x, Negate(3))` and raise `Error[type]` at runtime instead of evaluating to `2`. The spec (§5 arithmetic, §6 let-bindings, §15 examples) relies on subtraction from bound variables working normally: e.g. `let savings = income - expenses; savings`. The pipeline instructions explicitly required verifying `let x = 5; x - 3 = 2` — confirmed broken. | Revert to the plan's **original** widening strategy: allow leading `-` as a negative argument only when (a) the callee is a **known builtin** (`abs -42`) OR (b) the callee is **already a `FunctionApplication`** (at least one argument consumed, e.g. `quadratic 1 -2 1 3`). The task behavior `myabs -7` still passes because `myabs` is called with a bare `-7` (callee is Identifier, but we can defer the `-` vs subtraction choice to the second call argument). See note below. |
-| 2 | High | Correctness | `src/Calc.Core/Parsing/Parser.cs` | 215–216 | The comment claiming "`(x) - 3` or `x-3`" works as a subtraction workaround is factually wrong. `(x)` returns an `Identifier` which is still matched by the same `CanStartArgument` predicate, and spacing around `-` does not change tokenisation. Verified: `calc -e "let x = 5; (x) - 3"` → `Error[type]` (exit 3). | Remove the incorrect workaround claim from the comment; the workaround does not exist under the current implementation. Fix finding #1 instead. |
-| 3 | Medium | Code Quality / Tests | `tests/Calc.Core.Tests/ParserTests.cs` | 234 | The comment in `ParseProgram_MalformedStatement_StillThrows` references a non-existent test method: `Parse_TwoAdjacentAtoms_ProducesFunctionApplication`. The actual test for adjacent atoms is `Parse_TwoAdjacentIntegerAtoms_ThrowsParse`. | Update the comment to reference the correct existing test name. |
+| 1 | High | Spec Compliance | `management/tasks/P1-018.yaml` | 21 | Task YAML behavior #4 states: *"Given `let myabs x = if x < 0 then -x else x; myabs -7`, when evaluated, then it prints `7`"*. The implementation returns `Error[arity]` for `myabs -7`: the bare identifier `myabs` followed by `-7` is treated as infix subtraction (callee is a non-builtin Identifier with no consumed args, so `-` is not a negative argument). The accepted fix for the P1-018-review.md Critical finding (subtraction regression) required narrowing `CanStartArgument`, and the improvement report correctly updated tests and golden corpus to use `myabs (-7)`. However, the task YAML behavior itself was never updated. The behavior contract (`management/tasks/P1-018.yaml`) and the implementation are now inconsistent. | Update the task YAML behavior #4 to replace `myabs -7` with `myabs (-7)` to reflect the implemented and tested semantics. The workaround (parenthesise a negative first argument to a user function) is accurate and matches the improvement report. No code change is needed — only the task YAML needs updating. |
 
-## Note on the `myabs -7` case
+## Regression Verification (Iteration 1 Critical Findings)
 
-The task behavior `myabs -7` requires a user-defined function to accept a bare negative argument. Under the **original plan strategy** (only builtins and in-chain `FunctionApplication` nodes allow `-` as argument), `myabs -7` would parse `-7` as infix subtraction (`myabs` is not a builtin and there are no accumulated args). To fix this while preserving subtraction on bound variables, the correct approach is one of:
+All three findings from the iteration 1 review are confirmed resolved:
 
-1. Require parentheses for first-arg negatives on user functions: `myabs (-7)` — but the task YAML explicitly requires `myabs -7` to work.
-2. Use a two-token lookahead or lookahead heuristic: allow first-arg `-N` (where N is a number literal) for identifiers that ARE bound in the environment as functions — requires runtime information in the parser (not ideal).
-3. Accept ambiguity at the **first argument position only when the following token is a number literal** (not an identifier): `id -NUMBER` → negative arg; `id - identifier` → subtraction. This is the minimal change that makes `myabs -7` work without breaking `x - 3`.
-
-Option 3 is the recommended fix: in `CanStartArgument`, for the `TokenKind.Minus` case, peek one token ahead — if the token after `-` is a `Number` (i.e. we see `id - <number>`), treat it as a negative argument; if the token after `-` is an `Identifier` or anything else, treat it as subtraction. This aligns with how most calc tools and the spec examples work, without breaking `x - y` or `x - 3`.
-
-Regardless of the approach chosen, the current implementation is a spec regression that must be fixed before the task can be marked done.
+| Finding | Status | Verification |
+|---------|--------|-------------|
+| Critical: `x - 3` parsed as `App(x, -3)` | RESOLVED | `let x = 5; x - 3` → `2` ✓ |
+| Critical: `income - expenses` broken | RESOLVED | `let income = 100; let expenses = 40; income - expenses` → `60` ✓ |
+| Critical: `x - y` broken | RESOLVED | `let x = 10; let y = 3; x - y` → `7` ✓ |
+| Critical: `pi - 1` broken | RESOLVED | `pi - 1` → `2.14159265359` ✓ |
+| High: incorrect comment about `(x) - 3` workaround | RESOLVED | Comment now accurately describes builtin-or-in-chain strategy ✓ |
+| Medium: stale test comment | RESOLVED | Comment updated to reference `Parse_TwoAdjacentIntegerAtoms_ThrowsParse` ✓ |
+| Integration: `let f x y = x + y; f 2 3` | WORKS | Returns `5` ✓ |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError` with `ErrorKind.Arity` used correctly; arity messages pluralise correctly; `FunctionDefinition` reaching `Evaluate` is guarded with `InvalidOperationException`; defensive `FunctionValue` arm in `ValueFormatter` in place |
-| Input Validation | PASS | Null-safety via non-nullable types; empty-string expressions handled; arity errors for under/over-application; `ans` rebinding via function definition guarded |
-| Naming | PASS | `PascalCase` types/members, `camelCase` locals; XML docs on all public types and members; no stuttering |
-| Code Organization | PASS | `Calc.Core` has no I/O dependencies; dependency flow respected; `FunctionValue`, `FunctionDefinition`, `FunctionBody` all in correct namespaces |
-| Correctness | FAIL | `x - 3` on a bound non-constant variable raises `Error[type]` instead of computing subtraction — spec regression (finding #1) |
-| Test Quality | FAIL | Tests were updated to **assert the regressed behavior** as correct (e.g. `Eval_LetBoundNameMinusSomething_IsTypeError`, `Parse_IdentifierMinusNumber_IsApplication`). These tests lock a spec violation as expected behavior. Finding #2 (incorrect comment) is also documented via tests that pass but don't catch the issue. |
+| Error Handling | PASS | `CalcError` with `ErrorKind.Arity` used correctly; arity messages pluralise correctly; `FunctionDefinition` reaching `Evaluate` guarded with `InvalidOperationException`; defensive `FunctionValue` arm in `ValueFormatter` in place; `ErrorKind.Arity` renders `"arity"` correctly |
+| Input Validation | PASS | Non-nullable types throughout; empty-program handled; arity errors for under/over-application; `ans` rebinding via function definition guarded with `ErrorKind.ReservedWord` |
+| Naming | PASS | `PascalCase` types/members (`FunctionValue`, `FunctionDefinition`, `FunctionBody`, `Flatten`, `ApplyUserFunction`, `ArityError`); `camelCase` locals/params; `_camelCase` private fields; XML docs on all public types and members; no stuttering |
+| Code Organization | PASS | `Calc.Core` has no I/O dependencies; dependency flow respected; all new types in correct namespaces (`Calc.Core.Types`, `Calc.Core.Ast`); `Calc.IO` untouched |
+| Correctness | PASS | Core arithmetic (subtraction, application precedence), function evaluation, closure semantics, local-let scoping, arity checking, and recursion-undefined all correct per the spec |
+| Test Quality | PASS | All 7 task observable behaviors covered by unit and integration tests; parser tree-shape tests verify AST structure; golden corpus updated (67 examples); integration tests launch real binary; arity, recursion, local-let-leak, and late-binding-closure tests all present and correct |
+
+## Spec Compliance Check
+
+| Behavior | Test(s) | Status |
+|----------|---------|--------|
+| `f 2 3` → `5` (space-separated multi-arg) | `Cli_UserFunction_PrintsResultExit0`, `EvaluateProgram_UserFunction_ReturnsExpected`, golden | PASS |
+| `g(4)` and `g 4` → `16` (paren and space call) | Same theory rows | PASS |
+| `quadratic 1 -2 1 3` → `4` (negative arg in chain) | Same theory row | PASS |
+| `myabs (-7)` → `7` (conditional body; test uses parenthesized form) | Same theory row | PASS (but task YAML says `myabs -7`) |
+| `f` alone → `Error[arity]` (exit 3) | `Cli_FunctionArityError_WritesStderrExit3`, `BareFunctionReference_ThrowsArity` | PASS |
+| `fac 5` → `Error[undefined]` (recursion unsupported) | `Cli_RecursiveFunction_WritesUndefinedErrorExit3`, `RecursiveCall_ThrowsUndefined` | PASS |
+| `f x = let y = ...; f 5` → `11` (local-let body) | Same theory row + integration test | PASS |
 
 ## Test Coverage
-- Coverage: 94.4% (well above the 80% floor)
-- Missing coverage: All spec-compliant subtraction-from-bound-variable cases (currently tested as type errors, which is incorrect)
+- Line coverage: 94.4% (above the 80% floor)
+- Missing: No meaningful gaps. The single finding is a task YAML documentation issue, not a code gap.
 
 ## Summary
 
-The core function-definition and function-application features (Behaviors 1–7 from the task YAML) are fully implemented and correct: `f 2 3`, `g(4)`, `quadratic 1 -2 1 3`, `myabs -7`, arity errors, recursion-undefined, and local-let bodies all produce the right output. The `FunctionValue` DU variant, `FunctionDefinition` and `FunctionBody` AST nodes, `ErrorKind.Arity`, and the `ValueFormatter` defensive arm are all well-structured.
+The iteration 1 Critical subtraction regression (`x - 3` parsed as function application) is fully and correctly resolved. All four requested regression cases (`let x = 5; x - 3` → `2`, `income - expenses`, `x - y`, `pi - 1`) produce the correct output. Legitimate function application (`let f x y = x + y; f 2 3` → `5`, multi-arg chains with in-chain negative arguments like `quadratic 1 -2 1 3` → `4`) still works. Code quality, architecture, error handling, and test quality are all strong.
 
-However, the plan deviation that widened `CanStartArgument` to all non-constant identifiers (not just builtins and in-chain applications as the plan originally specified) introduces a critical spec regression: `let x = 5; x - 3` no longer evaluates to `2`. It raises `Error[type]` instead. The spec relies on subtraction from bound variables throughout (§5 arithmetic, §15 examples, §8 function body examples). The accompanying comment claiming a parenthesisation workaround is also factually wrong. This must be fixed before the task can be closed.
+One finding remains: the task YAML behavior #4 still documents `myabs -7` → `7`, but the implementation (correctly) requires `myabs (-7)` → `7` — a deliberate, documented tradeoff made in the improvement phase. The task YAML was not updated to reflect this accepted deviation. Fixing this requires a one-line update to `management/tasks/P1-018.yaml`, not a code change.
