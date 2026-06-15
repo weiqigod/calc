@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Calc.Core.Errors;
 
 /// <summary>
@@ -13,7 +15,14 @@ public static class ErrorFormatter
     /// </summary>
     /// <param name="error">The error to render.</param>
     /// <returns>The rendered, user-facing message.</returns>
-    public static string Format(CalcError error) => throw new NotImplementedException();
+    public static string Format(CalcError error)
+    {
+        var span = error.Span;
+        var location = span.Line == 1
+            ? $"at col {span.Column}"
+            : $"at line {span.Line}, col {span.Column}";
+        return $"Error[{KindToken(error.Kind)}] {location}: {error.Message}";
+    }
 
     /// <summary>
     /// Converts an <see cref="ErrorKind"/> to its kebab-case token
@@ -21,5 +30,21 @@ public static class ErrorFormatter
     /// </summary>
     /// <param name="kind">The error kind.</param>
     /// <returns>The kebab-case rendering of the kind.</returns>
-    public static string KindToken(ErrorKind kind) => throw new NotImplementedException();
+    public static string KindToken(ErrorKind kind)
+    {
+        var name = kind.ToString();
+        var sb = new StringBuilder(name.Length + 4);
+        for (var i = 0; i < name.Length; i++)
+        {
+            var ch = name[i];
+            if (char.IsUpper(ch) && i > 0)
+            {
+                sb.Append('-');
+            }
+
+            sb.Append(char.ToLowerInvariant(ch));
+        }
+
+        return sb.ToString();
+    }
 }
