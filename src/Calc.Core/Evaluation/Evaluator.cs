@@ -13,5 +13,66 @@ public sealed class Evaluator
     /// <summary>Evaluates an expression to a runtime value.</summary>
     /// <param name="expr">The expression to evaluate.</param>
     /// <returns>The computed value.</returns>
-    public CalcValue Evaluate(Expr expr) => throw new NotImplementedException();
+    public CalcValue Evaluate(Expr expr) => expr switch
+    {
+        NumberLiteral n => n.IsInteger ? new IntegerValue((long)n.Value) : new ScalarValue(n.Value),
+        BinaryOp b => EvaluateBinary(b),
+        _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
+    };
+
+    private CalcValue EvaluateBinary(BinaryOp node)
+    {
+        var left = Evaluate(node.Left);
+        var right = Evaluate(node.Right);
+
+        // Division is never integer division: it always yields a decimal scalar.
+        if (node.Op == BinaryOperator.Div)
+        {
+            return new ScalarValue(ToDecimal(left) / ToDecimal(right));
+        }
+
+        // Two integers stay integer-typed unless the result overflows long.
+        if (left is IntegerValue li && right is IntegerValue ri)
+        {
+            return IntegerArithmetic(li.Value, ri.Value, node.Op);
+        }
+
+        // Any scalar operand promotes both to decimal.
+        return new ScalarValue(DecimalArithmetic(ToDecimal(left), ToDecimal(right), node.Op));
+    }
+
+    private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op)
+    {
+        try
+        {
+            var result = checked(op switch
+            {
+                BinaryOperator.Add => left + right,
+                BinaryOperator.Sub => left - right,
+                BinaryOperator.Mul => left * right,
+                _ => throw new InvalidOperationException($"non-integer operator {op} in integer path"),
+            });
+            return new IntegerValue(result);
+        }
+        catch (OverflowException)
+        {
+            return new ScalarValue(DecimalArithmetic(left, right, op));
+        }
+    }
+
+    private static decimal DecimalArithmetic(decimal left, decimal right, BinaryOperator op) => op switch
+    {
+        BinaryOperator.Add => left + right,
+        BinaryOperator.Sub => left - right,
+        BinaryOperator.Mul => left * right,
+        BinaryOperator.Div => left / right,
+        _ => throw new InvalidOperationException($"unhandled operator {op}"),
+    };
+
+    private static decimal ToDecimal(CalcValue value) => value switch
+    {
+        IntegerValue i => i.Value,
+        ScalarValue s => s.Value,
+        _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
+    };
 }
