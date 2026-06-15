@@ -9,15 +9,28 @@ static int Execute(string[] args)
 {
     try
     {
-        if (args.Length == 0 || args[0] is "--help" or "-h")
+        // Guard: no-args dispatch first (avoids args[0] IndexOutOfRange below).
+        if (args.Length == 0)
         {
-            Console.Out.WriteLine(HelpText());
-            return 0;
+            // Bare `calc`: open the REPL at an interactive terminal; otherwise
+            // (stdin redirected/closed in a test harness) print help.
+            // Full stdin-as-script semantics land in P1-027.
+            return Console.IsInputRedirected ? PrintHelp() : RunRepl();
+        }
+
+        if (args[0] is "--help" or "-h")
+        {
+            return PrintHelp();
         }
 
         if (args[0] == "-e")
         {
             return EvaluateExpression(args.Length > 1 ? args[1] : string.Empty);
+        }
+
+        if (args[0] == "--repl")
+        {
+            return RunRepl();
         }
 
         Console.Error.WriteLine($"unknown option '{args[0]}'; try --help");
@@ -30,6 +43,19 @@ static int Execute(string[] args)
         Console.Error.WriteLine($"Error[runtime] {ex.Message}");
         return 3;
     }
+}
+
+static int PrintHelp()
+{
+    Console.Out.WriteLine(HelpText());
+    return 0;
+}
+
+static int RunRepl()
+{
+    var engine = new Calc.Repl.ReplEngine(
+        Console.In, Console.Out, Console.Error, new Calc.Repl.HistoryFile());
+    return engine.Run();
 }
 
 static int EvaluateExpression(string source)
@@ -55,6 +81,8 @@ static string HelpText() =>
 
     Usage:
       calc -e <expression>    Evaluate <expression> and print the result
+      calc --repl             Start the interactive REPL (reads expressions until EOF)
+      calc                    Start the REPL at an interactive terminal
       calc --help, -h         Show this help
 
     Examples:
@@ -74,4 +102,9 @@ static string HelpText() =>
     Constants:  pi  tau  e  phi
     Functions:  sqrt  cbrt  abs  sign  floor  ceil
     (Function application: f x  or  f(x) — binds tighter than operators)
+
+    REPL: run `calc --repl` (or just `calc` in a terminal) to evaluate expressions
+    interactively. `let` bindings and `ans` persist across lines; errors are printed
+    and the session continues. Press Ctrl-D (EOF) to exit. Input history is saved to
+    $XDG_STATE_HOME/calc/history.
     """;
