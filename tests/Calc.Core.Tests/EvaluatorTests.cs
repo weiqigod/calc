@@ -465,12 +465,80 @@ public class EvaluatorTests
         Assert.Equal(expected, value.Value);
     }
 
+    // P1-018: user-defined functions
+
+    [Theory]
+    [InlineData("let f x y = x + y; f 2 3", 5L)]
+    [InlineData("let g x = x^2; g(4)", 16L)]
+    [InlineData("let g x = x^2; g 4", 16L)]
+    [InlineData("let quadratic a b c x = a*x^2 + b*x + c; quadratic 1 -2 1 3", 4L)]
+    [InlineData("let myabs x = if x < 0 then -x else x; myabs -7", 7L)]
+    [InlineData("let f x = let y = x * 2; y + 1; f 5", 11L)]
+    public void EvaluateProgram_UserFunction_ReturnsExpected(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(EvaluateLast(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Fact]
+    public void EvaluateProgram_FunctionDefIsSilent_ProducesNoValue()
+    {
+        Assert.Empty(EvaluateAll("let f x = x + 1"));
+    }
+
+    [Fact]
+    public void EvaluateProgram_BareFunctionReference_ThrowsArity()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let f x = x + 1; f"));
+        Assert.Equal(ErrorKind.Arity, error.Kind);
+        Assert.Contains("requires 1 argument, got 0", error.Message);
+    }
+
+    [Fact]
+    public void EvaluateProgram_OverApplication_ThrowsArity()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let f x = x; f 1 2"));
+        Assert.Equal(ErrorKind.Arity, error.Kind);
+    }
+
+    [Fact]
+    public void EvaluateProgram_RecursiveCall_ThrowsUndefined()
+    {
+        // The closure captures the env before `fac` is bound, so the body's `fac`
+        // reference is undefined (recursion unsupported, spec §12).
+        var error = Assert.Throws<CalcError>(
+            () => EvaluateAll("let fac n = if n <= 1 then 1 else n * fac (n - 1); fac 5"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+        Assert.Contains("fac", error.Message);
+    }
+
+    [Fact]
+    public void EvaluateProgram_LocalLetInBody_DoesNotLeak()
+    {
+        // `y` is local to f's body; referencing it after the call is undefined.
+        var error = Assert.Throws<CalcError>(
+            () => EvaluateAll("let f x = let y = x * 2; y + 1; f 5; y"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+    }
+
+    [Fact]
+    public void EvaluateProgram_FunctionDoesNotSeeLaterBindings()
+    {
+        // Closure captures definition-time env: a name bound AFTER the function is
+        // defined is not visible in the body.
+        var error = Assert.Throws<CalcError>(
+            () => EvaluateAll("let f x = x + z; let z = 10; f 1"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
         var program = new Parser(tokens).ParseProgram();
         return new Evaluator().EvaluateProgram(program);
     }
+
+    private static CalcValue EvaluateLast(string src) => EvaluateAll(src)[^1];
 
     private static CalcValue Evaluate(string source)
     {
