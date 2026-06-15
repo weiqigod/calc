@@ -11,14 +11,14 @@ namespace Calc.Core.Evaluation;
 /// any prior environment stays valid (the substrate <c>:undo</c> will build on).
 /// This type has zero I/O dependencies (Calc.Core boundary).
 /// </summary>
-public sealed record CalcEnvironment
+public sealed record Environment
 {
     private readonly ImmutableDictionary<string, CalcValue> _bindings;
 
     /// <summary>An environment with no bindings.</summary>
-    public static readonly CalcEnvironment Empty = new(ImmutableDictionary<string, CalcValue>.Empty);
+    public static readonly Environment Empty = new(ImmutableDictionary<string, CalcValue>.Empty);
 
-    private CalcEnvironment(ImmutableDictionary<string, CalcValue> bindings) => _bindings = bindings;
+    private Environment(ImmutableDictionary<string, CalcValue> bindings) => _bindings = bindings;
 
     /// <summary>
     /// Returns a new environment with <paramref name="name"/> bound to
@@ -27,7 +27,7 @@ public sealed record CalcEnvironment
     /// <param name="name">The name to bind.</param>
     /// <param name="value">The value to associate with the name.</param>
     /// <returns>A new environment containing the new binding.</returns>
-    public CalcEnvironment Bind(string name, CalcValue value) =>
+    public Environment Bind(string name, CalcValue value) =>
         new(_bindings.SetItem(name, value));
 
     /// <summary>Resolves a name to its value.</summary>

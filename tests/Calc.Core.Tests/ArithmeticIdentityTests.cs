@@ -2,6 +2,7 @@ using Calc.Core.Ast;
 using Calc.Core.Evaluation;
 using Calc.Core.Types;
 using FsCheck.Xunit;
+using Environment = Calc.Core.Evaluation.Environment;
 
 namespace Calc.Core.Tests;
 
@@ -31,7 +32,7 @@ public class ArithmeticIdentityTests
         Eval(Bin(Bin(Lit(a), BinaryOperator.Add, Lit(b)), BinaryOperator.Add, Lit(c)))
             == Eval(Bin(Lit(a), BinaryOperator.Add, Bin(Lit(b), BinaryOperator.Add, Lit(c))));
 
-    private static CalcValue Eval(Expr expr) => new Evaluator().Evaluate(expr, CalcEnvironment.Empty);
+    private static CalcValue Eval(Expr expr) => new Evaluator().Evaluate(expr, Environment.Empty);
 
     private static Expr Lit(long value) => new NumberLiteral(value, IsInteger: true);
 

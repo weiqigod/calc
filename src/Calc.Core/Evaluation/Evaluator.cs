@@ -22,7 +22,7 @@ public sealed class Evaluator
     public ImmutableArray<CalcValue> EvaluateProgram(Ast.Program program)
     {
         var results = ImmutableArray.CreateBuilder<CalcValue>(program.Statements.Length);
-        var env = CalcEnvironment.Empty;
+        var env = Environment.Empty;
         foreach (var statement in program.Statements)
         {
             // A binding advances the environment and produces no output; a bare
@@ -39,7 +39,7 @@ public sealed class Evaluator
 
     // Evaluates one statement. A let binding mutates the local env reference and
     // returns null (silent); any other expression returns its value.
-    private CalcValue? EvaluateStatement(Expr statement, ref CalcEnvironment env)
+    private CalcValue? EvaluateStatement(Expr statement, ref Environment env)
     {
         if (statement is LetBinding binding)
         {
@@ -57,7 +57,7 @@ public sealed class Evaluator
     /// <param name="expr">The expression to evaluate.</param>
     /// <param name="env">The current environment for name resolution.</param>
     /// <returns>The computed value.</returns>
-    public CalcValue Evaluate(Expr expr, CalcEnvironment env) => expr switch
+    public CalcValue Evaluate(Expr expr, Environment env) => expr switch
     {
         NumberLiteral n => n.IsInteger ? new IntegerValue((long)n.Value) : new ScalarValue(n.Value),
         Identifier id => env.Lookup(id.Name, id.Span),
@@ -74,7 +74,7 @@ public sealed class Evaluator
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
     };
 
-    private CalcValue EvaluateUnary(UnaryOp node, CalcEnvironment env)
+    private CalcValue EvaluateUnary(UnaryOp node, Environment env)
     {
         var operand = Evaluate(node.Operand, env);
         return node.Op switch
@@ -103,7 +103,7 @@ public sealed class Evaluator
         }
     }
 
-    private CalcValue EvaluateBinary(BinaryOp node, CalcEnvironment env)
+    private CalcValue EvaluateBinary(BinaryOp node, Environment env)
     {
         var left = Evaluate(node.Left, env);
         var right = Evaluate(node.Right, env);
