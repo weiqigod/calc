@@ -39,7 +39,7 @@ public sealed class Evaluator
                     hint: "check that the divisor is non-zero");
             }
 
-            return new ScalarValue(ToDecimal(left) / divisor);
+            return new ScalarValue(ToDecimal(left) / divisor, IsFloat: true);
         }
 
         // Two integers stay integer-typed unless the result overflows long.

@@ -35,6 +35,7 @@ those flow into the corpus automatically — this file is the curated seed.
 5 / 2          #=> 2.5
 7 / 1          #=> 7.0
 20 / 5 / 2     #=> 2.0
+100000000000 / 1 #=> 100000000000.0
 ```
 
 ## Not yet evaluable (land in later slices)

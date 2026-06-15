@@ -4,11 +4,24 @@ using Calc.Core.Types;
 namespace Calc.Core.Evaluation;
 
 /// <summary>
-/// Renders a <see cref="CalcValue"/> to the text the CLI prints. Integers print
-/// bare; decimal scalars print in auto (fixed-point) notation at the given
-/// significant-digit <c>precision</c> with redundant trailing zeros trimmed, but
-/// always keep a decimal point (e.g. <c>7.0</c>) so a float stays visually distinct
-/// from an integer (spec section "Numeric Type Promotion": <c>7 / 1</c> is <c>7.0</c>).
+/// Renders a <see cref="CalcValue"/> to the text the CLI prints.
+/// <list type="bullet">
+/// <item><see cref="IntegerValue"/>: printed bare (e.g. <c>42</c>).</item>
+/// <item>
+///   <see cref="ScalarValue"/> with <c>IsFloat = true</c> (a division result): printed
+///   in fixed-point notation at <c>precision</c> significant digits with redundant
+///   trailing zeros trimmed, but always keeping a decimal point so the result stays
+///   visually distinct from an integer (spec "Numeric Type Promotion":
+///   <c>7 / 1</c> → <c>7.0</c>, <c>20 / 5 / 2</c> → <c>2.0</c>). The <c>.0</c>
+///   guarantee holds at every magnitude — including ≥ 12-digit whole numbers where
+///   the fixed-point specifier is <c>F0</c> and produces no decimal point.
+/// </item>
+/// <item>
+///   <see cref="ScalarValue"/> with <c>IsFloat = false</c> (an oversized integer
+///   literal or an integer-arithmetic result that overflowed <c>long</c>): printed
+///   bare like an integer.
+/// </item>
+/// </list>
 /// </summary>
 public static class ValueFormatter
 {
@@ -22,14 +35,50 @@ public static class ValueFormatter
     public static string Format(CalcValue value, int precision = DefaultPrecision) => value switch
     {
         IntegerValue i => i.Value.ToString(CultureInfo.InvariantCulture),
-        ScalarValue s => FormatScalar(s.Value, precision),
+        ScalarValue { IsFloat: true } s => FormatFloat(s.Value, precision),
+        ScalarValue { IsFloat: false } s => FormatIntegerOriginScalar(s.Value, precision),
         _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
     };
 
-    // Fixed-point at `precision` significant digits with redundant trailing zeros
-    // trimmed (2.50 -> "2.5"), but a fractional result keeps at least one digit
-    // after the point (7.0 -> "7.0") so a float never renders as a bare integer.
-    private static string FormatScalar(decimal value, int precision)
+    // Division results: fixed-point at `precision` significant digits with
+    // redundant trailing zeros trimmed (2.50 -> "2.5"), but always keeping a
+    // decimal point (7.0 -> "7.0") so a float is visually distinct from an integer.
+    //
+    // The `.0` guarantee holds at every magnitude: when magnitude ≥ precision the
+    // format specifier is "F0" which produces no decimal point. We trim first and
+    // then unconditionally re-add ".0" if no decimal point survives.
+    private static string FormatFloat(decimal value, int precision)
+    {
+        if (value == 0m)
+        {
+            return "0";
+        }
+
+        var magnitude = (int)Math.Floor(Math.Log10((double)Math.Abs(value)));
+        var places = Math.Max(0, precision - magnitude - 1);
+        var text = value.ToString("F" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
+        // Trim redundant trailing zeros and the decimal point from fractional strings.
+        if (text.Contains('.'))
+        {
+            text = text.TrimEnd('0').TrimEnd('.');
+        }
+
+        // Re-add ".0" when no decimal point remains (post-trim, or never had one due
+        // to F0 format for values with magnitude ≥ precision).
+        if (!text.Contains('.'))
+        {
+            text += ".0";
+        }
+
+        return text;
+    }
+
+    // Oversized integer literals and integer-arithmetic overflow results: these are
+    // integer-origin values that happen to be stored as decimal. They print bare
+    // (no ".0"), matching the integer display contract, at precision significant
+    // digits with trailing zeros trimmed.
+    private static string FormatIntegerOriginScalar(decimal value, int precision)
     {
         if (value == 0m)
         {
@@ -43,10 +92,6 @@ public static class ValueFormatter
         if (text.Contains('.'))
         {
             text = text.TrimEnd('0').TrimEnd('.');
-            if (!text.Contains('.'))
-            {
-                text += ".0";
-            }
         }
 
         return text;
