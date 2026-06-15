@@ -1,6 +1,8 @@
 id: P1-001
 title: "Solution scaffold + additive/multiplicative arithmetic via calc -e"
-status: review
+status: done
+completed_date: 2026-06-15
+verified_by: ai
 priority: 1
 created: 2026-06-13
 planned_date: 2026-06-15
