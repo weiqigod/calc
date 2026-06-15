@@ -362,6 +362,52 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // --- P1-018: user-defined function integration tests ---
+
+    [Theory]
+    [InlineData("let f x y = x + y; f 2 3", "5")]
+    [InlineData("let g x = x^2; g(4)", "16")]
+    [InlineData("let g x = x^2; g 4", "16")]
+    [InlineData("let area r = pi * r^2; area 5", "78.5398163397")]
+    [InlineData("let quadratic a b c x = a*x^2 + b*x + c; quadratic 1 -2 1 3", "4")]
+    [InlineData("let myabs x = if x < 0 then -x else x; myabs -7", "7")]
+    [InlineData("let f x = let y = x * 2; y + 1; f 5", "11")]
+    public void Cli_UserFunction_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_FunctionArityError_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "let f x = x + 1; f");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[arity]", result.Stderr);
+        Assert.Contains("requires 1 argument, got 0", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_RecursiveFunction_WritesUndefinedErrorExit3()
+    {
+        var result = RunCli("-e", "let fac n = if n <= 1 then 1 else n * fac (n - 1); fac 5");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_FunctionDefOnly_PrintsNothingExit0()
+    {
+        var result = RunCli("-e", "let f x = x + 1");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
     // --- P1-022: --repl integration tests ---
 
     [Fact]

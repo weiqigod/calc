@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Single-line user-defined functions (P1-018).** `let f x y = x + y` defines a
+  function captured as an immutable closure over the defining environment. Call it
+  as `f 2 3` (space-separated multi-arg) or `g(4)` (parenthesised single-arg);
+  multi-argument applications accumulate left-associatively. Function bodies may
+  contain local `let` bindings (`let f x = let y = x * 2; y + 1; f 5` → `11`);
+  locals are scoped and do not leak. Conditionals work in bodies
+  (`let myabs x = if x < 0 then -x else x; myabs -7` → `7`). A bare function
+  reference (zero arguments) raises `Error[arity]` (exit 3). Recursion is
+  intentionally unsupported — the closure captures the environment before the
+  function's own name is bound, so a self-reference raises `Error[undefined]`.
 - **Comparison and equality operators (P1-007).** `calc -e` now evaluates all
   six relational operators: `<`, `<=`, `>`, `>=`, `==`, `!=`. Results are
   `BooleanValue` (`true`/`false`). Comparison operators bind tighter than
