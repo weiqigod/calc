@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
@@ -56,11 +57,28 @@ public sealed class Evaluator
     /// never bindable by the user (spec §11, §12 "ans Semantics").</summary>
     private const string AnsName = "ans";
 
-    // Evaluates one statement. A let binding advances the env reference and returns
-    // null (silent) and does NOT update `ans`; any other (bare) expression returns
-    // its value and is recorded as the new `ans` (spec §12).
+    // Evaluates one statement. A let binding or function definition advances the env
+    // reference and returns null (silent) and does NOT update `ans`; any other (bare)
+    // expression returns its value and is recorded as the new `ans` (spec §12).
     private CalcValue? EvaluateStatement(Expr statement, ref Environment env)
     {
+        if (statement is FunctionDefinition def)
+        {
+            if (def.Name == AnsName)
+            {
+                throw new CalcError(
+                    ErrorKind.ReservedWord, def.Span,
+                    $"'{AnsName}' is a reserved name and cannot be rebound",
+                    hint: $"'{AnsName}' holds the last result; choose a different name");
+            }
+
+            // Closure captures the environment *before* this name is bound, so the
+            // function cannot see itself → recursion raises Undefined (spec §12).
+            var function = new Types.FunctionValue(def.Name, def.Parameters, def.Body, env);
+            env = env.Bind(def.Name, function);
+            return null;
+        }
+
         if (statement is LetBinding binding)
         {
             // `ans` is a reserved built-in name (last result); the user cannot rebind
@@ -110,6 +128,10 @@ public sealed class Evaluator
         // through EvaluateStatement, never the expression path.
         LetBinding => throw new InvalidOperationException(
             "LetBinding must be evaluated via EvaluateStatement, not Evaluate"),
+        // A FunctionDefinition reaching Evaluate directly is a programmer bug:
+        // definitions flow through EvaluateStatement, never the expression path.
+        FunctionDefinition => throw new InvalidOperationException(
+            "FunctionDefinition must be evaluated via EvaluateStatement, not Evaluate"),
         // Program is a container node, not a value-producing expression. It must
         // be evaluated via EvaluateProgram, never passed to Evaluate directly.
         Ast.Program => throw new InvalidOperationException(
@@ -118,13 +140,20 @@ public sealed class Evaluator
     };
 
     // Resolve a bare name: a user binding wins, then a built-in constant, else
-    // undefined. (Builtins are not values here — they are only callable via
+    // undefined. A bare FunctionValue reference is a zero-argument application and
+    // raises arity. (Builtins are not values here — they are only callable via
     // FunctionApplication — so a bare `sqrt` is undefined, matching the spec where
     // functions are applied, not first-class in this slice.)
     private static CalcValue ResolveName(Identifier id, Environment env)
     {
         if (env.TryLookup(id.Name, out var bound) && bound is not null)
         {
+            // A bare function name is a zero-argument application.
+            if (bound is Types.FunctionValue fn)
+            {
+                throw ArityError(fn, argumentCount: 0, id.Span);
+            }
+
             return bound;
         }
 
@@ -139,35 +168,103 @@ public sealed class Evaluator
 
     private CalcValue EvaluateApplication(FunctionApplication app, Environment env)
     {
-        // The callee must be an identifier naming a built-in function in this slice.
-        // (The parser only creates FunctionApplication when the callee is an Identifier,
-        // but guard defensively here for future callee forms.)
-        if (app.Callee is not Identifier callee)
+        // Flatten App(App(f, a), b) → head=f, args=[a, b].
+        var (head, args) = Flatten(app);
+
+        if (head is not Identifier callee)
         {
             throw new CalcError(
                 ErrorKind.Type, app.CalleeSpan,
                 "this value is not a function and cannot be applied");
         }
 
-        if (!BuiltinFunctions.IsBuiltin(callee.Name))
+        // A user-defined function takes priority over (shadows) a builtin of the
+        // same name, consistent with let-bindings shadowing constants elsewhere.
+        if (env.TryLookup(callee.Name, out var bound) && bound is Types.FunctionValue fn)
         {
-            // Distinguish between a bound value used as a function (type error) and
-            // a truly unknown name (undefined error). The error messages are different:
-            // "f is a value, not a function" vs "undefined name 'frobnicate'".
-            if (env.TryLookup(callee.Name, out _) || Constants.Lookup(callee.Name) is not null)
-            {
-                throw new CalcError(
-                    ErrorKind.Type, app.CalleeSpan,
-                    $"'{callee.Name}' is a value, not a function and cannot be applied",
-                    hint: "only built-in functions (sqrt, abs, …) can be applied to arguments");
-            }
-
-            // Unknown name: not bound, not a constant, not a builtin.
-            throw BuildUndefinedError(callee.Name, app.CalleeSpan, env);
+            return ApplyUserFunction(fn, args, app.CalleeSpan, env);
         }
 
-        var argument = Evaluate(app.Argument, env);
-        return BuiltinFunctions.Apply(callee.Name, argument, app.CalleeSpan);
+        if (BuiltinFunctions.IsBuiltin(callee.Name))
+        {
+            // Builtins are unary in this slice. Over-application (e.g. `sqrt 1 2`)
+            // is an arity error against arity 1.
+            if (args.Length != 1)
+            {
+                throw new CalcError(
+                    ErrorKind.Arity, app.CalleeSpan,
+                    $"'{callee.Name}' requires 1 argument, got {args.Length}");
+            }
+
+            var argument = Evaluate(args[0], env);
+            return BuiltinFunctions.Apply(callee.Name, argument, app.CalleeSpan);
+        }
+
+        // Bound non-function value used as a function → type error.
+        if (bound is not null || Constants.Lookup(callee.Name) is not null)
+        {
+            throw new CalcError(
+                ErrorKind.Type, app.CalleeSpan,
+                $"'{callee.Name}' is a value, not a function and cannot be applied",
+                hint: "only functions (user-defined or built-in) can be applied to arguments");
+        }
+
+        throw BuildUndefinedError(callee.Name, app.CalleeSpan, env);
+    }
+
+    // Flatten a left-nested application chain into its head and ordered arguments.
+    private static (Expr Head, ImmutableArray<Expr> Args) Flatten(FunctionApplication app)
+    {
+        var args = new List<Expr>();
+        Expr node = app;
+        while (node is FunctionApplication a)
+        {
+            args.Add(a.Argument);
+            node = a.Callee;
+        }
+
+        args.Reverse(); // collected innermost-last; restore source order
+        return (node, args.ToImmutableArray());
+    }
+
+    // Apply a user function: arity-check, then evaluate the body in the closure
+    // environment extended with the parameters bound to evaluated arguments and
+    // the local lets bound in order. The caller's env is untouched (immutable
+    // Bind), so locals never leak.
+    private CalcValue ApplyUserFunction(
+        Types.FunctionValue fn, ImmutableArray<Expr> args, SourceSpan calleeSpan, Environment callerEnv)
+    {
+        if (args.Length != fn.Parameters.Length)
+        {
+            throw ArityError(fn, args.Length, calleeSpan);
+        }
+
+        // Evaluate arguments in the CALLER's environment (call-by-value), then bind
+        // them onto the function's closure environment.
+        var scope = fn.Closure;
+        for (var i = 0; i < fn.Parameters.Length; i++)
+        {
+            var value = Evaluate(args[i], callerEnv);
+            scope = scope.Bind(fn.Parameters[i], value);
+        }
+
+        // Local lets evaluate left-to-right in the growing body scope.
+        foreach (var local in fn.Body.Locals)
+        {
+            var value = Evaluate(local.Value, scope);
+            scope = scope.Bind(local.Name, value);
+        }
+
+        return Evaluate(fn.Body.Return, scope);
+    }
+
+    private static CalcError ArityError(Types.FunctionValue fn, int argumentCount, SourceSpan span)
+    {
+        var n = fn.Parameters.Length;
+        var noun = n == 1 ? "argument" : "arguments";
+        return new CalcError(
+            ErrorKind.Arity, span,
+            $"'{fn.Name}' requires {n} {noun}, got {argumentCount}");
     }
 
     // Build an Undefined CalcError for a name that is neither a user binding, a

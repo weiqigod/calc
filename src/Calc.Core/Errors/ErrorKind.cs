@@ -37,4 +37,8 @@ public enum ErrorKind
     /// type (e.g. <c>floor</c> or <c>ceil</c> of a value outside the 64-bit
     /// integer range).</summary>
     Overflow,
+
+    /// <summary>A function applied to the wrong number of arguments
+    /// (over- or under-application).</summary>
+    Arity,
 }

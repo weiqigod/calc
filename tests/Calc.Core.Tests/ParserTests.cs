@@ -231,7 +231,7 @@ public class ParserTests
     public void ParseProgram_MalformedStatement_StillThrows()
     {
         // A genuinely malformed statement (trailing operator, no RHS) must still throw.
-        // "2 3" now parses as App(2,3) — see Parse_TwoAdjacentAtoms_ProducesFunctionApplication.
+        // See Parse_TwoAdjacentIntegerAtoms_ThrowsParse for the adjacent-atoms guard.
         // "2 +" is the regression guard for statement-level parse errors.
         var error = Assert.Throws<CalcError>(() => ParseProgram("2 +"));
         Assert.Equal(ErrorKind.Parse, error.Kind);
@@ -397,11 +397,12 @@ public class ParserTests
     [Fact]
     public void Parse_IdentifierMinusIdentifier_IsSubtraction()
     {
-        // "x - y" must never be parsed as function application.
+        // "x - y" must parse as BinaryOp(x, Sub, y) — subtraction, not application.
+        // A bare non-builtin identifier followed by '-' is always infix subtraction.
         var bin = Assert.IsType<BinaryOp>(Parse("x - y"));
         Assert.Equal(BinaryOperator.Sub, bin.Op);
-        Assert.IsType<Identifier>(bin.Left);
-        Assert.IsType<Identifier>(bin.Right);
+        Assert.Equal("x", Assert.IsType<Identifier>(bin.Left).Name);
+        Assert.Equal("y", Assert.IsType<Identifier>(bin.Right).Name);
     }
 
     // P1-007: comparison and equality operators
@@ -458,6 +459,100 @@ public class ParserTests
         var ife = Assert.IsType<IfExpr>(Parse("if 3 < 5 then 1 else 0"));
         var cond = Assert.IsType<BinaryOp>(ife.Condition);
         Assert.Equal(BinaryOperator.Lt, cond.Op);
+    }
+
+    // P1-018: function definitions and multi-argument application
+
+    [Fact]
+    public void ParseStatement_FunctionDef_ProducesFunctionDefinition()
+    {
+        var program = ParseProgram("let f x y = x + y");
+        var def = Assert.IsType<FunctionDefinition>(Assert.Single(program.Statements));
+        Assert.Equal("f", def.Name);
+        Assert.Equal(new[] { "x", "y" }, def.Parameters);
+        Assert.Empty(def.Body.Locals);
+        Assert.IsType<BinaryOp>(def.Body.Return);
+    }
+
+    [Fact]
+    public void ParseStatement_ZeroParamLet_StaysLetBinding()
+    {
+        // Regression: `let x = 5` is still a value binding, not a 0-arg function.
+        var program = ParseProgram("let x = 5");
+        Assert.IsType<LetBinding>(Assert.Single(program.Statements));
+    }
+
+    [Fact]
+    public void ParseStatement_FunctionBodyWithLocalLet_SplitsLocalsAndReturn()
+    {
+        // `let f x = let y = x * 2; y + 1` → body has one local and a return expr;
+        // the trailing `; f 5` is a *separate* top-level statement.
+        var program = ParseProgram("let f x = let y = x * 2; y + 1; f 5");
+        Assert.Equal(2, program.Statements.Length);
+        var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
+        var local = Assert.Single(def.Body.Locals);
+        Assert.Equal("y", local.Name);
+        Assert.IsType<BinaryOp>(def.Body.Return);          // y + 1
+        Assert.IsType<FunctionApplication>(program.Statements[1]); // f 5
+    }
+
+    [Fact]
+    public void ParseStatement_FunctionDefWithConditionalBody_ParsesIfAsReturn()
+    {
+        var program = ParseProgram("let myabs x = if x < 0 then -x else x");
+        var def = Assert.IsType<FunctionDefinition>(Assert.Single(program.Statements));
+        Assert.IsType<IfExpr>(def.Body.Return);
+    }
+
+    [Fact]
+    public void Parse_MultiArgCall_NestsLeftAssociative()
+    {
+        // `f 2 3` → App(App(f, 2), 3)
+        var outer = Assert.IsType<FunctionApplication>(Parse("f 2 3"));
+        AssertInteger(3, outer.Argument);
+        var inner = Assert.IsType<FunctionApplication>(outer.Callee);
+        Assert.Equal("f", Assert.IsType<Identifier>(inner.Callee).Name);
+        AssertInteger(2, inner.Argument);
+    }
+
+    [Fact]
+    public void Parse_NegativeArgumentInChain_ConsumesUnaryMinus()
+    {
+        // `quadratic 1 -2 1 3` → the second argument is Negate(2), not subtraction.
+        var app = Assert.IsType<FunctionApplication>(Parse("quadratic 1 -2 1 3"));
+        // Walk down: App(App(App(App(q,1),-2),1),3)
+        var third = Assert.IsType<FunctionApplication>(app.Callee);   // …(…,1)
+        var second = Assert.IsType<FunctionApplication>(third.Callee); // …(…,-2)
+        Assert.IsType<UnaryOp>(second.Argument);
+    }
+
+    [Fact]
+    public void Parse_IdentifierMinusNumber_IsSubtraction()
+    {
+        // `x - 3` must parse as BinaryOp(x, Sub, 3) — subtraction, not function application.
+        // Only known builtins and in-chain FunctionApplication callees accept a leading '-'
+        // as a negative argument. A bare non-builtin identifier followed by '-' is always
+        // infix subtraction: `let x = 5; x - 3` must evaluate to 2.
+        var bin = Assert.IsType<BinaryOp>(Parse("x - 3"));
+        Assert.Equal(BinaryOperator.Sub, bin.Op);
+        Assert.Equal("x", Assert.IsType<Identifier>(bin.Left).Name);
+        AssertInteger(3, bin.Right);
+    }
+
+    [Fact]
+    public void Parse_ParenSingleArgCall_ProducesApplication()
+    {
+        // `g(4)` → App(g, 4)
+        var app = Assert.IsType<FunctionApplication>(Parse("g(4)"));
+        Assert.Equal("g", Assert.IsType<Identifier>(app.Callee).Name);
+        AssertInteger(4, app.Argument);
+    }
+
+    [Fact]
+    public void ParseStatement_FunctionDefMissingBody_ThrowsParse()
+    {
+        var error = Assert.Throws<CalcError>(() => ParseProgram("let f x ="));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
     private static void AssertInteger(decimal expected, Expr expr)

@@ -95,9 +95,11 @@ static string HelpText() =>
       calc -e "sqrt 49"               # prints 7 (built-in math function)
       calc -e "abs -42"               # prints 42 (space-separated argument)
       calc -e "3 < 5"                 # prints true (comparison operator)
+      calc -e "let f x y = x + y; f 2 3"  # prints 5 (user-defined function)
 
     Separate statements with ';' or a newline; '#' starts a comment.
     Use 'let name = expr' to bind a name; later bindings shadow earlier ones.
+    Define functions with 'let name params = body'; call them 'f x y' or 'f(x)'.
     Conditionals require both branches: 'if cond then expr else expr'.
 
     Comparisons: ==  !=  <  <=  >  >=  (yield true/false; feed an 'if' condition)

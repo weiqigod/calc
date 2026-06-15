@@ -117,6 +117,18 @@ sqrt 49 * 2    #=> 14
 if 3 < 5 then 1 else 0 #=> 1
 ```
 
+## User-defined functions (spec §8, §12) — P1-018
+
+```calc
+let f x y = x + y; f 2 3                                              #=> 5
+let g x = x^2; g(4)                                                   #=> 16
+let g x = x^2; g 4                                                    #=> 16
+let area r = pi * r^2; area 5                                         #=> 78.5398163397
+let quadratic a b c x = a*x^2 + b*x + c; quadratic 1 -2 1 3          #=> 4
+let myabs x = if x < 0 then -x else x; myabs (-7)                     #=> 7
+let f x = let y = x * 2; y + 1; f 5                                   #=> 11
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

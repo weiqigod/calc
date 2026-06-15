@@ -14,6 +14,7 @@ public class ErrorFormatterTests
     [InlineData(ErrorKind.Type, "type")]
     [InlineData(ErrorKind.Domain, "domain")]
     [InlineData(ErrorKind.Overflow, "overflow")]
+    [InlineData(ErrorKind.Arity, "arity")]
     public void KindToken_MapsToKebab(ErrorKind kind, string token)
     {
         Assert.Equal(token, ErrorFormatter.KindToken(kind));

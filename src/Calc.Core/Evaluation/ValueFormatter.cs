@@ -38,6 +38,12 @@ public static class ValueFormatter
         ScalarValue { IsFloat: true } s => FormatFloat(s.Value, precision),
         ScalarValue { IsFloat: false } s => FormatIntegerOriginScalar(s.Value, precision),
         BooleanValue b => b.Value ? "true" : "false",
+        // FunctionValue is not printable: a bare function reference must raise an
+        // arity error before reaching the formatter. This arm exists as a defensive
+        // guard so a leak is an obvious programmer bug rather than a silent fall-through.
+        Types.FunctionValue => throw new InvalidOperationException(
+            "a FunctionValue is not printable; a bare function reference must raise "
+            + "an arity error before reaching the formatter"),
         _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
     };
 
