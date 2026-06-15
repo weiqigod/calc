@@ -1,10 +1,58 @@
 # Improvement Report: P1-001
 
 **Task:** Solution scaffold + additive/multiplicative arithmetic via `calc -e`
-**Date:** 2026-06-15
 **Review:** management/reviews/P1-001-review.md
 
-## Resolved Findings
+This task has gone through two `/improve` cycles. The most recent cycle is first;
+the earlier cycle is preserved below for history.
+
+---
+
+## Cycle 2 — 2026-06-15 (re-review findings)
+
+The re-review (verdict FAIL) confirmed the three Cycle-1 fixes and surfaced one
+spec-compliance defect plus one test gap.
+
+### Resolved Findings
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Medium | `ValueFormatter.FormatScalar` trimmed a whole-number `ScalarValue` (a float) down to a bare integer, so `7 / 1` printed `7` and `20 / 5 / 2` printed `2`. The authoritative spec requires all division to yield a float that keeps its decimal point (`5 / 2 # 2.5 (not 2)`, `7 / 1 # 7.0`, `tan(pi/4) # 1.0`), so a float stays visually distinct from an integer. The divergence was also baked into the task YAML behavior and the `20 / 5 / 2 #=> 2` golden row. | Per CLAUDE.md ("the product spec wins" on behavior disagreements), aligned to the spec. `FormatScalar` now restores a single `.0` when trimming removes the entire fractional part (`7.0`, `2.0`); redundant zeros are still trimmed (`2.50 -> 2.5`) and `IntegerValue` results stay bare. Oversized literals (magnitude ≥ precision → `F0`, no decimal point) are unaffected. Updated the task behavior (`20 / 5 / 2 -> 2.0`), the golden row, added the canonical `7 / 1 #=> 7.0` golden row, and reconciled the plan's deferral note. | ✓ tests pass (formatter unit, interpreter, real-binary CLI, golden corpus) |
+| 2 | Low | The unknown-option CLI branch (`unknown option '<arg>'; try --help`, exit 2) in `Program.cs` was a reachable user-facing error path with no test. | Added integration test `CliTests.Cli_UnknownOption_WritesStderrExit2` (`calc --frobnicate` → stderr contains "unknown option", exit 2, empty stdout). Characterizes already-correct behavior; no production change. | ✓ test passes against the real binary |
+
+### Out of Scope (Deferred)
+
+| # | Severity | Finding | Rationale |
+|---|----------|---------|-----------|
+| — | — | `management/tasks/P1-016.yaml:18` states `7 / 1` prints `7` — the same spec divergence pre-baked into a future task. | P1-016 (`status: backlog`, not on this branch) is a different task; editing it here breaches scope. Flagged so P1-016 does not re-introduce `7 / 1 -> 7` when implemented. |
+| — | — | A zero-valued `ScalarValue` still renders as bare `0` (not `0.0`). | No P1-001 expression produces a zero-valued scalar (e.g. `0 / 5`) and none is tested; changing it would be unverified scope creep with no spec backing in this slice. The `0 -> 0.0` zero-division display belongs with P1-016, which owns division/promotion semantics. |
+
+### Quality Gate
+
+| Check | Result |
+|-------|--------|
+| `dotnet build` (`-warnaserror`) | PASS (0 warnings, 0 errors) |
+| `dotnet test` | PASS (83 tests: 59 Core + 10 Golden + 14 Integration) |
+| `dotnet format --verify-no-changes` | PASS |
+| Coverage (`Calc.Core`, line) | 93.3% (min 80%) |
+| `./scripts/ci-local.sh` (authoritative) | PASS (incl. golden-fresh, tasks valid, backlog reconciled, smoke) |
+
+### Fix Commits
+
+| Commit | Message | Findings Resolved |
+|--------|---------|-------------------|
+| `29d5c2c` | fix(core): keep decimal point on whole-number float results | #1, #2 |
+
+### Summary
+2/2 re-review findings resolved. 2 items deferred with rationale (a different
+task's YAML and the zero-scalar display, both out of scope). Coverage 93.3%; the
+full authoritative gate passes.
+
+---
+
+## Cycle 1 — 2026-06-15 (initial review findings)
+
+### Resolved Findings
 
 | # | Severity | Finding | Fix Applied | Verified |
 |---|----------|---------|------------|----------|
@@ -12,7 +60,7 @@
 | 2 | Medium | An integer literal beyond `long.MaxValue` made `long.Parse` throw a bare `System.OverflowException` (leaked as `Error[runtime]`, exit 3) — yet a *computed* number of the same magnitude already promotes to a decimal scalar (exit 0), an inconsistency. | `Lexer` tries `long.TryParse`; on overflow falls back to `decimal.TryParse` and carries a boxed `decimal` (a non-integer-typed literal → `ScalarValue`, matching arithmetic promotion). A literal beyond `decimal` range raises a clean `CalcError(Parse)`. `Parser.ParsePrefix` accepts the decimal-backed `Integer` token; `Token` XML doc updated. | ✓ tests pass (lexer, evaluator, interpreter round-trip, real-binary CLI, >decimal rejection) |
 | 3 | Low | No FsCheck property tests existed despite `FsCheck.Xunit` being a sanctioned dependency and CLAUDE.md naming arithmetic identities as a property-test target. | Added `FsCheck.Xunit` 2.16.6 (the v2 line, matching `xunit` 2.9.3) to `Calc.Core.Tests` and `ArithmeticIdentityTests.cs`: additive/multiplicative commutativity and additive associativity, evaluated over the AST so negative operands are exercised. Establishes the property-test pattern. | ✓ 3 property tests pass (100 cases each) |
 
-## Out of Scope (Deferred)
+### Out of Scope (Deferred)
 
 No review findings deferred. All three findings resolved.
 
@@ -22,17 +70,7 @@ No review findings deferred. All three findings resolved.
 |----------|-------|------------|
 | — | `scripts/ci-local.sh` coverage step did `find ./TestResults ... \| head -1`, picking one arbitrary cobertura file. `TestResults` is gitignored and never cleaned, so reports accumulate across runs; the integration suite (binary run out-of-process → 0% in-process) or a stale file could be picked, flakily reporting `0.0%`. P1-001 is the first task with multiple test projects, which surfaced the latent single-file assumption. CI (`ci.yml`) does not check coverage, so this only affects the local gate / `/verify`. | Fixed (user-approved). Clear `TestResults` before collecting and report the highest root line-rate across the per-project reports; `grep -m1` keeps it `pipefail`-safe. Now reports a stable 93.2%. Commit `9facf3c`. |
 
-## Quality Gate
-
-| Check | Result |
-|-------|--------|
-| `dotnet build` (`-warnaserror`) | PASS (0 warnings, 0 errors) |
-| `dotnet test` | PASS (79 tests: 57 Core + 9 Golden + 13 Integration) |
-| `dotnet format --verify-no-changes` | PASS |
-| Coverage (`Calc.Core`, line) | 93.2% (234/251; min 80%) |
-| `./scripts/ci-local.sh` (authoritative) | PASS (incl. golden-fresh, tasks valid, backlog reconciled, smoke) |
-
-## Fix Commits
+### Fix Commits
 
 | Commit | Message | Findings Resolved |
 |--------|---------|-------------------|
@@ -41,7 +79,7 @@ No review findings deferred. All three findings resolved.
 | `5c39cac` | test(core): add FsCheck property tests for arithmetic identities | #3 |
 | `9facf3c` | chore(ci): make ci-local coverage step deterministic | (pre-existing gate flakiness surfaced by this work) |
 
-## Summary
+### Summary
 3/3 review findings resolved. 0 deferred. One pre-existing local-gate flakiness
 (coverage report selection) surfaced by this task's multi-project layout was
 fixed with user approval. Coverage rose from 92.5% to a now-deterministic 93.2%;
