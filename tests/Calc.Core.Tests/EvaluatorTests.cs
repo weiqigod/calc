@@ -391,6 +391,64 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, error.Kind);
     }
 
+    // P1-007: comparison and equality evaluator tests
+
+    [Theory]
+    [InlineData("3 < 5", true)]
+    [InlineData("5 <= 5", true)]
+    [InlineData("5 > 3", true)]
+    [InlineData("5 >= 6", false)]
+    [InlineData("2 == 2", true)]
+    [InlineData("2 != 3", true)]
+    [InlineData("2 == 3", false)]
+    [InlineData("3 < 3", false)]
+    public void Eval_Relational_ReturnsBoolean(string src, bool expected)
+    {
+        var value = Assert.IsType<BooleanValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Fact]
+    public void Eval_IntegerFloatEquality_ComparesByValue()
+    {
+        // 5 == 5.0 — an IntegerValue and a (float) ScalarValue compare equal by value.
+        var value = Assert.IsType<BooleanValue>(Evaluate("5 == 5.0"));
+        Assert.True(value.Value);
+    }
+
+    [Fact]
+    public void Eval_BooleanEquality_ComparesByValue()
+    {
+        // "2 < 3 == true" => (2 < 3) == true => true == true => true
+        var value = Assert.IsType<BooleanValue>(Evaluate("2 < 3 == true"));
+        Assert.True(value.Value);
+    }
+
+    [Fact]
+    public void Eval_ChainedComparison_ThrowsType()
+    {
+        // "1 < 2 < 3" => (1 < 2) < 3 => (true) < 3 => Error[type] (spec §1474)
+        var error = Assert.Throws<CalcError>(() => Evaluate("1 < 2 < 3"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_BooleanVsNumberEquality_ThrowsType()
+    {
+        // true == 1 — mixed boolean/number equality is a type error.
+        var error = Assert.Throws<CalcError>(() => Evaluate("true == 1"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
+    [Theory]
+    [InlineData("if 3 < 5 then 1 else 0", 1L)]
+    [InlineData("if 5 < 3 then 1 else 0", 0L)]
+    public void Eval_ComparisonFeedsIfCondition(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
