@@ -3,8 +3,45 @@
 **Task:** Solution scaffold + additive/multiplicative arithmetic via `calc -e`
 **Review:** management/reviews/P1-001-review.md
 
-This task has gone through four `/improve` cycles. The most recent cycle is first;
+This task has gone through five `/improve` cycles. The most recent cycle is first;
 the earlier cycles are preserved below for history.
+
+---
+
+## Cycle 5 — 2026-06-15 (re-review findings)
+
+The re-review (verdict FAIL) confirmed all Cycle-4 fixes and surfaced one Low
+finding: a missing null-forgiving justification comment in the integration test
+helper.
+
+### Resolved Findings
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Low | `Path.GetDirectoryName(baseDir)!` in `CliTests.CliDllPath` used the null-forgiving operator without a one-line justification comment, violating CLAUDE.md requirements ("do not silence with `!` without a one-line justification"). | Added a two-line comment above the statement explaining that `AppContext.BaseDirectory` is always a deep test-output path (e.g. `bin/Debug/net10.0`), never a filesystem root, so `GetDirectoryName` returns a non-null parent directory. | ✓ tests pass |
+
+### Out of Scope (Deferred)
+
+No findings deferred. All findings resolved.
+
+### Quality Gate
+
+| Check | Result |
+|-------|--------|
+| `dotnet build` (`-warnaserror`) | PASS (0 warnings, 0 errors) |
+| `dotnet test` | PASS (94 tests: 69 Core + 11 Golden + 14 Integration) |
+| `dotnet format --verify-no-changes` | PASS |
+| Coverage (line) | 92.8% (min 80%) |
+
+### Fix Commits
+
+| Commit | Message | Findings Resolved |
+|--------|---------|-------------------|
+| `19a9ebf` | fix(tests): add null-forgiving justification in CliTests.CliDllPath | #1 |
+
+### Summary
+
+1/1 findings resolved. 0 deferred. Coverage 92.8%; full quality gate passes.
 
 ---
 
