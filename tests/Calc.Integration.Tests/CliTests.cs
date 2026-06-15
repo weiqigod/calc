@@ -11,6 +11,10 @@ public class CliTests
     [InlineData("10 - 2 - 3", "5")]
     [InlineData("5 / 2", "2.5")]
     [InlineData("20 / 5 / 2", "2.0")]
+    [InlineData("2 ^ 3 ^ 2", "512")]
+    [InlineData("-2^2", "-4")]
+    [InlineData("-7 % 3", "2")]
+    [InlineData("5 ^ -1", "0.2")]
     public void Cli_EvalExpression_PrintsResultExit0(string expression, string expected)
     {
         var result = RunCli("-e", expression);
@@ -18,6 +22,15 @@ public class CliTests
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(expected, result.Stdout.Trim());
         Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ModuloByZero_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "5 % 0");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
     [Fact]

@@ -12,3 +12,13 @@
 7 / 1	7.0	docs/golden/examples.md:36
 20 / 5 / 2	2.0	docs/golden/examples.md:37
 100000000000 / 1	100000000000.0	docs/golden/examples.md:38
+2 ^ 10	1024	docs/golden/examples.md:44
+2 ^ 3 ^ 2	512	docs/golden/examples.md:45
+-2^2	-4	docs/golden/examples.md:46
+(-2)^2	4	docs/golden/examples.md:47
+5 ^ -1	0.2	docs/golden/examples.md:48
+7 % 3	1	docs/golden/examples.md:49
+-7 % 3	2	docs/golden/examples.md:50
+7 % -3	-2	docs/golden/examples.md:51
+-7 % -3	-1	docs/golden/examples.md:52
+2 * 3 % 4	2	docs/golden/examples.md:53

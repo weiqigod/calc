@@ -38,6 +38,21 @@ those flow into the corpus automatically — this file is the curated seed.
 100000000000 / 1 #=> 100000000000.0
 ```
 
+## Power, modulo, unary minus (spec §5) — P1-002
+
+```calc
+2 ^ 10         #=> 1024
+2 ^ 3 ^ 2      #=> 512
+-2^2           #=> -4
+(-2)^2         #=> 4
+5 ^ -1         #=> 0.2
+7 % 3          #=> 1
+-7 % 3         #=> 2
+7 % -3         #=> -2
+-7 % -3        #=> -1
+2 * 3 % 4      #=> 2
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
@@ -45,9 +60,6 @@ so they live in a plain fence (never scanned into the corpus). Each moves up int
 a `` ```calc `` fence in the slice noted beside it.
 
 ```text
-2 ^ 10         #=> 1024     # exponentiation — scaffold_arithmetic (P1-002/P1-003)
-2 ^ 3 ^ 2      #=> 512      # right-associative ^ — scaffold_arithmetic
-7 % 3          #=> 1        # modulo — scaffold_arithmetic
 abs(-5)        #=> 5        # math functions — math_functions (P1-009+)
 sqrt(144)      #=> 12       # math functions — math_functions (P1-009+)
 3 < 5          #=> true     # comparison — booleans_logic (P1-007)
