@@ -82,6 +82,26 @@ if true then 10 else 20 * 2                 #=> 10
 if false then 10 else 20 * 2               #=> 40
 ```
 
+## Constants and core math builtins (spec §4, §8) — P1-009
+
+```calc
+pi             #=> 3.14159265359
+tau            #=> 6.28318530718
+e              #=> 2.71828182846
+phi            #=> 1.61803398875
+sqrt 49        #=> 7
+sqrt(49)       #=> 7
+cbrt 27        #=> 3
+abs -42        #=> 42
+floor 3.7      #=> 3
+floor -2.3     #=> -3
+ceil 3.2       #=> 4
+ceil -2.7      #=> -2
+sign -5        #=> -1
+sign 0         #=> 0
+sqrt 49 * 2    #=> 14
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
@@ -89,8 +109,6 @@ so they live in a plain fence (never scanned into the corpus). Each moves up int
 a `` ```calc `` fence in the slice noted beside it.
 
 ```text
-abs(-5)        #=> 5        # math functions — math_functions (P1-009+)
-sqrt(144)      #=> 12       # math functions — math_functions (P1-009+)
 3 < 5          #=> true     # comparison — booleans_logic (P1-007)
 3 == 3         #=> true     # comparison — booleans_logic (P1-007)
 2 + 2 == 5     #=> false    # comparison — booleans_logic (P1-007)

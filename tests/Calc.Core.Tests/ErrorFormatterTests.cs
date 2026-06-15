@@ -12,6 +12,8 @@ public class ErrorFormatterTests
     [InlineData(ErrorKind.Undefined, "undefined")]
     [InlineData(ErrorKind.ReservedWord, "reserved-word")]
     [InlineData(ErrorKind.Type, "type")]
+    [InlineData(ErrorKind.Domain, "domain")]
+    [InlineData(ErrorKind.Overflow, "overflow")]
     public void KindToken_MapsToKebab(ErrorKind kind, string token)
     {
         Assert.Equal(token, ErrorFormatter.KindToken(kind));

@@ -28,4 +28,13 @@ public enum ErrorKind
     /// <summary>An operation applied to a value of the wrong type (e.g. a
     /// non-boolean <c>if</c> condition, or arithmetic on a boolean).</summary>
     Type,
+
+    /// <summary>An argument outside a function's mathematical domain (e.g.
+    /// <c>sqrt</c> of a negative number in real mode).</summary>
+    Domain,
+
+    /// <summary>A numeric result that is too large to represent in the target
+    /// type (e.g. <c>floor</c> or <c>ceil</c> of a value outside the 64-bit
+    /// integer range).</summary>
+    Overflow,
 }

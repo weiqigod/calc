@@ -283,6 +283,114 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, error.Kind);
     }
 
+    // P1-009: constants and builtin function evaluation tests
+
+    [Theory]
+    [InlineData("sqrt 49", 7L)]
+    [InlineData("cbrt 27", 3L)]
+    [InlineData("abs -42", 42L)]
+    [InlineData("floor 3", 3L)]
+    public void Eval_UnaryBuiltin_IntegerResult(string src, long expected)
+    {
+        Assert.Equal(expected, Assert.IsType<IntegerValue>(Evaluate(src)).Value);
+    }
+
+    [Theory]
+    [InlineData("floor 3.7", 3L)]
+    [InlineData("floor -2.3", -3L)]
+    [InlineData("ceil 3.2", 4L)]
+    [InlineData("ceil -2.7", -2L)]
+    [InlineData("sign -5", -1L)]
+    [InlineData("sign 0", 0L)]
+    public void Eval_UnaryBuiltin_WithScalar_IntegerResult(string src, long expected)
+    {
+        Assert.Equal(expected, Assert.IsType<IntegerValue>(Evaluate(src)).Value);
+    }
+
+    [Theory]
+    [InlineData("sqrt 49 * 2", 14L)]
+    public void Eval_ApplicationBindsTighterThanMul(string src, long expected)
+    {
+        Assert.Equal(expected, Assert.IsType<IntegerValue>(Evaluate(src)).Value);
+    }
+
+    [Fact]
+    public void Eval_Constant_Pi_IsFloatScalar()
+    {
+        var s = Assert.IsType<ScalarValue>(Evaluate("pi"));
+        Assert.True(s.IsFloat);
+    }
+
+    [Theory]
+    [InlineData("pi", "3.14159265359")]
+    [InlineData("tau", "6.28318530718")]
+    [InlineData("e", "2.71828182846")]
+    [InlineData("phi", "1.61803398875")]
+    public void Eval_Constants_FormatAtPrecision12(string src, string expected)
+    {
+        var value = Evaluate(src);
+        Assert.Equal(expected, Calc.Core.Evaluation.ValueFormatter.Format(value));
+    }
+
+    [Fact]
+    public void Eval_LetShadowsConstant()
+    {
+        // a user binding wins over the built-in constant
+        Assert.Equal(3L, Assert.IsType<IntegerValue>(EvaluateAll("let pi = 3; pi").Single()).Value);
+    }
+
+    [Fact]
+    public void Eval_UndefinedFunction_ThrowsUndefined()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("frobnicate 3"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+        Assert.Contains("frobnicate", error.Message);
+    }
+
+    [Fact]
+    public void Eval_SqrtNegative_ThrowsDomain()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("sqrt -1"));
+        Assert.Equal(ErrorKind.Domain, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_SqrtNonPerfectSquare_ReturnsFloat()
+    {
+        var result = Assert.IsType<ScalarValue>(Evaluate("sqrt 2"));
+        Assert.True(result.IsFloat);
+        Assert.Equal("1.41421356237", Calc.Core.Evaluation.ValueFormatter.Format(result));
+    }
+
+    [Theory]
+    [InlineData("pi - 1", "2.14159265359")]
+    [InlineData("e - 1", "1.71828182846")]
+    public void Eval_ConstantMinusNumber_IsSubtraction(string src, string expected)
+    {
+        // "pi - 1" must evaluate as subtraction (pi minus 1), NOT as function application.
+        // Regression for the parser bug where identifier followed by "- N" was parsed as App.
+        var value = Evaluate(src);
+        Assert.Equal(expected, Calc.Core.Evaluation.ValueFormatter.Format(value));
+    }
+
+    [Theory]
+    [InlineData("let x = 5; x - 3", 2L)]
+    [InlineData("let a = 10; let b = 3; a - b", 7L)]
+    public void Eval_LetBoundNameMinusNumber_IsSubtraction(string src, long expected)
+    {
+        // "let x = 5; x - 3" must be subtraction, not function application.
+        // Regression guard: bound names are not functions.
+        Assert.Equal(expected, Assert.IsType<IntegerValue>(EvaluateAll(src).Last()).Value);
+    }
+
+    [Fact]
+    public void Eval_BoundValueInFunctionPosition_ThrowsType()
+    {
+        // "let f = 5; f 3" parses as App(f, 3); evaluating should give Type error, not Undefined.
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let f = 5; f 3"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

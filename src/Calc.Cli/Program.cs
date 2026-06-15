@@ -63,8 +63,15 @@ static string HelpText() =>
       calc -e "1 + 1; 2 + 2"         # prints 2 then 4 (one result per line)
       calc -e "let x = 5; x ^ 2"     # prints 25 (let bindings are silent)
       calc -e "if true then 1 else 2" # prints 1 (if/then/else is an expression)
+      calc -e "pi"                    # prints 3.14159265359 (built-in constant)
+      calc -e "sqrt 49"               # prints 7 (built-in math function)
+      calc -e "abs -42"               # prints 42 (space-separated argument)
 
     Separate statements with ';' or a newline; '#' starts a comment.
     Use 'let name = expr' to bind a name; later bindings shadow earlier ones.
     Conditionals require both branches: 'if cond then expr else expr'.
+
+    Constants:  pi  tau  e  phi
+    Functions:  sqrt  cbrt  abs  sign  floor  ceil
+    (Function application: f x  or  f(x) — binds tighter than operators)
     """;

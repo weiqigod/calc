@@ -30,6 +30,21 @@ public sealed record Environment
     public Environment Bind(string name, CalcValue value) =>
         new(_bindings.SetItem(name, value));
 
+    /// <summary>The names currently bound in this environment (for did-you-mean).</summary>
+    public IEnumerable<string> BoundNames => _bindings.Keys;
+
+    /// <summary>
+    /// Tries to resolve a name without throwing. Returns <see langword="true"/> and
+    /// sets <paramref name="value"/> when the name is bound; otherwise returns
+    /// <see langword="false"/> and sets <paramref name="value"/> to
+    /// <see langword="null"/>.
+    /// </summary>
+    /// <param name="name">The name to look up.</param>
+    /// <param name="value">The bound value, or <see langword="null"/> on miss.</param>
+    /// <returns><see langword="true"/> when the name is bound.</returns>
+    public bool TryLookup(string name, out CalcValue? value) =>
+        _bindings.TryGetValue(name, out value);
+
     /// <summary>Resolves a name to its value.</summary>
     /// <param name="name">The name to look up.</param>
     /// <param name="span">The source location, for error reporting.</param>
@@ -52,49 +67,7 @@ public sealed record Environment
     }
 
     // Returns the closest bound name within Levenshtein distance 2 (engineering §7.3),
-    // or null when no such name exists.
-    private string? DidYouMean(string name)
-    {
-        string? best = null;
-        var bestDist = int.MaxValue;
-        foreach (var candidate in _bindings.Keys)
-        {
-            var dist = Levenshtein(name, candidate);
-            if (dist <= 2 && dist < bestDist)
-            {
-                best = candidate;
-                bestDist = dist;
-            }
-        }
-
-        return best;
-    }
-
-    // Standard iterative two-row Levenshtein distance.
-    private static int Levenshtein(string a, string b)
-    {
-        if (a.Length == 0) return b.Length;
-        if (b.Length == 0) return a.Length;
-
-        var prev = new int[b.Length + 1];
-        var curr = new int[b.Length + 1];
-
-        for (var j = 0; j <= b.Length; j++) prev[j] = j;
-
-        for (var i = 1; i <= a.Length; i++)
-        {
-            curr[0] = i;
-            for (var j = 1; j <= b.Length; j++)
-            {
-                var substitution = a[i - 1] == b[j - 1] ? 0 : 1;
-                curr[j] = Math.Min(
-                    Math.Min(curr[j - 1] + 1, prev[j] + 1),
-                    prev[j - 1] + substitution);
-            }
-
-            (prev, curr) = (curr, prev);
-        }
-
-        return prev[b.Length];
-    }
+    // or null when no such name exists. Delegates to the shared StringDistance utility.
+    private string? DidYouMean(string name) =>
+        StringDistance.ClosestMatch(name, _bindings.Keys);
 }

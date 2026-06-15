@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
+using Calc.Core.Functions;
 using Calc.Core.Lexing;
 
 namespace Calc.Core.Parsing;
@@ -84,11 +85,12 @@ public sealed class Parser
         }
     }
 
-    // Precedence climbing: parse a prefix, then fold in any infix operator whose
-    // left binding power is at least minBp, recursing on its right binding power.
+    // Precedence climbing: parse a prefix (with application), then fold in any infix
+    // operator whose left binding power is at least minBp, recursing on its right
+    // binding power.
     private Expr ParseExpr(int minBp)
     {
-        var left = ParsePrefix();
+        var left = ParseApplication();
 
         while (PeekInfix() is { } infix && infix.L >= minBp)
         {
@@ -101,6 +103,60 @@ public sealed class Parser
         return left;
     }
 
+    // Parse a prefix atom, then greedily fold space-/paren-separated arguments while
+    // the callee is an Identifier (only identifiers can be functions in this slice)
+    // and the next token can begin an argument. Left-associative: `f x y` =>
+    // App(App(f, x), y). Each argument is parsed via ParsePrefix so it picks up its
+    // own prefix operators (unary minus, etc.) — `abs -42` becomes App(abs, Negate(42)).
+    // Restricting the loop to an Identifier callee prevents `10 - 2` from being
+    // mistaken for application: the `-` infix operator is left for the infix loop.
+    private Expr ParseApplication()
+    {
+        var callee = ParsePrefix();
+        var calleeSpan = callee.Span;
+
+        // Only identifiers are callable in this slice. Numbers, booleans, etc. cannot
+        // be applied, so we never enter the argument loop for them — this preserves
+        // `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
+        while (callee is Identifier && CanStartArgument(callee))
+        {
+            // Parse each argument at the Application floor: since Application (30)
+            // exceeds every infix operator's left binding power (the highest is
+            // Power at 22), ParseExpr(Application) is semantically equivalent to
+            // ParsePrefix() for all current operators but makes the precedence
+            // intent explicit and keeps BindingPower.Application as the authoritative
+            // constant for this rung.
+            var argument = ParseExpr(BindingPower.Application);
+            callee = new FunctionApplication(callee, argument, calleeSpan)
+            {
+                Span = SpanOf(callee, argument),
+            };
+        }
+
+        return callee;
+    }
+
+    // A token begins a function argument when it starts a prefix atom: a number,
+    // identifier, '(', a boolean literal, an 'if', or a prefix '-'.
+    //
+    // Special rule for '-': it is only treated as an argument-start when the callee
+    // is a known built-in function name (e.g. `abs -42` → App(abs, Negate(42))).
+    // This prevents `pi - 1` and `x - 3` from being mis-parsed as function
+    // application: constants and user-bound names are not functions, so a trailing
+    // `- N` for those identifiers is always binary subtraction.
+    //
+    // All other operators, ')', separators, 'then'/'else', and EOF do not start arguments.
+    private bool CanStartArgument(Expr callee) => Current.Kind switch
+    {
+        TokenKind.Minus =>
+            // Only allow unary-minus-as-argument when the callee is a known builtin.
+            // `abs -42` → argument; `pi - 1` → infix subtraction.
+            callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name),
+        _ => Current.Kind is
+            TokenKind.Integer or TokenKind.Identifier or TokenKind.LParen or
+            TokenKind.True or TokenKind.False or TokenKind.If,
+    };
+
     private Expr ParsePrefix()
     {
         var token = Current;
@@ -110,10 +166,13 @@ public sealed class Parser
                 Advance();
 
                 // The lexer attaches a boxed long, or a decimal for a literal too
-                // large for long (kept as a non-integer scalar to match overflow promotion).
+                // large for long (overflow integer) or containing a decimal point
+                // (float literal, e.g. 3.7). The lexeme tells us which case applies.
                 return token.Value switch
                 {
                     long l => new NumberLiteral(l, IsInteger: true) { Span = token.Span },
+                    decimal d when token.Lexeme.Contains('.') =>
+                        new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
                 };

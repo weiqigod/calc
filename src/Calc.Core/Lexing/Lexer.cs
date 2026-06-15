@@ -76,6 +76,25 @@ public sealed class Lexer
                     column++;
                 }
 
+                // Optional fractional part: digits '.' digits makes a decimal literal.
+                var hasDecimalPoint = i < _source.Length && _source[i] == '.'
+                    && i + 1 < _source.Length && char.IsAsciiDigit(_source[i + 1]);
+                if (hasDecimalPoint)
+                {
+                    i++; // consume '.'
+                    column++;
+                    while (i < _source.Length && char.IsAsciiDigit(_source[i]))
+                    {
+                        i++;
+                        column++;
+                    }
+
+                    var decimalLexeme = _source[start..i];
+                    var decimalSpan = new SourceSpan(line, startColumn, decimalLexeme.Length);
+                    tokens.Add(new Token(TokenKind.Integer, decimalLexeme, decimalSpan, ParseDecimalLiteral(decimalLexeme, decimalSpan)));
+                    continue;
+                }
+
                 var lexeme = _source[start..i];
                 var span = new SourceSpan(line, startColumn, lexeme.Length);
                 tokens.Add(new Token(TokenKind.Integer, lexeme, span, ParseInteger(lexeme, span)));
@@ -118,6 +137,18 @@ public sealed class Lexer
 
         tokens.Add(new Token(TokenKind.Eof, string.Empty, new SourceSpan(line, column, 0), null));
         return tokens;
+    }
+
+    // Pre-parse a decimal literal (digit '.' digit form). Always stored as decimal
+    // so the parser can detect the '.' in the lexeme and mark it IsFloat.
+    private static object ParseDecimalLiteral(string lexeme, SourceSpan span)
+    {
+        if (decimal.TryParse(lexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+        {
+            return value;
+        }
+
+        throw new CalcError(ErrorKind.Parse, span, "decimal literal is out of range");
     }
 
     // Pre-parse a digit run. It stays a long when it fits; otherwise it falls back
