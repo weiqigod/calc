@@ -12,15 +12,102 @@ namespace Calc.Core.Parsing;
 public sealed class Parser
 {
     private readonly IReadOnlyList<Token> _tokens;
+    private int _pos;
 
     /// <summary>Initializes a parser over a tokenized source.</summary>
     /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
     public Parser(IReadOnlyList<Token> tokens) => _tokens = tokens;
+
+    private Token Current => _tokens[_pos];
 
     /// <summary>
     /// Parses a complete expression and requires that all input is consumed.
     /// </summary>
     /// <returns>The root of the expression tree.</returns>
     /// <exception cref="CalcError">The input was not a single, complete expression.</exception>
-    public Expr ParseProgram() => throw new NotImplementedException();
+    public Expr ParseProgram()
+    {
+        var expr = ParseExpr(0);
+        if (Current.Kind != TokenKind.Eof)
+        {
+            throw new CalcError(ErrorKind.Parse, Current.Span, $"unexpected token '{Current.Lexeme}'");
+        }
+
+        return expr;
+    }
+
+    // Precedence climbing: parse a prefix, then fold in any infix operator whose
+    // left binding power is at least minBp, recursing on its right binding power.
+    private Expr ParseExpr(int minBp)
+    {
+        var left = ParsePrefix();
+
+        while (PeekInfix() is { } infix && infix.L >= minBp)
+        {
+            Advance(); // consume the operator
+            var right = ParseExpr(infix.R);
+            left = new BinaryOp(left, infix.Op, right) { Span = SpanOf(left, right) };
+        }
+
+        return left;
+    }
+
+    private Expr ParsePrefix()
+    {
+        var token = Current;
+        switch (token.Kind)
+        {
+            case TokenKind.Integer:
+                Advance();
+                if (token.Value is not long value)
+                {
+                    // The lexer always attaches a boxed long to Integer tokens.
+                    throw new InvalidOperationException("integer token without a long value");
+                }
+
+                return new NumberLiteral(value, IsInteger: true) { Span = token.Span };
+
+            case TokenKind.LParen:
+                Advance();
+                var inner = ParseExpr(0);
+                Expect(TokenKind.RParen, "expected ')'");
+                return inner;
+
+            default:
+                var message = token.Kind == TokenKind.Eof
+                    ? "unexpected end of input"
+                    : $"unexpected token '{token.Lexeme}'";
+                throw new CalcError(ErrorKind.Parse, token.Span, message);
+        }
+    }
+
+    private (int L, int R, BinaryOperator Op)? PeekInfix() => Current.Kind switch
+    {
+        TokenKind.Plus => (BindingPower.Additive.L, BindingPower.Additive.R, BinaryOperator.Add),
+        TokenKind.Minus => (BindingPower.Additive.L, BindingPower.Additive.R, BinaryOperator.Sub),
+        TokenKind.Star => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.Mul),
+        TokenKind.Slash => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.Div),
+        _ => null,
+    };
+
+    private Token Advance() => _tokens[_pos++];
+
+    private void Expect(TokenKind kind, string message)
+    {
+        if (Current.Kind != kind)
+        {
+            throw new CalcError(ErrorKind.Parse, Current.Span, message);
+        }
+
+        Advance();
+    }
+
+    // The span from the start of the left operand to the end of the right one.
+    private static SourceSpan SpanOf(Expr left, Expr right)
+    {
+        var start = left.Span;
+        var end = right.Span;
+        var length = end.Column + end.Length - start.Column;
+        return new SourceSpan(start.Line, start.Column, length, start.FileName);
+    }
 }
