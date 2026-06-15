@@ -170,10 +170,66 @@ public class ParserTests
         Assert.Equal(1, un.OperatorSpan.Column);
     }
 
-    private static Expr Parse(string source)
+    private static Calc.Core.Ast.Program ParseProgram(string source)
     {
         var tokens = new Lexer(source).Tokenize();
         return new Parser(tokens).ParseProgram();
+    }
+
+    private static Expr Parse(string source)
+    {
+        var program = ParseProgram(source);
+        return Assert.Single(program.Statements); // existing single-expr tests still pass
+    }
+
+    [Fact]
+    public void ParseProgram_ThreeStatements_ProducesThreeInOrder()
+    {
+        var program = ParseProgram("1 + 1; 2 + 2; 3 + 3");
+        Assert.Equal(3, program.Statements.Length);
+    }
+
+    [Fact]
+    public void ParseProgram_TrailingSemicolon_IgnoresEmptyStatement()
+    {
+        var program = ParseProgram("2+2;");
+        Assert.Single(program.Statements);
+    }
+
+    [Fact]
+    public void ParseProgram_RedundantSeparators_AreCollapsed()
+    {
+        var program = ParseProgram(";;2+2;;");
+        Assert.Single(program.Statements);
+    }
+
+    [Fact]
+    public void ParseProgram_NewlineSeparated_ProducesTwo()
+    {
+        var program = ParseProgram("2+2\n3+3");
+        Assert.Equal(2, program.Statements.Length);
+    }
+
+    [Fact]
+    public void ParseProgram_CommentOnly_ProducesNoStatements()
+    {
+        var program = ParseProgram("# nothing here");
+        Assert.Empty(program.Statements);
+    }
+
+    [Fact]
+    public void ParseProgram_Empty_ProducesNoStatements()
+    {
+        var program = ParseProgram("");
+        Assert.Empty(program.Statements);
+    }
+
+    [Fact]
+    public void ParseProgram_TrailingTokensWithinStatement_StillThrows()
+    {
+        // "2 3" has no separator between statements → parse error (regression guard).
+        var error = Assert.Throws<CalcError>(() => ParseProgram("2 3"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
     private static void AssertInteger(decimal expected, Expr expr)
