@@ -19,4 +19,7 @@ public enum ErrorKind
 
     /// <summary>Division (or modulo) by zero.</summary>
     DivisionByZero,
+
+    /// <summary>Reference to a name with no binding in scope.</summary>
+    Undefined,
 }
