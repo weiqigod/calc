@@ -322,6 +322,36 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P1-007: comparison and equality integration tests
+
+    [Theory]
+    [InlineData("3 < 5", "true")]
+    [InlineData("5 <= 5", "true")]
+    [InlineData("5 > 3", "true")]
+    [InlineData("5 >= 6", "false")]
+    [InlineData("2 == 2", "true")]
+    [InlineData("2 != 3", "true")]
+    [InlineData("5 == 5.0", "true")]
+    [InlineData("2 < 3 == true", "true")]
+    [InlineData("if 3 < 5 then 1 else 0", "1")]
+    public void Cli_Comparison_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ChainedComparison_WritesTypeErrorExit3()
+    {
+        // "1 < 2 < 3" => (1 < 2) < 3 => Error[type], exit 3 (spec §1474, observable bullet 3).
+        var result = RunCli("-e", "1 < 2 < 3");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // --- P1-022: --repl integration tests ---
 
     [Fact]
