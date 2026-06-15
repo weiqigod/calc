@@ -65,11 +65,37 @@ public static class BuiltinFunctions
     private static CalcValue Sign(CalcValue arg, SourceSpan span) =>
         new IntegerValue(Math.Sign(ToDecimal(arg, span)));
 
-    private static CalcValue Floor(CalcValue arg, SourceSpan span) =>
-        new IntegerValue((long)Math.Floor(ToDecimal(arg, span)));
+    private static CalcValue Floor(CalcValue arg, SourceSpan span)
+    {
+        var floored = Math.Floor(ToDecimal(arg, span));
+        try
+        {
+            return new IntegerValue(checked((long)floored));
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow, span,
+                "result of floor() is too large to represent as an integer",
+                hint: "the value exceeds the 64-bit integer range");
+        }
+    }
 
-    private static CalcValue Ceil(CalcValue arg, SourceSpan span) =>
-        new IntegerValue((long)Math.Ceiling(ToDecimal(arg, span)));
+    private static CalcValue Ceil(CalcValue arg, SourceSpan span)
+    {
+        var ceiled = Math.Ceiling(ToDecimal(arg, span));
+        try
+        {
+            return new IntegerValue(checked((long)ceiled));
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow, span,
+                "result of ceil() is too large to represent as an integer",
+                hint: "the value exceeds the 64-bit integer range");
+        }
+    }
 
     // A root result that is integral and in long range stays an exact integer
     // (sqrt 49 -> 7); otherwise it is a float scalar (sqrt 2 -> 1.41421356237).

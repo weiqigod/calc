@@ -4,6 +4,7 @@ using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Functions;
 using Calc.Core.Types;
+using FsCheck.Xunit;
 
 namespace Calc.Core.Tests;
 
@@ -93,5 +94,72 @@ public class BuiltinFunctionsTests
         Assert.Null(Constants.Lookup("unknown"));
     }
 
+    [Theory]
+    [InlineData("floor")]
+    [InlineData("ceil")]
+    public void Apply_FloorCeil_OnOutOfRangeScalar_ThrowsOverflow(string name)
+    {
+        // A scalar value larger than long.MaxValue must throw CalcError(Overflow),
+        // not an unhandled OverflowException. This ensures the sad path ships a
+        // proper CalcError rather than a bare runtime crash.
+        var hugeValue = new ScalarValue(decimal.MaxValue, IsFloat: true);
+        var error = Assert.Throws<CalcError>(
+            () => BuiltinFunctions.Apply(name, hugeValue, Span()));
+        Assert.Equal(ErrorKind.Overflow, error.Kind);
+    }
+
     private static SourceSpan Span() => new(1, 1, 1);
+}
+
+/// <summary>
+/// Property-based checks for the mathematical identities that must hold for the
+/// built-in unary functions (CLAUDE.md §Testing, "arithmetic identities").
+/// </summary>
+public class BuiltinFunctionPropertyTests
+{
+    // abs(abs(x)) = abs(x)  — idempotent
+    [Property]
+    public bool Abs_IsIdempotent(int x)
+    {
+        var input = new IntegerValue(x);
+        var once = BuiltinFunctions.Apply("abs", input, default);
+        var twice = BuiltinFunctions.Apply("abs", once, default);
+        return once == twice;
+    }
+
+    // abs(-x) = abs(x)  for integers (avoiding long.MinValue, which has no positive counterpart)
+    [Property]
+    public bool Abs_NegationEqualsAbs(int x)
+    {
+        // Skip long.MinValue: -long.MinValue overflows.
+        if (x == int.MinValue) return true;
+
+        var positive = BuiltinFunctions.Apply("abs", new IntegerValue(x), default);
+        var negated = BuiltinFunctions.Apply("abs", new IntegerValue(-x), default);
+        return positive == negated;
+    }
+
+    // sign(x) * abs(x) = x  for x ≠ 0  (absolute value reconstructs the original)
+    [Property]
+    public bool Sign_Times_Abs_Equals_X_ForNonZero(int x)
+    {
+        if (x == 0) return true; // 0 is a separate identity: sign(0)=0, abs(0)=0
+
+        var input = new IntegerValue(x);
+        var sign = (IntegerValue)BuiltinFunctions.Apply("sign", input, default);
+        var abs = (IntegerValue)BuiltinFunctions.Apply("abs", input, default);
+        return sign.Value * abs.Value == (long)x;
+    }
+
+    // floor(x) ≤ x &lt; floor(x)+1  for a representative decimal range
+    [Property]
+    public bool Floor_IsBetween_X_And_XPlus1(int whole, byte frac)
+    {
+        // Build a decimal with a fractional part (e.g. whole=3, frac=70 → 3.70).
+        var fracPart = frac / 100m;
+        var x = whole + fracPart;
+        var arg = new ScalarValue(x, IsFloat: true);
+        var f = (IntegerValue)BuiltinFunctions.Apply("floor", arg, default);
+        return f.Value <= x && x < f.Value + 1;
+    }
 }
