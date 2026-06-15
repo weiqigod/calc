@@ -105,10 +105,13 @@ public class ParserTests
     }
 
     [Fact]
-    public void Parse_TrailingTokens_ThrowsParse()
+    public void Parse_TwoAdjacentIntegerAtoms_ThrowsParse()
     {
+        // "2 3" — two numbers adjacent with no operator — is a parse error because
+        // application only activates when the callee is an Identifier. A number
+        // cannot be in function position, so "3" is an unexpected trailing token.
+        // This preserves "10 - 2 - 3" as subtraction (not application).
         var error = Assert.Throws<CalcError>(() => Parse("2 3"));
-
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
@@ -225,10 +228,12 @@ public class ParserTests
     }
 
     [Fact]
-    public void ParseProgram_TrailingTokensWithinStatement_StillThrows()
+    public void ParseProgram_MalformedStatement_StillThrows()
     {
-        // "2 3" has no separator between statements → parse error (regression guard).
-        var error = Assert.Throws<CalcError>(() => ParseProgram("2 3"));
+        // A genuinely malformed statement (trailing operator, no RHS) must still throw.
+        // "2 3" now parses as App(2,3) — see Parse_TwoAdjacentAtoms_ProducesFunctionApplication.
+        // "2 +" is the regression guard for statement-level parse errors.
+        var error = Assert.Throws<CalcError>(() => ParseProgram("2 +"));
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
@@ -340,6 +345,41 @@ public class ParserTests
     {
         var error = Assert.Throws<CalcError>(() => Parse("if true 1 else 2"));
         Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    // P1-009: function application tests
+
+    [Fact]
+    public void Parse_SpaceApplication_ProducesFunctionApplication()
+    {
+        var app = Assert.IsType<FunctionApplication>(Parse("sqrt 49"));
+        Assert.Equal("sqrt", Assert.IsType<Identifier>(app.Callee).Name);
+        AssertInteger(49, app.Argument);
+    }
+
+    [Fact]
+    public void Parse_ParenApplication_SameShapeAsSpace()
+    {
+        Assert.IsType<FunctionApplication>(Parse("sqrt(49)"));
+        Assert.IsType<FunctionApplication>(Parse("sqrt (49)"));
+    }
+
+    [Fact]
+    public void Parse_Application_BindsTighterThanMul()
+    {
+        // "sqrt 49 * 2" => (sqrt 49) Mul 2
+        var bin = Assert.IsType<BinaryOp>(Parse("sqrt 49 * 2"));
+        Assert.Equal(BinaryOperator.Mul, bin.Op);
+        Assert.IsType<FunctionApplication>(bin.Left);
+        AssertInteger(2, bin.Right);
+    }
+
+    [Fact]
+    public void Parse_AbsNegativeArgument_ConsumesUnaryMinus()
+    {
+        // "abs -42" => App(abs, Negate(42)), not (abs) - (42)
+        var app = Assert.IsType<FunctionApplication>(Parse("abs -42"));
+        Assert.IsType<UnaryOp>(app.Argument);
     }
 
     private static void AssertInteger(decimal expected, Expr expr)
