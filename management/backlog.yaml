@@ -31,7 +31,7 @@ capabilities:
         completed_date: 2026-06-15
         branch: feature/P1-001-scaffold-arithmetic
       - id: P1-002
-        status: in_progress
+        status: review
         planned_date: 2026-06-15
         branch: feature/P1-002-power-modulo-unary-minus
       - id: P1-003
