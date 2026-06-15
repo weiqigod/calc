@@ -276,6 +276,7 @@ public class EvaluatorTests
     [Theory]
     [InlineData("true + 1")]
     [InlineData("-true")]
+    [InlineData("true % 3")]
     public void Eval_ArithmeticOnBoolean_ThrowsType(string src)
     {
         var error = Assert.Throws<CalcError>(() => Evaluate(src));

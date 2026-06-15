@@ -242,6 +242,7 @@ public class CliTests
         var result = RunCli("-e", "if 1 then 2 else 3");
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("Error[type]", result.Stderr);
+        Assert.Contains("at col", result.Stderr); // error is anchored at the non-boolean condition span
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 

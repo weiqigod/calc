@@ -191,8 +191,11 @@ public sealed class Evaluator
         }
 
         // Floored modulo: result takes the sign of the divisor (spec §5).
+        // Validate both operands before delegating (booleans must not reach Modulo).
         if (node.Op == BinaryOperator.Mod)
         {
+            ToDecimalOperand(left, node.OperatorSpan);
+            ToDecimalOperand(right, node.OperatorSpan);
             return Modulo(left, right);
         }
 
