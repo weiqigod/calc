@@ -57,10 +57,25 @@ public static class BuiltinFunctions
 
     private static CalcValue Abs(CalcValue arg, SourceSpan span) => arg switch
     {
-        IntegerValue i => new IntegerValue(Math.Abs(i.Value)),
+        IntegerValue i => AbsInteger(i, span),
         ScalarValue s => new ScalarValue(Math.Abs(s.Value), s.IsFloat),
         _ => throw DomainOrType(arg, span),
     };
+
+    private static IntegerValue AbsInteger(IntegerValue i, SourceSpan span)
+    {
+        try
+        {
+            return new IntegerValue(checked(Math.Abs(i.Value)));
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow, span,
+                "abs of the minimum integer has no representable result",
+                hint: "long.MinValue has no positive two's-complement counterpart");
+        }
+    }
 
     private static CalcValue Sign(CalcValue arg, SourceSpan span) =>
         new IntegerValue(Math.Sign(ToDecimal(arg, span)));

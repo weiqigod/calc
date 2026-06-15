@@ -94,6 +94,17 @@ public class BuiltinFunctionsTests
         Assert.Null(Constants.Lookup("unknown"));
     }
 
+    [Fact]
+    public void Apply_Abs_OnLongMinValue_ThrowsOverflow()
+    {
+        // Math.Abs(long.MinValue) throws OverflowException because there is no
+        // positive two's-complement counterpart. Must be a CalcError(Overflow),
+        // not an unhandled OverflowException.
+        var error = Assert.Throws<CalcError>(
+            () => BuiltinFunctions.Apply("abs", new IntegerValue(long.MinValue), Span()));
+        Assert.Equal(ErrorKind.Overflow, error.Kind);
+    }
+
     [Theory]
     [InlineData("floor")]
     [InlineData("ceil")]
