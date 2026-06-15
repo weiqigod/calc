@@ -521,6 +521,31 @@ Run `dotnet format` then `./scripts/ci-local.sh` end-to-end.
   (`20/5/2 → 2`) + trim rule yields bare integers for scalars. The task observable wins for
   this slice; **do not add a `7 / 1` golden here** — flagged for a future slice to reconcile.
 
+## Deviations (applied during /execute)
+
+All small; architecture and behaviour unchanged.
+
+1. **Gerund namespaces for two modules.** `Lexer/` → `Lexing/` (namespace
+   `Calc.Core.Lexing`) and `Parser/` → `Parsing/` (`Calc.Core.Parsing`). A type
+   named `Lexer`/`Parser` inside a namespace of the same name forces ugly
+   fully-qualified references at the call site (the type/namespace collision
+   surfaces as CS0118). Gerund namespaces keep folder = namespace, avoid the
+   collision, and honour CLAUDE.md's no-stuttering rule. Non-colliding modules
+   (`Ast`, `Errors`, `Types`, `Evaluation`) keep folder = namespace as planned.
+2. **`BindingPower.Unary` not shipped.** The reserved rungs are documented in a
+   comment on `BindingPower` instead of an unused `public const` (no test
+   exercises it; P1-002 adds it when unary minus lands). Values still leave gaps
+   (16/17, 18/19) so the unary/power rungs slot in without renumbering.
+3. **`ErrorFormatter.cs` created in Step 2, not Step 1.** The lexer only needs
+   `CalcError`, so the formatter is written alongside its own RED tests for a
+   clean RED→GREEN cycle.
+4. **`ErrorKind` scoped to what this slice references** — `Parse`, `Runtime`,
+   `UnitMismatch`, `DivisionByZero` (the latter two are covered by the kebab
+   test). The enum grows as later slices add failure modes.
+5. **Extra tests beyond the plan minimum** for coverage: error file-form
+   rendering, `TryRun` success/error paths, formatter zero cases, and a 0
+   integer case. Final line coverage 92.5%.
+
 ## Verification
 
 ```bash
