@@ -120,7 +120,13 @@ public sealed class Parser
         // `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
         while (callee is Identifier && CanStartArgument(callee))
         {
-            var argument = ParsePrefix();
+            // Parse each argument at the Application floor: since Application (30)
+            // exceeds every infix operator's left binding power (the highest is
+            // Power at 22), ParseExpr(Application) is semantically equivalent to
+            // ParsePrefix() for all current operators but makes the precedence
+            // intent explicit and keeps BindingPower.Application as the authoritative
+            // constant for this rung.
+            var argument = ParseExpr(BindingPower.Application);
             callee = new FunctionApplication(callee, argument, calleeSpan)
             {
                 Span = SpanOf(callee, argument),
