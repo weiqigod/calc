@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Types;
@@ -11,6 +12,23 @@ namespace Calc.Core.Evaluation;
 /// </summary>
 public sealed class Evaluator
 {
+    /// <summary>
+    /// Evaluates every statement in a program, in order, and returns one value per
+    /// statement. An empty program yields an empty result.
+    /// </summary>
+    /// <param name="program">The parsed program.</param>
+    /// <returns>The value of each statement, in source order.</returns>
+    public ImmutableArray<CalcValue> EvaluateProgram(Ast.Program program)
+    {
+        var results = ImmutableArray.CreateBuilder<CalcValue>(program.Statements.Length);
+        foreach (var statement in program.Statements)
+        {
+            results.Add(Evaluate(statement));
+        }
+
+        return results.ToImmutable();
+    }
+
     /// <summary>Evaluates an expression to a runtime value.</summary>
     /// <param name="expr">The expression to evaluate.</param>
     /// <returns>The computed value.</returns>
@@ -19,6 +37,10 @@ public sealed class Evaluator
         NumberLiteral n => n.IsInteger ? new IntegerValue((long)n.Value) : new ScalarValue(n.Value),
         UnaryOp u => EvaluateUnary(u),
         BinaryOp b => EvaluateBinary(b),
+        // Program is a container node, not a value-producing expression. It must
+        // be evaluated via EvaluateProgram, never passed to Evaluate directly.
+        Ast.Program => throw new InvalidOperationException(
+            "Program node must be evaluated via EvaluateProgram, not Evaluate"),
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
     };
 

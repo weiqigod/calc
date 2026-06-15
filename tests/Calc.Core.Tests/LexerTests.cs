@@ -91,4 +91,59 @@ public class LexerTests
         Assert.Equal(ErrorKind.Parse, error.Kind);
         Assert.Equal(1, error.Span.Column);
     }
+
+    [Fact]
+    public void Tokenize_Semicolon_ProducesSemicolonToken()
+    {
+        var tokens = new Lexer("2;3").Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(TokenKind.Semicolon, tokens[1].Kind);
+        Assert.Equal(TokenKind.Integer, tokens[2].Kind);
+        Assert.Equal(TokenKind.Eof, tokens[3].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_Newline_ProducesNewlineTokenAndAdvancesLine()
+    {
+        var tokens = new Lexer("2\n3").Tokenize();
+        Assert.Equal(TokenKind.Newline, tokens[1].Kind);
+        Assert.Equal(1, tokens[1].Span.Line);   // newline belongs to line 1
+        Assert.Equal(2, tokens[2].Span.Line);   // the '3' is on line 2
+        Assert.Equal(1, tokens[2].Span.Column);
+    }
+
+    [Fact]
+    public void Tokenize_CrLf_ProducesSingleNewline()
+    {
+        var tokens = new Lexer("2\r\n3").Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(TokenKind.Newline, tokens[1].Kind);
+        Assert.Equal(TokenKind.Integer, tokens[2].Kind);
+        Assert.Equal(TokenKind.Eof, tokens[3].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_TrailingComment_IsStripped()
+    {
+        var tokens = new Lexer("5 # this is a comment").Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind); // comment produced no tokens
+    }
+
+    [Fact]
+    public void Tokenize_CommentEndsAtNewline_KeepsFollowingExpression()
+    {
+        var tokens = new Lexer("5 # c\n6").Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind); // 5
+        Assert.Equal(TokenKind.Newline, tokens[1].Kind); // newline survives the comment
+        Assert.Equal(TokenKind.Integer, tokens[2].Kind); // 6
+    }
+
+    [Fact]
+    public void Tokenize_CommentOnly_ProducesOnlyEof()
+    {
+        var tokens = new Lexer("# just a comment").Tokenize();
+        Assert.Single(tokens);
+        Assert.Equal(TokenKind.Eof, tokens[0].Kind);
+    }
 }

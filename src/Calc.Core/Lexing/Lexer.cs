@@ -34,8 +34,12 @@ public sealed class Lexer
         {
             var c = _source[i];
 
+            // A newline is a significant statement separator: emit a token, then
+            // advance to the next line. (Spaces, tabs, and a bare '\r' are skipped
+            // below, so "\r\n" yields exactly one Newline.)
             if (c == '\n')
             {
+                tokens.Add(new Token(TokenKind.Newline, "\n", new SourceSpan(line, column, 1), null));
                 line++;
                 column = 1;
                 i++;
@@ -46,6 +50,19 @@ public sealed class Lexer
             {
                 column++;
                 i++;
+                continue;
+            }
+
+            // A '#' starts a comment: discard to end of line (the terminating
+            // newline, if any, is emitted on the next loop iteration).
+            if (c == '#')
+            {
+                while (i < _source.Length && _source[i] != '\n')
+                {
+                    i++;
+                    column++;
+                }
+
                 continue;
             }
 
@@ -111,6 +128,7 @@ public sealed class Lexer
         '%' => TokenKind.Percent,
         '(' => TokenKind.LParen,
         ')' => TokenKind.RParen,
+        ';' => TokenKind.Semicolon,
         _ => null,
     };
 }

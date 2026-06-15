@@ -60,4 +60,23 @@ public class InterpreterTests
             "99999999999999999999999999",
             Interpreter.Run("99999999999999999999999999"));
     }
+
+    [Theory]
+    [InlineData("1 + 1; 2 + 2; 3 + 3", "2\n4\n6")]
+    [InlineData("2+2;", "4")]              // trailing separator tolerated
+    [InlineData(";;2+2;;", "4")]           // redundant separators
+    [InlineData("2+2\n3+3", "4\n6")]       // newline separator
+    [InlineData("5 # comment", "5")]       // trailing comment stripped
+    public void Run_MultiStatement_JoinsResultsWithNewlines(string source, string expected)
+    {
+        Assert.Equal(expected, Interpreter.Run(source));
+    }
+
+    [Theory]
+    [InlineData("# just a comment")]
+    [InlineData("  # leading-space comment")]
+    public void Run_CommentOnly_ReturnsEmptyString(string source)
+    {
+        Assert.Equal(string.Empty, Interpreter.Run(source));
+    }
 }

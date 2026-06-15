@@ -1,9 +1,11 @@
 namespace Calc.Core.Lexing;
 
 /// <summary>
-/// The lexical categories produced by the <see cref="Lexer"/> in this slice:
-/// integer literals, the six arithmetic operators (<c>+ - * / ^ %</c>), grouping
-/// parentheses, and the synthetic end-of-input marker.
+/// The lexical categories produced by the <see cref="Lexer"/>: integer literals,
+/// the six arithmetic operators (<c>+ - * / ^ %</c>), grouping parentheses,
+/// statement separators (<c>;</c> and newline), and the synthetic end-of-input
+/// marker. Single-line <c>#</c> comments are stripped by the lexer and produce
+/// no token.
 /// </summary>
 public enum TokenKind
 {
@@ -33,6 +35,12 @@ public enum TokenKind
 
     /// <summary>The closing parenthesis <c>)</c>.</summary>
     RParen,
+
+    /// <summary>The statement separator <c>;</c>.</summary>
+    Semicolon,
+
+    /// <summary>A newline acting as a statement separator.</summary>
+    Newline,
 
     /// <summary>The synthetic marker for the end of input.</summary>
     Eof,

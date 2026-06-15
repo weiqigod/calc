@@ -58,6 +58,9 @@ static string HelpText() =>
       calc --help, -h         Show this help
 
     Examples:
-      calc -e "2 + 3 * 4"     # prints 14
-      calc -e "(2 + 3) * 4"   # prints 20
+      calc -e "2 + 3 * 4"        # prints 14
+      calc -e "(2 + 3) * 4"      # prints 20
+      calc -e "1 + 1; 2 + 2"     # prints 2 then 4 (one result per line)
+
+    Separate statements with ';' or a newline; '#' starts a comment.
     """;

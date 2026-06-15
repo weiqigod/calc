@@ -38,6 +38,7 @@ dotnet build "${CLI_PROJECT}" >/dev/null
 # --- assertions (extend as slices land) ---
 check "arithmetic: 2 + 2"        "4"   "$(run -e '2 + 2' | tr -d '[:space:]')"
 check "precedence: 2 * 3 + 1"    "7"   "$(run -e '2 * 3 + 1' | tr -d '[:space:]')"
+check "separators: 1+1; 2+2; 3+3" "2 4 6" "$(run -e '1 + 1; 2 + 2; 3 + 3' | tr '\n' ' ' | sed 's/ *$//')"
 
 if [ "${fail}" -ne 0 ]; then
   echo "smoke: FAIL"
