@@ -1,0 +1,34 @@
+id: P1-019
+title: "INDENT/DEDENT lexer tokens with a single indented function body"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+# note: per the Plan agent's flagged ambiguity, the first parser acceptance of a single
+# indented body is folded into this slice so it ends at a runnable multi-line script
+# (INDENT/DEDENT alone is not observable through calc). Nested blocks, local-scope
+# leakage rules, and call-site error threading land in P1-020. Observable uses -e with an
+# embedded multi-line argument so it does not depend on stdin piping (P1-027).
+dependencies:
+  - P1-018
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e $'let f x =\n    let y = x * 2\n    y + 1\nf 5'` prints `11`.
+behaviors:
+  - 'Given a `let` header line followed by lines indented deeper, when lexed, then a single INDENT token is emitted at the first deeper line and a DEDENT token when indentation returns to the header level.'
+  - 'Given nested indentation (a block within a block), when lexed, then INDENT/DEDENT tokens are balanced and correctly nested.'
+  - 'Given a blank line within an indented block, when lexed, then the blank line does not emit DEDENT (the block continues).'
+  - 'Given a comment-only line at deeper indentation, when lexed, then it does not alter the indentation stack.'
+  - 'Given a line that mixes tabs and spaces for indentation, when lexed, then `Error[parse]` (inconsistent indentation) is raised.'
+  - 'Given end-of-input while indentation is still open, when lexed, then the appropriate number of DEDENT tokens are emitted to close all open blocks.'
+  - 'Given the multi-line script `let f x =` with an indented body `let y = x*2` then `y+1` and then `f 5`, when run end-to-end, then it prints `11`.'
+scope: |
+  Add indentation tracking to the Calc.Core Lexer: maintain an indentation stack and emit INDENT/DEDENT tokens (per grammar §20) when leading-whitespace depth increases/decreases. Blank lines and comment-only lines do not affect the stack; inconsistent tab/space indentation raises ErrorKind.Parse; EOF flushes all pending DEDENTs. Wire the parser to accept a single indented function body so the slice ends at a runnable multi-line script; nested blocks and scope-leak rules are completed in P1-020.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the tokenizer INDENT/DEDENT cases
+  - Integration test exercises a real multi-line script through the binary
+complexity: high
+estimated_effort: "6-12 hours"

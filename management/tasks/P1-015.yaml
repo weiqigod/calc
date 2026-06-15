@@ -1,0 +1,30 @@
+id: P1-015
+title: "NaN literal, propagation through arithmetic, comparison semantics"
+status: backlog
+priority: 3
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-007
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "NaN + 5"` prints `NaN`.
+  - `dotnet run --project src/Calc.Cli -- -e "NaN == NaN"` prints `false`.
+  - `dotnet run --project src/Calc.Cli -- -e "NaN != NaN"` prints `true`.
+behaviors:
+  - 'Given `NaN`, when evaluated, then it prints `NaN` (NaN is a usable literal).'
+  - 'Given `NaN + 5`, `NaN * 0`, `5 - NaN`, when evaluated, then each prints `NaN` (NaN propagates through arithmetic).'
+  - 'Given `NaN == NaN`, when evaluated, then it prints `false`, and `NaN != NaN` prints `true`.'
+  - 'Given `NaN < 5` and `NaN > 5`, when evaluated, then both print `false` (all ordering comparisons against NaN are false).'
+  - 'Given `let missing = NaN; missing + 5`, when evaluated, then it prints `NaN` (NaN flows through bindings).'
+  - 'Given `let NaN = 5`, when evaluated, then `Error[reserved-word]` is raised (`NaN` is reserved).'
+scope: |
+  Add the NaN keyword/literal producing NaNValue, and implement propagation in the Evaluator arithmetic and comparison operations: arithmetic with NaN yields NaN; equality/inequality follow IEEE rules (NaN == NaN is false, NaN != NaN is true); ordering comparisons yield false. The text formatter prints `NaN`. `NaN` is enforced as a reserved word in binding position (ErrorKind.ReservedWord).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (NaN propagation + comparison semantics)
+complexity: low
+estimated_effort: "2-3 hours"

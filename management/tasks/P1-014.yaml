@@ -1,0 +1,32 @@
+id: P1-014
+title: "Complex number literals, complex arithmetic, and complex promotion"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-013
+  - P1-009
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "3+4i"` prints `3+4i`.
+  - `dotnet run --project src/Calc.Cli -- -e "abs (3+4i)"` prints `5`.
+  - `dotnet run --project src/Calc.Cli -- -e "(-1) ^ 0.5"` prints `0+1i`.
+behaviors:
+  - 'Given `3+4i`, when evaluated, then it prints `3+4i` (the `+` between real and imaginary parts is literal syntax, not addition).'
+  - 'Given `5i`, when evaluated, then it prints `0+5i` (purely imaginary).'
+  - 'Given `1.5e2+3i`, when evaluated, then it prints `150+3i`, and `1+3e2i` prints `1+300i` (scientific notation in either part).'
+  - 'Given `(3+4i) + (1+2i)`, when evaluated, then it prints `4+6i` (complex addition), and `(3+4i) * (1+2i)` prints `-5+10i`.'
+  - 'Given `abs (3+4i)`, when evaluated, then it prints `5` (magnitude sqrt(re^2+im^2)).'
+  - 'Given `(-1) ^ 0.5` in default mode, when evaluated, then it prints `0+1i` (implicit promotion to complex), and `sqrt -1` prints `0+1i`.'
+  - 'Given a complex value with a zero imaginary part such as `(3+0i)`, when evaluated, then it prints `3` (it collapses to a real on display).'
+scope: |
+  Add complex-literal lexing/parsing per §12 (the `i` suffix binds to the immediately-preceding number; NUMBER+NUMBERi and NUMBERi forms) producing ComplexValue. Extend the Evaluator arithmetic operations for complex operands and numeric promotion (real op complex -> complex). Update abs to return the magnitude of a ComplexValue, and sqrt/`^` to promote negative real bases to complex in default mode. Add complex text formatting (a+bi, collapsing zero-imaginary to real). The --complex-off strict error path is a P5 concern, but the domain-vs-complex branch point is established here.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (complex literal, arithmetic, and promotion)
+complexity: high
+estimated_effort: "6-12 hours"

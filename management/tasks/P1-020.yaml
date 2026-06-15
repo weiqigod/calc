@@ -1,0 +1,31 @@
+id: P1-020
+title: "Multi-line function bodies with local bindings and conditionals"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+# note: observable uses -e with an embedded multi-line argument so it does not depend on
+# stdin piping (P1-027).
+dependencies:
+  - P1-019
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e $'let classify x =\n    let t = x * 2\n    if t > 10 then 1 else 0\nclassify 6'` prints `1`.
+  - `dotnet run --project src/Calc.Cli -- -e $'let f x =\n    let y = x + 1\n    y * 2\nf 4'` prints `10`.
+behaviors:
+  - 'Given a multi-line `let f x =` body with deeper-indented lines, when evaluated, then all contiguous deeper-indented lines form the body and the last expression is the return value.'
+  - 'Given a body with a local `let t = ...`, when evaluated, then `t` is scoped to the body and does not leak into the enclosing scope (referencing it outside raises `Error[undefined]`).'
+  - 'Given a multi-line body combining local bindings with an if/else-if chain, when evaluated with a sample input, then it returns the correct branch value.'
+  - 'Given a blank line at the outer indentation level after the body, when evaluated, then the body ends there and the following statement is parsed separately.'
+  - 'Given a nested local function definition inside a body, when evaluated, then the inner function is callable within the body and not outside it.'
+  - 'Given an error inside a multi-line body such as a division by zero, when evaluated, then `Error[division-by-zero]` reports the in-function line and the call site.'
+scope: |
+  Extend the Calc.Core Parser body rule (body = INDENT { stmt } expr DEDENT) to consume the INDENT/DEDENT tokens from P1-019, building a block-bodied FunctionValue. The Evaluator runs body statements in a child scope (local lets and nested functions do not leak), returning the last expression. Error reporting threads the call site into runtime errors raised inside the body (per §13's in-function/called-at message). This completes the functions capability.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (multi-line body + scope isolation)
+complexity: high
+estimated_effort: "6-12 hours"

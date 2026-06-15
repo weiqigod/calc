@@ -1,0 +1,31 @@
+id: P1-008
+title: "Logical operators && || ! with short-circuit"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-007
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "true && false"` prints `false`.
+  - `dotnet run --project src/Calc.Cli -- -e "1 < 2 && 2 < 3"` prints `true`.
+  - `dotnet run --project src/Calc.Cli -- -e "!(3 > 5)"` prints `true`.
+behaviors:
+  - 'Given `true && false`, `true || false`, and `!true`, when evaluated, then they print `false`, `true`, `false` respectively.'
+  - 'Given `1 < 2 && 2 < 3`, when evaluated, then it prints `true` (the idiomatic replacement for a chained comparison).'
+  - 'Given `false && (1 / 0 == 0)`, when evaluated, then it prints `false` (`&&` short-circuits and the division by zero is never evaluated).'
+  - 'Given `true || (1 / 0 == 0)`, when evaluated, then it prints `true` (`||` short-circuits).'
+  - 'Given `1 && true` where the left operand is not a boolean, when evaluated, then `Error[type]` is raised.'
+  - 'Given `!5`, when evaluated, then `Error[type]` is raised (`!` requires a boolean operand).'
+  - 'Given `true || false && false`, when evaluated, then it prints `true` (`&&` binds tighter than `||`).'
+scope: |
+  Add `&&` (logical-and level), `||` (logical-or level), and prefix `!` parselets to Calc.Core/Parser, with short-circuit evaluation in the Evaluator. Operands must be a BooleanValue or ErrorKind.Type is raised. The prefix `!` parselet shares the unary slot with `-`. No new value types.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (short-circuit avoids division by zero)
+complexity: low
+estimated_effort: "2-3 hours"

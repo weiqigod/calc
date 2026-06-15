@@ -1,0 +1,32 @@
+id: P1-007
+title: "Comparison and equality operators (== != < <= > >=)"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+# note: the BooleanValue type and true/false literals are introduced in P1-006; this
+# slice adds the comparison/equality parselets that produce booleans.
+dependencies:
+  - P1-006
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "3 < 5"` prints `true`.
+  - `dotnet run --project src/Calc.Cli -- -e "2 == 2"` prints `true`.
+  - `dotnet run --project src/Calc.Cli -- -e "1 < 2 < 3"` prints `Error[type]` and exits 3.
+behaviors:
+  - 'Given `3 < 5`, `5 <= 5`, `5 > 3`, `5 >= 6`, when evaluated, then they print `true`, `true`, `true`, `false` respectively.'
+  - 'Given `2 == 2` and `2 != 3`, when evaluated, then they print `true` and `true`.'
+  - 'Given `if 3 < 5 then 1 else 0`, when evaluated, then it prints `1` (comparisons feed conditions).'
+  - 'Given `1 < 2 < 3` (chained comparison), when evaluated, then it parses as `(1 < 2) < 3` and raises `Error[type]` because a boolean is compared to a number (chaining is unsupported in v1).'
+  - 'Given `2 < 3 == true`, when evaluated, then it prints `true` (comparison binds tighter than equality).'
+  - 'Given `5 == 5.0`, when evaluated, then it prints `true` (an integer and a float compare by value).'
+scope: |
+  Add the equality (`== !=`) and comparison (`< <= > >=`) parselets at the equality and comparison precedence levels (both left-associative) to Calc.Core/Parser. The Evaluator compares numeric values with decimal semantics and produces a BooleanValue; comparing a boolean against a number raises ErrorKind.Type. This intentionally produces the `(1<x)<10`-style type error documented for comparison chaining.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (comparison result + chaining type error)
+complexity: medium
+estimated_effort: "3-6 hours"

@@ -1,0 +1,28 @@
+id: P1-005
+title: "ans holds the last bare-expression result"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-004
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "2 + 3; ans * 10"` prints `5` then `50`.
+  - `dotnet run --project src/Calc.Cli -- -e "ans"` prints `Error[undefined]` and exits 3.
+behaviors:
+  - 'Given `2 + 3; ans * 10`, when evaluated, then it prints `5` then `50` (`ans` is the previous bare-expression result).'
+  - 'Given `let x = 7; ans` where no bare expression preceded, when evaluated, then `Error[undefined]` is raised because `let` bindings do not update `ans`.'
+  - 'Given `ans` as the very first statement, when evaluated, then `Error[undefined]` is raised and the process exits 3.'
+  - 'Given `2+2; 3+3; ans`, when evaluated, then the final line prints `6` (`ans` tracks the most recent bare expression, sequentially).'
+  - 'Given `let ans = 5`, when evaluated, then `Error[reserved-word]` is raised (`ans` cannot be rebound by the user).'
+scope: |
+  Extend the Evaluator statement loop in Calc.Core so that evaluating a bare expression updates a reserved `ans` slot, while `let` bindings do not. `ans` resolves through normal identifier lookup but is sourced from this slot. Add the minimal ErrorKind.ReservedWord guard for `ans` specifically (full reserved-word enforcement lands in P1-021). `ans` is undefined until the first bare expression evaluates.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (ans across statements)
+complexity: low
+estimated_effort: "1-3 hours"

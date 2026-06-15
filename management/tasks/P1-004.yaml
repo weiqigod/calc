@@ -1,0 +1,30 @@
+id: P1-004
+title: "let bindings (immutable, shadowing) with an environment/scope"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-003
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "let x = 5; x ^ 2"` prints `25`.
+  - `dotnet run --project src/Calc.Cli -- -e "let x = 1; let x = 100; x"` prints `100`.
+  - `dotnet run --project src/Calc.Cli -- -e "y"` prints `Error[undefined]` and exits 3.
+behaviors:
+  - 'Given `let x = 5; x ^ 2`, when evaluated, then it prints `25` and the `let` line itself prints nothing.'
+  - 'Given `let x = 1; let x = 100; x`, when evaluated, then it prints `100` (a later `let` shadows the earlier binding).'
+  - 'Given `let a = 2; let b = a + 3; b`, when evaluated, then it prints `5` (a binding may reference earlier bindings).'
+  - 'Given an expression referencing an unbound name such as `y`, when evaluated, then `Error[undefined]` naming the variable is printed to stderr and the process exits 3.'
+  - 'Given `let x = 1; let x = x + 1; x`, when evaluated, then it prints `2` (the RHS sees the prior binding before shadowing).'
+  - 'Given `let m = 3; m`, when evaluated, then it prints `3` (user bindings resolve through the environment before constants are introduced in a later slice).'
+scope: |
+  Add the Environment/scope abstraction to Calc.Core (immutable persistent map of name -> CalcValue, with shadowing modelled as a new binding rather than mutation) and a LetBinding AST node plus parser rule (letbind = 'let' ident '=' expr) for single-line value bindings (no function params yet). The Evaluator threads the environment through statement evaluation; bindings are silent in text output. Introduce ErrorKind.Undefined for unbound identifier lookups. This environment is the substrate functions, ans, the REPL, and :undo build on.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (binding + undefined-name exit code)
+complexity: medium
+estimated_effort: "3-6 hours"

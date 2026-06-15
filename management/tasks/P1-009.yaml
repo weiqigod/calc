@@ -1,0 +1,32 @@
+id: P1-009
+title: "Constants (pi/tau/e/phi) + function application with core unary math builtins"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-006
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "pi"` prints `3.14159265359`.
+  - `dotnet run --project src/Calc.Cli -- -e "sqrt 49"` prints `7`.
+  - `dotnet run --project src/Calc.Cli -- -e "abs -42"` prints `42`.
+behaviors:
+  - 'Given `pi`, `tau`, `e`, `phi`, when evaluated at default precision 12, then they print `3.14159265359`, `6.28318530718`, `2.71828182846`, `1.61803398875` respectively.'
+  - 'Given `sqrt 49`, when evaluated, then it prints `7` (function application is space-separated and binds tighter than `*`).'
+  - 'Given `sqrt(49)` and `sqrt (49)`, when evaluated, then both print `7` (parenthesised and space-separated application are equivalent).'
+  - 'Given `sqrt 49 * 2`, when evaluated, then it prints `14` (application binds tighter than `*`, so it is `(sqrt 49) * 2`).'
+  - 'Given `abs -42`, when evaluated, then it prints `42`, and `floor 3.7` prints `3`, `ceil 3.2` prints `4`, `cbrt 27` prints `3`, `sign -5` prints `-1`, `sign 0` prints `0`.'
+  - 'Given `floor -2.3` and `ceil -2.7`, when evaluated, then they print `-3` and `-2` (rounding toward negative/positive infinity).'
+  - 'Given `sqrt -1` in default mode, when evaluated, then `Error[domain]` is raised until complex promotion lands in P1-014.'
+  - 'Given an unknown name in application position such as `frobnicate 3`, when evaluated, then `Error[undefined]` naming the function is raised and the process exits 3.'
+scope: |
+  Add a function-application parselet (tightest precedence, left-associative) to Calc.Core/Parser supporting both space-separated and parenthesised argument forms, and a Functions builtin-registry namespace with a dispatch mechanism keyed by name and arity. Seed constants (pi tau e phi as decimal literals) and the unary real-domain builtins sqrt cbrt abs sign floor ceil. Introduce ErrorKind.Domain for out-of-domain inputs (e.g. sqrt of a negative in default mode pre-complex). abs handles real values here; complex magnitude lands with P1-014.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (builtin application + undefined-function exit code)
+complexity: high
+estimated_effort: "6-12 hours"

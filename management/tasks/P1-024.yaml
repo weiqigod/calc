@@ -1,0 +1,31 @@
+id: P1-024
+title: "REPL commands :quit, :help, :vars, :clear, :undo"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-022
+  - P1-018
+observable: |
+  - `printf 'let g = 5\n:vars\n:quit\n' | dotnet run --project src/Calc.Cli -- --repl` lists `g = 5`.
+  - `printf 'let x = 1\n:clear\nx\n:quit\n' | dotnet run --project src/Calc.Cli -- --repl` shows `Error[undefined]` for `x` after :clear.
+behaviors:
+  - 'Given `:quit`, when entered, then the REPL exits with code 0.'
+  - 'Given `:help`, when entered, then a help listing of available commands and the current feature surface is printed.'
+  - 'Given session bindings `let g = 5` and `let h x = x + 1` then `:vars`, when entered, then it prints `g = 5` and `h = function (1 param)` in the documented format.'
+  - 'Given `:clear` after bindings exist, when entered, then all user bindings are removed and `ans` becomes undefined (referencing a cleared name raises `Error[undefined]`).'
+  - 'Given `let x = 1` then `let x = 2` then `:undo`, when entered, then the shadowed value is restored so `x` prints `1`.'
+  - 'Given `let y = 9` then `:undo`, when entered, then `y` becomes unbound (referencing it raises `Error[undefined]`).'
+  - 'Given an unknown command `:bogus`, when entered, then an error is printed and the REPL continues.'
+scope: |
+  Add a command dispatcher to Calc.Repl for `:quit :help :vars :clear :undo`. `:vars` renders name/value-summary/arity per §9's format; functions show "function (N param)". `:undo` reverts the last statement using an undo stack over the session environment (unbind or restore the shadowed value). `:clear` resets user bindings and `ans`. `:help` reflects the current feature set. Unknown commands print an error without exiting.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - REPL :help text lists the new commands
+  - Integration test exercises the real binary via scripted :vars/:clear/:undo sessions
+complexity: medium
+estimated_effort: "3-6 hours"

@@ -1,0 +1,30 @@
+id: P1-012
+title: "factorial, nCr, nPr with domain/overflow handling"
+status: backlog
+priority: 3
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-009
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "factorial 5"` prints `120`.
+  - `dotnet run --project src/Calc.Cli -- -e "nCr 10 3"` prints `120`.
+  - `dotnet run --project src/Calc.Cli -- -e "factorial -1"` prints `Error[domain]` and exits 3.
+behaviors:
+  - 'Given `factorial 5`, when evaluated, then it prints `120`, and `factorial 0` prints `1`.'
+  - 'Given `nCr 10 3` and `nPr 10 3`, when evaluated, then they print `120` and `720`.'
+  - 'Given `factorial -1`, when evaluated, then `Error[domain]` stating factorial requires a non-negative integer is raised and the process exits 3.'
+  - 'Given `factorial 3.5`, when evaluated, then `Error[domain]` is raised (factorial requires an integer).'
+  - 'Given `nCr 3 5` where r > n, when evaluated, then it prints `0` (no combinations) per the chosen convention, and `nPr 3 5` prints `0`.'
+  - 'Given a factorial large enough to exceed decimal range such as `factorial 1000`, when evaluated, then `Error[overflow]` is raised.'
+scope: |
+  Add factorial nCr nPr to the Calc.Core Functions registry. Inputs must be non-negative integers (ErrorKind.Domain otherwise); results that exceed the decimal representable range raise ErrorKind.Overflow. Reuse the integer-overflow-to-float promotion path where the result still fits a float, consistent with the numeric edge-case slice (P1-016).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (factorial value + domain error)
+complexity: low
+estimated_effort: "2-3 hours"

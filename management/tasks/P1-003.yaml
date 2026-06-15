@@ -1,0 +1,30 @@
+id: P1-003
+title: "Statement separators (semicolons + newlines); last statement is the result"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-002
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "1 + 1; 2 + 2; 3 + 3"` prints `2`, `4`, `6` (one per line).
+  - `dotnet run --project src/Calc.Cli -- -e "2+2;"` prints `4` (trailing separator tolerated).
+  - `dotnet run --project src/Calc.Cli -- -e "5 # comment"` prints `5` (trailing comment stripped).
+behaviors:
+  - 'Given `1 + 1; 2 + 2; 3 + 3`, when evaluated, then each bare expression''s value is printed on its own line ending with `6`.'
+  - 'Given a program containing a newline as separator (`2+2\n3+3`), when evaluated, then both results print, one per line.'
+  - 'Given `2+2;` with a trailing semicolon, when evaluated, then it prints `4` and the empty trailing statement is ignored.'
+  - 'Given `;;2+2;;` with redundant separators, when evaluated, then it prints `4` and the empty statements are ignored.'
+  - 'Given a program with a `# comment` to end of line, when evaluated, then the comment is stripped and the remaining expression is evaluated.'
+  - 'Given a statement that is only a comment, when evaluated, then nothing is printed and the process exits 0.'
+scope: |
+  Add newline and `;` separator tokens plus single-line `#` comment handling to the Calc.Core Lexer. Extend the Parser program rule (program = { stmt [separator] }) so a program is a sequence of statements; the Evaluator evaluates each in order and the Cli text formatter prints one result line per bare expression (empty statements produce no output). This establishes the statement loop that later let/if/function slices plug into.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for any new spec example in this slice
+  - Integration test exercises the real binary (multi-statement program)
+complexity: low
+estimated_effort: "2-3 hours"

@@ -1,0 +1,33 @@
+id: P1-001
+title: "Solution scaffold + additive/multiplicative arithmetic via calc -e"
+status: backlog
+priority: 1
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies: []
+observable: |
+  - `dotnet build` produces the solution with no warnings.
+  - `dotnet run --project src/Calc.Cli -- -e "2 + 3 * 4"` prints `14`.
+  - `dotnet run --project src/Calc.Cli -- -e "(2 + 3) * 4"` prints `20`.
+  - `dotnet run --project src/Calc.Cli -- -e "10 - 2 - 3"` prints `5`.
+behaviors:
+  - 'Given the solution does not exist, when `dotnet build` is run on src/Calc.Core, src/Calc.IO, src/Calc.Repl, src/Calc.Cli plus their test projects, then the build succeeds with no warnings and the one-way dependency Calc.Cli -> Calc.Repl -> Calc.IO -> Calc.Core holds.'
+  - 'Given the expression `2 + 3`, when evaluated via `calc -e`, then it prints `5` and exits 0.'
+  - 'Given `2 + 3 * 4`, when evaluated, then it prints `14` (multiplication binds tighter than addition).'
+  - 'Given `(2 + 3) * 4`, when evaluated, then it prints `20` (parentheses override precedence).'
+  - 'Given `10 - 2 - 3`, when evaluated, then it prints `5` (`-` is left-associative).'
+  - 'Given `20 / 5 / 2`, when evaluated, then it prints `2` (`/` is left-associative) and `5 / 2` prints `2.5` (division always yields a float).'
+  - 'Given an empty `-e` string, when evaluated, then nothing is printed and the process exits 0.'
+  - 'Given a malformed expression such as `2 +`, when evaluated, then `Error[parse]` is printed to stderr with a line/column span and the process exits 2.'
+scope: |
+  Create the .NET 9 solution and the four projects (Calc.Core, Calc.IO, Calc.Repl, Calc.Cli) plus xUnit test projects, enforcing the one-way dependency flow. In Calc.Core build the initial Lexer (number, `+ - * /`, `(`, `)` tokens with source spans), a Pratt parser scaffold (Parser binding-power table for additive/multiplicative levels and grouping), the Ast node types, the CalcValue DU root with ScalarValue (decimal) and IntegerValue, the CalcError/ErrorKind types (Parse only at this slice), and a tree-walking Evaluator for `+ - * /`. Wire Calc.Cli to dispatch `-e` to the evaluator and format the result via a minimal text formatter, mapping parse failures to exit code 2.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Help text advertises the -e flag
+  - Golden test added for each spec example in this slice
+  - Integration test exercises the real binary for -e output and the parse-error exit code
+complexity: high
+estimated_effort: "6-12 hours"

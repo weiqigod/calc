@@ -1,0 +1,30 @@
+id: P1-023
+title: "REPL multiline continuation for incomplete input"
+status: backlog
+priority: 2
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-022
+  - P1-020
+observable: |
+  - `printf 'let f x =\n    x * 2\n\nf 5\n' | dotnet run --project src/Calc.Cli -- --repl` prints `10`.
+  - `printf '(1 +\n2)\n' | dotnet run --project src/Calc.Cli -- --repl` prints `3`.
+behaviors:
+  - 'Given a line ending with an unclosed `(`, when entered at the REPL, then the `....>` continuation prompt is shown until the parentheses balance.'
+  - 'Given a `let f x =` line (multi-line function header), when entered, then continuation is triggered and the indented body lines are collected until a blank line at the outer level ends input.'
+  - 'Given an `if cond then x` line with no `else`, when entered, then continuation is triggered until the `else` branch is provided.'
+  - 'Given a line ending in a trailing operator such as `2 +`, when entered, then continuation is triggered.'
+  - 'Given a trailing backslash on an otherwise complete line, when entered, then continuation is forced onto the next line.'
+  - 'Given an empty line at the `....>` continuation prompt, when entered, then the multiline input is cancelled and the main prompt returns.'
+scope: |
+  Add incompleteness detection to the Calc.Repl input layer: detect unclosed `(`/`[`, a trailing `=` on a `let`, an `if` without `else`, and trailing operators, switching to the `....>` continuation prompt. Support explicit backslash continuation and empty-line cancel. Accumulated multiline input is parsed/evaluated as one unit (reusing the multi-line body parsing from P1-020) and stored as a single history entry.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - REPL help text documents continuation and cancel behavior
+  - Integration test exercises the real binary via a scripted multiline --repl session
+complexity: medium
+estimated_effort: "3-6 hours"

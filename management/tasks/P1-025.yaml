@@ -1,0 +1,30 @@
+id: P1-025
+title: "REPL :type and :info inspection commands"
+status: backlog
+priority: 3
+created: 2026-06-13
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-024
+observable: |
+  - `printf 'let x = 5\n:type x\n:quit\n' | dotnet run --project src/Calc.Cli -- --repl` prints a scalar type line for `x`.
+  - `printf ':info atan2\n:quit\n' | dotnet run --project src/Calc.Cli -- --repl` prints atan2's arity and description.
+behaviors:
+  - 'Given `let x = 5` then `:type x`, when entered, then it prints the type of `x` as a scalar (e.g. `x : scalar`).'
+  - 'Given `:type 3 < 5`, when entered, then it prints that the expression''s type is boolean.'
+  - 'Given `:type "hi"`, when entered, then it prints that the type is string.'
+  - 'Given `:info atan2`, when entered, then it prints `atan2 : built-in function, arity: 2` followed by its description.'
+  - 'Given `:info sqrt`, when entered, then it prints sqrt''s arity (1) and description.'
+  - 'Given `:info notafunction`, when entered, then a `not a built-in` message is printed and the REPL continues.'
+  - 'Given `:type undefinedName`, when entered, then `Error[undefined]` is printed and the REPL continues.'
+scope: |
+  Add `:type EXPR` and `:info NAME` to the Calc.Repl command dispatcher. `:type` evaluates (or type-checks) the expression and reports its type — in P1, scalar/integer/boolean/complex/string/NaN and function arity (units/shape come in later phases). `:info` looks up a built-in in the Calc.Core Functions registry and prints its arity and a description string (registry entries must carry descriptions). Unknown names produce a non-fatal message.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - REPL :help text lists :type and :info
+  - Integration test exercises the real binary via scripted :type/:info sessions
+complexity: medium
+estimated_effort: "3-6 hours"
