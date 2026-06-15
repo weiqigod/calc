@@ -41,6 +41,12 @@ check "precedence: 2 * 3 + 1"    "7"   "$(run -e '2 * 3 + 1' | tr -d '[:space:]'
 check "separators: 1+1; 2+2; 3+3" "2 4 6" "$(run -e '1 + 1; 2 + 2; 3 + 3' | tr '\n' ' ' | sed 's/ *$//')"
 check "ans: 2 + 3; ans * 10"     "5 50" "$(run -e '2 + 3; ans * 10' | tr '\n' ' ' | sed 's/ *$//')"
 
+# P1-022: --repl piped sessions
+check "repl: piped 2+3 then ans*10 contains 50" "true" \
+  "$(printf '2 + 3\nans * 10\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '50' && echo 'true' || echo 'false')"
+check "repl: let binding persists across lines" "true" \
+  "$(printf 'let x = 5\nx ^ 2\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '25' && echo 'true' || echo 'false')"
+
 if [ "${fail}" -ne 0 ]; then
   echo "smoke: FAIL"
   exit 1
