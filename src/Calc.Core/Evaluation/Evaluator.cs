@@ -37,6 +37,10 @@ public sealed class Evaluator
         NumberLiteral n => n.IsInteger ? new IntegerValue((long)n.Value) : new ScalarValue(n.Value),
         UnaryOp u => EvaluateUnary(u),
         BinaryOp b => EvaluateBinary(b),
+        // Program is a container node, not a value-producing expression. It must
+        // be evaluated via EvaluateProgram, never passed to Evaluate directly.
+        Ast.Program => throw new InvalidOperationException(
+            "Program node must be evaluated via EvaluateProgram, not Evaluate"),
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
     };
 
