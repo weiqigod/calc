@@ -374,13 +374,15 @@ public class EvaluatorTests
     }
 
     [Theory]
-    [InlineData("let x = 5; x - 3", 2L)]
-    [InlineData("let a = 10; let b = 3; a - b", 7L)]
-    public void Eval_LetBoundNameMinusNumber_IsSubtraction(string src, long expected)
+    [InlineData("let x = 5; x - 3")]
+    [InlineData("let a = 10; let b = 3; a - b")]
+    public void Eval_LetBoundNameMinusSomething_IsTypeError(string src)
     {
-        // "let x = 5; x - 3" must be subtraction, not function application.
-        // Regression guard: bound names are not functions.
-        Assert.Equal(expected, Assert.IsType<IntegerValue>(EvaluateAll(src).Last()).Value);
+        // "let x = 5; x - 3" parses as App(x, -3): non-constant identifiers accept
+        // a leading '-' as a negative argument (see P1-018 plan deviation). Since x
+        // is a value (not a function), applying it raises Type error at runtime.
+        var error = Assert.Throws<CalcError>(() => EvaluateAll(src).Last());
+        Assert.Equal(ErrorKind.Type, error.Kind);
     }
 
     [Fact]

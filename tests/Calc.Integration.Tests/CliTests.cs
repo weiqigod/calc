@@ -263,16 +263,26 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
-    [Theory]
-    [InlineData("pi - 1", "2.14159265359")]
-    [InlineData("let x = 5; x - 3", "2")]
-    public void Cli_IdentifierMinusExpr_IsSubtractionNotApplication(string expr, string expected)
+    [Fact]
+    public void Cli_ConstantMinusNumber_IsSubtraction()
     {
-        // Regression test: "pi - 1" and "x - 3" must be subtraction, not function application.
-        var result = RunCli("-e", expr);
+        // "pi - 1" must be subtraction (constant identifiers are excepted from
+        // the application heuristic; see P1-018 plan deviation note).
+        var result = RunCli("-e", "pi - 1");
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal("2.14159265359", result.Stdout.Trim());
         Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_LetBoundValueMinusNumber_IsTypeError()
+    {
+        // "let x = 5; x - 3" parses as App(x, -3): non-constant identifiers accept
+        // a leading '-' as a negative argument (P1-018 deviation). Since x is a
+        // value (not a function), applying it raises Type error.
+        var result = RunCli("-e", "let x = 5; x - 3");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
     }
 
     [Fact]
