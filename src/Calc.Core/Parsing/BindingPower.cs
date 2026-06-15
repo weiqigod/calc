@@ -11,7 +11,7 @@ namespace Calc.Core.Parsing;
 /// renumbering the existing ones.
 /// </para>
 /// </summary>
-public static class BindingPower
+internal static class BindingPower
 {
     /// <summary><c>+</c> and <c>-</c> (left-associative).</summary>
     public static readonly (int L, int R) Additive = (16, 17);
