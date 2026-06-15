@@ -9,7 +9,9 @@ namespace Calc.Core.Evaluation;
 /// <summary>
 /// Walks an expression tree and computes its <see cref="CalcValue"/>. Integer
 /// operands stay integer-typed for <c>+ - *</c> (falling back to a decimal scalar
-/// on overflow); division always yields a <see cref="ScalarValue"/>.
+/// on overflow); division always yields a <see cref="ScalarValue"/>. Relational
+/// operators (<c>== != &lt; &lt;= &gt; &gt;=</c>) always yield a
+/// <see cref="BooleanValue"/>.
 /// </summary>
 public sealed class Evaluator
 {

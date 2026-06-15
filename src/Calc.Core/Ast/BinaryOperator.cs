@@ -1,6 +1,9 @@
 namespace Calc.Core.Ast;
 
-/// <summary>The binary arithmetic operators supported in this slice.</summary>
+/// <summary>
+/// The binary operators supported by the evaluator: arithmetic
+/// (<c>+ - * / ^ %</c>) and relational (<c>== != &lt; &lt;= &gt; &gt;=</c>).
+/// </summary>
 public enum BinaryOperator
 {
     /// <summary>Addition (<c>+</c>).</summary>
