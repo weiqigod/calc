@@ -1,6 +1,6 @@
 id: P1-006
 title: "if/then/else conditional expressions (with minimal true/false literals)"
-status: backlog
+status: in_progress
 priority: 1
 created: 2026-06-13
 phase: "P1: Core Calculator"
