@@ -1,0 +1,48 @@
+using System.Globalization;
+using Calc.Core.Ast;
+using Calc.Core.Evaluation;
+using Calc.Core.Lexing;
+using Calc.Core.Parsing;
+using Calc.Core.Types;
+
+namespace Calc.Core.Tests;
+
+public class EvaluatorTests
+{
+    [Theory]
+    [InlineData("2 + 3", 5L)]
+    [InlineData("2 + 3 * 4", 14L)]
+    [InlineData("(2 + 3) * 4", 20L)]
+    [InlineData("10 - 2 - 3", 5L)]
+    public void Eval_IntegerArithmetic_ReturnsIntegerValue(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(Evaluate(src));
+
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Theory]
+    [InlineData("5 / 2", "2.5")]
+    [InlineData("20 / 5 / 2", "2")]
+    public void Eval_Division_ReturnsScalarValue(string src, string expectedDecimal)
+    {
+        var value = Assert.IsType<ScalarValue>(Evaluate(src));
+
+        Assert.Equal(decimal.Parse(expectedDecimal, CultureInfo.InvariantCulture), value.Value);
+    }
+
+    [Fact]
+    public void Eval_IntegerOverflow_PromotesToScalar()
+    {
+        var value = Assert.IsType<ScalarValue>(Evaluate($"{long.MaxValue} + 1"));
+
+        Assert.Equal((decimal)long.MaxValue + 1m, value.Value);
+    }
+
+    private static CalcValue Evaluate(string source)
+    {
+        var tokens = new Lexer(source).Tokenize();
+        Expr ast = new Parser(tokens).ParseProgram();
+        return new Evaluator().Evaluate(ast);
+    }
+}
