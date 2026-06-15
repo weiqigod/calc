@@ -18,7 +18,7 @@ public sealed class HistoryFile : IHistorySink
     public HistoryFile(string path) => _path = path;
 
     /// <summary>The resolved history file path.</summary>
-    public string Path => _path;
+    internal string Path => _path;
 
     /// <summary>Resolves <c>$XDG_STATE_HOME/calc/history</c> with the XDG fallback.</summary>
     public static string ResolvePath()
