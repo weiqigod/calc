@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Entry point only. Produces the single `calc` binary.
+       References Calc.Repl, completing Cli -> Repl -> IO -> Core. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>calc</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Calc.Repl\Calc.Repl.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Pure computation core: lexer, parser, AST, values, evaluation, errors.
+       Has ZERO I/O, console, or filesystem dependencies (CLAUDE.md). -->
+
+</Project>

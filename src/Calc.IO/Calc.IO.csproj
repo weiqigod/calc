@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- CSV/JSON/script loading. Placeholder this slice; depends only on Core. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Calc.Core\Calc.Core.csproj" />
+  </ItemGroup>
+
+</Project>
