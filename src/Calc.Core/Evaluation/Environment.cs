@@ -30,6 +30,21 @@ public sealed record Environment
     public Environment Bind(string name, CalcValue value) =>
         new(_bindings.SetItem(name, value));
 
+    /// <summary>The names currently bound in this environment (for did-you-mean).</summary>
+    public IEnumerable<string> BoundNames => _bindings.Keys;
+
+    /// <summary>
+    /// Tries to resolve a name without throwing. Returns <see langword="true"/> and
+    /// sets <paramref name="value"/> when the name is bound; otherwise returns
+    /// <see langword="false"/> and sets <paramref name="value"/> to
+    /// <see langword="null"/>.
+    /// </summary>
+    /// <param name="name">The name to look up.</param>
+    /// <param name="value">The bound value, or <see langword="null"/> on miss.</param>
+    /// <returns><see langword="true"/> when the name is bound.</returns>
+    public bool TryLookup(string name, out CalcValue? value) =>
+        _bindings.TryGetValue(name, out value);
+
     /// <summary>Resolves a name to its value.</summary>
     /// <param name="name">The name to look up.</param>
     /// <param name="span">The source location, for error reporting.</param>

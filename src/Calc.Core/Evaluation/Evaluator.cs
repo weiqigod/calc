@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
+using Calc.Core.Functions;
 using Calc.Core.Types;
 
 namespace Calc.Core.Evaluation;
@@ -80,9 +81,14 @@ public sealed class Evaluator
     /// <returns>The computed value.</returns>
     public CalcValue Evaluate(Expr expr, Environment env) => expr switch
     {
-        NumberLiteral n => n.IsInteger ? new IntegerValue((long)n.Value) : new ScalarValue(n.Value),
+        NumberLiteral { IsInteger: true } n => new IntegerValue((long)n.Value),
+        // IsFloat: true for decimal-point literals (3.7) → ScalarValue that renders with
+        // a decimal point. IsFloat: false for oversized integer literals (no decimal
+        // point) → prints bare like a regular integer (existing path).
+        NumberLiteral n => new ScalarValue(n.Value, IsFloat: n.IsFloat),
         BooleanLiteral b => new BooleanValue(b.Value),
-        Identifier id => env.Lookup(id.Name, id.Span),
+        Identifier id => ResolveName(id, env),
+        FunctionApplication app => EvaluateApplication(app, env),
         UnaryOp u => EvaluateUnary(u, env),
         BinaryOp b => EvaluateBinary(b, env),
         IfExpr ife => EvaluateIf(ife, env),
@@ -96,6 +102,100 @@ public sealed class Evaluator
             "Program node must be evaluated via EvaluateProgram, not Evaluate"),
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
     };
+
+    // Resolve a bare name: a user binding wins, then a built-in constant, else
+    // undefined. (Builtins are not values here — they are only callable via
+    // FunctionApplication — so a bare `sqrt` is undefined, matching the spec where
+    // functions are applied, not first-class in this slice.)
+    private static CalcValue ResolveName(Identifier id, Environment env)
+    {
+        if (env.TryLookup(id.Name, out var bound) && bound is not null)
+        {
+            return bound;
+        }
+
+        if (Constants.Lookup(id.Name) is { } constant)
+        {
+            return constant;
+        }
+
+        // Build a did-you-mean suggestion over user bindings, constants, and builtins.
+        throw BuildUndefinedError(id.Name, id.Span, env);
+    }
+
+    private CalcValue EvaluateApplication(FunctionApplication app, Environment env)
+    {
+        // The callee must be an identifier naming a built-in function in this slice.
+        // (The parser only creates FunctionApplication when the callee is an Identifier,
+        // but guard defensively here for future callee forms.)
+        if (app.Callee is not Identifier callee)
+        {
+            throw new CalcError(
+                ErrorKind.Type, app.CalleeSpan,
+                "this value is not a function and cannot be applied");
+        }
+
+        if (!BuiltinFunctions.IsBuiltin(callee.Name))
+        {
+            // A bound identifier used in function position, or an unknown name.
+            throw BuildUndefinedError(callee.Name, app.CalleeSpan, env);
+        }
+
+        var argument = Evaluate(app.Argument, env);
+        return BuiltinFunctions.Apply(callee.Name, argument, app.CalleeSpan);
+    }
+
+    // Build an Undefined CalcError for a name that is neither a user binding, a
+    // constant, nor a builtin. The did-you-mean suggestion spans all three namespaces.
+    private static CalcError BuildUndefinedError(string name, SourceSpan span, Environment env)
+    {
+        var candidates = env.BoundNames
+            .Concat(Constants.Names)
+            .Concat(BuiltinFunctions.Names);
+
+        string? best = null;
+        var bestDist = int.MaxValue;
+        foreach (var candidate in candidates)
+        {
+            var dist = Levenshtein(name, candidate);
+            if (dist <= 2 && dist < bestDist)
+            {
+                best = candidate;
+                bestDist = dist;
+            }
+        }
+
+        return new CalcError(
+            ErrorKind.Undefined,
+            span,
+            $"undefined name '{name}'",
+            hint: best is null ? null : $"did you mean '{best}'?",
+            suggestion: best);
+    }
+
+    // Standard iterative two-row Levenshtein distance (mirrored from Environment).
+    private static int Levenshtein(string a, string b)
+    {
+        if (a.Length == 0) return b.Length;
+        if (b.Length == 0) return a.Length;
+
+        var prev = new int[b.Length + 1];
+        var curr = new int[b.Length + 1];
+        for (var j = 0; j <= b.Length; j++) prev[j] = j;
+        for (var i = 1; i <= a.Length; i++)
+        {
+            curr[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var substitution = a[i - 1] == b[j - 1] ? 0 : 1;
+                curr[j] = Math.Min(Math.Min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + substitution);
+            }
+
+            (prev, curr) = (curr, prev);
+        }
+
+        return prev[b.Length];
+    }
 
     // Evaluate the condition (which must be a boolean), then evaluate and return
     // ONLY the chosen branch — the untaken branch is never evaluated, so

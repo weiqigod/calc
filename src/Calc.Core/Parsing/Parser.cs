@@ -145,10 +145,13 @@ public sealed class Parser
                 Advance();
 
                 // The lexer attaches a boxed long, or a decimal for a literal too
-                // large for long (kept as a non-integer scalar to match overflow promotion).
+                // large for long (overflow integer) or containing a decimal point
+                // (float literal, e.g. 3.7). The lexeme tells us which case applies.
                 return token.Value switch
                 {
                     long l => new NumberLiteral(l, IsInteger: true) { Span = token.Span },
+                    decimal d when token.Lexeme.Contains('.') =>
+                        new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
                 };
