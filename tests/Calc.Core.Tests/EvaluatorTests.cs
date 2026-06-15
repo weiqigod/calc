@@ -184,6 +184,56 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Undefined, error.Kind);
     }
 
+    [Fact]
+    public void EvaluateProgram_AnsHoldsPreviousBareResult()
+    {
+        // 2 + 3 -> 5 (and ans=5); ans * 10 -> 50
+        var values = EvaluateAll("2 + 3; ans * 10");
+        Assert.Equal(2, values.Length);
+        Assert.Equal(5L, Assert.IsType<IntegerValue>(values[0]).Value);
+        Assert.Equal(50L, Assert.IsType<IntegerValue>(values[1]).Value);
+    }
+
+    [Fact]
+    public void EvaluateProgram_AnsTracksMostRecentBareExpression()
+    {
+        // 2+2 -> 4 (ans=4); 3+3 -> 6 (ans=6); ans -> 6
+        var values = EvaluateAll("2+2; 3+3; ans");
+        Assert.Equal(3, values.Length);
+        Assert.Equal(6L, Assert.IsType<IntegerValue>(values[2]).Value);
+    }
+
+    [Fact]
+    public void EvaluateProgram_LetDoesNotUpdateAns_ThrowsUndefined()
+    {
+        // `let` does not set ans; referencing ans with no prior bare expr is undefined.
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let x = 7; ans"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+    }
+
+    [Fact]
+    public void EvaluateProgram_AnsAsFirstStatement_ThrowsUndefined()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("ans"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+    }
+
+    [Fact]
+    public void EvaluateProgram_LetRebindingAns_ThrowsReservedWord()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let ans = 5"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+    }
+
+    [Fact]
+    public void EvaluateProgram_AnsCarriesScalarResult()
+    {
+        // ans must carry a non-integer result too: 5/2 -> 2.5 (float), ans + ans -> 5.0
+        var values = EvaluateAll("5 / 2; ans + ans");
+        Assert.Equal(2, values.Length);
+        Assert.Equal(5m, Assert.IsType<ScalarValue>(values[1]).Value);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
