@@ -166,15 +166,13 @@ public sealed class Parser
 
         var returnExpr = ParseExpr(0);
 
-        // The post-pass emits DEDENT immediately before the first token of the
-        // line that de-indents, so the stream is:
-        //   … returnExpr NEWLINE(last-body-line) DEDENT <next-top-level-token> …
-        // Consume any trailing newlines so we land on the DEDENT, then consume it.
-        // After Expect(Dedent) the cursor is positioned directly on the first token
-        // of the next top-level statement (no separator between them). ParseProgram
-        // therefore needs to treat a post-DEDENT position as an implicit separator;
-        // that is handled by accepting Dedent in the ParseProgram separator gate and
-        // in SkipSeparators (see deviation note in the plan).
+        // The post-pass emits DEDENT *before* the NEWLINE that ends the last
+        // body line, so the stream is:
+        //   … returnExpr DEDENT NEWLINE(block-closing) <next-top-level-token> …
+        // After Expect(Dedent) the NEWLINE is left in the stream, where
+        // ParseProgram's post-statement separator check picks it up normally.
+        // The `while-Newline` loop here is a safety guard for the EOF-flushed
+        // DEDENT case (no closing NEWLINE when the file ends inside the block).
         while (Current.Kind == TokenKind.Newline)
         {
             Advance();

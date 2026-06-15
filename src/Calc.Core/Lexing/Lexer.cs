@@ -177,23 +177,21 @@ public sealed class Lexer
         var indentStack = new Stack<int>();
         indentStack.Push(0);
         var currentLineNum = 1;
-        var firstTokenEmittedForLine = new HashSet<int>(); // guard against double-emit
+        var lastIndentCheckedLine = 0;           // prevents double-emit for multiple tokens per line
 
-        for (var i = 0; i < tokens.Count; i++)
+        foreach (var token in tokens)
         {
-            var token = tokens[i];
-
             if (token.Kind == TokenKind.Newline)
             {
                 // Peek at the next significant (non-blank) line to see if the
                 // indentation will decrease. If so, emit DEDENT(s) BEFORE this
-                // Newline — i.e. insert them into the stream before adding the
-                // Newline. This keeps the Newline in the stream for the parser's
-                // statement-separator check after consuming DEDENT.
-                var nextSignificantDepth = NextSignificantDepth(lineDepths, currentLineNum + 1);
-                if (nextSignificantDepth >= 0 && nextSignificantDepth < indentStack.Peek())
+                // Newline — i.e. insert them before the Newline in the stream.
+                // This keeps the Newline available for ParseProgram's post-statement
+                // separator check after ParseIndentedBody has consumed the DEDENT.
+                var nextDepth = NextSignificantDepth(lineDepths, currentLineNum + 1);
+                if (nextDepth >= 0 && nextDepth < indentStack.Peek())
                 {
-                    EmitDedents(result, indentStack, nextSignificantDepth, token.Span);
+                    EmitDedents(result, indentStack, nextDepth, token.Span);
                 }
 
                 result.Add(token);
@@ -214,25 +212,18 @@ public sealed class Lexer
                 continue;
             }
 
-            // First significant token on its line: check for INDENT or remaining DEDENT.
-            // (DEDENT on de-indent has already been emitted at the preceding NEWLINE,
-            // so here we only need to handle INDENT on deeper lines, and the edge case
-            // where the depth increased without a prior newline — impossible in practice
-            // but guarded for robustness.)
-            var depth = lineDepths[token.Span.Line];
-            if (depth >= 0 && !firstTokenEmittedForLine.Contains(token.Span.Line))
+            // First significant token on a new line: check for INDENT.
+            // (DEDENTs on de-indent are handled at the preceding NEWLINE above;
+            // this branch handles the INDENT case for deeper lines.)
+            var lineNum = token.Span.Line;
+            var depth = lineDepths[lineNum];
+            if (depth > 0 && lineNum != lastIndentCheckedLine)
             {
-                firstTokenEmittedForLine.Add(token.Span.Line);
+                lastIndentCheckedLine = lineNum;
                 if (depth > indentStack.Peek())
                 {
                     indentStack.Push(depth);
                     result.Add(new Token(TokenKind.Indent, string.Empty, token.Span, null));
-                }
-                else if (depth < indentStack.Peek())
-                {
-                    // This case should have been handled at the preceding NEWLINE;
-                    // emit any remaining DEDENTs here defensively.
-                    EmitDedents(result, indentStack, depth, token.Span);
                 }
             }
 
