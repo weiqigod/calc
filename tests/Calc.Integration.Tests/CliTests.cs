@@ -322,6 +322,76 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // --- P1-022: --repl integration tests ---
+
+    [Fact]
+    public void Cli_Repl_PipedSession_EvaluatesAndKeepsAns_Exit0()
+    {
+        var result = RunCliWithStdin("2 + 3\nans * 10\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("5", result.Stdout);
+        Assert.Contains("50", result.Stdout);
+        Assert.Contains("calc(rad, p=12)>", result.Stdout); // prompt-prefixed transcript
+    }
+
+    [Fact]
+    public void Cli_Repl_PipedSession_LetBindingPersists_Exit0()
+    {
+        var result = RunCliWithStdin("let x = 5\nx ^ 2\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("25", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_ErrorContinuesSession_Exit0()
+    {
+        var result = RunCliWithStdin("1 / 0\n1 + 2\n", "--repl");
+        Assert.Equal(0, result.ExitCode);                    // error does not end the session
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
+        Assert.Contains("3", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_EofExitsZero()
+    {
+        var result = RunCliWithStdin("", "--repl");          // immediate EOF
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(
+        string stdin, params string[] args)
+    {
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add(CliDllPath());
+        foreach (var arg in args)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("failed to start the calc process");
+
+        // Write stdin and close it to signal EOF.
+        process.StandardInput.Write(stdin);
+        process.StandardInput.Close();
+
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        if (!process.WaitForExit(milliseconds: 30_000))
+        {
+            process.Kill(entireProcessTree: true);
+            throw new InvalidOperationException("calc --repl did not exit within 30s");
+        }
+
+        return (stdout, stderr, process.ExitCode);
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCli(params string[] args)
     {
         var startInfo = new ProcessStartInfo("dotnet")
