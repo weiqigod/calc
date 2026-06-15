@@ -1,8 +1,10 @@
 id: P1-001
 title: "Solution scaffold + additive/multiplicative arithmetic via calc -e"
-status: backlog
+status: planned
 priority: 1
 created: 2026-06-13
+planned_date: 2026-06-15
+branch: feature/P1-001-scaffold-arithmetic
 phase: "P1: Core Calculator"
 dependencies: []
 observable: |
