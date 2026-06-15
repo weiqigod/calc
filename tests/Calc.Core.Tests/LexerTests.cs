@@ -293,8 +293,8 @@ public class LexerTests
     {
         // Two lines at the SAME deeper level → exactly one INDENT and one DEDENT.
         var kinds = Kinds("let f x =\n    let y = x*2\n    y + 1\nf 5");
-        Assert.Single(kinds.Where(k => k == TokenKind.Indent));
-        Assert.Single(kinds.Where(k => k == TokenKind.Dedent));
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Indent));
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Dedent));
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public class LexerTests
     {
         // behavior 3: a blank line does not close the block.
         var kinds = Kinds("let f x =\n    let y = x*2\n\n    y + 1\nf 5");
-        Assert.Single(kinds.Where(k => k == TokenKind.Dedent)); // only the real block close
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Dedent)); // only the real block close
     }
 
     [Fact]
@@ -319,8 +319,8 @@ public class LexerTests
     {
         // behavior 4: a comment-only deeper line is logical-blank.
         var kinds = Kinds("let f x =\n    # note\n    y\nf 5");
-        Assert.Single(kinds.Where(k => k == TokenKind.Indent));
-        Assert.Single(kinds.Where(k => k == TokenKind.Dedent));
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Indent));
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Dedent));
     }
 
     [Fact]

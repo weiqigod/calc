@@ -150,7 +150,133 @@ public sealed class Lexer
         }
 
         tokens.Add(new Token(TokenKind.Eof, string.Empty, new SourceSpan(line, column, 0), null));
-        return tokens;
+        return ApplyIndentation(tokens);
+    }
+
+    // Rewrites the flat token stream into one carrying INDENT/DEDENT around the
+    // existing Newline tokens, mirroring Python's off-side rule. Logical-blank
+    // lines (empty / whitespace-only / comment-only) never move the stack;
+    // a leading run mixing spaces and tabs is a parse error; EOF flushes all
+    // remaining DEDENTs. The pass is a no-op (returns tokens with the same
+    // structure) when no line is indented deeper than its predecessor — so
+    // single-line and ';'/newline-separated programs are unaffected.
+    private IReadOnlyList<Token> ApplyIndentation(IReadOnlyList<Token> tokens)
+    {
+        var lineDepths = ComputeLineDepths();    // depth per 1-based line, -1 for logical-blank
+        var result = new List<Token>(tokens.Count);
+        var indentStack = new Stack<int>();
+        indentStack.Push(0);
+        var atLineStart = true;                  // are we positioned at the first token of a line?
+
+        foreach (var token in tokens)
+        {
+            if (atLineStart && token.Kind is not (TokenKind.Newline or TokenKind.Eof))
+            {
+                var depth = lineDepths[token.Span.Line];
+                if (depth >= 0)                  // skip logical-blank lines entirely
+                {
+                    EmitIndentDelta(result, indentStack, depth, token.Span);
+                }
+
+                atLineStart = false;
+            }
+
+            if (token.Kind == TokenKind.Eof)
+            {
+                // Flush every open block before the terminal Eof.
+                while (indentStack.Peek() > 0)
+                {
+                    indentStack.Pop();
+                    result.Add(new Token(TokenKind.Dedent, string.Empty, token.Span, null));
+                }
+            }
+
+            result.Add(token);
+
+            if (token.Kind == TokenKind.Newline)
+            {
+                atLineStart = true;
+            }
+        }
+
+        return result;
+    }
+
+    // Push an INDENT (depth deeper than the top of the stack) or pop one DEDENT
+    // per level until the stack top matches <paramref name="depth"/>. A depth that
+    // matches no level on the way down is inconsistent indentation.
+    private static void EmitIndentDelta(List<Token> result, Stack<int> indentStack, int depth, SourceSpan span)
+    {
+        var top = indentStack.Peek();
+        if (depth > top)
+        {
+            indentStack.Push(depth);
+            result.Add(new Token(TokenKind.Indent, string.Empty, span, null));
+            return;
+        }
+
+        while (depth < indentStack.Peek())
+        {
+            indentStack.Pop();
+            result.Add(new Token(TokenKind.Dedent, string.Empty, span, null));
+        }
+
+        if (depth != indentStack.Peek())
+        {
+            throw new CalcError(
+                ErrorKind.Parse,
+                new SourceSpan(span.Line, 1, 1),
+                "inconsistent indentation");
+        }
+    }
+
+    // For each 1-based line in the source, the count of leading whitespace
+    // characters before the first significant character, or -1 if the line is
+    // logical-blank (empty, whitespace-only, or comment-only). A leading run that
+    // mixes spaces and tabs raises a parse error.
+    private int[] ComputeLineDepths()
+    {
+        var lines = _source.Split('\n');
+        var depths = new int[lines.Length + 2];  // 1-based; index 0 unused, pad for safety
+        for (var n = 0; n < lines.Length; n++)
+        {
+            depths[n + 1] = LeadingDepth(lines[n].TrimEnd('\r'), n + 1);
+        }
+
+        return depths;
+    }
+
+    // Returns the count of leading whitespace characters on the given line before
+    // the first significant character, or -1 if the line is logical-blank
+    // (empty, all-whitespace, or comment-only). Raises ErrorKind.Parse if the
+    // leading whitespace run mixes spaces and tabs.
+    private static int LeadingDepth(string line, int lineNumber)
+    {
+        var sawSpace = false;
+        var sawTab = false;
+        var i = 0;
+        while (i < line.Length && (line[i] == ' ' || line[i] == '\t'))
+        {
+            sawSpace |= line[i] == ' ';
+            sawTab |= line[i] == '\t';
+            i++;
+        }
+
+        // Logical-blank: nothing left, or the first significant char starts a comment.
+        if (i >= line.Length || line[i] == '#')
+        {
+            return -1;
+        }
+
+        if (sawSpace && sawTab)
+        {
+            throw new CalcError(
+                ErrorKind.Parse,
+                new SourceSpan(lineNumber, 1, 1),
+                "inconsistent indentation (mixed tabs and spaces)");
+        }
+
+        return i;
     }
 
     // Pre-parse a decimal literal (digit '.' digit form). Always stored as decimal
