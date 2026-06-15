@@ -23,6 +23,8 @@ public class LexerTests
     [InlineData("-", TokenKind.Minus)]
     [InlineData("*", TokenKind.Star)]
     [InlineData("/", TokenKind.Slash)]
+    [InlineData("^", TokenKind.Caret)]
+    [InlineData("%", TokenKind.Percent)]
     [InlineData("(", TokenKind.LParen)]
     [InlineData(")", TokenKind.RParen)]
     public void Tokenize_Operator_ProducesExpectedKind(string src, TokenKind kind)
