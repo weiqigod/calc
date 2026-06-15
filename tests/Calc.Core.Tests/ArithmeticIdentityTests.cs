@@ -31,7 +31,7 @@ public class ArithmeticIdentityTests
         Eval(Bin(Bin(Lit(a), BinaryOperator.Add, Lit(b)), BinaryOperator.Add, Lit(c)))
             == Eval(Bin(Lit(a), BinaryOperator.Add, Bin(Lit(b), BinaryOperator.Add, Lit(c))));
 
-    private static CalcValue Eval(Expr expr) => new Evaluator().Evaluate(expr);
+    private static CalcValue Eval(Expr expr) => new Evaluator().Evaluate(expr, CalcEnvironment.Empty);
 
     private static Expr Lit(long value) => new NumberLiteral(value, IsInteger: true);
 

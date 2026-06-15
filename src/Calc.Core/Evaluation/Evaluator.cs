@@ -14,29 +14,59 @@ public sealed class Evaluator
 {
     /// <summary>
     /// Evaluates every statement in a program, in order, and returns one value per
-    /// statement. An empty program yields an empty result.
+    /// evaluable statement. <c>let</c> bindings are silent — they advance the
+    /// environment but produce no output. An empty program yields an empty result.
     /// </summary>
     /// <param name="program">The parsed program.</param>
-    /// <returns>The value of each statement, in source order.</returns>
+    /// <returns>The value of each non-binding statement, in source order.</returns>
     public ImmutableArray<CalcValue> EvaluateProgram(Ast.Program program)
     {
         var results = ImmutableArray.CreateBuilder<CalcValue>(program.Statements.Length);
+        var env = CalcEnvironment.Empty;
         foreach (var statement in program.Statements)
         {
-            results.Add(Evaluate(statement));
+            // A binding advances the environment and produces no output; a bare
+            // expression yields a value carried into the result array.
+            var value = EvaluateStatement(statement, ref env);
+            if (value is not null)
+            {
+                results.Add(value);
+            }
         }
 
         return results.ToImmutable();
     }
 
+    // Evaluates one statement. A let binding mutates the local env reference and
+    // returns null (silent); any other expression returns its value.
+    private CalcValue? EvaluateStatement(Expr statement, ref CalcEnvironment env)
+    {
+        if (statement is LetBinding binding)
+        {
+            // RHS is evaluated in the environment BEFORE the new binding is added,
+            // so `let x = x + 1` sees the prior x (spec/task behaviour).
+            var value = Evaluate(binding.Value, env);
+            env = env.Bind(binding.Name, value);
+            return null;
+        }
+
+        return Evaluate(statement, env);
+    }
+
     /// <summary>Evaluates an expression to a runtime value.</summary>
     /// <param name="expr">The expression to evaluate.</param>
+    /// <param name="env">The current environment for name resolution.</param>
     /// <returns>The computed value.</returns>
-    public CalcValue Evaluate(Expr expr) => expr switch
+    public CalcValue Evaluate(Expr expr, CalcEnvironment env) => expr switch
     {
         NumberLiteral n => n.IsInteger ? new IntegerValue((long)n.Value) : new ScalarValue(n.Value),
-        UnaryOp u => EvaluateUnary(u),
-        BinaryOp b => EvaluateBinary(b),
+        Identifier id => env.Lookup(id.Name, id.Span),
+        UnaryOp u => EvaluateUnary(u, env),
+        BinaryOp b => EvaluateBinary(b, env),
+        // A LetBinding reaching Evaluate directly is a programmer bug: bindings flow
+        // through EvaluateStatement, never the expression path.
+        LetBinding => throw new InvalidOperationException(
+            "LetBinding must be evaluated via EvaluateStatement, not Evaluate"),
         // Program is a container node, not a value-producing expression. It must
         // be evaluated via EvaluateProgram, never passed to Evaluate directly.
         Ast.Program => throw new InvalidOperationException(
@@ -44,9 +74,9 @@ public sealed class Evaluator
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
     };
 
-    private CalcValue EvaluateUnary(UnaryOp node)
+    private CalcValue EvaluateUnary(UnaryOp node, CalcEnvironment env)
     {
-        var operand = Evaluate(node.Operand);
+        var operand = Evaluate(node.Operand, env);
         return node.Op switch
         {
             UnaryOperator.Negate => operand switch
@@ -73,10 +103,10 @@ public sealed class Evaluator
         }
     }
 
-    private CalcValue EvaluateBinary(BinaryOp node)
+    private CalcValue EvaluateBinary(BinaryOp node, CalcEnvironment env)
     {
-        var left = Evaluate(node.Left);
-        var right = Evaluate(node.Right);
+        var left = Evaluate(node.Left, env);
+        var right = Evaluate(node.Right, env);
 
         // Division is never integer division: it always yields a decimal scalar.
         if (node.Op == BinaryOperator.Div)
