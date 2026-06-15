@@ -1,0 +1,113 @@
+using System.Diagnostics;
+
+namespace Calc.Integration.Tests;
+
+public class CliTests
+{
+    [Theory]
+    [InlineData("2 + 3", "5")]
+    [InlineData("2 + 3 * 4", "14")]
+    [InlineData("(2 + 3) * 4", "20")]
+    [InlineData("10 - 2 - 3", "5")]
+    [InlineData("5 / 2", "2.5")]
+    [InlineData("20 / 5 / 2", "2")]
+    public void Cli_EvalExpression_PrintsResultExit0(string expression, string expected)
+    {
+        var result = RunCli("-e", expression);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_EmptyExpression_PrintsNothingExit0()
+    {
+        var result = RunCli("-e", string.Empty);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ParseError_WritesStderrExit2()
+    {
+        var result = RunCli("-e", "2 +");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Error[parse]", result.Stderr);
+        Assert.Contains("col", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    public void Cli_Help_AdvertisesEFlag(string flag)
+    {
+        var result = RunCli(flag);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("-e", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_NoArgs_PrintsHelpExit0()
+    {
+        var result = RunCli();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("-e", result.Stdout);
+    }
+
+    private static (string Stdout, string Stderr, int ExitCode) RunCli(params string[] args)
+    {
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add(CliDllPath());
+        foreach (var arg in args)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("failed to start the calc process");
+
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        if (!process.WaitForExit(milliseconds: 30_000))
+        {
+            process.Kill(entireProcessTree: true);
+            throw new InvalidOperationException("calc did not exit within 30s");
+        }
+
+        return (stdout, stderr, process.ExitCode);
+    }
+
+    // Locate the built calc.dll in the CLI project's own output (it ships its
+    // runtimeconfig.json there). Derive config/tfm from this test's output path
+    // and walk up to the repo root (the directory holding Calc.sln).
+    private static string CliDllPath()
+    {
+        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        var tfm = Path.GetFileName(baseDir);
+        var config = Path.GetFileName(Path.GetDirectoryName(baseDir)!);
+
+        var dir = new DirectoryInfo(baseDir);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Calc.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        if (dir is null)
+        {
+            throw new InvalidOperationException("could not locate the repo root (Calc.sln)");
+        }
+
+        return Path.Combine(dir.FullName, "src", "Calc.Cli", "bin", config, tfm, "calc.dll");
+    }
+}
