@@ -21,6 +21,34 @@ public class HistoryFileTests
     }
 
     [Fact]
+    public void ResolvePath_FallsBackToHomeLocalState_WhenXdgNotSet()
+    {
+        // Temporarily clear XDG_STATE_HOME so the fallback branch is exercised.
+        var prior = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("XDG_STATE_HOME", null);
+            var expected = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".local", "state", "calc", "history");
+            Assert.Equal(expected, HistoryFile.ResolvePath());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XDG_STATE_HOME", prior);
+        }
+    }
+
+    [Fact]
+    public void DefaultCtor_UsesResolvedPath()
+    {
+        // Exercises the default constructor (line 15) and the Path property (line 21).
+        var expected = HistoryFile.ResolvePath();
+        var history = new HistoryFile();
+        Assert.Equal(expected, history.Path);
+    }
+
+    [Fact]
     public void Append_CreatesDirsAndPersistsLines()
     {
         var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -48,11 +76,39 @@ public class HistoryFileTests
         try
         {
             var history = new HistoryFile(Path.Combine(file, "calc", "history"));
-            history.Append("noop");          // must swallow, not throw
+            history.Append("noop");          // must swallow (IOException), not throw
         }
         finally
         {
             File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void Append_OnReadOnlyDirectory_DoesNotThrow()
+    {
+        // Exercises the UnauthorizedAccessException catch block by writing into a
+        // directory whose permissions deny writes. Skipped on platforms that do not
+        // support Unix file mode (e.g. Windows without elevated rights).
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return; // platform does not support chmod-style permission removal
+        }
+
+        var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(dir);
+        try
+        {
+            // Mark the directory read-only so CreateDirectory on a subdirectory throws.
+            File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            var history = new HistoryFile(Path.Combine(dir, "calc", "history"));
+            history.Append("noop");          // must swallow (UnauthorizedAccessException), not throw
+        }
+        finally
+        {
+            // Restore write permission so cleanup can delete the directory.
+            File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(dir, recursive: true);
         }
     }
 }
