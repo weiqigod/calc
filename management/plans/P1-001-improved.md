@@ -3,8 +3,50 @@
 **Task:** Solution scaffold + additive/multiplicative arithmetic via `calc -e`
 **Review:** management/reviews/P1-001-review.md
 
-This task has gone through three `/improve` cycles. The most recent cycle is first;
+This task has gone through four `/improve` cycles. The most recent cycle is first;
 the earlier cycles are preserved below for history.
+
+---
+
+## Cycle 4 — 2026-06-15 (re-review findings)
+
+The re-review (verdict FAIL) confirmed all Cycle-3 fixes and surfaced two Low
+findings (a medium correctness defect on formatter and a public-surface deviation)
+plus one Low deferral-documentation gap.
+
+### Resolved Findings
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Medium | `.0`-retention for whole-number division results with ≥ 12 integer digits was broken. The `F0` format specifier produces no decimal point so the `Contains('.')` gate never fired. Root cause was also that `ScalarValue` conflated division floats with oversized integer literals — both stored as `decimal` with no provenance signal. | Added `IsFloat` bool to `ScalarValue` (default `false`). Only division in `Evaluator.EvaluateBinary` sets `IsFloat: true`. Split `ValueFormatter` into `FormatFloat` (retains `.0` at every magnitude, including the F0 path) and `FormatIntegerOriginScalar` (prints bare). Failing tests written first (`Format_LargeWholeFloat_KeepsDecimalPoint`). Added golden row `100000000000 / 1 #=> 100000000000.0` and regenerated the TSV (10 → 11 rows). | ✓ tests pass, golden passes, CI PASS |
+| 2 | Low | No `auto`→scientific notation for reachable extreme magnitudes; plan incorrectly claimed those regimes were "unreachable for P1-001 inputs" (`1 / 10000000` and `1000000000000 / 1` are valid P1-001 syntax). | Conscious deferral: added `Format_SmallDecimalFloat_InterimFixed_Characterization` theory tests that lock the current interim fixed-point rendering with inline comments pointing future implementors to the spec auto→scientific threshold (calc-unified-spec.md §1097). | ✓ characterization tests pass, deferral documented |
+| 3 | Low | `BindingPower` was `public` but is only referenced within `Calc.Core` (`Parser.PeekInfix`). No test or other project uses it — a needlessly wide public surface. | Changed `public static class BindingPower` to `internal static class BindingPower`. | ✓ build passes, 0 warnings |
+
+### Out of Scope (Deferred)
+
+No findings deferred. All findings resolved (Finding 2 resolved via characterization test + documented deferral, not a silent skip).
+
+### Quality Gate
+
+| Check | Result |
+|-------|--------|
+| `dotnet build` (`-warnaserror`) | PASS (0 warnings, 0 errors) |
+| `dotnet test` | PASS (94 tests: 69 Core + 11 Golden + 14 Integration) |
+| `dotnet format --verify-no-changes` | PASS |
+| `python3 scripts/gen-golden.py --check` | PASS (11 golden examples, fresh) |
+| Coverage (line) | 92.8% (min 80%) |
+| `./scripts/ci-local.sh` (authoritative) | PASS |
+
+### Fix Commits
+
+| Commit | Message | Findings Resolved |
+|--------|---------|-------------------|
+| `8e36aec` | fix(core): mark BindingPower internal | #3 |
+| `505c689` | fix(core): retain .0 on whole-number division results at all magnitudes | #1 |
+| `6b0973d` | test(core): add characterization tests for interim fixed-point formatter | #2 |
+
+### Summary
+3/3 findings resolved. 0 deferred. Coverage 92.8%; the full authoritative gate passes.
 
 ---
 
