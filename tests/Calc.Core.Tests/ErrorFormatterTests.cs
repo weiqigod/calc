@@ -9,9 +9,16 @@ public class ErrorFormatterTests
     [InlineData(ErrorKind.Parse, "parse")]
     [InlineData(ErrorKind.DivisionByZero, "division-by-zero")]
     [InlineData(ErrorKind.UnitMismatch, "unit-mismatch")]
+    [InlineData(ErrorKind.Undefined, "undefined")]
     public void KindToken_MapsToKebab(ErrorKind kind, string token)
     {
         Assert.Equal(token, ErrorFormatter.KindToken(kind));
+    }
+
+    [Fact]
+    public void KindToken_Undefined_RendersAsSingleWord()
+    {
+        Assert.Equal("undefined", ErrorFormatter.KindToken(ErrorKind.Undefined));
     }
 
     [Fact]
