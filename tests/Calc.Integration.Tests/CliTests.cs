@@ -107,6 +107,48 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    [Fact]
+    public void Cli_MultiStatement_PrintsOneResultPerLineExit0()
+    {
+        var result = RunCli("-e", "1 + 1; 2 + 2; 3 + 3");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("2\n4\n6", result.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_TrailingSemicolon_PrintsSingleResultExit0()
+    {
+        var result = RunCli("-e", "2+2;");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_NewlineSeparator_PrintsBothResults()
+    {
+        var result = RunCli("-e", "2+2\n3+3");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4\n6", result.Stdout.Replace("\r\n", "\n").Trim());
+    }
+
+    [Fact]
+    public void Cli_TrailingComment_PrintsResultExit0()
+    {
+        var result = RunCli("-e", "5 # comment");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("5", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_CommentOnly_PrintsNothingExit0()
+    {
+        var result = RunCli("-e", "# just a comment");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCli(params string[] args)
     {
         var startInfo = new ProcessStartInfo("dotnet")
