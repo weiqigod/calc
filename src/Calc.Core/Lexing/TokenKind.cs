@@ -2,8 +2,8 @@ namespace Calc.Core.Lexing;
 
 /// <summary>
 /// The lexical categories produced by the <see cref="Lexer"/> in this slice:
-/// integer literals, the four arithmetic operators, grouping parentheses, and the
-/// synthetic end-of-input marker.
+/// integer literals, the six arithmetic operators (<c>+ - * / ^ %</c>), grouping
+/// parentheses, and the synthetic end-of-input marker.
 /// </summary>
 public enum TokenKind
 {
