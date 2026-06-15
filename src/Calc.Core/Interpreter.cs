@@ -1,4 +1,3 @@
-using System.Linq;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Lexing;
