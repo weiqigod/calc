@@ -23,7 +23,7 @@ capabilities:
     phase: P1
     tasks:
       - id: P1-001
-        status: planned
+        status: in_progress
         planned_date: 2026-06-15
         branch: feature/P1-001-scaffold-arithmetic
       - id: P1-002
