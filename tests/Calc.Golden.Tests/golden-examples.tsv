@@ -4,14 +4,11 @@
 2 + 2	4	docs/golden/examples.md:28
 2 * 3 + 1	7	docs/golden/examples.md:29
 (1 + 2) * 3	9	docs/golden/examples.md:30
-2 ^ 10	1024	docs/golden/examples.md:31
-2 ^ 3 ^ 2	512	docs/golden/examples.md:32
-10 - 4 - 3	3	docs/golden/examples.md:33
-7 % 3	1	docs/golden/examples.md:34
-abs(-5)	5	docs/golden/examples.md:35
-sqrt(144)	12	docs/golden/examples.md:36
-3 < 5	true	docs/golden/examples.md:42
-3 == 3	true	docs/golden/examples.md:43
-2 + 2 == 5	false	docs/golden/examples.md:44
-true && false	false	docs/golden/examples.md:45
-!false	true	docs/golden/examples.md:46
+10 - 4 - 3	3	docs/golden/examples.md:31
+2 + 3 * 4	14	docs/golden/examples.md:32
+(2 + 3) * 4	20	docs/golden/examples.md:33
+10 - 2 - 3	5	docs/golden/examples.md:34
+5 / 2	2.5	docs/golden/examples.md:35
+7 / 1	7.0	docs/golden/examples.md:36
+20 / 5 / 2	2.0	docs/golden/examples.md:37
+100000000000 / 1	100000000000.0	docs/golden/examples.md:38

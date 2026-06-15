@@ -3,7 +3,10 @@ project: calc
 
 # Completed tasks are recorded here as they are verified+merged by /verify.
 # Each entry: { id, completed_date, verified_by, merged_pr? }
-completed: []
+completed:
+  - id: P1-001
+    completed_date: 2026-06-15
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -23,7 +26,10 @@ capabilities:
     phase: P1
     tasks:
       - id: P1-001
-        status: backlog
+        status: done
+        planned_date: 2026-06-15
+        completed_date: 2026-06-15
+        branch: feature/P1-001-scaffold-arithmetic
       - id: P1-002
         status: backlog
       - id: P1-003

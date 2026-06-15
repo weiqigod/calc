@@ -1,0 +1,114 @@
+using System.Globalization;
+using Calc.Core.Ast;
+using Calc.Core.Errors;
+
+namespace Calc.Core.Lexing;
+
+/// <summary>
+/// Turns source text into a flat list of <see cref="Token"/>s in a single pass.
+/// Whitespace is skipped; an unexpected character raises a <see cref="CalcError"/>
+/// of kind <see cref="ErrorKind.Parse"/> anchored at the offending column.
+/// </summary>
+public sealed class Lexer
+{
+    private readonly string _source;
+
+    /// <summary>Initializes a lexer over the given source text.</summary>
+    /// <param name="source">The text to tokenize.</param>
+    public Lexer(string source) => _source = source;
+
+    /// <summary>
+    /// Scans the source and returns its tokens, terminated by a single
+    /// <see cref="TokenKind.Eof"/> token.
+    /// </summary>
+    /// <returns>The tokens in source order.</returns>
+    /// <exception cref="CalcError">An unexpected character was encountered.</exception>
+    public IReadOnlyList<Token> Tokenize()
+    {
+        var tokens = new List<Token>();
+        var line = 1;
+        var column = 1;
+        var i = 0;
+
+        while (i < _source.Length)
+        {
+            var c = _source[i];
+
+            if (c == '\n')
+            {
+                line++;
+                column = 1;
+                i++;
+                continue;
+            }
+
+            if (char.IsWhiteSpace(c))
+            {
+                column++;
+                i++;
+                continue;
+            }
+
+            if (char.IsAsciiDigit(c))
+            {
+                var start = i;
+                var startColumn = column;
+                while (i < _source.Length && char.IsAsciiDigit(_source[i]))
+                {
+                    i++;
+                    column++;
+                }
+
+                var lexeme = _source[start..i];
+                var span = new SourceSpan(line, startColumn, lexeme.Length);
+                tokens.Add(new Token(TokenKind.Integer, lexeme, span, ParseInteger(lexeme, span)));
+                continue;
+            }
+
+            var kind = SingleCharKind(c);
+            if (kind is null)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse,
+                    new SourceSpan(line, column, 1),
+                    $"unexpected character '{c}'");
+            }
+
+            tokens.Add(new Token(kind.Value, c.ToString(), new SourceSpan(line, column, 1), null));
+            column++;
+            i++;
+        }
+
+        tokens.Add(new Token(TokenKind.Eof, string.Empty, new SourceSpan(line, column, 0), null));
+        return tokens;
+    }
+
+    // Pre-parse a digit run. It stays a long when it fits; otherwise it falls back
+    // to decimal (consistent with the evaluator promoting integer overflow to a
+    // scalar), and is rejected only when it exceeds decimal's range.
+    private static object ParseInteger(string lexeme, SourceSpan span)
+    {
+        if (long.TryParse(lexeme, NumberStyles.None, CultureInfo.InvariantCulture, out var asLong))
+        {
+            return asLong;
+        }
+
+        if (decimal.TryParse(lexeme, NumberStyles.None, CultureInfo.InvariantCulture, out var asDecimal))
+        {
+            return asDecimal;
+        }
+
+        throw new CalcError(ErrorKind.Parse, span, "integer literal is too large");
+    }
+
+    private static TokenKind? SingleCharKind(char c) => c switch
+    {
+        '+' => TokenKind.Plus,
+        '-' => TokenKind.Minus,
+        '*' => TokenKind.Star,
+        '/' => TokenKind.Slash,
+        '(' => TokenKind.LParen,
+        ')' => TokenKind.RParen,
+        _ => null,
+    };
+}

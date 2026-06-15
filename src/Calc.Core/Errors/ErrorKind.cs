@@ -1,0 +1,22 @@
+namespace Calc.Core.Errors;
+
+/// <summary>
+/// The canonical, closed set of user-facing failure modes. Each value renders to
+/// kebab-case in error messages (e.g. <see cref="UnitMismatch"/> becomes
+/// <c>unit-mismatch</c>). The enum grows as later slices introduce new failures;
+/// the P1-001 slice only ever produces <see cref="Parse"/>.
+/// </summary>
+public enum ErrorKind
+{
+    /// <summary>Lexing or parsing failure (malformed input).</summary>
+    Parse,
+
+    /// <summary>An otherwise-unclassified evaluation failure.</summary>
+    Runtime,
+
+    /// <summary>Incompatible units in an operation or conversion.</summary>
+    UnitMismatch,
+
+    /// <summary>Division (or modulo) by zero.</summary>
+    DivisionByZero,
+}

@@ -60,7 +60,12 @@ for f in "${task_files[@]}"; do
   # 2 / 3. git evidence for the claimed status
   case "$status" in
     done)
-      if ! git log --all --grep="Refs: $id" --oneline 2>/dev/null | grep -q .; then
+      # Capture to a variable to avoid a SIGPIPE-under-pipefail false negative:
+      # piping git log into grep -q causes SIGPIPE on the git subprocess once
+      # grep exits early, and pipefail misreports that as a pipeline failure
+      # even when a match was found.
+      _refs="$(git log --all --grep="Refs: $id" --oneline 2>/dev/null)"
+      if [ -z "$_refs" ]; then
         err "$id: status=done but no commit references 'Refs: $id'"
       fi
       ;;

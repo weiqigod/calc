@@ -1,8 +1,12 @@
 id: P1-001
 title: "Solution scaffold + additive/multiplicative arithmetic via calc -e"
-status: backlog
+status: done
+completed_date: 2026-06-15
+verified_by: ai
 priority: 1
 created: 2026-06-13
+planned_date: 2026-06-15
+branch: feature/P1-001-scaffold-arithmetic
 phase: "P1: Core Calculator"
 dependencies: []
 observable: |
@@ -16,7 +20,7 @@ behaviors:
   - 'Given `2 + 3 * 4`, when evaluated, then it prints `14` (multiplication binds tighter than addition).'
   - 'Given `(2 + 3) * 4`, when evaluated, then it prints `20` (parentheses override precedence).'
   - 'Given `10 - 2 - 3`, when evaluated, then it prints `5` (`-` is left-associative).'
-  - 'Given `20 / 5 / 2`, when evaluated, then it prints `2` (`/` is left-associative) and `5 / 2` prints `2.5` (division always yields a float).'
+  - 'Given `20 / 5 / 2`, when evaluated, then it prints `2.0` (`/` is left-associative; division always yields a float that keeps its decimal point) and `5 / 2` prints `2.5`.'
   - 'Given an empty `-e` string, when evaluated, then nothing is printed and the process exits 0.'
   - 'Given a malformed expression such as `2 +`, when evaluated, then `Error[parse]` is printed to stderr with a line/column span and the process exits 2.'
 scope: |

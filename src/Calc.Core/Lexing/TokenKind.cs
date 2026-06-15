@@ -1,0 +1,33 @@
+namespace Calc.Core.Lexing;
+
+/// <summary>
+/// The lexical categories produced by the <see cref="Lexer"/> in this slice:
+/// integer literals, the four arithmetic operators, grouping parentheses, and the
+/// synthetic end-of-input marker.
+/// </summary>
+public enum TokenKind
+{
+    /// <summary>A run of decimal digits, e.g. <c>42</c>.</summary>
+    Integer,
+
+    /// <summary>The <c>+</c> operator.</summary>
+    Plus,
+
+    /// <summary>The <c>-</c> operator.</summary>
+    Minus,
+
+    /// <summary>The <c>*</c> operator.</summary>
+    Star,
+
+    /// <summary>The <c>/</c> operator.</summary>
+    Slash,
+
+    /// <summary>The opening parenthesis <c>(</c>.</summary>
+    LParen,
+
+    /// <summary>The closing parenthesis <c>)</c>.</summary>
+    RParen,
+
+    /// <summary>The synthetic marker for the end of input.</summary>
+    Eof,
+}
