@@ -468,7 +468,7 @@ public class ParserTests
         var program = ParseProgram("let f x y = x + y");
         var def = Assert.IsType<FunctionDefinition>(Assert.Single(program.Statements));
         Assert.Equal("f", def.Name);
-        Assert.Equal(["x", "y"], def.Parameters);
+        Assert.Equal(new[] { "x", "y" }, def.Parameters);
         Assert.Empty(def.Body.Locals);
         Assert.IsType<BinaryOp>(def.Body.Return);
     }

@@ -55,7 +55,11 @@ public sealed class Parser
     private Expr ParseStatement() =>
         Current.Kind == TokenKind.Let ? ParseLet() : ParseExpr(0);
 
-    // letbind = 'let' ident '=' expr   (single-line value binding; no params yet)
+    // letbind   = 'let' ident { ident } '=' body
+    // body      = { localLet ';' } returnExpr
+    // Zero parameters → a value LetBinding (existing behaviour). One or more
+    // parameters → a FunctionDefinition whose body is a block of local lets
+    // terminated by a single return expression.
     private Expr ParseLet()
     {
         var letToken = Advance(); // consume 'let'
@@ -66,13 +70,74 @@ public sealed class Parser
         }
 
         var nameToken = Advance();
-        Expect(TokenKind.Equals, "expected '=' in let binding");
-        var value = ParseExpr(0);
 
-        return new LetBinding(nameToken.Lexeme, value)
+        // Collect zero or more parameter names before '='.
+        var parameters = ImmutableArray.CreateBuilder<string>();
+        while (Current.Kind == TokenKind.Identifier)
         {
-            Span = SpanOf(letToken.Span, value),
+            parameters.Add(Advance().Lexeme);
+        }
+
+        Expect(TokenKind.Equals, "expected '=' in let binding");
+
+        // No parameters: an ordinary value binding (existing path).
+        if (parameters.Count == 0)
+        {
+            var value = ParseExpr(0);
+            return new LetBinding(nameToken.Lexeme, value)
+            {
+                Span = SpanOf(letToken.Span, value),
+            };
+        }
+
+        // One or more parameters: a function definition with a body block.
+        var body = ParseFunctionBody();
+        return new FunctionDefinition(nameToken.Lexeme, parameters.ToImmutable(), body)
+        {
+            Span = SpanOf(letToken.Span, body.Return),
         };
+    }
+
+    // body = { localLet ';' } returnExpr  — parse leading 'let' statements as
+    // locals, stopping at the first non-let statement (the return expression).
+    // The trailing return is a plain expression; any following ';' belongs to the
+    // enclosing program (so `let f x = let y = x*2; y+1; f 5` ends the body at
+    // `y+1` and leaves `f 5` as a separate top-level statement).
+    private FunctionBody ParseFunctionBody()
+    {
+        var locals = ImmutableArray.CreateBuilder<LetBinding>();
+
+        while (Current.Kind == TokenKind.Let)
+        {
+            // A local 'let' inside a body must be a value binding, not a nested
+            // function definition (nested defs are deferred). Reuse ParseLet and
+            // require a LetBinding result.
+            var statement = ParseLet();
+            if (statement is not LetBinding local)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse, statement.Span,
+                    "nested function definitions are not supported on a single line");
+            }
+
+            locals.Add(local);
+            ExpectSeparator("expected ';' between statements in a function body");
+        }
+
+        var returnExpr = ParseExpr(0);
+        return new FunctionBody(locals.ToImmutable(), returnExpr);
+    }
+
+    // Consume one required statement separator (';' or newline) after a local let
+    // inside a function body. A missing separator is a parse error.
+    private void ExpectSeparator(string message)
+    {
+        if (Current.Kind is not (TokenKind.Semicolon or TokenKind.Newline))
+        {
+            throw new CalcError(ErrorKind.Parse, Current.Span, message);
+        }
+
+        Advance();
     }
 
     // Consume any run of statement separators (';' and newlines), so leading,
@@ -115,10 +180,11 @@ public sealed class Parser
         var callee = ParsePrefix();
         var calleeSpan = callee.Span;
 
-        // Only identifiers are callable in this slice. Numbers, booleans, etc. cannot
-        // be applied, so we never enter the argument loop for them — this preserves
-        // `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
-        while (callee is Identifier && CanStartArgument(callee))
+        // Identifiers and already-accumulated FunctionApplication nodes are callable:
+        // `f 2 3` accumulates App(f,2) then App(App(f,2),3).  Numbers, booleans, etc.
+        // cannot be applied, so we never enter the argument loop for them — this
+        // preserves `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
+        while ((callee is Identifier or FunctionApplication) && CanStartArgument(callee))
         {
             // Parse each argument at the Application floor: since Application (30)
             // exceeds every infix operator's left binding power (the highest is
@@ -136,22 +202,20 @@ public sealed class Parser
         return callee;
     }
 
-    // A token begins a function argument when it starts a prefix atom: a number,
-    // identifier, '(', a boolean literal, an 'if', or a prefix '-'.
-    //
-    // Special rule for '-': it is only treated as an argument-start when the callee
-    // is a known built-in function name (e.g. `abs -42` → App(abs, Negate(42))).
-    // This prevents `pi - 1` and `x - 3` from being mis-parsed as function
-    // application: constants and user-bound names are not functions, so a trailing
-    // `- N` for those identifiers is always binary subtraction.
-    //
-    // All other operators, ')', separators, 'then'/'else', and EOF do not start arguments.
+    // A token begins a function argument when it starts a prefix atom. A leading
+    // '-' is special: it is treated as a negative argument only when either
+    //   (a) the callee is a known built-in name (`abs -42`), or
+    //   (b) we are already inside an application chain — the accumulated callee is
+    //       a FunctionApplication, i.e. ≥ 1 argument has already been consumed
+    //       (`quadratic 1 -2 1 3` → the second arg is Negate(2)).
+    // This keeps `pi - 1` and `x - 3` as subtraction (a bare Identifier callee
+    // with no consumed args is never re-read as `id (-N)`), matching the existing
+    // builtin-only precedent while letting user multi-arg calls take negative args.
     private bool CanStartArgument(Expr callee) => Current.Kind switch
     {
         TokenKind.Minus =>
-            // Only allow unary-minus-as-argument when the callee is a known builtin.
-            // `abs -42` → argument; `pi - 1` → infix subtraction.
-            callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name),
+            (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
+            || callee is FunctionApplication,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Identifier or TokenKind.LParen or
             TokenKind.True or TokenKind.False or TokenKind.If,
