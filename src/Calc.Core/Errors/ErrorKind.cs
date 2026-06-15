@@ -3,8 +3,7 @@ namespace Calc.Core.Errors;
 /// <summary>
 /// The canonical, closed set of user-facing failure modes. Each value renders to
 /// kebab-case in error messages (e.g. <see cref="UnitMismatch"/> becomes
-/// <c>unit-mismatch</c>). The enum grows as later slices introduce new failures;
-/// the P1-001 slice only ever produces <see cref="Parse"/>.
+/// <c>unit-mismatch</c>). The enum grows as later slices introduce new failures.
 /// </summary>
 public enum ErrorKind
 {
@@ -19,4 +18,7 @@ public enum ErrorKind
 
     /// <summary>Division (or modulo) by zero.</summary>
     DivisionByZero,
+
+    /// <summary>Reference to a name with no binding in scope.</summary>
+    Undefined,
 }

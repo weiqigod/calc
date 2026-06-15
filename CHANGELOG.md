@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`let` bindings with immutable environment/scope (P1-004).** `calc -e` now
+  supports F#-style single-line value bindings: `let x = 5; x ^ 2` → `25`.
+  Bindings are silent (no output line), later bindings shadow earlier ones
+  (`let x = 1; let x = 100; x` → `100`), and the RHS sees the prior environment
+  before the new binding is applied (`let x = 1; let x = x + 1; x` → `2`).
+  Bindings may reference earlier bindings (`let a = 2; let b = a + 3; b` → `5`).
+  Referencing an unbound name prints `Error[undefined]` on stderr and exits 3;
+  close-but-wrong names get a did-you-mean suggestion (Levenshtein ≤ 2). The
+  immutable `CalcEnvironment` record is snapshot-able — the substrate `:undo`,
+  `ans`, and the REPL will build on.
 - **Statement separators and `#` comments (P1-003).** `calc -e` now evaluates
   programs with multiple statements: separate them with `;` or a newline and
   each result prints on its own line (`1 + 1; 2 + 2; 3 + 3` → `2`, `4`, `6`).

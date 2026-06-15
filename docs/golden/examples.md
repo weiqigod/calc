@@ -60,6 +60,16 @@ those flow into the corpus automatically — this file is the curated seed.
 5 # comment    #=> 5
 ```
 
+## let bindings (spec §6) — P1-004
+
+```calc
+let x = 5; x ^ 2              #=> 25
+let x = 1; let x = 100; x     #=> 100
+let a = 2; let b = a + 3; b   #=> 5
+let x = 1; let x = x + 1; x   #=> 2
+let m = 3; m                   #=> 3
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

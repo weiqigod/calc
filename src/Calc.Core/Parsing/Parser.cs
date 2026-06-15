@@ -35,7 +35,7 @@ public sealed class Parser
         SkipSeparators();
         while (Current.Kind != TokenKind.Eof)
         {
-            statements.Add(ParseExpr(0));
+            statements.Add(ParseStatement());
 
             // After a statement, the next token must be a separator or end-of-input.
             if (Current.Kind is not (TokenKind.Semicolon or TokenKind.Newline or TokenKind.Eof))
@@ -47,6 +47,31 @@ public sealed class Parser
         }
 
         return new Ast.Program(statements.ToImmutable());
+    }
+
+    // A statement is either a 'let' binding or a bare expression. Other statement
+    // forms — function defs, REPL commands, unit/load — arrive in later slices.
+    private Expr ParseStatement() =>
+        Current.Kind == TokenKind.Let ? ParseLet() : ParseExpr(0);
+
+    // letbind = 'let' ident '=' expr   (single-line value binding; no params yet)
+    private Expr ParseLet()
+    {
+        var letToken = Advance(); // consume 'let'
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            throw new CalcError(ErrorKind.Parse, Current.Span, "expected a name after 'let'");
+        }
+
+        var nameToken = Advance();
+        Expect(TokenKind.Equals, "expected '=' in let binding");
+        var value = ParseExpr(0);
+
+        return new LetBinding(nameToken.Lexeme, value)
+        {
+            Span = SpanOf(letToken.Span, value),
+        };
     }
 
     // Consume any run of statement separators (';' and newlines), so leading,
@@ -107,6 +132,10 @@ public sealed class Parser
                 var inner = ParseExpr(0);
                 Expect(TokenKind.RParen, "expected ')'");
                 return inner;
+
+            case TokenKind.Identifier:
+                Advance();
+                return new Identifier(token.Lexeme) { Span = token.Span };
 
             default:
                 var message = token.Kind == TokenKind.Eof

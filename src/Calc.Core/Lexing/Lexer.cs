@@ -82,8 +82,29 @@ public sealed class Lexer
                 continue;
             }
 
-            var kind = SingleCharKind(c);
-            if (kind is null)
+            // An identifier starts with an ASCII letter or underscore and continues
+            // with letters, digits, or underscores. The keyword 'let' is recognised
+            // by lexeme; every other run is a user identifier.
+            if (char.IsAsciiLetter(c) || c == '_')
+            {
+                var start = i;
+                var startColumn = column;
+                while (i < _source.Length &&
+                       (char.IsAsciiLetterOrDigit(_source[i]) || _source[i] == '_'))
+                {
+                    i++;
+                    column++;
+                }
+
+                var lexeme = _source[start..i];
+                var span = new SourceSpan(line, startColumn, lexeme.Length);
+                var identKind = lexeme == "let" ? TokenKind.Let : TokenKind.Identifier;
+                tokens.Add(new Token(identKind, lexeme, span, null));
+                continue;
+            }
+
+            var singleKind = SingleCharKind(c);
+            if (singleKind is null)
             {
                 throw new CalcError(
                     ErrorKind.Parse,
@@ -91,7 +112,7 @@ public sealed class Lexer
                     $"unexpected character '{c}'");
             }
 
-            tokens.Add(new Token(kind.Value, c.ToString(), new SourceSpan(line, column, 1), null));
+            tokens.Add(new Token(singleKind.Value, c.ToString(), new SourceSpan(line, column, 1), null));
             column++;
             i++;
         }
@@ -129,6 +150,7 @@ public sealed class Lexer
         '(' => TokenKind.LParen,
         ')' => TokenKind.RParen,
         ';' => TokenKind.Semicolon,
+        '=' => TokenKind.Equals,
         _ => null,
     };
 }

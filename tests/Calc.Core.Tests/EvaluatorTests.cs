@@ -159,6 +159,38 @@ public class EvaluatorTests
         Assert.Empty(new Evaluator().EvaluateProgram(program));
     }
 
+    [Theory]
+    [InlineData("let x = 5; x ^ 2", 25L)]
+    [InlineData("let a = 2; let b = a + 3; b", 5L)]
+    [InlineData("let x = 1; let x = 100; x", 100L)]
+    [InlineData("let x = 1; let x = x + 1; x", 2L)]
+    [InlineData("let m = 3; m", 3L)]
+    public void EvaluateProgram_LetBindings_ResolveThroughEnvironment(string src, long expected)
+    {
+        var values = EvaluateAll(src);
+        Assert.Equal(expected, Assert.IsType<IntegerValue>(Assert.Single(values)).Value);
+    }
+
+    [Fact]
+    public void EvaluateProgram_LetIsSilent_ProducesNoValue()
+    {
+        Assert.Empty(EvaluateAll("let x = 5"));
+    }
+
+    [Fact]
+    public void EvaluateProgram_UndefinedName_ThrowsUndefined()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("y"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+    }
+
+    private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
+    {
+        var tokens = new Lexer(source).Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        return new Evaluator().EvaluateProgram(program);
+    }
+
     private static CalcValue Evaluate(string source)
     {
         var tokens = new Lexer(source).Tokenize();
