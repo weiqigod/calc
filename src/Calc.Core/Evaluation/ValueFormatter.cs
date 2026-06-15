@@ -37,6 +37,7 @@ public static class ValueFormatter
         IntegerValue i => i.Value.ToString(CultureInfo.InvariantCulture),
         ScalarValue { IsFloat: true } s => FormatFloat(s.Value, precision),
         ScalarValue { IsFloat: false } s => FormatIntegerOriginScalar(s.Value, precision),
+        BooleanValue b => b.Value ? "true" : "false",
         _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
     };
 

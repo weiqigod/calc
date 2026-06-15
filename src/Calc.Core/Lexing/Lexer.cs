@@ -98,8 +98,7 @@ public sealed class Lexer
 
                 var lexeme = _source[start..i];
                 var span = new SourceSpan(line, startColumn, lexeme.Length);
-                var identKind = lexeme == "let" ? TokenKind.Let : TokenKind.Identifier;
-                tokens.Add(new Token(identKind, lexeme, span, null));
+                tokens.Add(new Token(KeywordKind(lexeme), lexeme, span, null));
                 continue;
             }
 
@@ -138,6 +137,20 @@ public sealed class Lexer
 
         throw new CalcError(ErrorKind.Parse, span, "integer literal is too large");
     }
+
+    // Identifier runs that exactly match a reserved keyword become that keyword's
+    // token; everything else is a user identifier. Boolean literals carry no
+    // pre-parsed Value — the parser builds BooleanLiteral from the token kind.
+    private static TokenKind KeywordKind(string lexeme) => lexeme switch
+    {
+        "let" => TokenKind.Let,
+        "true" => TokenKind.True,
+        "false" => TokenKind.False,
+        "if" => TokenKind.If,
+        "then" => TokenKind.Then,
+        "else" => TokenKind.Else,
+        _ => TokenKind.Identifier,
+    };
 
     private static TokenKind? SingleCharKind(char c) => c switch
     {

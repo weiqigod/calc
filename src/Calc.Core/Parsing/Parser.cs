@@ -137,12 +137,42 @@ public sealed class Parser
                 Advance();
                 return new Identifier(token.Lexeme) { Span = token.Span };
 
+            case TokenKind.True:
+                Advance();
+                return new BooleanLiteral(true) { Span = token.Span };
+
+            case TokenKind.False:
+                Advance();
+                return new BooleanLiteral(false) { Span = token.Span };
+
+            case TokenKind.If:
+                return ParseIf();
+
             default:
                 var message = token.Kind == TokenKind.Eof
                     ? "unexpected end of input"
                     : $"unexpected token '{token.Lexeme}'";
                 throw new CalcError(ErrorKind.Parse, token.Span, message);
         }
+    }
+
+    // ifexpr = 'if' expr 'then' expr 'else' expr   (both branches mandatory, spec §9).
+    // Each sub-expression is parsed at the Conditional floor so every operator in this
+    // slice (L ≥ 16) binds tighter than the conditional keywords; the else-branch
+    // re-enters this method for else-if chaining. A missing 'then' or 'else' is a
+    // parse error.
+    private Expr ParseIf()
+    {
+        var ifToken = Advance(); // consume 'if'
+        var condition = ParseExpr(BindingPower.Conditional);
+        Expect(TokenKind.Then, "expected 'then' in if expression");
+        var thenBranch = ParseExpr(BindingPower.Conditional);
+        Expect(TokenKind.Else, "expected 'else' in if expression (both branches are required)");
+        var elseBranch = ParseExpr(BindingPower.Conditional);
+        return new IfExpr(condition, thenBranch, elseBranch)
+        {
+            Span = SpanOf(ifToken.Span, elseBranch),
+        };
     }
 
     private (int L, int R, BinaryOperator Op)? PeekInfix() => Current.Kind switch
