@@ -34,6 +34,12 @@ public enum TokenKind
     /// <summary>The closing parenthesis <c>)</c>.</summary>
     RParen,
 
+    /// <summary>The statement separator <c>;</c>.</summary>
+    Semicolon,
+
+    /// <summary>A newline acting as a statement separator.</summary>
+    Newline,
+
     /// <summary>The synthetic marker for the end of input.</summary>
     Eof,
 }
