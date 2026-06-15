@@ -29,3 +29,10 @@ let x = 1; let x = 100; x	100	docs/golden/examples.md:67
 let a = 2; let b = a + 3; b	5	docs/golden/examples.md:68
 let x = 1; let x = x + 1; x	2	docs/golden/examples.md:69
 let m = 3; m	3	docs/golden/examples.md:70
+true	true	docs/golden/examples.md:76
+false	false	docs/golden/examples.md:77
+if true then 1 else 2	1	docs/golden/examples.md:78
+if false then 10 else 20	20	docs/golden/examples.md:79
+if false then 1 else if true then 2 else 3	2	docs/golden/examples.md:80
+if true then 10 else 20 * 2	10	docs/golden/examples.md:81
+if false then 10 else 20 * 2	40	docs/golden/examples.md:82

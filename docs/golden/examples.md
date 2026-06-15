@@ -70,6 +70,18 @@ let x = 1; let x = x + 1; x   #=> 2
 let m = 3; m                   #=> 3
 ```
 
+## Boolean literals and if/then/else (spec §9) — P1-006
+
+```calc
+true                                        #=> true
+false                                       #=> false
+if true then 1 else 2                       #=> 1
+if false then 10 else 20                    #=> 20
+if false then 1 else if true then 2 else 3  #=> 2
+if true then 10 else 20 * 2                 #=> 10
+if false then 10 else 20 * 2               #=> 40
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

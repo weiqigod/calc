@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`if`/`then`/`else` conditionals and `true`/`false` literals (P1-006).**
+  `calc -e` now evaluates conditional expressions: `if true then 1 else 2` → `1`,
+  `if false then 10 else 20` → `20`. Conditionals are expressions and chain via
+  nested `else if` (`if false then 1 else if true then 2 else 3` → `2`). The
+  condition must be a boolean (`if 1 then 2 else 3` → `Error[type]`, exit 3);
+  both branches are mandatory (`if true then 1` → `Error[parse]`, exit 2). Only
+  the taken branch is evaluated. Minimal `true`/`false` boolean literals
+  (`BooleanValue`) are included so the conditional is runnable on its own;
+  comparison and logical operators that also produce booleans arrive in
+  P1-007/008. Arithmetic on booleans (`true + 1`, `-true`) raises `Error[type]`
+  rather than crashing.
 - **`ans` holds the last bare-expression result (P1-005).** `calc -e` now
   automatically tracks the most recently evaluated bare expression in the
   reserved name `ans`: `2 + 3; ans * 10` → `5` then `50`. `let` bindings do

@@ -218,6 +218,42 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P1-006: if/then/else integration tests
+
+    [Theory]
+    [InlineData("if true then 1 else 2", "1")]
+    [InlineData("if false then 10 else 20", "20")]
+    [InlineData("if false then 1 else if true then 2 else 3", "2")]
+    [InlineData("if true then 10 else 20 * 2", "10")]
+    [InlineData("if false then 10 else 20 * 2", "40")]
+    [InlineData("true", "true")]
+    [InlineData("false", "false")]
+    public void Cli_IfThenElse_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_IfNonBooleanCondition_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "if 1 then 2 else 3");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_IfMissingElse_WritesStderrExit2()
+    {
+        var result = RunCli("-e", "if true then 1");
+        Assert.Equal(2, result.ExitCode);   // parse error → exit 2
+        Assert.Contains("Error[parse]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCli(params string[] args)
     {
         var startInfo = new ProcessStartInfo("dotnet")
