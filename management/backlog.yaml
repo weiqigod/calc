@@ -139,7 +139,7 @@ capabilities:
     phase: P1
     tasks:
       - id: P1-022
-        status: in_progress
+        status: review
         planned_date: 2026-06-15
         branch: feature/P1-022-interactive-repl-loop
       - id: P1-023
