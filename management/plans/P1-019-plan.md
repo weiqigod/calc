@@ -687,6 +687,16 @@ public void Cli_MixedTabsAndSpacesIndent_WritesParseErrorExit2()
   would reject the unexpected token as `ErrorKind.Parse` (no crash), which the parser-
   fuzzing guard already protects against.
 
+## Deviations from Plan
+
+### Medium Deviation: DEDENT placement changed
+
+**Plan said:** DEDENT is emitted before the first token of the de-indented line, giving stream `… returnExpr NEWLINE DEDENT f 5 EOF`. `ParseIndentedBody` would consume NEWLINE then DEDENT; `ParseProgram` would see `f` with no separator — a bug.
+
+**Actual implementation:** `ApplyIndentation` now emits DEDENT *before* the closing NEWLINE of the last body line, giving stream `… returnExpr DEDENT NEWLINE f 5 EOF`. `ParseIndentedBody` directly consumes DEDENT; `ParseProgram` then sees the NEWLINE as a normal separator. The `while (Current.Kind == TokenKind.Newline)` safety loop in `ParseIndentedBody` handles the EOF-flushed DEDENT case (no closing NEWLINE).
+
+**Impact:** No change to public semantics or test expectations. The plan's `ApplyIndentation` pseudocode was replaced with a revised algorithm (`NextSignificantDepth` lookahead at each NEWLINE token). The `EmitIndentDelta` helper was replaced by `EmitDedents` (DEDENT-only) plus inline INDENT logic. `HashSet<int>` line tracking was simplified to `int lastIndentCheckedLine`.
+
 ## Verification
 
 ```bash
