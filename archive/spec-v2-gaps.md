@@ -1,5 +1,7 @@
 # calc v1 Specification Gaps — Round 2
 
+> **ARCHIVED — historical, do not action.** The contradictions and gaps catalogued below have since been reconciled into the current `calc-unified-spec.md` and `calc-engineering-design.md` (e.g. string values are now first-class). This document is retained for provenance only; its present-tense findings describe the documents *before* those revisions and no longer reflect calc's design. It is not an open work list.
+
 **Purpose:** Fresh audit of `calc-unified-spec.md` (r2) and `calc-engineering-design.md`, cataloguing gaps, contradictions, and underspecified behaviour that remain after the original gap analysis was fully incorporated. Each item includes the relevant spec/design-doc references, why it matters, and a suggested resolution.
 
 **Methodology:** Line-by-line read of all three project documents, cross-referencing the spec against the engineering design doc and the original (now-resolved) gap analysis.
