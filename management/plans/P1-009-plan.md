@@ -735,6 +735,22 @@ public void Cli_SqrtNegative_WritesDomainErrorExit3()
 - **Edge case: `sqrt` of `0`** → `0` (integer). `FromRoot(0.0)` → `IntegerValue(0)`.
   Covered implicitly; an explicit test row can be added.
 
+## Deviations from Plan
+
+### Medium Correction: Application loop restricted to Identifier callees only
+
+**Plan said:** `CanStartArgument()` includes `Minus`, and `2 3` would parse as `App(2,3)` (permissive parse, evaluator rejects).
+
+**What happened:** Restricting the `while` loop to `callee is Identifier` was necessary to prevent `10 - 2 - 3` from becoming `App(10, Negate(2))`. The `-` token in `CanStartArgument` would incorrectly consume binary subtraction as an argument start when the callee was a number.
+
+**Result:** `2 3` still throws `Parse` (not evaluation error) because a number is not a valid callee. `abs -42`, `floor 3.7`, `sqrt 49 * 2` all work correctly. The test `Parse_TrailingTokens_ThrowsParse` was renamed to `Parse_TwoAdjacentIntegerAtoms_ThrowsParse` and still asserts `Parse` error for `2 3`.
+
+### Medium Correction: Decimal literals (3.7, -2.3) required lexer extension
+
+**Plan said:** Decimal inputs to `floor 3.7` etc. would be passed via unit tests using `ScalarValue` directly.
+
+**What happened:** Integration and golden tests need to evaluate expressions like `floor 3.7` via the full pipeline, which requires the lexer to parse decimal literals. Added decimal literal parsing to the Lexer (`d.d` form), added `ParseDecimalLiteral` helper, added `IsFloat` parameter to `NumberLiteral`, and updated the Parser to detect `.` in the lexeme and the Evaluator to propagate `IsFloat` from `NumberLiteral` to `ScalarValue`.
+
 ## Verification
 
 ```bash
