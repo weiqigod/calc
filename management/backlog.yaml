@@ -59,7 +59,9 @@ capabilities:
         verified_by: ai
         branch: feature/P1-004-let-bindings-environment
       - id: P1-005
-        status: backlog
+        status: planned
+        planned_date: 2026-06-15
+        branch: feature/P1-005-ans-last-result
 
   conditionals:
     description: "if/then/else expressions"
