@@ -51,3 +51,13 @@ ceil -2.7	-2	docs/golden/examples.md:99
 sign -5	-1	docs/golden/examples.md:100
 sign 0	0	docs/golden/examples.md:101
 sqrt 49 * 2	14	docs/golden/examples.md:102
+3 < 5	true	docs/golden/examples.md:108
+5 <= 5	true	docs/golden/examples.md:109
+5 > 3	true	docs/golden/examples.md:110
+5 >= 6	false	docs/golden/examples.md:111
+2 == 2	true	docs/golden/examples.md:112
+2 != 3	true	docs/golden/examples.md:113
+2 + 2 == 5	false	docs/golden/examples.md:114
+5 == 5.0	true	docs/golden/examples.md:115
+2 < 3 == true	true	docs/golden/examples.md:116
+if 3 < 5 then 1 else 0	1	docs/golden/examples.md:117

@@ -102,6 +102,21 @@ sign 0         #=> 0
 sqrt 49 * 2    #=> 14
 ```
 
+## Comparison and equality operators (spec §5, §1467) — P1-007
+
+```calc
+3 < 5          #=> true
+5 <= 5         #=> true
+5 > 3          #=> true
+5 >= 6         #=> false
+2 == 2         #=> true
+2 != 3         #=> true
+2 + 2 == 5     #=> false
+5 == 5.0       #=> true
+2 < 3 == true  #=> true
+if 3 < 5 then 1 else 0 #=> 1
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
@@ -109,9 +124,6 @@ so they live in a plain fence (never scanned into the corpus). Each moves up int
 a `` ```calc `` fence in the slice noted beside it.
 
 ```text
-3 < 5          #=> true     # comparison — booleans_logic (P1-007)
-3 == 3         #=> true     # comparison — booleans_logic (P1-007)
-2 + 2 == 5     #=> false    # comparison — booleans_logic (P1-007)
 true && false  #=> false    # boolean logic — booleans_logic (P1-008)
 !false         #=> true     # boolean logic — booleans_logic (P1-008)
 ```
