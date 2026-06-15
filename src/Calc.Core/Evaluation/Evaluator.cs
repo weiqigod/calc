@@ -14,20 +14,20 @@ namespace Calc.Core.Evaluation;
 public sealed class Evaluator
 {
     /// <summary>
-    /// Evaluates every statement in a program, in order, and returns one value per
-    /// evaluable statement. <c>let</c> bindings are silent — they advance the
-    /// environment but produce no output. An empty program yields an empty result.
+    /// Evaluates every statement in <paramref name="program"/> starting from
+    /// <paramref name="env"/>, returning one value per non-binding statement and the
+    /// final environment (so a caller can carry <c>let</c> bindings and <c>ans</c>
+    /// into the next program — the REPL session seam).
     /// </summary>
     /// <param name="program">The parsed program.</param>
-    /// <returns>The value of each non-binding statement, in source order.</returns>
-    public ImmutableArray<CalcValue> EvaluateProgram(Ast.Program program)
+    /// <param name="env">The starting environment (bindings visible to this program).</param>
+    /// <returns>The values of non-binding statements and the resulting environment.</returns>
+    public (ImmutableArray<CalcValue> Values, Environment Environment) EvaluateProgram(
+        Ast.Program program, Environment env)
     {
         var results = ImmutableArray.CreateBuilder<CalcValue>(program.Statements.Length);
-        var env = Environment.Empty;
         foreach (var statement in program.Statements)
         {
-            // A binding advances the environment and produces no output; a bare
-            // expression yields a value carried into the result array.
             var value = EvaluateStatement(statement, ref env);
             if (value is not null)
             {
@@ -35,8 +35,20 @@ public sealed class Evaluator
             }
         }
 
-        return results.ToImmutable();
+        return (results.ToImmutable(), env);
     }
+
+    /// <summary>
+    /// Evaluates every statement in a program, in order, and returns one value per
+    /// evaluable statement. <c>let</c> bindings are silent — they advance the
+    /// environment but produce no output. An empty program yields an empty result.
+    /// Uses an empty starting environment; the final environment is discarded.
+    /// Used by the one-shot <see cref="Interpreter"/> path.
+    /// </summary>
+    /// <param name="program">The parsed program.</param>
+    /// <returns>The value of each non-binding statement, in source order.</returns>
+    public ImmutableArray<CalcValue> EvaluateProgram(Ast.Program program) =>
+        EvaluateProgram(program, Environment.Empty).Values;
 
     /// <summary>The reserved last-result name. Updated by every bare expression;
     /// never bindable by the user (spec §11, §12 "ans Semantics").</summary>
