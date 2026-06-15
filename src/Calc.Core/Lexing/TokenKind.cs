@@ -3,14 +3,23 @@ namespace Calc.Core.Lexing;
 /// <summary>
 /// The lexical categories produced by the <see cref="Lexer"/>: integer literals,
 /// the six arithmetic operators (<c>+ - * / ^ %</c>), grouping parentheses,
-/// statement separators (<c>;</c> and newline), and the synthetic end-of-input
-/// marker. Single-line <c>#</c> comments are stripped by the lexer and produce
-/// no token.
+/// statement separators (<c>;</c> and newline), identifiers, the <c>let</c>
+/// keyword, the assignment <c>=</c>, and the synthetic end-of-input marker.
+/// Single-line <c>#</c> comments are stripped by the lexer and produce no token.
 /// </summary>
 public enum TokenKind
 {
     /// <summary>A run of decimal digits, e.g. <c>42</c>.</summary>
     Integer,
+
+    /// <summary>An identifier (variable/function/unit name), e.g. <c>x</c>.</summary>
+    Identifier,
+
+    /// <summary>The <c>let</c> binding keyword.</summary>
+    Let,
+
+    /// <summary>The assignment <c>=</c> operator in a <c>let</c> binding.</summary>
+    Equals,
 
     /// <summary>The <c>+</c> operator.</summary>
     Plus,
