@@ -35,5 +35,8 @@ public class ArithmeticIdentityTests
 
     private static Expr Lit(long value) => new NumberLiteral(value, IsInteger: true);
 
-    private static Expr Bin(Expr left, BinaryOperator op, Expr right) => new BinaryOp(left, op, right);
+    // The operator span only anchors division-by-zero errors; these identities use
+    // no division, so a default span is fine for the synthetic AST.
+    private static Expr Bin(Expr left, BinaryOperator op, Expr right) =>
+        new BinaryOp(left, op, right, default);
 }

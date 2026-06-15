@@ -52,6 +52,16 @@ public class EvaluatorTests
     }
 
     [Fact]
+    public void Eval_DivisionByZero_AnchorsAtOperatorWithHint()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("5 / 0"));
+
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
+        Assert.Equal(3, error.Span.Column); // the '/' operator, per spec (col 3, not col 1)
+        Assert.Equal("check that the divisor is non-zero", error.Hint);
+    }
+
+    [Fact]
     public void Eval_OversizedLiteral_ReturnsScalarValue()
     {
         // Too big for long, fits decimal: a typed big number behaves like a

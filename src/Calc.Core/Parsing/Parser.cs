@@ -44,9 +44,10 @@ public sealed class Parser
 
         while (PeekInfix() is { } infix && infix.L >= minBp)
         {
+            var operatorSpan = Current.Span; // capture before Advance moves past the operator
             Advance(); // consume the operator
             var right = ParseExpr(infix.R);
-            left = new BinaryOp(left, infix.Op, right) { Span = SpanOf(left, right) };
+            left = new BinaryOp(left, infix.Op, right, operatorSpan) { Span = SpanOf(left, right) };
         }
 
         return left;

@@ -12,6 +12,8 @@ public static class ErrorFormatter
     /// <summary>
     /// Formats an error as <c>Error[{kind}] at col {col}: {message}</c>
     /// (or <c>... at line {line}, col {col}: ...</c> when the line is not 1).
+    /// When the error carries a hint, it is appended on an indented second line
+    /// (<c>  hint: {hint}</c>).
     /// </summary>
     /// <param name="error">The error to render.</param>
     /// <returns>The rendered, user-facing message.</returns>
@@ -21,7 +23,12 @@ public static class ErrorFormatter
         var location = span.Line == 1
             ? $"at col {span.Column}"
             : $"at line {span.Line}, col {span.Column}";
-        return $"Error[{KindToken(error.Kind)}] {location}: {error.Message}";
+        var message = $"Error[{KindToken(error.Kind)}] {location}: {error.Message}";
+
+        // A hint, when present, renders on an indented second line (spec section 13).
+        return error.Hint is { } hint
+            ? $"{message}{Environment.NewLine}  hint: {hint}"
+            : message;
     }
 
     /// <summary>

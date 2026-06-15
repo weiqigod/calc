@@ -32,7 +32,11 @@ public sealed class Evaluator
             var divisor = ToDecimal(right);
             if (divisor == 0m)
             {
-                throw new CalcError(ErrorKind.DivisionByZero, node.Span, "division by zero");
+                throw new CalcError(
+                    ErrorKind.DivisionByZero,
+                    node.OperatorSpan,
+                    "division by zero",
+                    hint: "check that the divisor is non-zero");
             }
 
             return new ScalarValue(ToDecimal(left) / divisor);

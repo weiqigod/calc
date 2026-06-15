@@ -29,4 +29,20 @@ public class ErrorFormatterTests
 
         Assert.Equal("Error[parse] at line 12, col 8: unexpected token '+'", ErrorFormatter.Format(error));
     }
+
+    [Fact]
+    public void Format_WithHint_RendersHintOnSecondLine()
+    {
+        var error = new CalcError(
+            ErrorKind.DivisionByZero,
+            new SourceSpan(1, 3, 1),
+            "division by zero",
+            hint: "check that the divisor is non-zero");
+
+        Assert.Equal(
+            "Error[division-by-zero] at col 3: division by zero"
+                + Environment.NewLine
+                + "  hint: check that the divisor is non-zero",
+            ErrorFormatter.Format(error));
+    }
 }

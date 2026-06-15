@@ -78,6 +78,16 @@ public class ParserTests
     }
 
     [Fact]
+    public void Parse_BinaryOp_CapturesOperatorSpan()
+    {
+        // The operator span anchors operator-level errors (e.g. division by zero);
+        // it must be the operator's column, not the start of the expression.
+        var bin = Assert.IsType<BinaryOp>(Parse("5 / 0"));
+
+        Assert.Equal(3, bin.OperatorSpan.Column); // the '/' at col 3
+    }
+
+    [Fact]
     public void Parse_UnterminatedExpression_ThrowsParse()
     {
         var error = Assert.Throws<CalcError>(() => Parse("2 +"));
