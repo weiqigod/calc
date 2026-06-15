@@ -1,5 +1,6 @@
 using System.Globalization;
 using Calc.Core.Ast;
+using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
@@ -37,6 +38,17 @@ public class EvaluatorTests
         var value = Assert.IsType<ScalarValue>(Evaluate($"{long.MaxValue} + 1"));
 
         Assert.Equal((decimal)long.MaxValue + 1m, value.Value);
+    }
+
+    [Theory]
+    [InlineData("5 / 0")]
+    [InlineData("0 / 0")]
+    [InlineData("5 / (3 - 3)")]
+    public void Eval_DivisionByZero_ThrowsCalcError(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(src));
+
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
     }
 
     private static CalcValue Evaluate(string source)

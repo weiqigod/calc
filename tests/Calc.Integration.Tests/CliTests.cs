@@ -40,6 +40,16 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    [Fact]
+    public void Cli_DivisionByZero_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "5 / 0");
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     [Theory]
     [InlineData("--help")]
     [InlineData("-h")]

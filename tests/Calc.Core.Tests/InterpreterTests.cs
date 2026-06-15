@@ -42,4 +42,14 @@ public class InterpreterTests
         Assert.Equal(ErrorKind.Parse, result.Error.Kind);
         Assert.Equal(string.Empty, result.Output);
     }
+
+    [Fact]
+    public void TryRun_DivisionByZero_CapturesError()
+    {
+        var result = Interpreter.TryRun("5 / 0");
+
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.DivisionByZero, result.Error.Kind);
+        Assert.Equal(string.Empty, result.Output);
+    }
 }

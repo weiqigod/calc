@@ -1,4 +1,5 @@
 using Calc.Core.Ast;
+using Calc.Core.Errors;
 using Calc.Core.Types;
 
 namespace Calc.Core.Evaluation;
@@ -28,7 +29,13 @@ public sealed class Evaluator
         // Division is never integer division: it always yields a decimal scalar.
         if (node.Op == BinaryOperator.Div)
         {
-            return new ScalarValue(ToDecimal(left) / ToDecimal(right));
+            var divisor = ToDecimal(right);
+            if (divisor == 0m)
+            {
+                throw new CalcError(ErrorKind.DivisionByZero, node.Span, "division by zero");
+            }
+
+            return new ScalarValue(ToDecimal(left) / divisor);
         }
 
         // Two integers stay integer-typed unless the result overflows long.
