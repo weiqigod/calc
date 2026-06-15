@@ -2,12 +2,12 @@ namespace Calc.Core.Lexing;
 
 /// <summary>
 /// The lexical categories produced by the <see cref="Lexer"/>: integer literals,
-/// the six arithmetic operators (<c>+ - * / ^ %</c>), grouping parentheses,
-/// statement separators (<c>;</c> and newline), identifiers, the <c>let</c>
-/// keyword, boolean literal keywords (<c>true</c>/<c>false</c>), conditional
-/// keywords (<c>if</c>/<c>then</c>/<c>else</c>), the assignment <c>=</c>, and
-/// the synthetic end-of-input marker. Single-line <c>#</c> comments are stripped
-/// by the lexer and produce no token.
+/// the six arithmetic operators (<c>+ - * / ^ %</c>), six relational operators
+/// (<c>== != &lt; &lt;= &gt; &gt;=</c>), grouping parentheses, statement separators
+/// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal
+/// keywords (<c>true</c>/<c>false</c>), conditional keywords (<c>if</c>/<c>then</c>/<c>else</c>),
+/// the assignment <c>=</c>, and the synthetic end-of-input marker. Single-line
+/// <c>#</c> comments are stripped by the lexer and produce no token.
 /// </summary>
 public enum TokenKind
 {
@@ -37,6 +37,24 @@ public enum TokenKind
 
     /// <summary>The assignment <c>=</c> operator in a <c>let</c> binding.</summary>
     Equals,
+
+    /// <summary>The <c>==</c> equality operator.</summary>
+    EqualEqual,
+
+    /// <summary>The <c>!=</c> inequality operator.</summary>
+    BangEqual,
+
+    /// <summary>The <c>&lt;</c> less-than operator.</summary>
+    Less,
+
+    /// <summary>The <c>&lt;=</c> less-than-or-equal operator.</summary>
+    LessEqual,
+
+    /// <summary>The <c>&gt;</c> greater-than operator.</summary>
+    Greater,
+
+    /// <summary>The <c>&gt;=</c> greater-than-or-equal operator.</summary>
+    GreaterEqual,
 
     /// <summary>The <c>+</c> operator.</summary>
     Plus,

@@ -94,11 +94,13 @@ static string HelpText() =>
       calc -e "pi"                    # prints 3.14159265359 (built-in constant)
       calc -e "sqrt 49"               # prints 7 (built-in math function)
       calc -e "abs -42"               # prints 42 (space-separated argument)
+      calc -e "3 < 5"                 # prints true (comparison operator)
 
     Separate statements with ';' or a newline; '#' starts a comment.
     Use 'let name = expr' to bind a name; later bindings shadow earlier ones.
     Conditionals require both branches: 'if cond then expr else expr'.
 
+    Comparisons: ==  !=  <  <=  >  >=  (yield true/false; feed an 'if' condition)
     Constants:  pi  tau  e  phi
     Functions:  sqrt  cbrt  abs  sign  floor  ceil
     (Function application: f x  or  f(x) — binds tighter than operators)

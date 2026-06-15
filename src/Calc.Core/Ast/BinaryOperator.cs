@@ -1,6 +1,9 @@
 namespace Calc.Core.Ast;
 
-/// <summary>The binary arithmetic operators supported in this slice.</summary>
+/// <summary>
+/// The binary operators supported by the evaluator: arithmetic
+/// (<c>+ - * / ^ %</c>) and relational (<c>== != &lt; &lt;= &gt; &gt;=</c>).
+/// </summary>
 public enum BinaryOperator
 {
     /// <summary>Addition (<c>+</c>).</summary>
@@ -20,4 +23,22 @@ public enum BinaryOperator
 
     /// <summary>Floored modulo (<c>%</c>): result takes the sign of the divisor.</summary>
     Mod,
+
+    /// <summary>Equality (<c>==</c>): true when both operands are equal.</summary>
+    Eq,
+
+    /// <summary>Inequality (<c>!=</c>): true when the operands differ.</summary>
+    Ne,
+
+    /// <summary>Less-than (<c>&lt;</c>).</summary>
+    Lt,
+
+    /// <summary>Less-than-or-equal (<c>&lt;=</c>).</summary>
+    Le,
+
+    /// <summary>Greater-than (<c>&gt;</c>).</summary>
+    Gt,
+
+    /// <summary>Greater-than-or-equal (<c>&gt;=</c>).</summary>
+    Ge,
 }

@@ -227,4 +227,45 @@ public class LexerTests
         var tokens = new Lexer(src).Tokenize();
         Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
     }
+
+    // P1-007: comparison and equality operators
+    [Theory]
+    [InlineData("==", TokenKind.EqualEqual)]
+    [InlineData("!=", TokenKind.BangEqual)]
+    [InlineData("<", TokenKind.Less)]
+    [InlineData("<=", TokenKind.LessEqual)]
+    [InlineData(">", TokenKind.Greater)]
+    [InlineData(">=", TokenKind.GreaterEqual)]
+    public void Tokenize_RelationalOperator_ProducesExpectedKind(string src, TokenKind kind)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(kind, tokens[0].Kind);
+        Assert.Equal(src, tokens[0].Lexeme);
+        Assert.Equal(2, tokens.Count); // operator + Eof
+    }
+
+    [Fact]
+    public void Tokenize_SingleEquals_StillProducesEqualsForLet()
+    {
+        // Regression: '==' must not swallow the single '=' used by `let x = 5`.
+        var tokens = new Lexer("x = 5").Tokenize();
+        Assert.Equal(TokenKind.Equals, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_EqualEquals_HasLengthTwoAndCorrectColumn()
+    {
+        var tokens = new Lexer("2 == 2").Tokenize();
+        Assert.Equal(TokenKind.EqualEqual, tokens[1].Kind);
+        Assert.Equal(3, tokens[1].Span.Column);
+        Assert.Equal(2, tokens[1].Span.Length);
+    }
+
+    [Fact]
+    public void Tokenize_BareBang_IsUnexpectedCharacter()
+    {
+        // Logical-not '!' arrives in P1-008; a lone '!' is still a parse error here.
+        var error = Assert.Throws<CalcError>(() => new Lexer("!5").Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
 }

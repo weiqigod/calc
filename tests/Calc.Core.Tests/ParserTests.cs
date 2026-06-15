@@ -404,6 +404,62 @@ public class ParserTests
         Assert.IsType<Identifier>(bin.Right);
     }
 
+    // P1-007: comparison and equality operators
+
+    [Theory]
+    [InlineData("3 < 5", BinaryOperator.Lt)]
+    [InlineData("5 <= 5", BinaryOperator.Le)]
+    [InlineData("5 > 3", BinaryOperator.Gt)]
+    [InlineData("5 >= 6", BinaryOperator.Ge)]
+    [InlineData("2 == 2", BinaryOperator.Eq)]
+    [InlineData("2 != 3", BinaryOperator.Ne)]
+    public void Parse_RelationalOperator_ProducesBinaryOp(string src, BinaryOperator op)
+    {
+        var bin = Assert.IsType<BinaryOp>(Parse(src));
+        Assert.Equal(op, bin.Op);
+    }
+
+    [Fact]
+    public void Parse_Comparison_BindsLooserThanAddition()
+    {
+        // "1 + 2 < 4" => (1 + 2) < 4
+        var bin = Assert.IsType<BinaryOp>(Parse("1 + 2 < 4"));
+        Assert.Equal(BinaryOperator.Lt, bin.Op);
+        var left = Assert.IsType<BinaryOp>(bin.Left);
+        Assert.Equal(BinaryOperator.Add, left.Op);
+    }
+
+    [Fact]
+    public void Parse_Equality_BindsLooserThanComparison()
+    {
+        // "2 < 3 == true" => (2 < 3) == true
+        var bin = Assert.IsType<BinaryOp>(Parse("2 < 3 == true"));
+        Assert.Equal(BinaryOperator.Eq, bin.Op);
+        var left = Assert.IsType<BinaryOp>(bin.Left);
+        Assert.Equal(BinaryOperator.Lt, left.Op);
+        Assert.IsType<BooleanLiteral>(bin.Right);
+    }
+
+    [Fact]
+    public void Parse_ChainedComparison_IsLeftAssociative()
+    {
+        // "1 < 2 < 3" => (1 < 2) < 3  (spec §1474 — produces a type error at eval time)
+        var bin = Assert.IsType<BinaryOp>(Parse("1 < 2 < 3"));
+        Assert.Equal(BinaryOperator.Lt, bin.Op);
+        var left = Assert.IsType<BinaryOp>(bin.Left);
+        Assert.Equal(BinaryOperator.Lt, left.Op);
+        AssertInteger(3, bin.Right);
+    }
+
+    [Fact]
+    public void Parse_ComparisonInsideIfCondition_ParsesAsCondition()
+    {
+        // "if 3 < 5 then 1 else 0" => condition is (3 < 5)
+        var ife = Assert.IsType<IfExpr>(Parse("if 3 < 5 then 1 else 0"));
+        var cond = Assert.IsType<BinaryOp>(ife.Condition);
+        Assert.Equal(BinaryOperator.Lt, cond.Op);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);

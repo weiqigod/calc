@@ -16,6 +16,22 @@ internal static class BindingPower
     /// <summary><c>+</c> and <c>-</c> (left-associative).</summary>
     public static readonly (int L, int R) Additive = (16, 17);
 
+    /// <summary>
+    /// <c>&lt; &lt;= &gt; &gt;=</c> (left-associative, spec §5 level 7). Looser than
+    /// additive and tighter than equality, so <c>2 &lt; 3 == true</c> parses as
+    /// <c>(2 &lt; 3) == true</c>. Left-assoc (<c>R = L + 1</c>) makes
+    /// <c>1 &lt; 2 &lt; 3</c> parse as <c>(1 &lt; 2) &lt; 3</c> — the chaining type
+    /// error documented in spec §1474.
+    /// </summary>
+    public static readonly (int L, int R) Comparison = (14, 15);
+
+    /// <summary>
+    /// <c>== !=</c> (left-associative, spec §5 level 7 equality tier). Loosest of the
+    /// operators in this slice, still tighter than <c>if/then/else</c> (Conditional),
+    /// so a comparison can feed an <c>if</c> condition directly.
+    /// </summary>
+    public static readonly (int L, int R) Equality = (12, 13);
+
     /// <summary><c>* / %</c> (left-associative, binds tighter than additive).</summary>
     public static readonly (int L, int R) Multiplicative = (18, 19);
 

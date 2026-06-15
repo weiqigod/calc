@@ -242,6 +242,12 @@ public sealed class Parser
         TokenKind.Slash => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.Div),
         TokenKind.Percent => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.Mod),
         TokenKind.Caret => (BindingPower.Power.L, BindingPower.Power.R, BinaryOperator.Pow),
+        TokenKind.Less => (BindingPower.Comparison.L, BindingPower.Comparison.R, BinaryOperator.Lt),
+        TokenKind.LessEqual => (BindingPower.Comparison.L, BindingPower.Comparison.R, BinaryOperator.Le),
+        TokenKind.Greater => (BindingPower.Comparison.L, BindingPower.Comparison.R, BinaryOperator.Gt),
+        TokenKind.GreaterEqual => (BindingPower.Comparison.L, BindingPower.Comparison.R, BinaryOperator.Ge),
+        TokenKind.EqualEqual => (BindingPower.Equality.L, BindingPower.Equality.R, BinaryOperator.Eq),
+        TokenKind.BangEqual => (BindingPower.Equality.L, BindingPower.Equality.R, BinaryOperator.Ne),
         _ => null,
     };
 

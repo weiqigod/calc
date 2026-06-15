@@ -9,7 +9,9 @@ namespace Calc.Core.Evaluation;
 /// <summary>
 /// Walks an expression tree and computes its <see cref="CalcValue"/>. Integer
 /// operands stay integer-typed for <c>+ - *</c> (falling back to a decimal scalar
-/// on overflow); division always yields a <see cref="ScalarValue"/>.
+/// on overflow); division always yields a <see cref="ScalarValue"/>. Relational
+/// operators (<c>== != &lt; &lt;= &gt; &gt;=</c>) always yield a
+/// <see cref="BooleanValue"/>.
 /// </summary>
 public sealed class Evaluator
 {
@@ -243,6 +245,18 @@ public sealed class Evaluator
         var left = Evaluate(node.Left, env);
         var right = Evaluate(node.Right, env);
 
+        // Relational operators yield a boolean and short-circuit the arithmetic
+        // paths below. Equality (==/!=) compares numbers by value and booleans by
+        // value; ordering (< <= > >=) is numbers-only. Type mismatches raise
+        // ErrorKind.Type — this is what turns the chained `(1 < 2) < 3` into the
+        // documented comparison-chaining error (spec §1474).
+        if (node.Op is BinaryOperator.Eq or BinaryOperator.Ne
+            or BinaryOperator.Lt or BinaryOperator.Le
+            or BinaryOperator.Gt or BinaryOperator.Ge)
+        {
+            return EvaluateRelational(node.Op, left, right, node.OperatorSpan);
+        }
+
         // Division is never integer division: it always yields a decimal scalar.
         if (node.Op == BinaryOperator.Div)
         {
@@ -401,6 +415,68 @@ public sealed class Evaluator
             operatorSpan,
             "arithmetic operands must be numbers, not booleans",
             hint: "if/then/else branches can return numbers; remove the boolean operand"),
+        _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
+    };
+
+    // Evaluate a relational operator to a BooleanValue. Equality (==/!=) is defined
+    // for two numbers (compared by decimal value, so 5 == 5.0 is true) and for two
+    // booleans; a number-vs-boolean equality is a type error. Ordering
+    // (< <= > >=) is numbers-only — any boolean operand is a type error, which is
+    // exactly how `(1 < 2) < 3` fails (spec §1474).
+    private static CalcValue EvaluateRelational(
+        BinaryOperator op, CalcValue left, CalcValue right, SourceSpan operatorSpan)
+    {
+        // Equality is the only relation defined over booleans.
+        if (op is BinaryOperator.Eq or BinaryOperator.Ne)
+        {
+            if (left is BooleanValue lb && right is BooleanValue rb)
+            {
+                var equal = lb.Value == rb.Value;
+                return new BooleanValue(op == BinaryOperator.Eq ? equal : !equal);
+            }
+
+            if (left is BooleanValue || right is BooleanValue)
+            {
+                throw new CalcError(
+                    ErrorKind.Type,
+                    operatorSpan,
+                    "cannot compare a boolean to a number",
+                    hint: "== and != require both operands to be numbers or both booleans");
+            }
+
+            var numericEqual = ToComparable(left, operatorSpan) == ToComparable(right, operatorSpan);
+            return new BooleanValue(op == BinaryOperator.Eq ? numericEqual : !numericEqual);
+        }
+
+        // Ordering operators are numbers-only. A boolean operand here is the
+        // chained-comparison type error (spec §1474): `(1 < 2) < 3` reaches this
+        // with a boolean left operand.
+        var a = ToComparable(left, operatorSpan);
+        var b = ToComparable(right, operatorSpan);
+        var result = op switch
+        {
+            BinaryOperator.Lt => a < b,
+            BinaryOperator.Le => a <= b,
+            BinaryOperator.Gt => a > b,
+            BinaryOperator.Ge => a >= b,
+            _ => throw new InvalidOperationException($"non-relational operator {op}"),
+        };
+        return new BooleanValue(result);
+    }
+
+    // Coerce a numeric operand to decimal for comparison. A boolean operand has no
+    // ordering and raises a type error anchored at the operator — this is the
+    // chained-comparison failure (spec §1474). Any other variant is an
+    // impossible-state programmer bug.
+    private static decimal ToComparable(CalcValue value, SourceSpan operatorSpan) => value switch
+    {
+        IntegerValue i => i.Value,
+        ScalarValue s => s.Value,
+        BooleanValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "a boolean has no ordering",
+            hint: "comparison chaining is unsupported; use `a < b && b < c` instead"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 }

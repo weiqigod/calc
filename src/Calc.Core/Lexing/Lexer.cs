@@ -121,6 +121,20 @@ public sealed class Lexer
                 continue;
             }
 
+            // Two-character relational/equality operators take priority over their
+            // single-char prefixes: '==' before '=' (let assignment), '<=' before
+            // '<', '>=' before '>', and '!=' (the only '!' form in this slice).
+            var next = i + 1 < _source.Length ? _source[i + 1] : '\0';
+            var twoCharKind = TwoCharKind(c, next);
+            if (twoCharKind is not null)
+            {
+                var lexeme = _source.Substring(i, 2);
+                tokens.Add(new Token(twoCharKind.Value, lexeme, new SourceSpan(line, column, 2), null));
+                column += 2;
+                i += 2;
+                continue;
+            }
+
             var singleKind = SingleCharKind(c);
             if (singleKind is null)
             {
@@ -183,6 +197,17 @@ public sealed class Lexer
         _ => TokenKind.Identifier,
     };
 
+    // Match two-character relational/equality operators. A bare '!' not followed by
+    // '=' returns null and falls through to SingleCharKind → "unexpected character".
+    private static TokenKind? TwoCharKind(char c, char next) => (c, next) switch
+    {
+        ('=', '=') => TokenKind.EqualEqual,
+        ('!', '=') => TokenKind.BangEqual,
+        ('<', '=') => TokenKind.LessEqual,
+        ('>', '=') => TokenKind.GreaterEqual,
+        _ => null,
+    };
+
     private static TokenKind? SingleCharKind(char c) => c switch
     {
         '+' => TokenKind.Plus,
@@ -195,6 +220,8 @@ public sealed class Lexer
         ')' => TokenKind.RParen,
         ';' => TokenKind.Semicolon,
         '=' => TokenKind.Equals,
+        '<' => TokenKind.Less,
+        '>' => TokenKind.Greater,
         _ => null,
     };
 }

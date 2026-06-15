@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Comparison and equality operators (P1-007).** `calc -e` now evaluates all
+  six relational operators: `<`, `<=`, `>`, `>=`, `==`, `!=`. Results are
+  `BooleanValue` (`true`/`false`). Comparison operators bind tighter than
+  equality (`2 < 3 == true` → `true`). Integers and floats compare by value
+  (`5 == 5.0` → `true`). Comparison chaining (`1 < 2 < 3`) is unsupported and
+  raises `Error[type]` (exit 3) with a hint to use `a < b && b < c` instead.
+  Comparisons compose with `if`/`then`/`else` (`if 3 < 5 then 1 else 0` → `1`).
 - **Interactive REPL loop with history (P1-022).** `calc --repl` (or bare `calc`
   at a terminal) opens an interactive read-eval-print loop: evaluates expressions
   against a persistent session (so `let` bindings and `ans` survive line to line),
