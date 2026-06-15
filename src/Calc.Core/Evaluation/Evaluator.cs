@@ -76,7 +76,9 @@ public sealed class Evaluator
         BinaryOperator.Add => left + right,
         BinaryOperator.Sub => left - right,
         BinaryOperator.Mul => left * right,
-        BinaryOperator.Div => left / right,
+        // Div never reaches here: EvaluateBinary returns early for division (with
+        // the zero-guard) and the integer-overflow fallback only passes Add/Sub/Mul.
+        // Keeping a single guarded source of truth for division.
         _ => throw new InvalidOperationException($"unhandled operator {op}"),
     };
 
