@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Interactive REPL loop with history (P1-022).** `calc --repl` (or bare `calc`
+  at a terminal) opens an interactive read-eval-print loop: evaluates expressions
+  against a persistent session (so `let` bindings and `ans` survive line to line),
+  prints bare-expression results, and catches errors without exiting. Prompt is
+  `calc(rad, p=12)> `; EOF (Ctrl-D or piped end-of-input) exits cleanly with code 0.
+  Input history is persisted to `$XDG_STATE_HOME/calc/history` (XDG fallback:
+  `~/.local/state/calc/history`); only non-blank lines are saved. Piped sessions
+  (`printf '2 + 3\nans * 10\n' | calc --repl`) work correctly for scripted use.
 - **Constants and core unary math builtins (P1-009).** `calc -e` now evaluates
   the four mathematical constants (`pi` → `3.14159265359`, `tau` → `6.28318530718`,
   `e` → `2.71828182846`, `phi` → `1.61803398875`) and six unary functions:
