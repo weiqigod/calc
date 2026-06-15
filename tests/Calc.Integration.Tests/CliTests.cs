@@ -191,6 +191,33 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    [Fact]
+    public void Cli_Ans_TracksLastResult_PrintsBothLinesExit0()
+    {
+        var result = RunCli("-e", "2 + 3; ans * 10");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("5\n50", result.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_AnsBeforeAnyExpression_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "ans");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_LetRebindingAns_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "let ans = 5");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[reserved-word]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCli(params string[] args)
     {
         var startInfo = new ProcessStartInfo("dotnet")
