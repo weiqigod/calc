@@ -203,21 +203,19 @@ public sealed class Parser
     }
 
     // A token begins a function argument when it starts a prefix atom. A leading
-    // '-' is special: it is treated as a negative argument when either
-    //   (a) the callee is an identifier that is NOT a known constant (e.g. `abs -42`,
-    //       `myabs -7`, `f -2`) — so `pi - 1` stays subtraction because `pi` IS a
-    //       constant, but user-defined and builtin function callees accept `-N`, or
+    // '-' is special: it is treated as a negative argument only when either
+    //   (a) the callee is a known builtin name (`abs -42`) — so `pi - 1` and
+    //       `x - 3` stay infix subtraction (a non-builtin bare identifier never
+    //       takes a leading '-' as its first argument), or
     //   (b) we are already inside an application chain — the accumulated callee is
     //       a FunctionApplication, i.e. ≥ 1 argument has already been consumed
     //       (`quadratic 1 -2 1 3` → the second arg is Negate(2)).
-    // NOTE: this means `let x = 5; x - 3` is parsed as App(x, -3) rather than
-    // subtraction — at runtime this raises Type[not a function]. Users should
-    // parenthesise: `(x) - 3` or write `x-3` with the minus touching the identifier
-    // on both sides (not yet tokenised differently; use parens for now).
+    // User-defined functions that need a negative first argument must parenthesise
+    // it: `myabs (-7)` rather than `myabs -7`.
     private bool CanStartArgument(Expr callee) => Current.Kind switch
     {
         TokenKind.Minus =>
-            (callee is Identifier id && Constants.Lookup(id.Name) is null)
+            (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
             || callee is FunctionApplication,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Identifier or TokenKind.LParen or

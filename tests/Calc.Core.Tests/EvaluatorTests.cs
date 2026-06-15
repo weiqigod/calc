@@ -374,15 +374,15 @@ public class EvaluatorTests
     }
 
     [Theory]
-    [InlineData("let x = 5; x - 3")]
-    [InlineData("let a = 10; let b = 3; a - b")]
-    public void Eval_LetBoundNameMinusSomething_IsTypeError(string src)
+    [InlineData("let x = 5; x - 3", 2L)]
+    [InlineData("let a = 10; let b = 3; a - b", 7L)]
+    public void Eval_LetBoundNameMinusSomething_IsSubtraction(string src, long expected)
     {
-        // "let x = 5; x - 3" parses as App(x, -3): non-constant identifiers accept
-        // a leading '-' as a negative argument (see P1-018 plan deviation). Since x
-        // is a value (not a function), applying it raises Type error at runtime.
-        var error = Assert.Throws<CalcError>(() => EvaluateAll(src).Last());
-        Assert.Equal(ErrorKind.Type, error.Kind);
+        // "let x = 5; x - 3" must evaluate to 2 (subtraction, not function application).
+        // Non-constant bound identifiers followed by '-' are always infix subtraction;
+        // only known builtins and in-chain callers accept a leading '-' as a negative arg.
+        var value = Assert.IsType<IntegerValue>(EvaluateAll(src).Last());
+        Assert.Equal(expected, value.Value);
     }
 
     [Fact]
@@ -474,7 +474,7 @@ public class EvaluatorTests
     [InlineData("let g x = x^2; g(4)", 16L)]
     [InlineData("let g x = x^2; g 4", 16L)]
     [InlineData("let quadratic a b c x = a*x^2 + b*x + c; quadratic 1 -2 1 3", 4L)]
-    [InlineData("let myabs x = if x < 0 then -x else x; myabs -7", 7L)]
+    [InlineData("let myabs x = if x < 0 then -x else x; myabs (-7)", 7L)]
     [InlineData("let f x = let y = x * 2; y + 1; f 5", 11L)]
     public void EvaluateProgram_UserFunction_ReturnsExpected(string src, long expected)
     {

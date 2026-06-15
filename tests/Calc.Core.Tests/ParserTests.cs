@@ -231,7 +231,7 @@ public class ParserTests
     public void ParseProgram_MalformedStatement_StillThrows()
     {
         // A genuinely malformed statement (trailing operator, no RHS) must still throw.
-        // "2 3" now parses as App(2,3) — see Parse_TwoAdjacentAtoms_ProducesFunctionApplication.
+        // See Parse_TwoAdjacentIntegerAtoms_ThrowsParse for the adjacent-atoms guard.
         // "2 +" is the regression guard for statement-level parse errors.
         var error = Assert.Throws<CalcError>(() => ParseProgram("2 +"));
         Assert.Equal(ErrorKind.Parse, error.Kind);
@@ -395,15 +395,14 @@ public class ParserTests
     }
 
     [Fact]
-    public void Parse_IdentifierMinusIdentifier_IsApplication()
+    public void Parse_IdentifierMinusIdentifier_IsSubtraction()
     {
-        // "x - y" is parsed as App(x, Negate(y)): non-constant identifiers accept
-        // a leading '-' as a negative argument so that `myabs -7` works. To force
-        // subtraction, parenthesise the callee: "(x) - y". Constants are excepted
-        // (pi - 1 stays subtraction). See P1-018 plan deviation note.
-        var app = Assert.IsType<FunctionApplication>(Parse("x - y"));
-        Assert.Equal("x", Assert.IsType<Identifier>(app.Callee).Name);
-        Assert.IsType<UnaryOp>(app.Argument); // Negate(y)
+        // "x - y" must parse as BinaryOp(x, Sub, y) — subtraction, not application.
+        // A bare non-builtin identifier followed by '-' is always infix subtraction.
+        var bin = Assert.IsType<BinaryOp>(Parse("x - y"));
+        Assert.Equal(BinaryOperator.Sub, bin.Op);
+        Assert.Equal("x", Assert.IsType<Identifier>(bin.Left).Name);
+        Assert.Equal("y", Assert.IsType<Identifier>(bin.Right).Name);
     }
 
     // P1-007: comparison and equality operators
@@ -528,14 +527,16 @@ public class ParserTests
     }
 
     [Fact]
-    public void Parse_IdentifierMinusNumber_IsApplication()
+    public void Parse_IdentifierMinusNumber_IsSubtraction()
     {
-        // `x - 3` parses as App(x, -3): non-constant identifiers accept a leading
-        // '-' as a negative argument so that `myabs -7` works. Constants are
-        // excepted: `pi - 1` remains subtraction. See P1-018 plan deviation note.
-        var app = Assert.IsType<FunctionApplication>(Parse("x - 3"));
-        Assert.Equal("x", Assert.IsType<Identifier>(app.Callee).Name);
-        Assert.IsType<UnaryOp>(app.Argument); // Negate(3)
+        // `x - 3` must parse as BinaryOp(x, Sub, 3) — subtraction, not function application.
+        // Only known builtins and in-chain FunctionApplication callees accept a leading '-'
+        // as a negative argument. A bare non-builtin identifier followed by '-' is always
+        // infix subtraction: `let x = 5; x - 3` must evaluate to 2.
+        var bin = Assert.IsType<BinaryOp>(Parse("x - 3"));
+        Assert.Equal(BinaryOperator.Sub, bin.Op);
+        Assert.Equal("x", Assert.IsType<Identifier>(bin.Left).Name);
+        AssertInteger(3, bin.Right);
     }
 
     [Fact]

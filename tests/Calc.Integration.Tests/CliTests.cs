@@ -275,14 +275,15 @@ public class CliTests
     }
 
     [Fact]
-    public void Cli_LetBoundValueMinusNumber_IsTypeError()
+    public void Cli_LetBoundValueMinusNumber_IsSubtraction()
     {
-        // "let x = 5; x - 3" parses as App(x, -3): non-constant identifiers accept
-        // a leading '-' as a negative argument (P1-018 deviation). Since x is a
-        // value (not a function), applying it raises Type error.
+        // "let x = 5; x - 3" must evaluate to 2 (subtraction, not function application).
+        // Only known builtins and in-chain callers accept a leading '-' as a negative arg;
+        // bound non-builtin identifiers followed by '-' are always infix subtraction.
         var result = RunCli("-e", "let x = 5; x - 3");
-        Assert.Equal(3, result.ExitCode);
-        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("2", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
     [Fact]
@@ -370,7 +371,7 @@ public class CliTests
     [InlineData("let g x = x^2; g 4", "16")]
     [InlineData("let area r = pi * r^2; area 5", "78.5398163397")]
     [InlineData("let quadratic a b c x = a*x^2 + b*x + c; quadratic 1 -2 1 3", "4")]
-    [InlineData("let myabs x = if x < 0 then -x else x; myabs -7", "7")]
+    [InlineData("let myabs x = if x < 0 then -x else x; myabs (-7)", "7")]
     [InlineData("let f x = let y = x * 2; y + 1; f 5", "11")]
     public void Cli_UserFunction_PrintsResultExit0(string expr, string expected)
     {
