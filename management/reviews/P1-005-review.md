@@ -5,35 +5,26 @@
 **Date:** 2026-06-15
 **Branch:** feature/P1-005-ans-last-result
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|----------------|
-| 1 | Low | Task Management | `management/tasks/P1-005.yaml` | 3 | `status` field is still `backlog` while `management/backlog.yaml` correctly shows `review`. The two sources are out of sync; automated tools that query the task file directly will see the wrong lifecycle state. | Update `status: backlog` → `status: review` in `management/tasks/P1-005.yaml`. |
-| 2 | Low | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | 222–226 | `EvaluateProgram_LetRebindingAns_ThrowsReservedWord` asserts only `error.Kind == ReservedWord`. It does not verify `error.Hint` is set to the expected actionable suggestion (`'ans' holds the last result; choose a different name`). The analogous `Eval_DivisionByZero_AnchorsAtOperatorWithHint` test sets a precedent of asserting the hint, which should be followed for consistency. | Add `Assert.Equal("'ans' holds the last result; choose a different name", error.Hint);` to `EvaluateProgram_LetRebindingAns_ThrowsReservedWord`. |
-
-Severity levels:
-- **Critical**: Will cause bugs, wrong answers, or crashes
-- **High**: Violates project standards, will cause problems
-- **Medium**: Code quality issue, should fix
-- **Low**: Style/convention, minor improvement
+No findings.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError` with `ErrorKind.ReservedWord`, `SourceSpan`, and `Hint` thrown correctly. Guard fires before RHS evaluation — no partial state. `InvalidOperationException` used correctly for programmer-bug invariants. No swallowed exceptions. |
-| Input Validation | PASS | `null` protected by nullable reference types. Empty program returns empty array. `ans` before any bare expression correctly raises `Undefined`. `let ans = …` correctly raises `ReservedWord`. |
-| Naming | PASS | `AnsName` private const uses PascalCase (correct for .NET constants). All public members have `///` doc comments. `EvaluateStatement` is private (no `///` required). No stuttering or redundant qualifiers. |
-| Code Organization | PASS | `Calc.Core` zero-I/O boundary maintained. Dependency flow respected. `AnsName` scoped private. Change is entirely local to `EvaluateStatement`. |
-| Correctness | PASS | All five task behaviors verified manually and by tests. `decimal` used throughout. `ans` state is carried via the immutable `Environment` (correct immutability model). `let` RHS evaluated before guard fires for `let x = y` but guard fires before RHS for `let ans = …`. No off-by-one in sequential ans updates. |
-| Test Quality | FAIL | Missing hint assertion on `EvaluateProgram_LetRebindingAns_ThrowsReservedWord` (finding #2). Otherwise test quality is good: all five behaviors covered at evaluator, interpreter, integration, and smoke layers; Theory/InlineData used appropriately; integration tests assert exit codes and stderr content; 95.3% coverage. |
+| Error Handling | PASS | `CalcError` with `ErrorKind.ReservedWord`, `SourceSpan`, and `Hint` thrown correctly for `let ans = …`. Guard fires before RHS evaluation — no partial state leaks. `InvalidOperationException` used correctly for programmer-bug invariants (unhandled AST nodes). No swallowed exceptions. |
+| Input Validation | PASS | Null protected by nullable reference types. Empty program returns empty array. `ans` before any bare expression raises `Undefined`. `let ans = …` raises `ReservedWord`. Scalar and integer results both propagate correctly through `ans`. |
+| Naming | PASS | `AnsName` private const correct. All public members carry `///` doc comments. No stuttering or redundant qualifiers. `EvaluateStatement` is private — doc comment not required. |
+| Code Organization | PASS | `Calc.Core` zero-I/O boundary maintained. Dependency flow respected. `AnsName` scoped private. Change entirely local to `EvaluateStatement`. Immutable `Environment` carries `ans` state correctly. |
+| Correctness | PASS | All five task behaviors verified by tests. `decimal` used throughout. `ans` state carried via immutable `Environment` (snapshot-able, per design). `let` RHS evaluated before reserved-word guard fires for normal bindings, but guard fires before RHS for `let ans = …` — no partial state. Sequential `ans` updates track the most recent bare expression. Non-integer (`ScalarValue`) results propagate correctly. |
+| Test Quality | PASS | All five task behaviors covered at evaluator, interpreter, integration, and smoke layers. `[Theory]/[InlineData]` used for multi-case scenarios. Integration tests assert exit code, stderr content, and stdout content. Reserved-word error asserts both `ErrorKind` and `Hint`. Coverage at 95.3%. |
 
 ## Test Coverage
 - Coverage: 95.3% (min 80%)
-- Missing coverage: The `Hint` property of the `ReservedWord` `CalcError` is not asserted by any unit test (only kind and exit code are checked).
+- Missing coverage: none identified.
 
 ## Summary
-The implementation is correct, well-structured, and complete for all five task behaviors. All observables pass. The only issues are minor: the task YAML file's `status` field was not updated alongside `backlog.yaml`, and the reserved-word error's `Hint` property lacks a unit-test assertion that the precedent set by `Eval_DivisionByZero_AnchorsAtOperatorWithHint` calls for.
+The implementation is correct, well-structured, and complete. Both findings from the first review (task YAML status sync and missing hint assertion) have been resolved. All five observable behaviors from the task specification are verified at unit, interpreter, integration, and smoke layers with zero gate failures.
