@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Lexing;
@@ -21,19 +22,41 @@ public sealed class Parser
     private Token Current => _tokens[_pos];
 
     /// <summary>
-    /// Parses a complete expression and requires that all input is consumed.
+    /// Parses a complete program: a sequence of statements separated by <c>;</c>
+    /// or newlines. Redundant and trailing separators are tolerated and produce no
+    /// statement; a comment-only or empty program yields zero statements.
     /// </summary>
-    /// <returns>The root of the expression tree.</returns>
-    /// <exception cref="CalcError">The input was not a single, complete expression.</exception>
-    public Expr ParseProgram()
+    /// <returns>The parsed <see cref="Ast.Program"/>.</returns>
+    /// <exception cref="CalcError">A statement was malformed.</exception>
+    public Ast.Program ParseProgram()
     {
-        var expr = ParseExpr(0);
-        if (Current.Kind != TokenKind.Eof)
+        var statements = ImmutableArray.CreateBuilder<Expr>();
+
+        SkipSeparators();
+        while (Current.Kind != TokenKind.Eof)
         {
-            throw new CalcError(ErrorKind.Parse, Current.Span, $"unexpected token '{Current.Lexeme}'");
+            statements.Add(ParseExpr(0));
+
+            // After a statement, the next token must be a separator or end-of-input.
+            if (Current.Kind is not (TokenKind.Semicolon or TokenKind.Newline or TokenKind.Eof))
+            {
+                throw new CalcError(ErrorKind.Parse, Current.Span, $"unexpected token '{Current.Lexeme}'");
+            }
+
+            SkipSeparators();
         }
 
-        return expr;
+        return new Ast.Program(statements.ToImmutable());
+    }
+
+    // Consume any run of statement separators (';' and newlines), so leading,
+    // redundant, and trailing separators all collapse to nothing.
+    private void SkipSeparators()
+    {
+        while (Current.Kind is TokenKind.Semicolon or TokenKind.Newline)
+        {
+            Advance();
+        }
     }
 
     // Precedence climbing: parse a prefix, then fold in any infix operator whose

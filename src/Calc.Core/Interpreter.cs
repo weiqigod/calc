@@ -1,3 +1,4 @@
+using System.Linq;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Lexing;
@@ -26,9 +27,13 @@ public static class Interpreter
         }
 
         var tokens = new Lexer(source).Tokenize();
-        var ast = new Parser(tokens).ParseProgram();
-        var value = new Evaluator().Evaluate(ast);
-        return ValueFormatter.Format(value);
+        var program = new Parser(tokens).ParseProgram();
+        var values = new Evaluator().EvaluateProgram(program);
+
+        // One formatted result per statement, one per line. A program with no
+        // evaluable statements (only comments/separators) yields the empty string,
+        // so the CLI prints nothing.
+        return string.Join('\n', values.Select(v => ValueFormatter.Format(v)));
     }
 
     /// <summary>
