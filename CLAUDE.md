@@ -9,7 +9,7 @@
 
 **calc** is a command-line calculator for engineers, scientists, and professionals — REPL and batch modes, F#-inspired `let` bindings, type-safe units with dimensional checking, and structured (text/JSON) output composable with Unix pipelines.
 
-**One codebase:** a .NET 9+ / C# 13 solution distributed as a single static binary (`calc`). There is no backend or network component — calc is self-contained and offline by design.
+**One codebase:** a .NET 10 / C# 14 solution distributed as a single static binary (`calc`). There is no backend or network component — calc is self-contained and offline by design.
 
 **Current Status:** Pre-implementation. The product specification and engineering design are complete; no application code exists yet. The first task (`P1-001`) scaffolds the .NET solution.
 

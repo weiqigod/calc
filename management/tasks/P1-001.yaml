@@ -20,7 +20,7 @@ behaviors:
   - 'Given an empty `-e` string, when evaluated, then nothing is printed and the process exits 0.'
   - 'Given a malformed expression such as `2 +`, when evaluated, then `Error[parse]` is printed to stderr with a line/column span and the process exits 2.'
 scope: |
-  Create the .NET 9 solution and the four projects (Calc.Core, Calc.IO, Calc.Repl, Calc.Cli) plus xUnit test projects, enforcing the one-way dependency flow. In Calc.Core build the initial Lexer (number, `+ - * /`, `(`, `)` tokens with source spans), a Pratt parser scaffold (Parser binding-power table for additive/multiplicative levels and grouping), the Ast node types, the CalcValue DU root with ScalarValue (decimal) and IntegerValue, the CalcError/ErrorKind types (Parse only at this slice), and a tree-walking Evaluator for `+ - * /`. Wire Calc.Cli to dispatch `-e` to the evaluator and format the result via a minimal text formatter, mapping parse failures to exit code 2.
+  Create the .NET 10 solution (target `net10.0`, C# 14) and the four projects (Calc.Core, Calc.IO, Calc.Repl, Calc.Cli) plus xUnit test projects, enforcing the one-way dependency flow. In Calc.Core build the initial Lexer (number, `+ - * /`, `(`, `)` tokens with source spans), a Pratt parser scaffold (Parser binding-power table for additive/multiplicative levels and grouping), the Ast node types, the CalcValue DU root with ScalarValue (decimal) and IntegerValue, the CalcError/ErrorKind types (Parse only at this slice), and a tree-walking Evaluator for `+ - * /`. Wire Calc.Cli to dispatch `-e` to the evaluator and format the result via a minimal text formatter, mapping parse failures to exit code 2.
 definition_of_done:
   - All behavior tests pass
   - Observable output works as specified

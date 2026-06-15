@@ -11,4 +11,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Development workflow harness: task-managed lifecycle (`/plan` → `/execute` →
   `/review` → `/improve` → `/verify`, plus `/backlog`, `/pipeline`, `/status`,
   `/spec`, `/test`, `/commit`), TDD discipline, vertical-slice philosophy, and
-  the `management/` task system. Adapted for .NET 9 / C# 13.
+  the `management/` task system. Adapted for .NET 10 / C# 14.

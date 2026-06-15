@@ -3,7 +3,7 @@
 **Version:** 1.0-draft
 **Status:** Draft
 **Updated:** 2026-03-03
-**Target Platform:** .NET 9+ / C# 13
+**Target Platform:** .NET 10 / C# 14
 **Companion:** calc-unified-spec.md (product specification)
 
 ---

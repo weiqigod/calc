@@ -7,7 +7,7 @@ record choices that are not obvious from the code.
 
 ## Language and Runtime
 
-- **C# 13 on .NET 9+.** Records, sealed discriminated unions, pattern matching,
+- **C# 14 on .NET 10.** Records, sealed discriminated unions, pattern matching,
   nullable reference types, and `ImmutableArray<T>` are load-bearing for the
   value model (engineering §2).
 - **`decimal` is the primary numeric type** (28–29 significant digits, exact
