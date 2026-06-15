@@ -1,8 +1,10 @@
 id: P1-002
 title: "Power (right-assoc), floored modulo, unary minus, full arithmetic precedence"
-status: backlog
+status: done
 priority: 1
 created: 2026-06-13
+completed_date: 2026-06-15
+verified_by: ai
 phase: "P1: Core Calculator"
 dependencies:
   - P1-001

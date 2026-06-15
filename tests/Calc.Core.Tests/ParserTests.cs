@@ -112,6 +112,64 @@ public class ParserTests
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
+    [Fact]
+    public void Parse_Power_RightAssociative()
+    {
+        // "2 ^ 3 ^ 2" => 2 Pow (3 Pow 2)
+        var bin = Assert.IsType<BinaryOp>(Parse("2 ^ 3 ^ 2"));
+        Assert.Equal(BinaryOperator.Pow, bin.Op);
+        AssertInteger(2, bin.Left);
+        var right = Assert.IsType<BinaryOp>(bin.Right);
+        Assert.Equal(BinaryOperator.Pow, right.Op);
+        AssertInteger(3, right.Left);
+        AssertInteger(2, right.Right);
+    }
+
+    [Fact]
+    public void Parse_UnaryMinus_BindsLooserThanPower()
+    {
+        // "-2^2" => Negate(2 Pow 2)
+        var un = Assert.IsType<UnaryOp>(Parse("-2^2"));
+        Assert.Equal(UnaryOperator.Negate, un.Op);
+        var pow = Assert.IsType<BinaryOp>(un.Operand);
+        Assert.Equal(BinaryOperator.Pow, pow.Op);
+    }
+
+    [Fact]
+    public void Parse_ParenNegateThenPower_NegatesFirst()
+    {
+        // "(-2)^2" => (Negate 2) Pow 2
+        var bin = Assert.IsType<BinaryOp>(Parse("(-2)^2"));
+        Assert.Equal(BinaryOperator.Pow, bin.Op);
+        Assert.IsType<UnaryOp>(bin.Left);
+    }
+
+    [Fact]
+    public void Parse_Modulo_SharesMultiplicativeLevelLeftAssoc()
+    {
+        // "2 * 3 % 4" => (2 Mul 3) Mod 4
+        var bin = Assert.IsType<BinaryOp>(Parse("2 * 3 % 4"));
+        Assert.Equal(BinaryOperator.Mod, bin.Op);
+        var left = Assert.IsType<BinaryOp>(bin.Left);
+        Assert.Equal(BinaryOperator.Mul, left.Op);
+    }
+
+    [Fact]
+    public void Parse_DoubleUnaryMinus_Nests()
+    {
+        // "--2" => Negate(Negate 2)
+        var outer = Assert.IsType<UnaryOp>(Parse("--2"));
+        var inner = Assert.IsType<UnaryOp>(outer.Operand);
+        AssertInteger(2, inner.Operand);
+    }
+
+    [Fact]
+    public void Parse_UnaryMinus_CapturesOperatorSpan()
+    {
+        var un = Assert.IsType<UnaryOp>(Parse("-2"));
+        Assert.Equal(1, un.OperatorSpan.Column);
+    }
+
     private static Expr Parse(string source)
     {
         var tokens = new Lexer(source).Tokenize();

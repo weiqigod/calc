@@ -16,6 +16,22 @@ internal static class BindingPower
     /// <summary><c>+</c> and <c>-</c> (left-associative).</summary>
     public static readonly (int L, int R) Additive = (16, 17);
 
-    /// <summary><c>*</c> and <c>/</c> (left-associative, binds tighter than additive).</summary>
+    /// <summary><c>* / %</c> (left-associative, binds tighter than additive).</summary>
     public static readonly (int L, int R) Multiplicative = (18, 19);
+
+    /// <summary>
+    /// Prefix unary <c>-</c>. A single binding power used as the recursion floor for
+    /// the operand. Sits above multiplicative and just below power's right binding
+    /// power, so a trailing <c>^</c> binds before negation (<c>-2^2</c> is
+    /// <c>-(2^2)</c>, spec §5).
+    /// </summary>
+    public const int UnaryPrefix = 21;
+
+    /// <summary>
+    /// <c>^</c> (power, right-associative, binds tightest of the arithmetic
+    /// operators). Right-associativity is encoded as <c>R &lt; L</c>: recursing on
+    /// <c>R = 21</c> lets a following <c>^</c> (<c>L = 22 ≥ 21</c>) bind, so
+    /// <c>2 ^ 3 ^ 2</c> parses as <c>2 ^ (3 ^ 2)</c>.
+    /// </summary>
+    public static readonly (int L, int R) Power = (22, 21);
 }

@@ -107,6 +107,8 @@ public sealed class Lexer
         '-' => TokenKind.Minus,
         '*' => TokenKind.Star,
         '/' => TokenKind.Slash,
+        '^' => TokenKind.Caret,
+        '%' => TokenKind.Percent,
         '(' => TokenKind.LParen,
         ')' => TokenKind.RParen,
         _ => null,

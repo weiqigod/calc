@@ -17,9 +17,39 @@ public sealed class Evaluator
     public CalcValue Evaluate(Expr expr) => expr switch
     {
         NumberLiteral n => n.IsInteger ? new IntegerValue((long)n.Value) : new ScalarValue(n.Value),
+        UnaryOp u => EvaluateUnary(u),
         BinaryOp b => EvaluateBinary(b),
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
     };
+
+    private CalcValue EvaluateUnary(UnaryOp node)
+    {
+        var operand = Evaluate(node.Operand);
+        return node.Op switch
+        {
+            UnaryOperator.Negate => operand switch
+            {
+                IntegerValue i => NegateInteger(i.Value),
+                ScalarValue s => new ScalarValue(-s.Value, s.IsFloat),
+                _ => throw new InvalidOperationException($"non-numeric operand {operand.GetType().Name}"),
+            },
+            _ => throw new InvalidOperationException($"unhandled unary operator {node.Op}"),
+        };
+    }
+
+    // Negation overflows only at long.MinValue (no positive counterpart); promote it
+    // to a decimal scalar to match the integer-arithmetic overflow contract.
+    private static CalcValue NegateInteger(long value)
+    {
+        try
+        {
+            return new IntegerValue(checked(-value));
+        }
+        catch (OverflowException)
+        {
+            return new ScalarValue(-(decimal)value);
+        }
+    }
 
     private CalcValue EvaluateBinary(BinaryOp node)
     {
@@ -40,6 +70,29 @@ public sealed class Evaluator
             }
 
             return new ScalarValue(ToDecimal(left) / divisor, IsFloat: true);
+        }
+
+        // Modulo by zero is a division-by-zero error, anchored at the operator.
+        if (node.Op == BinaryOperator.Mod && ToDecimal(right) == 0m)
+        {
+            throw new CalcError(
+                ErrorKind.DivisionByZero,
+                node.OperatorSpan,
+                "modulo by zero",
+                hint: "check that the divisor is non-zero");
+        }
+
+        // Power: a negative exponent yields a float; otherwise an exact integer
+        // (promoted to a scalar on long overflow).
+        if (node.Op == BinaryOperator.Pow)
+        {
+            return Power(left, right);
+        }
+
+        // Floored modulo: result takes the sign of the divisor (spec §5).
+        if (node.Op == BinaryOperator.Mod)
+        {
+            return Modulo(left, right);
         }
 
         // Two integers stay integer-typed unless the result overflows long.
@@ -81,6 +134,57 @@ public sealed class Evaluator
         // Keeping a single guarded source of truth for division.
         _ => throw new InvalidOperationException($"unhandled operator {op}"),
     };
+
+    // Floored modulo: a - floor(a/b) * b. C#'s built-in % is truncated and does NOT
+    // match — result here takes the sign of the divisor (spec §5).
+    private static CalcValue Modulo(CalcValue left, CalcValue right)
+    {
+        var a = ToDecimal(left);
+        var b = ToDecimal(right);
+        var result = a - Math.Floor(a / b) * b;
+        return left is IntegerValue && right is IntegerValue
+            ? new IntegerValue((long)result)
+            : new ScalarValue(result);
+    }
+
+    // Exact integer-exponent power. Non-negative exponent → repeated multiplication
+    // on decimal (kept IntegerValue when it fits long, else a scalar on overflow);
+    // negative exponent → reciprocal 1 / base^|exp|, a float (spec §12: 5 ^ -1 = 0.2).
+    private static CalcValue Power(CalcValue left, CalcValue right)
+    {
+        var baseDec = ToDecimal(left);
+        var exp = (long)ToDecimal(right); // exponents are always integral in this slice
+
+        if (exp < 0)
+        {
+            var denom = IntegerPow(baseDec, -exp); // base^|exp|
+            return new ScalarValue(1m / denom, IsFloat: true);
+        }
+
+        var magnitude = IntegerPow(baseDec, exp); // 0^0 == 1 by empty product
+        var bothIntegers = left is IntegerValue && right is IntegerValue;
+        if (!bothIntegers)
+        {
+            return new ScalarValue(magnitude);
+        }
+
+        // Integer^non-negative-integer stays integer-typed unless it overflows long.
+        return magnitude >= long.MinValue && magnitude <= long.MaxValue
+            ? new IntegerValue((long)magnitude)
+            : new ScalarValue(magnitude);
+    }
+
+    // base^exp for exp >= 0 via repeated multiplication (exact on decimal). 0^0 = 1.
+    private static decimal IntegerPow(decimal baseValue, long exp)
+    {
+        var result = 1m;
+        for (var i = 0L; i < exp; i++)
+        {
+            result *= baseValue;
+        }
+
+        return result;
+    }
 
     private static decimal ToDecimal(CalcValue value) => value switch
     {

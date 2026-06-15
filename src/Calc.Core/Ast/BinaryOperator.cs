@@ -14,4 +14,10 @@ public enum BinaryOperator
 
     /// <summary>Division (<c>/</c>).</summary>
     Div,
+
+    /// <summary>Exponentiation (<c>^</c>, right-associative).</summary>
+    Pow,
+
+    /// <summary>Floored modulo (<c>%</c>): result takes the sign of the divisor.</summary>
+    Mod,
 }

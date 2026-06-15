@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Power, floored modulo, and unary minus (P1-002).** `calc -e` now evaluates
+  `^` (right-associative exponentiation: `2 ^ 3 ^ 2` → `512`), `%` (floored
+  modulo, result takes the sign of the divisor: `-7 % 3` → `2`), and prefix
+  unary `-` (`-2^2` → `-4`, `(-2)^2` → `4`). Negative exponents yield a float
+  (`5 ^ -1` → `0.2`). Modulo by zero raises `Error[division-by-zero]` on stderr
+  with exit code 3. Full arithmetic precedence: power binds tightest, then unary
+  minus, then `* / %` (left-assoc), then `+ -`.
 - **Arithmetic via `calc -e` (P1-001).** First vertical slice: the .NET 10 /
   C# 14 solution scaffold (`Calc.Core` → `Calc.IO` → `Calc.Repl` → `Calc.Cli`,
   building the single `calc` binary) plus end-to-end additive/multiplicative

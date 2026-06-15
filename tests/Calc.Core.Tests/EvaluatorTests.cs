@@ -71,6 +71,73 @@ public class EvaluatorTests
         Assert.Equal(99999999999999999999999999m, value.Value);
     }
 
+    [Theory]
+    [InlineData("2 ^ 3 ^ 2", 512L)]   // right-assoc: 2^(3^2) = 2^9
+    [InlineData("2 ^ 10", 1024L)]
+    [InlineData("0 ^ 0", 1L)]
+    [InlineData("(-2)^2", 4L)]
+    public void Eval_Power_IntegerResult(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Fact]
+    public void Eval_UnaryMinusPower_IsNegativeOfPower()
+    {
+        // -2^2 = -(2^2) = -4
+        var value = Assert.IsType<IntegerValue>(Evaluate("-2^2"));
+        Assert.Equal(-4L, value.Value);
+    }
+
+    [Theory]
+    [InlineData("5 ^ -1", "0.2")]      // negative exponent → float
+    public void Eval_NegativeExponent_ReturnsFloatScalar(string src, string expected)
+    {
+        var value = Assert.IsType<ScalarValue>(Evaluate(src));
+        Assert.True(value.IsFloat);
+        Assert.Equal(decimal.Parse(expected, CultureInfo.InvariantCulture), value.Value);
+    }
+
+    [Theory]
+    [InlineData("7 % 3", 1L)]
+    [InlineData("-7 % 3", 2L)]
+    [InlineData("7 % -3", -2L)]
+    [InlineData("-7 % -3", -1L)]
+    [InlineData("2 * 3 % 4", 2L)]      // precedence: (2*3) % 4
+    public void Eval_FlooredModulo_TakesSignOfDivisor(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Theory]
+    [InlineData("5 % 0")]
+    [InlineData("7 % (3 - 3)")]
+    public void Eval_ModuloByZero_ThrowsDivisionByZero(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
+    }
+
+    [Theory]
+    [InlineData("--2", 2L)]            // double unary minus
+    [InlineData("- 3 + 4", 1L)]        // unary minus then additive
+    public void Eval_UnaryMinus_Cases(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Fact]
+    public void Eval_UnaryMinus_OnScalarOperand_NegatesDecimalValue()
+    {
+        // -(5/2) — the operand is a ScalarValue (division returns decimal);
+        // unary negate must propagate the scalar type and negate the value.
+        var value = Assert.IsType<ScalarValue>(Evaluate("-(5/2)"));
+        Assert.Equal(-2.5m, value.Value);
+    }
+
     private static CalcValue Evaluate(string source)
     {
         var tokens = new Lexer(source).Tokenize();
