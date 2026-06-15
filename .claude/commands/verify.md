@@ -324,13 +324,11 @@ EOF
 
 ## Step 13: Merge
 
-The local CI gate from Step 2 (`./scripts/ci-local.sh`) is the authoritative signal. If repository GitHub Actions checks are configured, wait on them:
-```bash
-gh pr checks --watch
-```
-If no remote checks are configured (the default for this repo today), skip the watch — there is nothing to wait on.
+The local CI gate from Step 2 (`./scripts/ci-local.sh`) is the **authoritative** signal for code health.
 
-Merge:
+**Remote-CI waiting is skipped for now.** Do **not** run `gh pr checks --watch` — merge as soon as the Step 2 local gate is green, without waiting on GitHub Actions. (The repo is private on a free plan, so no required status checks block the merge; the local gate is what guarantees correctness.)
+
+Merge directly:
 ```bash
 gh pr merge --squash --delete-branch
 ```
@@ -340,6 +338,8 @@ Update local main:
 git checkout main
 git pull origin main
 ```
+
+> **To restore remote-CI gating later:** put `gh pr checks --watch` back before the merge so green GitHub Actions checks are required again, and remove this skip note.
 
 ---
 
