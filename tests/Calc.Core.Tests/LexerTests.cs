@@ -202,4 +202,29 @@ public class LexerTests
         Assert.Equal(TokenKind.Integer, two[0].Kind);
         Assert.Equal(TokenKind.Identifier, two[1].Kind);
     }
+
+    // P1-006: boolean literals and if/then/else keywords
+    [Theory]
+    [InlineData("true", TokenKind.True)]
+    [InlineData("false", TokenKind.False)]
+    [InlineData("if", TokenKind.If)]
+    [InlineData("then", TokenKind.Then)]
+    [InlineData("else", TokenKind.Else)]
+    public void Tokenize_Keyword_ProducesExpectedKind(string src, TokenKind kind)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(kind, tokens[0].Kind);
+        Assert.Equal(src, tokens[0].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
+    }
+
+    [Theory]
+    [InlineData("iffy")]     // keyword is a prefix of the identifier
+    [InlineData("trueish")]
+    [InlineData("then_")]
+    public void Tokenize_KeywordPrefixIdentifier_IsIdentifier(string src)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
+    }
 }
