@@ -81,9 +81,11 @@ public sealed class Evaluator
     public CalcValue Evaluate(Expr expr, Environment env) => expr switch
     {
         NumberLiteral n => n.IsInteger ? new IntegerValue((long)n.Value) : new ScalarValue(n.Value),
+        BooleanLiteral b => new BooleanValue(b.Value),
         Identifier id => env.Lookup(id.Name, id.Span),
         UnaryOp u => EvaluateUnary(u, env),
         BinaryOp b => EvaluateBinary(b, env),
+        IfExpr ife => EvaluateIf(ife, env),
         // A LetBinding reaching Evaluate directly is a programmer bug: bindings flow
         // through EvaluateStatement, never the expression path.
         LetBinding => throw new InvalidOperationException(
@@ -95,6 +97,24 @@ public sealed class Evaluator
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
     };
 
+    // Evaluate the condition (which must be a boolean), then evaluate and return
+    // ONLY the chosen branch — the untaken branch is never evaluated, so
+    // `if true then 1 else 1/0` returns 1 without a division-by-zero error.
+    private CalcValue EvaluateIf(IfExpr node, Environment env)
+    {
+        var condition = Evaluate(node.Condition, env);
+        if (condition is not BooleanValue boolean)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.Condition.Span,
+                "if condition must be a boolean",
+                hint: "use a comparison (e.g. x > 0) or a true/false value");
+        }
+
+        return Evaluate(boolean.Value ? node.Then : node.Else, env);
+    }
+
     private CalcValue EvaluateUnary(UnaryOp node, Environment env)
     {
         var operand = Evaluate(node.Operand, env);
@@ -104,6 +124,11 @@ public sealed class Evaluator
             {
                 IntegerValue i => NegateInteger(i.Value),
                 ScalarValue s => new ScalarValue(-s.Value, s.IsFloat),
+                BooleanValue => throw new CalcError(
+                    ErrorKind.Type,
+                    node.OperatorSpan,
+                    "cannot negate a boolean",
+                    hint: "negation applies to numbers, not booleans"),
                 _ => throw new InvalidOperationException($"non-numeric operand {operand.GetType().Name}"),
             },
             _ => throw new InvalidOperationException($"unhandled unary operator {node.Op}"),
@@ -132,7 +157,7 @@ public sealed class Evaluator
         // Division is never integer division: it always yields a decimal scalar.
         if (node.Op == BinaryOperator.Div)
         {
-            var divisor = ToDecimal(right);
+            var divisor = ToDecimalOperand(right, node.OperatorSpan);
             if (divisor == 0m)
             {
                 throw new CalcError(
@@ -142,11 +167,11 @@ public sealed class Evaluator
                     hint: "check that the divisor is non-zero");
             }
 
-            return new ScalarValue(ToDecimal(left) / divisor, IsFloat: true);
+            return new ScalarValue(ToDecimalOperand(left, node.OperatorSpan) / divisor, IsFloat: true);
         }
 
         // Modulo by zero is a division-by-zero error, anchored at the operator.
-        if (node.Op == BinaryOperator.Mod && ToDecimal(right) == 0m)
+        if (node.Op == BinaryOperator.Mod && ToDecimalOperand(right, node.OperatorSpan) == 0m)
         {
             throw new CalcError(
                 ErrorKind.DivisionByZero,
@@ -159,12 +184,18 @@ public sealed class Evaluator
         // (promoted to a scalar on long overflow).
         if (node.Op == BinaryOperator.Pow)
         {
+            // Validate operand types before delegating (booleans must not reach Power).
+            ToDecimalOperand(left, node.OperatorSpan);
+            ToDecimalOperand(right, node.OperatorSpan);
             return Power(left, right);
         }
 
         // Floored modulo: result takes the sign of the divisor (spec §5).
+        // Validate both operands before delegating (booleans must not reach Modulo).
         if (node.Op == BinaryOperator.Mod)
         {
+            ToDecimalOperand(left, node.OperatorSpan);
+            ToDecimalOperand(right, node.OperatorSpan);
             return Modulo(left, right);
         }
 
@@ -174,8 +205,11 @@ public sealed class Evaluator
             return IntegerArithmetic(li.Value, ri.Value, node.Op);
         }
 
-        // Any scalar operand promotes both to decimal.
-        return new ScalarValue(DecimalArithmetic(ToDecimal(left), ToDecimal(right), node.Op));
+        // Any scalar operand promotes both to decimal. Booleans raise a type error here.
+        return new ScalarValue(DecimalArithmetic(
+            ToDecimalOperand(left, node.OperatorSpan),
+            ToDecimalOperand(right, node.OperatorSpan),
+            node.Op));
     }
 
     private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op)
@@ -263,6 +297,21 @@ public sealed class Evaluator
     {
         IntegerValue i => i.Value,
         ScalarValue s => s.Value,
+        _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
+    };
+
+    // Coerce a numeric operand to decimal for the binary-arithmetic path. A boolean
+    // operand is a user type error (e.g. `true + 1`), anchored at the operator;
+    // any other non-numeric variant is still an impossible-state programmer bug.
+    private static decimal ToDecimalOperand(CalcValue value, SourceSpan operatorSpan) => value switch
+    {
+        IntegerValue i => i.Value,
+        ScalarValue s => s.Value,
+        BooleanValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "arithmetic operands must be numbers, not booleans",
+            hint: "if/then/else branches can return numbers; remove the boolean operand"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 }

@@ -24,4 +24,8 @@ public enum ErrorKind
 
     /// <summary>Use of a reserved word or built-in name as a user identifier.</summary>
     ReservedWord,
+
+    /// <summary>An operation applied to a value of the wrong type (e.g. a
+    /// non-boolean <c>if</c> condition, or arithmetic on a boolean).</summary>
+    Type,
 }

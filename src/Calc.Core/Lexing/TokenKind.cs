@@ -4,8 +4,10 @@ namespace Calc.Core.Lexing;
 /// The lexical categories produced by the <see cref="Lexer"/>: integer literals,
 /// the six arithmetic operators (<c>+ - * / ^ %</c>), grouping parentheses,
 /// statement separators (<c>;</c> and newline), identifiers, the <c>let</c>
-/// keyword, the assignment <c>=</c>, and the synthetic end-of-input marker.
-/// Single-line <c>#</c> comments are stripped by the lexer and produce no token.
+/// keyword, boolean literal keywords (<c>true</c>/<c>false</c>), conditional
+/// keywords (<c>if</c>/<c>then</c>/<c>else</c>), the assignment <c>=</c>, and
+/// the synthetic end-of-input marker. Single-line <c>#</c> comments are stripped
+/// by the lexer and produce no token.
 /// </summary>
 public enum TokenKind
 {
@@ -17,6 +19,21 @@ public enum TokenKind
 
     /// <summary>The <c>let</c> binding keyword.</summary>
     Let,
+
+    /// <summary>The <c>true</c> boolean literal keyword.</summary>
+    True,
+
+    /// <summary>The <c>false</c> boolean literal keyword.</summary>
+    False,
+
+    /// <summary>The <c>if</c> conditional keyword.</summary>
+    If,
+
+    /// <summary>The <c>then</c> conditional keyword.</summary>
+    Then,
+
+    /// <summary>The <c>else</c> conditional keyword.</summary>
+    Else,
 
     /// <summary>The assignment <c>=</c> operator in a <c>let</c> binding.</summary>
     Equals,

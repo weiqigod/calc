@@ -235,6 +235,54 @@ public class EvaluatorTests
         Assert.Equal(5m, Assert.IsType<ScalarValue>(values[1]).Value);
     }
 
+    // P1-006: if/then/else evaluator tests
+
+    [Theory]
+    [InlineData("if true then 1 else 2", 1L)]
+    [InlineData("if false then 10 else 20", 20L)]
+    [InlineData("if false then 1 else if true then 2 else 3", 2L)]
+    [InlineData("if true then 10 else 20 * 2", 10L)]   // then taken; else swallows 20*2 but unused
+    [InlineData("if false then 10 else 20 * 2", 40L)]  // else = 20*2
+    public void Eval_IfThenElse_SelectsBranch(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Fact]
+    public void Eval_IfNonBooleanCondition_ThrowsType()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("if 1 then 2 else 3"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_IfUntakenBranchNotEvaluated_NoDivisionByZero()
+    {
+        // The else-branch (1/0) must not be evaluated when the condition is true.
+        var value = Assert.IsType<IntegerValue>(Evaluate("if true then 1 else 1 / 0"));
+        Assert.Equal(1L, value.Value);
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public void Eval_BooleanLiteral_ReturnsBooleanValue(string src)
+    {
+        var value = Assert.IsType<BooleanValue>(Evaluate(src));
+        Assert.Equal(src == "true", value.Value);
+    }
+
+    [Theory]
+    [InlineData("true + 1")]
+    [InlineData("-true")]
+    [InlineData("true % 3")]
+    public void Eval_ArithmeticOnBoolean_ThrowsType(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

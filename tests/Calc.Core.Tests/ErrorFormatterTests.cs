@@ -11,6 +11,7 @@ public class ErrorFormatterTests
     [InlineData(ErrorKind.UnitMismatch, "unit-mismatch")]
     [InlineData(ErrorKind.Undefined, "undefined")]
     [InlineData(ErrorKind.ReservedWord, "reserved-word")]
+    [InlineData(ErrorKind.Type, "type")]
     public void KindToken_MapsToKebab(ErrorKind kind, string token)
     {
         Assert.Equal(token, ErrorFormatter.KindToken(kind));

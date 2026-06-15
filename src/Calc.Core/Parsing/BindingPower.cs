@@ -34,4 +34,14 @@ internal static class BindingPower
     /// <c>2 ^ 3 ^ 2</c> parses as <c>2 ^ (3 ^ 2)</c>.
     /// </summary>
     public static readonly (int L, int R) Power = (22, 21);
+
+    /// <summary>
+    /// The recursion floor for the three sub-expressions of an <c>if/then/else</c>
+    /// (spec §9 precedence level 10): looser than all arithmetic/comparison/logical
+    /// operators, tighter than a future <c>=&gt;</c> conversion. Every operator in the
+    /// current slice has a left binding power ≥ this, so each branch greedily swallows
+    /// its arithmetic (e.g. the else-branch of <c>if false then 10 else 20 * 2</c> is
+    /// the whole <c>20 * 2</c>).
+    /// </summary>
+    public const int Conditional = 10;
 }

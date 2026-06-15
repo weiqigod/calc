@@ -56,6 +56,15 @@ public class ValueFormatterTests
         Assert.Equal(expected, ValueFormatter.Format(value));
     }
 
+    // P1-006: boolean rendering
+    [Theory]
+    [InlineData(true, "true")]
+    [InlineData(false, "false")]
+    public void Format_Boolean_LowercaseWord(bool value, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(new BooleanValue(value)));
+    }
+
     // Characterization tests for the interim (P1-001) fixed-point-only formatter.
     // The spec "auto" notation switches to scientific for magnitudes > 10^precision
     // or < 10^-4 (calc-unified-spec.md §1097). The P1-001 formatter uses fixed-point

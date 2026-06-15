@@ -289,6 +289,59 @@ public class ParserTests
         Assert.IsType<LetBinding>(program.Statements[0]);
     }
 
+    // P1-006: boolean literals and if/then/else
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void Parse_BooleanLiteral_ProducesBooleanLiteralNode(string src, bool expected)
+    {
+        var lit = Assert.IsType<BooleanLiteral>(Parse(src));
+        Assert.Equal(expected, lit.Value);
+    }
+
+    [Fact]
+    public void Parse_IfThenElse_ProducesIfExprNode()
+    {
+        var ife = Assert.IsType<IfExpr>(Parse("if true then 1 else 2"));
+        Assert.IsType<BooleanLiteral>(ife.Condition);
+        AssertInteger(1, ife.Then);
+        AssertInteger(2, ife.Else);
+    }
+
+    [Fact]
+    public void Parse_ElseBranch_SwallowsArithmetic()
+    {
+        // "if false then 10 else 20 * 2" => else-branch is (20 Mul 2), not just 20.
+        var ife = Assert.IsType<IfExpr>(Parse("if false then 10 else 20 * 2"));
+        var mul = Assert.IsType<BinaryOp>(ife.Else);
+        Assert.Equal(BinaryOperator.Mul, mul.Op);
+    }
+
+    [Fact]
+    public void Parse_ElseIfChain_NestsInElseBranch()
+    {
+        // "if false then 1 else if true then 2 else 3" => IfExpr(_, _, IfExpr(...))
+        var outer = Assert.IsType<IfExpr>(Parse("if false then 1 else if true then 2 else 3"));
+        var inner = Assert.IsType<IfExpr>(outer.Else);
+        AssertInteger(2, inner.Then);
+        AssertInteger(3, inner.Else);
+    }
+
+    [Fact]
+    public void Parse_IfMissingElse_ThrowsParse()
+    {
+        var error = Assert.Throws<CalcError>(() => Parse("if true then 1"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void Parse_IfMissingThen_ThrowsParse()
+    {
+        var error = Assert.Throws<CalcError>(() => Parse("if true 1 else 2"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);
