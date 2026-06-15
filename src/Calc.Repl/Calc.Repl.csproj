@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Interactive REPL. Placeholder this slice (REPL lands in P1-022);
-       depends only on Calc.IO, keeping the one-way dependency flow. -->
+  <!-- Interactive REPL. Depends on Calc.IO (which references Calc.Core),
+       keeping the one-way dependency flow: Calc.Cli → Calc.Repl → Calc.IO → Calc.Core. -->
   <ItemGroup>
     <ProjectReference Include="..\Calc.IO\Calc.IO.csproj" />
   </ItemGroup>
