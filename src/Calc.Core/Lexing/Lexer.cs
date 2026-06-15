@@ -60,12 +60,8 @@ public sealed class Lexer
                 }
 
                 var lexeme = _source[start..i];
-                var value = long.Parse(lexeme, CultureInfo.InvariantCulture);
-                tokens.Add(new Token(
-                    TokenKind.Integer,
-                    lexeme,
-                    new SourceSpan(line, startColumn, lexeme.Length),
-                    value));
+                var span = new SourceSpan(line, startColumn, lexeme.Length);
+                tokens.Add(new Token(TokenKind.Integer, lexeme, span, ParseInteger(lexeme, span)));
                 continue;
             }
 
@@ -85,6 +81,24 @@ public sealed class Lexer
 
         tokens.Add(new Token(TokenKind.Eof, string.Empty, new SourceSpan(line, column, 0), null));
         return tokens;
+    }
+
+    // Pre-parse a digit run. It stays a long when it fits; otherwise it falls back
+    // to decimal (consistent with the evaluator promoting integer overflow to a
+    // scalar), and is rejected only when it exceeds decimal's range.
+    private static object ParseInteger(string lexeme, SourceSpan span)
+    {
+        if (long.TryParse(lexeme, NumberStyles.None, CultureInfo.InvariantCulture, out var asLong))
+        {
+            return asLong;
+        }
+
+        if (decimal.TryParse(lexeme, NumberStyles.None, CultureInfo.InvariantCulture, out var asDecimal))
+        {
+            return asDecimal;
+        }
+
+        throw new CalcError(ErrorKind.Parse, span, "integer literal is too large");
     }
 
     private static TokenKind? SingleCharKind(char c) => c switch

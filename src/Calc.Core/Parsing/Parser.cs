@@ -59,13 +59,15 @@ public sealed class Parser
         {
             case TokenKind.Integer:
                 Advance();
-                if (token.Value is not long value)
-                {
-                    // The lexer always attaches a boxed long to Integer tokens.
-                    throw new InvalidOperationException("integer token without a long value");
-                }
 
-                return new NumberLiteral(value, IsInteger: true) { Span = token.Span };
+                // The lexer attaches a boxed long, or a decimal for a literal too
+                // large for long (kept as a non-integer scalar to match overflow promotion).
+                return token.Value switch
+                {
+                    long l => new NumberLiteral(l, IsInteger: true) { Span = token.Span },
+                    decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
+                    _ => throw new InvalidOperationException("integer token without a numeric value"),
+                };
 
             case TokenKind.LParen:
                 Advance();

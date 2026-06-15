@@ -51,6 +51,16 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
     }
 
+    [Fact]
+    public void Eval_OversizedLiteral_ReturnsScalarValue()
+    {
+        // Too big for long, fits decimal: a typed big number behaves like a
+        // computed one (which already promotes to a scalar on overflow).
+        var value = Assert.IsType<ScalarValue>(Evaluate("99999999999999999999999999"));
+
+        Assert.Equal(99999999999999999999999999m, value.Value);
+    }
+
     private static CalcValue Evaluate(string source)
     {
         var tokens = new Lexer(source).Tokenize();

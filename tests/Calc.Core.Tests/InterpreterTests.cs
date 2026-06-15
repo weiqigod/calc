@@ -52,4 +52,12 @@ public class InterpreterTests
         Assert.Equal(ErrorKind.DivisionByZero, result.Error.Kind);
         Assert.Equal(string.Empty, result.Output);
     }
+
+    [Fact]
+    public void Run_OversizedLiteral_RoundTripsToSameDigits()
+    {
+        Assert.Equal(
+            "99999999999999999999999999",
+            Interpreter.Run("99999999999999999999999999"));
+    }
 }

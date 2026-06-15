@@ -50,6 +50,16 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    [Fact]
+    public void Cli_OversizedLiteral_PrintsResultExit0()
+    {
+        var result = RunCli("-e", "99999999999999999999999999");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("99999999999999999999999999", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
     [Theory]
     [InlineData("--help")]
     [InlineData("-h")]

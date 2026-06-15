@@ -6,7 +6,9 @@ namespace Calc.Core.Lexing;
 /// A single lexical token: its <paramref name="Kind"/>, the exact source text
 /// (<paramref name="Lexeme"/>), where it was found (<paramref name="Span"/>), and
 /// an optional pre-parsed <paramref name="Value"/> (a boxed <see cref="long"/> for
-/// integer literals; <see langword="null"/> for punctuation and end-of-input).
+/// integer literals — or a boxed <see cref="decimal"/> when the literal is too
+/// large for <see cref="long"/>; <see langword="null"/> for punctuation and
+/// end-of-input).
 /// </summary>
 /// <param name="Kind">The lexical category.</param>
 /// <param name="Lexeme">The verbatim source text of the token.</param>

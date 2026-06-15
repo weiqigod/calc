@@ -65,4 +65,28 @@ public class LexerTests
         Assert.Equal(ErrorKind.Parse, error.Kind);
         Assert.Equal(3, error.Span.Column); // the '@'
     }
+
+    [Fact]
+    public void Tokenize_OversizedLiteral_CarriesDecimalValue()
+    {
+        // Exceeds long.MaxValue (9.2e18) but fits decimal: carried as a decimal,
+        // consistent with the evaluator promoting long-overflow to a scalar.
+        var tokens = new Lexer("99999999999999999999999999").Tokenize();
+
+        var value = Assert.IsType<decimal>(tokens[0].Value);
+        Assert.Equal(99999999999999999999999999m, value);
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_LiteralExceedingDecimal_ThrowsCalcErrorParse()
+    {
+        // 30 nines exceeds decimal.MaxValue (29 digits): a clean parse error, not
+        // an escaping OverflowException.
+        var error = Assert.Throws<CalcError>(
+            () => new Lexer("999999999999999999999999999999").Tokenize());
+
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Equal(1, error.Span.Column);
+    }
 }
