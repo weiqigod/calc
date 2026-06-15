@@ -137,7 +137,18 @@ public sealed class Evaluator
 
         if (!BuiltinFunctions.IsBuiltin(callee.Name))
         {
-            // A bound identifier used in function position, or an unknown name.
+            // Distinguish between a bound value used as a function (type error) and
+            // a truly unknown name (undefined error). The error messages are different:
+            // "f is a value, not a function" vs "undefined name 'frobnicate'".
+            if (env.TryLookup(callee.Name, out _) || Constants.Lookup(callee.Name) is not null)
+            {
+                throw new CalcError(
+                    ErrorKind.Type, app.CalleeSpan,
+                    $"'{callee.Name}' is a value, not a function and cannot be applied",
+                    hint: "only built-in functions (sqrt, abs, …) can be applied to arguments");
+            }
+
+            // Unknown name: not bound, not a constant, not a builtin.
             throw BuildUndefinedError(callee.Name, app.CalleeSpan, env);
         }
 
@@ -153,17 +164,7 @@ public sealed class Evaluator
             .Concat(Constants.Names)
             .Concat(BuiltinFunctions.Names);
 
-        string? best = null;
-        var bestDist = int.MaxValue;
-        foreach (var candidate in candidates)
-        {
-            var dist = Levenshtein(name, candidate);
-            if (dist <= 2 && dist < bestDist)
-            {
-                best = candidate;
-                bestDist = dist;
-            }
-        }
+        var best = StringDistance.ClosestMatch(name, candidates);
 
         return new CalcError(
             ErrorKind.Undefined,
@@ -171,30 +172,6 @@ public sealed class Evaluator
             $"undefined name '{name}'",
             hint: best is null ? null : $"did you mean '{best}'?",
             suggestion: best);
-    }
-
-    // Standard iterative two-row Levenshtein distance (mirrored from Environment).
-    private static int Levenshtein(string a, string b)
-    {
-        if (a.Length == 0) return b.Length;
-        if (b.Length == 0) return a.Length;
-
-        var prev = new int[b.Length + 1];
-        var curr = new int[b.Length + 1];
-        for (var j = 0; j <= b.Length; j++) prev[j] = j;
-        for (var i = 1; i <= a.Length; i++)
-        {
-            curr[0] = i;
-            for (var j = 1; j <= b.Length; j++)
-            {
-                var substitution = a[i - 1] == b[j - 1] ? 0 : 1;
-                curr[j] = Math.Min(Math.Min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + substitution);
-            }
-
-            (prev, curr) = (curr, prev);
-        }
-
-        return prev[b.Length];
     }
 
     // Evaluate the condition (which must be a boolean), then evaluate and return
