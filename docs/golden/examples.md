@@ -53,6 +53,13 @@ those flow into the corpus automatically — this file is the curated seed.
 2 * 3 % 4      #=> 2
 ```
 
+## Statement separators and comments (spec §5) — P1-003
+
+```calc
+2+2;           #=> 4
+5 # comment    #=> 5
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
