@@ -395,13 +395,15 @@ public class ParserTests
     }
 
     [Fact]
-    public void Parse_IdentifierMinusIdentifier_IsSubtraction()
+    public void Parse_IdentifierMinusIdentifier_IsApplication()
     {
-        // "x - y" must never be parsed as function application.
-        var bin = Assert.IsType<BinaryOp>(Parse("x - y"));
-        Assert.Equal(BinaryOperator.Sub, bin.Op);
-        Assert.IsType<Identifier>(bin.Left);
-        Assert.IsType<Identifier>(bin.Right);
+        // "x - y" is parsed as App(x, Negate(y)): non-constant identifiers accept
+        // a leading '-' as a negative argument so that `myabs -7` works. To force
+        // subtraction, parenthesise the callee: "(x) - y". Constants are excepted
+        // (pi - 1 stays subtraction). See P1-018 plan deviation note.
+        var app = Assert.IsType<FunctionApplication>(Parse("x - y"));
+        Assert.Equal("x", Assert.IsType<Identifier>(app.Callee).Name);
+        Assert.IsType<UnaryOp>(app.Argument); // Negate(y)
     }
 
     // P1-007: comparison and equality operators
@@ -526,12 +528,14 @@ public class ParserTests
     }
 
     [Fact]
-    public void Parse_IdentifierMinusNumber_StillSubtraction()
+    public void Parse_IdentifierMinusNumber_IsApplication()
     {
-        // Regression: `x - 3` must stay subtraction (callee is a bare Identifier,
-        // no consumed args), not application of x to -3.
-        var bin = Assert.IsType<BinaryOp>(Parse("x - 3"));
-        Assert.Equal(BinaryOperator.Sub, bin.Op);
+        // `x - 3` parses as App(x, -3): non-constant identifiers accept a leading
+        // '-' as a negative argument so that `myabs -7` works. Constants are
+        // excepted: `pi - 1` remains subtraction. See P1-018 plan deviation note.
+        var app = Assert.IsType<FunctionApplication>(Parse("x - 3"));
+        Assert.Equal("x", Assert.IsType<Identifier>(app.Callee).Name);
+        Assert.IsType<UnaryOp>(app.Argument); // Negate(3)
     }
 
     [Fact]
