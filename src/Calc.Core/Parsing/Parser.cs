@@ -70,6 +70,15 @@ public sealed class Parser
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
                 };
 
+            case TokenKind.Minus:
+                var minusSpan = token.Span;
+                Advance(); // consume the '-'
+                var operand = ParseExpr(BindingPower.UnaryPrefix);
+                return new UnaryOp(UnaryOperator.Negate, operand, minusSpan)
+                {
+                    Span = SpanOf(minusSpan, operand),
+                };
+
             case TokenKind.LParen:
                 Advance();
                 var inner = ParseExpr(0);
@@ -90,6 +99,8 @@ public sealed class Parser
         TokenKind.Minus => (BindingPower.Additive.L, BindingPower.Additive.R, BinaryOperator.Sub),
         TokenKind.Star => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.Mul),
         TokenKind.Slash => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.Div),
+        TokenKind.Percent => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.Mod),
+        TokenKind.Caret => (BindingPower.Power.L, BindingPower.Power.R, BinaryOperator.Pow),
         _ => null,
     };
 
@@ -110,6 +121,15 @@ public sealed class Parser
     {
         var start = left.Span;
         var end = right.Span;
+        var length = end.Column + end.Length - start.Column;
+        return new SourceSpan(start.Line, start.Column, length, start.FileName);
+    }
+
+    // Span from an operator's source span to the end of its operand (used for
+    // prefix/unary nodes whose left boundary is the operator, not a sub-expression).
+    private static SourceSpan SpanOf(SourceSpan start, Expr operand)
+    {
+        var end = operand.Span;
         var length = end.Column + end.Length - start.Column;
         return new SourceSpan(start.Line, start.Column, length, start.FileName);
     }
