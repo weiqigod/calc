@@ -232,6 +232,63 @@ public class ParserTests
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
+    [Fact]
+    public void ParseStatement_Let_ProducesLetBinding()
+    {
+        var program = ParseProgram("let x = 5");
+        var let = Assert.IsType<LetBinding>(Assert.Single(program.Statements));
+        Assert.Equal("x", let.Name);
+        var lit = Assert.IsType<NumberLiteral>(let.Value);
+        Assert.Equal(5m, lit.Value);
+    }
+
+    [Fact]
+    public void ParseStatement_LetWithExpressionRhs_ParsesFullExpr()
+    {
+        var program = ParseProgram("let y = 2 + 3 * 4");
+        var let = Assert.IsType<LetBinding>(Assert.Single(program.Statements));
+        Assert.IsType<BinaryOp>(let.Value); // RHS is a full expression
+    }
+
+    [Fact]
+    public void ParseStatement_LetNegativeRhs_IsUnaryNotSubtraction()
+    {
+        // "let x = -5" is LetBinding(x, Negate(5)), not subtraction
+        var program = ParseProgram("let x = -5");
+        var let = Assert.IsType<LetBinding>(Assert.Single(program.Statements));
+        Assert.IsType<UnaryOp>(let.Value);
+    }
+
+    [Fact]
+    public void ParsePrefix_Identifier_ProducesIdentifierNode()
+    {
+        var program = ParseProgram("x");
+        var id = Assert.IsType<Identifier>(Assert.Single(program.Statements));
+        Assert.Equal("x", id.Name);
+    }
+
+    [Fact]
+    public void ParseStatement_LetMissingName_ThrowsParse()
+    {
+        var error = Assert.Throws<CalcError>(() => ParseProgram("let = 5"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void ParseStatement_LetMissingEquals_ThrowsParse()
+    {
+        var error = Assert.Throws<CalcError>(() => ParseProgram("let x 5"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void ParseProgram_LetThenExpression_ProducesTwoStatements()
+    {
+        var program = ParseProgram("let x = 5; x ^ 2");
+        Assert.Equal(2, program.Statements.Length);
+        Assert.IsType<LetBinding>(program.Statements[0]);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);
