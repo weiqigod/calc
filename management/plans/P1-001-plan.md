@@ -67,7 +67,8 @@ These pin the design; deviating from them breaks behavior-locked tests.
   P1-001-evaluable assertions remain inside ` ```calc ` fences; move the 10 out-of-scope
   examples into a plain (untagged) fence annotated with the slice that lands them; then
   **regenerate** `golden-examples.tsv` via `python3 scripts/gen-golden.py`. The active
-  ` ```calc ` fence becomes exactly these 9 rows (4 kept + 5 added from the behaviors):
+  ` ```calc ` fence becomes these 10 rows (4 kept + 5 from the behaviors, plus
+  `7 / 1 #=> 7.0` added during `/improve` — see the Spec note below):
   ```
   2 + 2          #=> 4
   2 * 3 + 1      #=> 7
@@ -77,7 +78,8 @@ These pin the design; deviating from them breaks behavior-locked tests.
   (2 + 3) * 4    #=> 20
   10 - 2 - 3     #=> 5
   5 / 2          #=> 2.5
-  20 / 5 / 2     #=> 2
+  7 / 1          #=> 7.0
+  20 / 5 / 2     #=> 2.0
   ```
   *Rationale:* the corpus must contain only what the build evaluates (philosophy:
   invisible-until-built); regenerating in the same commit keeps `gen-golden.py --check`
@@ -517,9 +519,15 @@ Run `dotnet format` then `./scripts/ci-local.sh` end-to-end.
   `Error[runtime]` + exit 3.
 - **Edge case: integer overflow on `+ - *`.** → **Handling:** `checked` + catch
   `OverflowException` → promote to `ScalarValue` (§14.7).
-- **Spec note (`7 / 1 → 7.0`):** spec §12 shows a trailing `.0`, but the P1-001 contract
-  (`20/5/2 → 2`) + trim rule yields bare integers for scalars. The task observable wins for
-  this slice; **do not add a `7 / 1` golden here** — flagged for a future slice to reconcile.
+- **Spec note (`7 / 1 → 7.0`) — RECONCILED in `/improve`.** The original plan deferred this:
+  it had `20/5/2 → 2` print as a bare integer and said "do not add a `7 / 1` golden here."
+  The code review (`management/reviews/P1-001-review.md`, Finding 1) overturned that deferral:
+  the spec is authoritative for behaviour and states all division yields a float that keeps
+  its decimal point (`5 / 2 # 2.5 (not 2)`, `7 / 1 # 7.0`, `tan(pi/4) # 1.0`). The formatter
+  now retains a `.0` on whole-number scalars (`20/5/2 → 2.0`, `7/1 → 7.0`), the task behavior
+  was updated, and `7 / 1 #=> 7.0` was added as a golden row. Integer-typed results
+  (`IntegerValue`) still print bare; oversized literals (magnitude ≥ precision, `F0`) are
+  unaffected because they carry no decimal point to retain.
 
 ## Deviations (applied during /execute)
 

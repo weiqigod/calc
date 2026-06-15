@@ -6,7 +6,9 @@ namespace Calc.Core.Evaluation;
 /// <summary>
 /// Renders a <see cref="CalcValue"/> to the text the CLI prints. Integers print
 /// bare; decimal scalars print in auto (fixed-point) notation at the given
-/// significant-digit <c>precision</c> with trailing zeros trimmed.
+/// significant-digit <c>precision</c> with redundant trailing zeros trimmed, but
+/// always keep a decimal point (e.g. <c>7.0</c>) so a float stays visually distinct
+/// from an integer (spec section "Numeric Type Promotion": <c>7 / 1</c> is <c>7.0</c>).
 /// </summary>
 public static class ValueFormatter
 {
@@ -24,8 +26,9 @@ public static class ValueFormatter
         _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
     };
 
-    // Fixed-point at `precision` significant digits, with trailing zeros (and a
-    // bare decimal point) trimmed so 2.5 -> "2.5" and 2 -> "2".
+    // Fixed-point at `precision` significant digits with redundant trailing zeros
+    // trimmed (2.50 -> "2.5"), but a fractional result keeps at least one digit
+    // after the point (7.0 -> "7.0") so a float never renders as a bare integer.
     private static string FormatScalar(decimal value, int precision)
     {
         if (value == 0m)
@@ -40,6 +43,10 @@ public static class ValueFormatter
         if (text.Contains('.'))
         {
             text = text.TrimEnd('0').TrimEnd('.');
+            if (!text.Contains('.'))
+            {
+                text += ".0";
+            }
         }
 
         return text;

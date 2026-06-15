@@ -9,4 +9,5 @@
 (2 + 3) * 4	20	docs/golden/examples.md:33
 10 - 2 - 3	5	docs/golden/examples.md:34
 5 / 2	2.5	docs/golden/examples.md:35
-20 / 5 / 2	2	docs/golden/examples.md:36
+7 / 1	7.0	docs/golden/examples.md:36
+20 / 5 / 2	2.0	docs/golden/examples.md:37

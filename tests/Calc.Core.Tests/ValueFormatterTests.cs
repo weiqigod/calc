@@ -17,10 +17,12 @@ public class ValueFormatterTests
     }
 
     [Theory]
-    [InlineData("2.5", "2.5")]
-    [InlineData("2", "2")]
-    [InlineData("0", "0")]
-    public void Format_Scalar_TrimsTrailingZeros(string input, string expected)
+    [InlineData("2.5", "2.5")]   // fractional digits kept
+    [InlineData("2.50", "2.5")]  // redundant trailing zero trimmed
+    [InlineData("2", "2.0")]     // whole-number float keeps a decimal point (spec: 7/1 -> 7.0)
+    [InlineData("7", "7.0")]
+    [InlineData("0", "0")]       // zero-valued scalar stays bare (no zero-division semantics this slice)
+    public void Format_Scalar_KeepsFloatPoint(string input, string expected)
     {
         var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture));
 

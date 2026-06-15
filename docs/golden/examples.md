@@ -33,7 +33,8 @@ those flow into the corpus automatically — this file is the curated seed.
 (2 + 3) * 4    #=> 20
 10 - 2 - 3     #=> 5
 5 / 2          #=> 2.5
-20 / 5 / 2     #=> 2
+7 / 1          #=> 7.0
+20 / 5 / 2     #=> 2.0
 ```
 
 ## Not yet evaluable (land in later slices)

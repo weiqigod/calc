@@ -18,7 +18,7 @@ public class InterpreterTests
     [InlineData("(2 + 3) * 4", "20")]
     [InlineData("10 - 2 - 3", "5")]
     [InlineData("5 / 2", "2.5")]
-    [InlineData("20 / 5 / 2", "2")]
+    [InlineData("20 / 5 / 2", "2.0")]
     public void Run_Expression_ProducesFormattedOutput(string source, string expected)
     {
         Assert.Equal(expected, Interpreter.Run(source));

@@ -10,7 +10,7 @@ public class CliTests
     [InlineData("(2 + 3) * 4", "20")]
     [InlineData("10 - 2 - 3", "5")]
     [InlineData("5 / 2", "2.5")]
-    [InlineData("20 / 5 / 2", "2")]
+    [InlineData("20 / 5 / 2", "2.0")]
     public void Cli_EvalExpression_PrintsResultExit0(string expression, string expected)
     {
         var result = RunCli("-e", expression);
@@ -78,6 +78,16 @@ public class CliTests
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("-e", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_UnknownOption_WritesStderrExit2()
+    {
+        var result = RunCli("--frobnicate");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("unknown option", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
     private static (string Stdout, string Stderr, int ExitCode) RunCli(params string[] args)
