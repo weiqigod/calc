@@ -21,4 +21,7 @@ public enum ErrorKind
 
     /// <summary>Reference to a name with no binding in scope.</summary>
     Undefined,
+
+    /// <summary>Use of a reserved word or built-in name as a user identifier.</summary>
+    ReservedWord,
 }

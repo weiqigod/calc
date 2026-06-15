@@ -37,20 +37,41 @@ public sealed class Evaluator
         return results.ToImmutable();
     }
 
-    // Evaluates one statement. A let binding mutates the local env reference and
-    // returns null (silent); any other expression returns its value.
+    /// <summary>The reserved last-result name. Updated by every bare expression;
+    /// never bindable by the user (spec §11, §12 "ans Semantics").</summary>
+    private const string AnsName = "ans";
+
+    // Evaluates one statement. A let binding advances the env reference and returns
+    // null (silent) and does NOT update `ans`; any other (bare) expression returns
+    // its value and is recorded as the new `ans` (spec §12).
     private CalcValue? EvaluateStatement(Expr statement, ref Environment env)
     {
         if (statement is LetBinding binding)
         {
+            // `ans` is a reserved built-in name (last result); the user cannot rebind
+            // it. Full reserved-word enforcement for other keywords lands in P1-021.
+            if (binding.Name == AnsName)
+            {
+                throw new CalcError(
+                    ErrorKind.ReservedWord,
+                    binding.Span,
+                    $"'{AnsName}' is a reserved name and cannot be rebound",
+                    hint: $"'{AnsName}' holds the last result; choose a different name");
+            }
+
             // RHS is evaluated in the environment BEFORE the new binding is added,
-            // so `let x = x + 1` sees the prior x (spec/task behaviour).
+            // so `let x = x + 1` sees the prior x (spec/task behaviour). `let` does
+            // not touch `ans`.
             var value = Evaluate(binding.Value, env);
             env = env.Bind(binding.Name, value);
             return null;
         }
 
-        return Evaluate(statement, env);
+        // A bare expression both yields a value AND becomes the new `ans`, sourced
+        // from the environment via normal identifier lookup on subsequent statements.
+        var result = Evaluate(statement, env);
+        env = env.Bind(AnsName, result);
+        return result;
     }
 
     /// <summary>Evaluates an expression to a runtime value.</summary>

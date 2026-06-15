@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`ans` holds the last bare-expression result (P1-005).** `calc -e` now
+  automatically tracks the most recently evaluated bare expression in the
+  reserved name `ans`: `2 + 3; ans * 10` → `5` then `50`. `let` bindings do
+  not update `ans`. Referencing `ans` before any bare expression prints
+  `Error[undefined]` (exit 3). Attempting to rebind `ans` via `let ans = …`
+  prints `Error[reserved-word]` (exit 3). `ans` carries any value type
+  (`IntegerValue`, `ScalarValue`, etc.) and tracks the most recent result
+  across sequential bare expressions.
 - **`let` bindings with immutable environment/scope (P1-004).** `calc -e` now
   supports F#-style single-line value bindings: `let x = 5; x ^ 2` → `25`.
   Bindings are silent (no output line), later bindings shadow earlier ones

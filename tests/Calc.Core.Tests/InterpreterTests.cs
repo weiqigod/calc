@@ -79,4 +79,30 @@ public class InterpreterTests
     {
         Assert.Equal(string.Empty, Interpreter.Run(source));
     }
+
+    [Theory]
+    [InlineData("2 + 3; ans * 10", "5\n50")]
+    [InlineData("2+2; 3+3; ans", "4\n6\n6")]
+    public void Run_Ans_TracksLastBareResult(string source, string expected)
+    {
+        Assert.Equal(expected, Interpreter.Run(source));
+    }
+
+    [Fact]
+    public void TryRun_AnsBeforeAnyExpression_CapturesUndefined()
+    {
+        var result = Interpreter.TryRun("ans");
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.Undefined, result.Error.Kind);
+        Assert.Equal(string.Empty, result.Output);
+    }
+
+    [Fact]
+    public void TryRun_LetRebindingAns_CapturesReservedWord()
+    {
+        var result = Interpreter.TryRun("let ans = 5");
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.ReservedWord, result.Error.Kind);
+        Assert.Equal(string.Empty, result.Output);
+    }
 }
