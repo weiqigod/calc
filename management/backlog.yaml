@@ -53,8 +53,10 @@ capabilities:
     phase: P1
     tasks:
       - id: P1-004
-        status: review
+        status: done
         planned_date: 2026-06-15
+        completed_date: 2026-06-15
+        verified_by: ai
         branch: feature/P1-004-let-bindings-environment
       - id: P1-005
         status: backlog
