@@ -223,6 +223,7 @@ public class EvaluatorTests
     {
         var error = Assert.Throws<CalcError>(() => EvaluateAll("let ans = 5"));
         Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+        Assert.Equal("'ans' holds the last result; choose a different name", error.Hint);
     }
 
     [Fact]

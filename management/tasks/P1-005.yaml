@@ -1,6 +1,6 @@
 id: P1-005
 title: "ans holds the last bare-expression result"
-status: backlog
+status: review
 priority: 2
 created: 2026-06-13
 phase: "P1: Core Calculator"
