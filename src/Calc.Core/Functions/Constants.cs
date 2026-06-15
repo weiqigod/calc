@@ -16,9 +16,9 @@ public static class Constants
     private static readonly IReadOnlyDictionary<string, ScalarValue> Table =
         new Dictionary<string, ScalarValue>
         {
-            ["pi"]  = new(3.1415926535897932384626433833m, IsFloat: true),
+            ["pi"] = new(3.1415926535897932384626433833m, IsFloat: true),
             ["tau"] = new(6.2831853071795864769252867666m, IsFloat: true),
-            ["e"]   = new(2.7182818284590452353602874714m, IsFloat: true),
+            ["e"] = new(2.7182818284590452353602874714m, IsFloat: true),
             ["phi"] = new(1.6180339887498948482045868344m, IsFloat: true),
         };
 

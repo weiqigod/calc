@@ -15,12 +15,12 @@ public static class BuiltinFunctions
     private static readonly IReadOnlyDictionary<string, Func<CalcValue, SourceSpan, CalcValue>> Table =
         new Dictionary<string, Func<CalcValue, SourceSpan, CalcValue>>
         {
-            ["sqrt"]  = Sqrt,
-            ["cbrt"]  = Cbrt,
-            ["abs"]   = Abs,
-            ["sign"]  = Sign,
+            ["sqrt"] = Sqrt,
+            ["cbrt"] = Cbrt,
+            ["abs"] = Abs,
+            ["sign"] = Sign,
             ["floor"] = Floor,
-            ["ceil"]  = Ceil,
+            ["ceil"] = Ceil,
         };
 
     /// <summary>The names of all built-in functions (for did-you-mean and tests).</summary>
