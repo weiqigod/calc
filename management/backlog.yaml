@@ -13,6 +13,9 @@ completed:
   - id: P1-003
     completed_date: 2026-06-15
     verified_by: ai
+  - id: P1-005
+    completed_date: 2026-06-15
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -59,8 +62,10 @@ capabilities:
         verified_by: ai
         branch: feature/P1-004-let-bindings-environment
       - id: P1-005
-        status: review
+        status: done
         planned_date: 2026-06-15
+        completed_date: 2026-06-15
+        verified_by: ai
         branch: feature/P1-005-ans-last-result
 
   conditionals:
