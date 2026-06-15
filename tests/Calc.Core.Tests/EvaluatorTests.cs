@@ -138,10 +138,31 @@ public class EvaluatorTests
         Assert.Equal(-2.5m, value.Value);
     }
 
+    [Fact]
+    public void EvaluateProgram_ThreeBareExpressions_ReturnsThreeValues()
+    {
+        var tokens = new Lexer("1 + 1; 2 + 2; 3 + 3").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        var values = new Evaluator().EvaluateProgram(program);
+
+        Assert.Equal(3, values.Length);
+        Assert.Equal(2L, Assert.IsType<IntegerValue>(values[0]).Value);
+        Assert.Equal(4L, Assert.IsType<IntegerValue>(values[1]).Value);
+        Assert.Equal(6L, Assert.IsType<IntegerValue>(values[2]).Value);
+    }
+
+    [Fact]
+    public void EvaluateProgram_Empty_ReturnsNoValues()
+    {
+        var tokens = new Lexer("").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        Assert.Empty(new Evaluator().EvaluateProgram(program));
+    }
+
     private static CalcValue Evaluate(string source)
     {
         var tokens = new Lexer(source).Tokenize();
-        Expr ast = new Parser(tokens).ParseProgram();
-        return new Evaluator().Evaluate(ast);
+        var program = new Parser(tokens).ParseProgram();
+        return new Evaluator().EvaluateProgram(program).Single(); // single-statement tests
     }
 }
