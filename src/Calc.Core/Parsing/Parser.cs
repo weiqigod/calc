@@ -98,12 +98,24 @@ public sealed class Parser
         };
     }
 
-    // body = { localLet ';' } returnExpr  — parse leading 'let' statements as
-    // locals, stopping at the first non-let statement (the return expression).
-    // The trailing return is a plain expression; any following ';' belongs to the
-    // enclosing program (so `let f x = let y = x*2; y+1; f 5` ends the body at
-    // `y+1` and leaves `f 5` as a separate top-level statement).
+    // body = INDENT { localLet NEWLINE } returnExpr DEDENT   (multi-line)
+    //      | { localLet ';' } returnExpr                      (single-line)
+    // After '=', a `Newline INDENT` pair opens an indented block; otherwise we
+    // take the existing inline path. Exactly one indented level is accepted in
+    // this slice (nested bodies + scope-leak rules land in P1-020).
     private FunctionBody ParseFunctionBody()
+    {
+        if (Current.Kind == TokenKind.Newline && Peek(1).Kind == TokenKind.Indent)
+        {
+            return ParseIndentedBody();
+        }
+
+        return ParseInlineBody();
+    }
+
+    // The pre-existing inline path, unchanged in behaviour: leading 'let' locals
+    // separated by ';'/newline, then a single return expression.
+    private FunctionBody ParseInlineBody()
     {
         var locals = ImmutableArray.CreateBuilder<LetBinding>();
 
@@ -125,6 +137,50 @@ public sealed class Parser
         }
 
         var returnExpr = ParseExpr(0);
+        return new FunctionBody(locals.ToImmutable(), returnExpr);
+    }
+
+    // INDENT { localLet NEWLINE } returnExpr [NEWLINE] DEDENT
+    // Consume the opening Newline+INDENT, parse zero or more local 'let' lines
+    // (each terminated by a Newline), then the return expression, then the
+    // closing DEDENT.
+    private FunctionBody ParseIndentedBody()
+    {
+        Advance();                          // consume the Newline before INDENT
+        Expect(TokenKind.Indent, "expected an indented block");
+
+        var locals = ImmutableArray.CreateBuilder<LetBinding>();
+        while (Current.Kind == TokenKind.Let)
+        {
+            var statement = ParseLet();
+            if (statement is not LetBinding local)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse, statement.Span,
+                    "nested function definitions are not supported in a multi-line body");
+            }
+
+            locals.Add(local);
+            ExpectSeparator("expected a newline between statements in a function body");
+        }
+
+        var returnExpr = ParseExpr(0);
+
+        // The post-pass emits DEDENT immediately before the first token of the
+        // line that de-indents, so the stream is:
+        //   … returnExpr NEWLINE(last-body-line) DEDENT <next-top-level-token> …
+        // Consume any trailing newlines so we land on the DEDENT, then consume it.
+        // After Expect(Dedent) the cursor is positioned directly on the first token
+        // of the next top-level statement (no separator between them). ParseProgram
+        // therefore needs to treat a post-DEDENT position as an implicit separator;
+        // that is handled by accepting Dedent in the ParseProgram separator gate and
+        // in SkipSeparators (see deviation note in the plan).
+        while (Current.Kind == TokenKind.Newline)
+        {
+            Advance();
+        }
+
+        Expect(TokenKind.Dedent, "expected the function body to close (dedent)");
         return new FunctionBody(locals.ToImmutable(), returnExpr);
     }
 
@@ -317,6 +373,15 @@ public sealed class Parser
     };
 
     private Token Advance() => _tokens[_pos++];
+
+    // The token <paramref name="offset"/> positions ahead of the cursor (clamped
+    // to the last token — always Eof — at the end of the stream), for fixed-width
+    // lookahead such as distinguishing <c>=</c> followed by an indented body.
+    private Token Peek(int offset)
+    {
+        var index = _pos + offset;
+        return index < _tokens.Count ? _tokens[index] : _tokens[^1];
+    }
 
     private void Expect(TokenKind kind, string message)
     {

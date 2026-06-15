@@ -160,25 +160,45 @@ public sealed class Lexer
     // remaining DEDENTs. The pass is a no-op (returns tokens with the same
     // structure) when no line is indented deeper than its predecessor — so
     // single-line and ';'/newline-separated programs are unaffected.
+    //
+    // Token ordering: INDENT is emitted before the first non-blank token of a
+    // deeper line; DEDENT is emitted *before* the Newline that ends the last
+    // deeper line (i.e. the Newline that separates the deeper block from the
+    // de-indented context). This ordering ensures that after ParseIndentedBody
+    // consumes INDENT … DEDENT, the remaining Newline is still in the stream
+    // for ParseProgram's separator check.
+    //
+    // Stream example for "let f x =\n    y + 1\nf 5":
+    //   let f x = NEWLINE(1) INDENT y + 1 DEDENT NEWLINE(2) f 5 EOF
     private IReadOnlyList<Token> ApplyIndentation(IReadOnlyList<Token> tokens)
     {
         var lineDepths = ComputeLineDepths();    // depth per 1-based line, -1 for logical-blank
-        var result = new List<Token>(tokens.Count);
+        var result = new List<Token>(tokens.Count + 4);
         var indentStack = new Stack<int>();
         indentStack.Push(0);
-        var atLineStart = true;                  // are we positioned at the first token of a line?
+        var currentLineNum = 1;
+        var firstTokenEmittedForLine = new HashSet<int>(); // guard against double-emit
 
-        foreach (var token in tokens)
+        for (var i = 0; i < tokens.Count; i++)
         {
-            if (atLineStart && token.Kind is not (TokenKind.Newline or TokenKind.Eof))
+            var token = tokens[i];
+
+            if (token.Kind == TokenKind.Newline)
             {
-                var depth = lineDepths[token.Span.Line];
-                if (depth >= 0)                  // skip logical-blank lines entirely
+                // Peek at the next significant (non-blank) line to see if the
+                // indentation will decrease. If so, emit DEDENT(s) BEFORE this
+                // Newline — i.e. insert them into the stream before adding the
+                // Newline. This keeps the Newline in the stream for the parser's
+                // statement-separator check after consuming DEDENT.
+                var nextSignificantDepth = NextSignificantDepth(lineDepths, currentLineNum + 1);
+                if (nextSignificantDepth >= 0 && nextSignificantDepth < indentStack.Peek())
                 {
-                    EmitIndentDelta(result, indentStack, depth, token.Span);
+                    EmitDedents(result, indentStack, nextSignificantDepth, token.Span);
                 }
 
-                atLineStart = false;
+                result.Add(token);
+                currentLineNum++;
+                continue;
             }
 
             if (token.Kind == TokenKind.Eof)
@@ -189,43 +209,68 @@ public sealed class Lexer
                     indentStack.Pop();
                     result.Add(new Token(TokenKind.Dedent, string.Empty, token.Span, null));
                 }
+
+                result.Add(token);
+                continue;
+            }
+
+            // First significant token on its line: check for INDENT or remaining DEDENT.
+            // (DEDENT on de-indent has already been emitted at the preceding NEWLINE,
+            // so here we only need to handle INDENT on deeper lines, and the edge case
+            // where the depth increased without a prior newline — impossible in practice
+            // but guarded for robustness.)
+            var depth = lineDepths[token.Span.Line];
+            if (depth >= 0 && !firstTokenEmittedForLine.Contains(token.Span.Line))
+            {
+                firstTokenEmittedForLine.Add(token.Span.Line);
+                if (depth > indentStack.Peek())
+                {
+                    indentStack.Push(depth);
+                    result.Add(new Token(TokenKind.Indent, string.Empty, token.Span, null));
+                }
+                else if (depth < indentStack.Peek())
+                {
+                    // This case should have been handled at the preceding NEWLINE;
+                    // emit any remaining DEDENTs here defensively.
+                    EmitDedents(result, indentStack, depth, token.Span);
+                }
             }
 
             result.Add(token);
-
-            if (token.Kind == TokenKind.Newline)
-            {
-                atLineStart = true;
-            }
         }
 
         return result;
     }
 
-    // Push an INDENT (depth deeper than the top of the stack) or pop one DEDENT
-    // per level until the stack top matches <paramref name="depth"/>. A depth that
-    // matches no level on the way down is inconsistent indentation.
-    private static void EmitIndentDelta(List<Token> result, Stack<int> indentStack, int depth, SourceSpan span)
+    // Returns the indentation depth of the next non-blank line at or after
+    // <paramref name="startLine"/>, or -1 if no such line exists.
+    private static int NextSignificantDepth(int[] lineDepths, int startLine)
     {
-        var top = indentStack.Peek();
-        if (depth > top)
+        for (var n = startLine; n < lineDepths.Length; n++)
         {
-            indentStack.Push(depth);
-            result.Add(new Token(TokenKind.Indent, string.Empty, span, null));
-            return;
+            if (lineDepths[n] >= 0)
+            {
+                return lineDepths[n];
+            }
         }
 
-        while (depth < indentStack.Peek())
+        return -1;
+    }
+
+    // Emit DEDENT tokens until the indentation stack top matches <paramref name="targetDepth"/>.
+    private static void EmitDedents(List<Token> result, Stack<int> indentStack, int targetDepth, SourceSpan span)
+    {
+        while (targetDepth < indentStack.Peek())
         {
             indentStack.Pop();
             result.Add(new Token(TokenKind.Dedent, string.Empty, span, null));
         }
 
-        if (depth != indentStack.Peek())
+        if (targetDepth != indentStack.Peek() && indentStack.Peek() > 0)
         {
             throw new CalcError(
                 ErrorKind.Parse,
-                new SourceSpan(span.Line, 1, 1),
+                new SourceSpan(span.Line + 1, 1, 1),
                 "inconsistent indentation");
         }
     }
