@@ -163,6 +163,7 @@ public class CliTests
     [InlineData("let x = 1; let x = 100; x", "100")]
     [InlineData("let a = 2; let b = a + 3; b", "5")]
     [InlineData("let x = 1; let x = x + 1; x", "2")]
+    [InlineData("let m = 3; m", "3")]
     public void Cli_LetBinding_PrintsResultExit0(string expr, string expected)
     {
         var result = RunCli("-e", expr);
