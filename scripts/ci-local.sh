@@ -52,12 +52,25 @@ echo "=== test ==="
 dotnet test --no-build --logger "console;verbosity=minimal"
 
 echo "=== coverage ==="
-# coverlet collector emits a cobertura file under TestResults/. We surface the
-# line rate; threshold enforcement is best-effort here and authoritative in CI.
+# coverlet emits one cobertura file per test project. The integration suite runs
+# the binary out-of-process (so its in-process line rate is 0) and the golden
+# suite exercises only part of Calc.Core, so we report the highest root line-rate
+# across the reports — the unit-test report of Calc.Core. TestResults is cleared
+# first so files accumulated across runs can't skew the figure (it is gitignored
+# and `find | head -1` would otherwise pick an arbitrary stale report). Threshold
+# enforcement is best-effort here.
+rm -rf ./TestResults
 dotnet test --no-build --collect:"XPlat Code Coverage" --results-directory ./TestResults >/dev/null 2>&1 || true
-cov_file="$(find ./TestResults -name 'coverage.cobertura.xml' 2>/dev/null | head -1 || true)"
-if [ -n "${cov_file}" ]; then
-  rate="$(grep -o 'line-rate="[0-9.]*"' "${cov_file}" | head -1 | grep -o '[0-9.]*' || echo 0)"
+rate=0
+while IFS= read -r cov_file; do
+  # The document-level rate is the first line-rate attribute in the file
+  # (the <coverage ...> root); -m1 keeps the read off the per-class rates.
+  file_rate="$(grep -o -m1 'line-rate="[0-9.]*"' "${cov_file}" | grep -o '[0-9.]*' || echo 0)"
+  if awk "BEGIN { exit !(${file_rate} > ${rate}) }"; then
+    rate="${file_rate}"
+  fi
+done < <(find ./TestResults -name 'coverage.cobertura.xml' 2>/dev/null)
+if awk "BEGIN { exit !(${rate} > 0) }"; then
   pct="$(awk "BEGIN { printf \"%.1f\", ${rate} * 100 }")"
   echo "line coverage: ${pct}% (min ${COVERAGE_MIN}%)"
   if awk "BEGIN { exit !(${pct} < ${COVERAGE_MIN}) }"; then
