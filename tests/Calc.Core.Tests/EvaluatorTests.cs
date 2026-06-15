@@ -425,6 +425,22 @@ public class EvaluatorTests
     }
 
     [Fact]
+    public void Eval_BooleanInequality_ComparesByValue()
+    {
+        // "true != false" => true (the Ne branch for two BooleanValues)
+        var value = Assert.IsType<BooleanValue>(Evaluate("true != false"));
+        Assert.True(value.Value);
+    }
+
+    [Fact]
+    public void Eval_BooleanInequalityFalse_ComparesByValue()
+    {
+        // "true != true" => false
+        var value = Assert.IsType<BooleanValue>(Evaluate("true != true"));
+        Assert.False(value.Value);
+    }
+
+    [Fact]
     public void Eval_ChainedComparison_ThrowsType()
     {
         // "1 < 2 < 3" => (1 < 2) < 3 => (true) < 3 => Error[type] (spec §1474)
