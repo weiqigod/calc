@@ -158,6 +158,38 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
+    [Theory]
+    [InlineData("let x = 5; x ^ 2", "25")]
+    [InlineData("let x = 1; let x = 100; x", "100")]
+    [InlineData("let a = 2; let b = a + 3; b", "5")]
+    [InlineData("let x = 1; let x = x + 1; x", "2")]
+    public void Cli_LetBinding_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_LetOnly_PrintsNothingExit0()
+    {
+        var result = RunCli("-e", "let x = 5");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_UndefinedName_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "y");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+        Assert.Contains("y", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCli(params string[] args)
     {
         var startInfo = new ProcessStartInfo("dotnet")
