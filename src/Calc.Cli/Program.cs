@@ -100,6 +100,10 @@ static string HelpText() =>
     Separate statements with ';' or a newline; '#' starts a comment.
     Use 'let name = expr' to bind a name; later bindings shadow earlier ones.
     Define functions with 'let name params = body'; call them 'f x y' or 'f(x)'.
+    A function body may also span multiple indented lines (use consistent spaces):
+        let f x =
+            let y = x * 2
+            y + 1
     Conditionals require both branches: 'if cond then expr else expr'.
 
     Comparisons: ==  !=  <  <=  >  >=  (yield true/false; feed an 'if' condition)

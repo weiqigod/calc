@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Multi-line indented function bodies (P1-019).** Function bodies may now span
+  multiple indented lines. The lexer emits `INDENT`/`DEDENT` tokens on indentation
+  changes (Python-style off-side rule): blank and comment-only lines are transparent
+  to the indentation stack; EOF flushes all pending DEDENTs; mixed tabs and spaces
+  in a leading indentation run raise `Error[parse]` (exit 2). The parser accepts a
+  single level of indented body after `let name params =`: local `let` bindings may
+  appear as indented lines before the return expression. Example:
+  `calc -e $'let f x =\n    let y = x * 2\n    y + 1\nf 5'` → `11`.
 - **Single-line user-defined functions (P1-018).** `let f x y = x + y` defines a
   function captured as an immutable closure over the defining environment. Call it
   as `f 2 3` (space-separated multi-arg) or `g(4)` (parenthesised single-arg);
