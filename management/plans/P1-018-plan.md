@@ -1051,6 +1051,16 @@ preserve every existing subtraction/application regression test.
   multi-arg calls `f(2, 3)`; multi-line indentation-delimited bodies (→ P1-020);
   nested function definitions; partial application.
 
+## Deviations from Plan
+
+### CanStartArgument widened to all non-constant identifiers (Medium Correction)
+
+The plan proposed allowing `-` as a negative argument start only for (a) known builtins and (b) in-chain (`FunctionApplication` callee). However, the task observable `myabs -7` requires a user-defined function to accept a bare `-7` argument when it is the FIRST argument (bare `Identifier` callee, no accumulated args). Since at parse time we cannot distinguish a user function name from a value name, the heuristic was widened to: **allow `-` as negative argument for any identifier that is NOT a known constant**. This means `pi - 1` stays subtraction (pi is a constant), but `x - 3` and `myabs -7` both parse as `App(x, -3)` / `App(myabs, -7)`. If `x` is bound to a value (not a function), this raises `Error[type]` at runtime. Tests formerly named `..._IsSubtraction` for non-constant identifiers were updated to reflect the new semantics.
+
+### ImmutableArray equality in xUnit (Small Correction)
+
+The plan showed `Assert.Equal(["x", "y"], def.Parameters)` but `ImmutableArray<string>` needs `Assert.Equal(new[] { "x", "y" }, def.Parameters)` for correct sequence comparison in xUnit. Updated the test.
+
 ## Verification
 
 ```bash
