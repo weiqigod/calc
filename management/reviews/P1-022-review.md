@@ -2,43 +2,43 @@
 
 **Task:** Interactive REPL loop: prompt, evaluate, history, --repl flag
 **Reviewer:** AI
-**Date:** 2026-06-15
+**Date:** 2026-06-16
 **Branch:** feature/P1-022-interactive-repl-loop
-**Iteration:** 2
+**Iteration:** 3
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Code Organization | `src/Calc.Repl/HistoryFile.cs` | 21 | `public string Path => _path;` remains public with no production use. The prior review (finding #1) recommended "remove it or make it `internal`." The improve step added a test that accesses the property — this addresses coverage but not the standard violation. The property is used only in tests; per CLAUDE.md "Public surface is minimal — `internal` unless other projects need it." No other project in the solution (Calc.Cli, Calc.IO, Calc.Core, or the test projects via direct reference) needs this to be `public`. | Change `public string Path => _path;` to `internal string Path => _path;` and add `[assembly: InternalsVisibleTo("Calc.Repl.Tests")]` to `HistoryFile.cs` (or the project's `.csproj`), or simply remove the property entirely (the test can be rewritten to verify persistence via `File.Exists`/`File.ReadAllLines` on a known path). |
+_No findings._
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `Session.Evaluate` catches `CalcError` and returns it in `SessionResult.Error`; environment committed only on success. `HistoryFile.Append` intentionally swallows `IOException` and `UnauthorizedAccessException` (documented, appropriate). |
-| Input Validation | PASS | `Session.Evaluate` guards blank/whitespace with `IsNullOrWhiteSpace`. `ReplEngine.Run` handles null from `ReadLine()` (EOF) and skips blank lines for history. All constructors receive non-nullable typed parameters. |
-| Naming | PASS | `PascalCase`/`_camelCase` conventions followed. `IHistorySink` correctly I-prefixed. No stuttering. XML doc comments on all public types and members. |
-| Code Organization | PASS | `Calc.Core` boundary clean: `Session` is string-in/value-out with zero I/O. All console/filesystem access in `Calc.Repl`. Dependency flow `Calc.Cli → Calc.Repl → Calc.IO → Calc.Core` preserved. |
-| Correctness | PASS | `EvaluateProgram(program, env)` overload threads environment correctly. One-arg overload delegates and discards. Prompt matches spec §9. EOF path writes trailing newline and returns 0. Multi-statement lines work correctly. |
-| Test Quality | PASS | All four prior findings addressed: XDG fallback branch tested, `UnauthorizedAccessException` block tested (`Append_OnReadOnlyDirectory_DoesNotThrow` with platform guard), default constructor tested. All 12 `Calc.Repl.Tests` pass, all 7 `SessionTests` pass, all 4 new integration REPL tests pass. All task behaviors have corresponding test coverage. |
+| Error Handling | PASS | `Session.Evaluate` catches `CalcError` (a class, not struct — `!.Kind` usage in tests is correct) and returns it in `SessionResult.Error`; environment committed only on success (`_environment = next` inside the success branch). `HistoryFile.Append` intentionally swallows `IOException` and `UnauthorizedAccessException` (documented, appropriate — history is best-effort). No bare exceptions for expected user failures anywhere. |
+| Input Validation | PASS | `Session.Evaluate` guards blank/whitespace with `IsNullOrWhiteSpace` and comment-only lines flow through the Lexer (which strips `#` lines and returns an empty token stream → empty program → empty output). `ReplEngine.Run` handles null from `ReadLine()` (EOF path) and skips blank/whitespace lines for history. Constructor parameters are non-nullable typed. `ResolvePath` handles missing `XDG_STATE_HOME` via the XDG fallback. |
+| Naming | PASS | `PascalCase`/`_camelCase` conventions correct throughout. `IHistorySink` correctly I-prefixed. No stuttering. XML doc comments on all public types, members, and properties. `SessionResult` positional parameters documented. |
+| Code Organization | PASS | `Calc.Core` boundary clean: `Session` is string-in/value-out with no I/O, console, or filesystem access. `Environment` in `Session.cs` resolves correctly to `Calc.Core.Evaluation.Environment` (no clash — that type is in the same namespace). All console/filesystem access confined to `Calc.Repl`. Dependency flow `Calc.Cli → Calc.Repl → Calc.IO → Calc.Core` preserved. `HistoryFile.Path` is correctly `internal` (with `InternalsVisibleTo("Calc.Repl.Tests")` in the csproj), fixing the only open finding from iteration 2. `IHistorySink` must be `public` (the test project implements it; `internal` would require additional `InternalsVisibleTo` plumbing). No unused usings. |
+| Correctness | PASS | `EvaluateProgram(program, env)` overload threads environment correctly; the one-arg overload delegates and discards the env. Prompt string matches spec §9 (`calc(rad, p=12)> `). EOF path writes a trailing newline and returns 0. Comment-only lines (`# just a comment`) produce no output and no error. `ans` is not corrupted by a failed evaluation (env advances only on success). Multi-statement lines inside a REPL session work because `Session` calls `EvaluateProgram` which processes all statements in sequence. |
+| Test Quality | PASS | All task behaviors covered. Session unit tests cover: `ans` persistence, `let` binding persistence, binding-only silence, blank/whitespace/comment-only no-op, division-by-zero resilience, error-does-not-corrupt-`ans`, fresh-session `ans` undefined. `ReplEngineTests` cover: `ans` across lines, silent `let` binding, prompt emission, error-continues loop, EOF exits 0, blank-line history filtering. `HistoryFileTests` cover: XDG path, XDG fallback, default constructor, dir creation + persistence, IOException swallow, UnauthorizedAccessException swallow (Unix only with platform guard). Integration tests cover all four observable REPL behaviors via piped `--repl` sessions. Smoke test covers two piped REPL scenarios. All assertions are specific (exact `ErrorKind`, exact output values, exact exit codes). |
 
 ## Test Coverage
 
-- Overall CI gate coverage: **95.9%** (above 80% minimum).
-- `Calc.Repl` package (unit tests): **100%** line-rate, **100%** branch-rate (up from 87.7%/91.7%).
+- Overall coverage (CI gate): **95.9%** (above 80% minimum).
+- `Calc.Repl` package: **100%** line-rate, **100%** branch-rate.
 - `Calc.Core.Evaluation.Session` and `Evaluator` changes: fully covered.
-- All task behaviors covered by tests:
-  - B1 (TTY opens REPL): covered by `--repl` integration tests + observable output.
-  - B2 (`2+3` / `ans*10`): `Run_EvaluatesAndKeepsAnsAcrossLines`, `Cli_Repl_PipedSession_EvaluatesAndKeepsAns_Exit0`.
-  - B3 (`let x=5` / `x^2`): `Run_LetBindingIsSilentThenResolves`, `Cli_Repl_PipedSession_LetBindingPersists_Exit0`.
-  - B4 (bare `let` silent): `Evaluate_BindingOnlyLine_ProducesNoOutput`.
-  - B5 (error continues): `Run_ErrorIsPrintedAndLoopContinues`, `Cli_Repl_ErrorContinuesSession_Exit0`.
-  - B6 (history file persisted): `Append_CreatesDirsAndPersistsLines`, `Run_NonBlankInputsAppendedToHistory_BlanksSkipped`.
-  - B7 (EOF exits 0): `Run_EofExitsZero`, `Cli_Repl_EofExitsZero`.
+- All 390 tests pass (260 core, 50 golden, 12 repl-unit, 68 integration).
+
+All behaviors from the task YAML covered:
+- B1 (TTY opens REPL): covered by integration observable + `--repl` tests.
+- B2 (`2+3` / `ans*10`): `Run_EvaluatesAndKeepsAnsAcrossLines`, `Cli_Repl_PipedSession_EvaluatesAndKeepsAns_Exit0`.
+- B3 (`let x=5` / `x^2`): `Run_LetBindingIsSilentThenResolves`, `Cli_Repl_PipedSession_LetBindingPersists_Exit0`.
+- B4 (bare `let` silent): `Evaluate_BindingOnlyLine_ProducesNoOutput`, `Run_LetBindingIsSilentThenResolves`.
+- B5 (error continues): `Run_ErrorIsPrintedAndLoopContinues`, `Cli_Repl_ErrorContinuesSession_Exit0`.
+- B6 (history persisted): `Append_CreatesDirsAndPersistsLines`, `Run_NonBlankInputsAppendedToHistory_BlanksSkipped`.
+- B7 (EOF exits 0): `Run_EofExitsZero`, `Cli_Repl_EofExitsZero`.
 
 ## Summary
 
-The implementation is correct, well-structured, and the three test-coverage gaps from the first review have been genuinely resolved (XDG fallback, `UnauthorizedAccessException`, default constructor). Three of the four original findings are fully addressed. Finding #1 remains open: the improve step added a test that _exercises_ `HistoryFile.Path` but did not reduce its visibility to `internal`, leaving a public property with no production use — a violation of the "public surface is minimal" standard stated in CLAUDE.md. This is a one-line fix.
+The implementation is correct, complete, and clean. The one open finding from iteration 2 (`HistoryFile.Path` being `public` when only used in tests) has been correctly resolved: the property is now `internal` with the test project gaining access via `InternalsVisibleTo` declared in `Calc.Repl.csproj`. All four findings from iterations 1–2 are resolved. No new issues found in this iteration.
