@@ -22,6 +22,12 @@ public enum TokenKind
     /// <summary>The <c>/</c> operator.</summary>
     Slash,
 
+    /// <summary>The <c>^</c> (power) operator.</summary>
+    Caret,
+
+    /// <summary>The <c>%</c> (modulo) operator.</summary>
+    Percent,
+
     /// <summary>The opening parenthesis <c>(</c>.</summary>
     LParen,
 
