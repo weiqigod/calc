@@ -3,8 +3,67 @@
 **Task:** Solution scaffold + additive/multiplicative arithmetic via `calc -e`
 **Review:** management/reviews/P1-001-review.md
 
-This task has gone through two `/improve` cycles. The most recent cycle is first;
-the earlier cycle is preserved below for history.
+This task has gone through three `/improve` cycles. The most recent cycle is first;
+the earlier cycles are preserved below for history.
+
+---
+
+## Cycle 3 — 2026-06-15 (re-review findings)
+
+The re-review (verdict FAIL) confirmed the Cycle-2 fixes and surfaced one
+spec-compliance defect (division-by-zero column + missing hint) plus one
+maintainability defect (an unreachable, guard-less duplicate division arm).
+
+### Resolved Findings
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Medium | Division-by-zero error anchored at `node.Span` (whole-expression start → `col 1`) and emitted no hint, contradicting the authoritative spec (`calc-unified-spec.md:1765-1767`: `at col 3` at the `/` operator + `hint: check that the divisor is non-zero`). Held to the spec since it ships user-visible output, consistent with the Cycle-2 whole-number-float treatment. | Added `OperatorSpan` to `BinaryOp`; the Pratt loop captures the operator token span *before* advancing past it. The div-by-zero `CalcError` is thrown at `OperatorSpan` with the spec hint. `ErrorFormatter.Format` renders a non-null `Hint` on an indented second line (`  hint: …`); no-hint errors stay single-line. | ✓ tests pass; real binary: `1 / 0` and `5 / (3 - 3)` both print `at col 3` + hint, exit 3 |
+| 2 | Low | `Evaluator.DecimalArithmetic` had an unreachable `BinaryOperator.Div => left / right` arm that duplicated division semantics **without** the zero-guard — a latent trap if a future refactor routed division through it. | Removed the dead `Div` arm; `Div` now falls to the `_ => throw InvalidOperationException` programmer-bug guard, making the unreachability explicit and keeping one guarded source of truth for division (the guarded early return in `EvaluateBinary`). | ✓ tests pass; build clean; line coverage rose (uncovered dead line removed) |
+
+### Out of Scope (Deferred)
+
+No findings deferred. Both findings were in `src/Calc.Core/Evaluation/Evaluator.cs`
+(a file this task created) and were resolved.
+
+### Implementation Notes
+
+- **`BinaryOp.OperatorSpan` (new positional field).** No test constructs `BinaryOp`
+  via the parser — the Pratt parser is the only production call site, and tests read
+  `.Op/.Left/.Right`. One direct-construction helper not surfaced in the review,
+  `ArithmeticIdentityTests.Bin`, was updated to pass `default` (those identities use
+  no division, so the operator span is irrelevant there).
+- **Span captured before `Advance()`.** Capturing after would read the right operand's
+  first token and silently give the wrong column; `ParserTests.Parse_BinaryOp_CapturesOperatorSpan`
+  locks the column at 3 for `5 / 0`.
+- **Hint rendering is null-guarded**, so the two pre-existing single-line
+  `ErrorFormatterTests` assertions still pass unchanged.
+- **Tests added (RED→GREEN):** `EvaluatorTests.Eval_DivisionByZero_AnchorsAtOperatorWithHint`,
+  `ErrorFormatterTests.Format_WithHint_RendersHintOnSecondLine`,
+  `ParserTests.Parse_BinaryOp_CapturesOperatorSpan`, and an extended
+  `CliTests.Cli_DivisionByZero_WritesStderrExit3` (`at col 3` + hint through the real
+  binary). The 10 golden rows are all happy-path and were unaffected.
+
+### Quality Gate
+
+| Check | Result |
+|-------|--------|
+| `dotnet build` (`-warnaserror`) | PASS (0 warnings, 0 errors) |
+| `dotnet test` | PASS (86 tests: 62 Core + 10 Golden + 14 Integration) |
+| `dotnet format --verify-no-changes` | PASS |
+| Coverage (`Calc.Core`, line) | 94.3% (min 80%) |
+| `./scripts/ci-local.sh` (authoritative) | PASS (incl. golden-fresh, format, smoke) |
+
+### Fix Commits
+
+| Commit | Message | Findings Resolved |
+|--------|---------|-------------------|
+| `b23c9ae` | fix(core): anchor division-by-zero at the operator and emit spec hint | #1 |
+| `7253bab` | refactor(core): drop unreachable Div arm in DecimalArithmetic | #2 |
+
+### Summary
+2/2 re-review findings resolved. 0 deferred. Coverage rose 93.3% → 94.3%; the full
+authoritative gate passes.
 
 ---
 
