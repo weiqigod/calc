@@ -73,7 +73,9 @@ capabilities:
     phase: P1
     tasks:
       - id: P1-006
-        status: backlog
+        status: planned
+        planned_date: 2026-06-15
+        branch: feature/P1-006-if-then-else
 
   booleans_logic:
     description: "true/false, comparison operators, && || !, comparison chaining"
