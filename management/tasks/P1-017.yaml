@@ -1,6 +1,6 @@
 id: P1-017
 title: "String literals with equality-only semantics"
-status: backlog
+status: planned
 priority: 3
 created: 2026-06-13
 phase: "P1: Core Calculator"

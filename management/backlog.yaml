@@ -184,7 +184,9 @@ capabilities:
         verified_by: ai
         branch: feature/P1-016-numeric-edge-cases
       - id: P1-017
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P1-017-string-literals
 
   functions:
     description: "Single-line function defs; then INDENT/DEDENT in lexer; then multi-line bodies"
