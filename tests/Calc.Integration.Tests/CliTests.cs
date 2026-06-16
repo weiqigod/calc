@@ -1396,14 +1396,14 @@ public class CliTests
     /// naming normalization (kg*m/s^2 → N).
     /// </summary>
     [Theory]
-    [InlineData("60 mph => km/h",          "96.56064 km/h")]
-    [InlineData("1 kWh => J",              "3600000.0 J")]
-    [InlineData("100 psi => bar",          "6.89475729317 bar")]
-    [InlineData("1 kg * 1 m / 1 s^2",     "1.0 N")]
-    [InlineData("1 acre => hectare",       "0.40468564224 hectare")]
-    [InlineData("1 MB => KB",              "1024.0 KB")]
-    [InlineData("180 deg => rad",          "3.14159265359 rad")]
-    [InlineData("1 gal => L",              "3.785411784 L")]
+    [InlineData("60 mph => km/h", "96.56064 km/h")]
+    [InlineData("1 kWh => J", "3600000.0 J")]
+    [InlineData("100 psi => bar", "6.89475729317 bar")]
+    [InlineData("1 kg * 1 m / 1 s^2", "1.0 N")]
+    [InlineData("1 acre => hectare", "0.40468564224 hectare")]
+    [InlineData("1 MB => KB", "1024.0 KB")]
+    [InlineData("180 deg => rad", "3.14159265359 rad")]
+    [InlineData("1 gal => L", "3.785411784 L")]
     public void Cli_UnitCatalogConversion_PrintsResultExit0(string expression, string expected)
     {
         var result = RunCli("-e", expression);

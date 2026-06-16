@@ -482,7 +482,7 @@ public sealed class UnitArithmeticTests
         var registry = new UnitRegistry();
         // Build kg*m manually (Scale = kg.Scale * m.Scale = 1*1 = 1)
         var kgm = new UnitDimension(1, 1, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "kg*m");
-        var s2  = registry.Resolve("s")!.Value.Pow(2);    // s^2: Time=2, Scale=1
+        var s2 = registry.Resolve("s")!.Value.Pow(2);    // s^2: Time=2, Scale=1
 
         var (unit, _) = UnitArithmetic.CombineMultiplicative(kgm, s2, -1, default, registry);
         Assert.Equal("N", unit!.Value.DisplayName);
@@ -502,7 +502,7 @@ public sealed class UnitArithmeticTests
     {
         var registry = new UnitRegistry();
         var km = registry.Resolve("km")!.Value;
-        var h  = registry.Resolve("h")!.Value;
+        var h = registry.Resolve("h")!.Value;
         var (unit, _) = UnitArithmetic.CombineMultiplicative(km, h, +1, default, registry);
         // km*h is not a derived unit: compound name must not be replaced
         Assert.Equal("km*h", unit!.Value.DisplayName);

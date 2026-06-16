@@ -74,17 +74,17 @@ internal static class UnitCatalog
 
         var name = c[0];
         var dim = new UnitDimension(
-            Length:      I(1),
-            Mass:        I(2),
-            Time:        I(3),
-            Current:     I(4),
+            Length: I(1),
+            Mass: I(2),
+            Time: I(3),
+            Current: I(4),
             Temperature: I(5),
-            Amount:      I(6),
-            Luminosity:  I(7),
-            Angle:       I(8),
-            Data:        I(9),
-            Scale:       D(10),
-            Offset:      D(11),
+            Amount: I(6),
+            Luminosity: I(7),
+            Angle: I(8),
+            Data: I(9),
+            Scale: D(10),
+            Offset: D(11),
             DisplayName: name);
 
         var isDerived = c.Length > 12 && c[12].Trim() == "1";
