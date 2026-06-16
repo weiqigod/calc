@@ -173,7 +173,7 @@ public sealed class Parser
         UnitDimension? acc = null;
         foreach (var factor in unitExpr.Factors)
         {
-            // Registry guaranteed to resolve (the parser validated all atoms above).
+            // ! justified: ParseUnitAtom already validated all names against the registry.
             var base_ = _units.Resolve(factor.Name)!.Value;
             // Drop the offset for compound/powered units; preserve it only for a
             // single-factor, exponent-+1 unit (analogous to BuildUnitDimension).
@@ -194,6 +194,7 @@ public sealed class Parser
 
         // Fold in the leading coefficient as an extra scale multiplier.
         // Set DisplayName to `name` so values display the user-defined unit name.
+        // ! justified: unitExpr.Factors is non-empty (ParseUnitExpr requires at least one).
         var dim = acc!.Value;
         return dim with { Scale = dim.Scale * coefficient, DisplayName = name, Offset = 0m };
     }

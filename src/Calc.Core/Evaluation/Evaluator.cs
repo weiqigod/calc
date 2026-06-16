@@ -373,6 +373,7 @@ public sealed class Evaluator
             }
         }
 
+        // ! justified: unitDef.Definition.Factors is non-empty (the parser requires at least one unit atom).
         var dim = acc!.Value;
         var registered = dim with
         {
