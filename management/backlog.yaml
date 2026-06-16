@@ -190,4 +190,6 @@ capabilities:
       - id: P1-021
         status: backlog
       - id: P1-027
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P1-027-stdin-piping-exit-codes
