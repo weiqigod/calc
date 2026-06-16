@@ -1,8 +1,10 @@
 using System.Collections.Immutable;
+using System.Text;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Functions;
 using Calc.Core.Lexing;
+using Calc.Core.Units;
 
 namespace Calc.Core.Parsing;
 
@@ -14,11 +16,21 @@ namespace Calc.Core.Parsing;
 public sealed class Parser
 {
     private readonly IReadOnlyList<Token> _tokens;
+    private readonly UnitRegistry _units;
     private int _pos;
 
     /// <summary>Initializes a parser over a tokenized source.</summary>
     /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
-    public Parser(IReadOnlyList<Token> tokens) => _tokens = tokens;
+    public Parser(IReadOnlyList<Token> tokens) : this(tokens, new UnitRegistry()) { }
+
+    /// <summary>Creates a parser with an explicit unit registry (test seam).</summary>
+    /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
+    /// <param name="units">The unit registry for resolving unit names in unit expressions.</param>
+    public Parser(IReadOnlyList<Token> tokens, UnitRegistry units)
+    {
+        _tokens = tokens;
+        _units = units;
+    }
 
     private Token Current => _tokens[_pos];
 
@@ -340,12 +352,13 @@ public sealed class Parser
                 // Integer tokens carry a boxed long (fits long) or a boxed decimal
                 // (oversized integer, hex, or binary that overflows long). Both render
                 // bare: long → integer value; decimal → integer-origin scalar.
-                return token.Value switch
+                Expr intLit = token.Value switch
                 {
                     long l => new NumberLiteral(l, IsInteger: true) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
                 };
+                return TryAttachUnit(intLit);
 
             case TokenKind.Float:
                 Advance();
@@ -355,12 +368,13 @@ public sealed class Parser
                 // payload means the lexeme was syntactically valid but beyond decimal's
                 // range (e.g. 1e308): produce an overflow-flagged literal so the evaluator
                 // raises ErrorKind.Overflow (exit 3) rather than a hard parse error.
-                return token.Value switch
+                Expr floatLit = token.Value switch
                 {
                     Lexing.ScalarOverflow => new NumberLiteral(decimal.Zero, IsInteger: false, IsFloat: true, IsOverflow: true) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
                     _ => throw new InvalidOperationException("float token without a numeric value"),
                 };
+                return TryAttachUnit(floatLit);
 
             case TokenKind.Minus:
                 var minusSpan = token.Span;
@@ -480,6 +494,94 @@ public sealed class Parser
         new(ErrorKind.ReservedWord, span,
             $"'{lexeme}' is a reserved keyword and cannot be used as an identifier",
             hint: $"'{lexeme}' is a keyword; choose a different name");
+
+    // A number atom may be followed by a postfix unit. We only enter unit parsing when
+    // the very next token is an Identifier (a unit name must lead a UnitExpr). This keeps
+    // `5 + 3` (Plus follows) and bare numbers (`5`, behavior 6) dimensionless, and never
+    // fires for function callees (numbers are not callable). bp 24 is realised positionally.
+    private Expr TryAttachUnit(Expr value)
+    {
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            return value;  // dimensionless
+        }
+
+        var unit = ParseUnitExpr();
+        return new UnitAttachment(value, unit) { Span = SpanOf(value, unit) };
+    }
+
+    // UnitExpr ← UnitAtom (('*' | '/') UnitAtom)*   (engineering §6.3)
+    // The verbatim unit text is reconstructed from factors for the DisplayName
+    // (e.g. "m", "m/s^2", "km/h") since the lexer discards whitespace and
+    // the unit expression contains no spaces.
+    private UnitExpr ParseUnitExpr()
+    {
+        var factors = ImmutableArray.CreateBuilder<UnitFactor>();
+        var displayBuilder = new StringBuilder();
+        var startSpan = Current.Span;
+
+        factors.Add(ParseUnitAtom(sign: 1, displayBuilder));
+        while (Current.Kind is TokenKind.Star or TokenKind.Slash)
+        {
+            var isStar = Current.Kind == TokenKind.Star;
+            displayBuilder.Append(isStar ? '*' : '/');
+            var sign = isStar ? 1 : -1;
+            Advance();
+            factors.Add(ParseUnitAtom(sign, displayBuilder));
+        }
+
+        var endFactor = factors[^1];
+        var displayName = displayBuilder.ToString();
+        return new UnitExpr(factors.ToImmutable(), displayName)
+        {
+            Span = new SourceSpan(startSpan.Line, startSpan.Column,
+                endFactor.Span.Column + endFactor.Span.Length - startSpan.Column,
+                startSpan.FileName)
+        };
+    }
+
+    // UnitAtom ← UNIT_IDENT ('^' INTEGER)?    Resolves the name against the registry NOW,
+    // so an unknown unit fails at parse time with the atom's column (behavior 5).
+    private UnitFactor ParseUnitAtom(int sign, StringBuilder displayBuilder)
+    {
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            throw new CalcError(ErrorKind.Parse, Current.Span, "expected a unit name");
+        }
+
+        var nameToken = Advance();
+        var name = nameToken.Lexeme;
+        displayBuilder.Append(name);
+
+        if (_units.Resolve(name) is null)
+        {
+            var best = StringDistance.ClosestMatch(name, _units.Names);
+            throw new CalcError(
+                ErrorKind.UnknownUnit, nameToken.Span,
+                $"unknown unit '{name}'",
+                hint: best is null ? null : $"did you mean '{best}'?",
+                suggestion: best);
+        }
+
+        var exponent = sign;
+        var factorEnd = nameToken.Span;
+        if (Current.Kind == TokenKind.Caret)
+        {
+            Advance();
+            if (Current.Kind != TokenKind.Integer || Current.Value is not long e)
+            {
+                throw new CalcError(ErrorKind.Parse, Current.Span, "expected an integer unit exponent");
+            }
+
+            var expToken = Advance();
+            factorEnd = expToken.Span;
+            exponent = sign * (int)e;
+            displayBuilder.Append('^');
+            displayBuilder.Append(e);
+        }
+
+        return new UnitFactor(name, exponent, nameToken.Span with { Length = factorEnd.Column + factorEnd.Length - nameToken.Span.Column });
+    }
 
     private Token Advance() => _tokens[_pos++];
 
