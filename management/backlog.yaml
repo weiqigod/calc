@@ -343,7 +343,7 @@ capabilities:
         verified_by: ai
         branch: feature/P2-008-temperature-conversions
       - id: P2-009
-        status: planned
+        status: in_progress
         planned_date: 2026-06-16
         branch: feature/P2-009-temperature-difference-units
 
