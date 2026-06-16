@@ -14,6 +14,28 @@ public sealed class UnitRegistry
     private readonly Dictionary<string, UnitDimension> _builtins = new(StringComparer.Ordinal);
     private readonly Dictionary<string, UnitDimension> _userDefined = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// SI prefix multipliers (engineering §2.3). Ordered longest-name-first so the
+    /// two-char "da" (deca) is tried before single-char "d" (deci). Factors are exact
+    /// decimals. Greek mu U+03BC is not listed — single canonical micro spelling is
+    /// U+00B5 (µ), matching the spec grammar and the lexer change in P2-007.
+    /// </summary>
+    private static readonly (string Prefix, decimal Factor)[] SiPrefixes =
+    [
+        ("da", 10m),
+        ("T", 1_000_000_000_000m),
+        ("G", 1_000_000_000m),
+        ("M", 1_000_000m),
+        ("k", 1_000m),
+        ("h", 100m),
+        ("d", 0.1m),
+        ("c", 0.01m),
+        ("m", 0.001m),
+        ("µ", 0.000_001m),
+        ("n", 0.000_000_001m),
+        ("p", 0.000_000_000_001m),
+    ];
+
     /// <summary>Creates a registry seeded with the full built-in unit catalog (engineering §6.1).</summary>
     public UnitRegistry()
     {
@@ -23,13 +45,60 @@ public sealed class UnitRegistry
         }
     }
 
-    /// <summary>Resolves a unit name to its dimension, or <see langword="null"/> if unknown.</summary>
+    /// <summary>
+    /// Resolves a unit name to its dimension. Resolution order (engineering §2.3):
+    /// (1) user-defined exact match, (2) built-in catalog exact match,
+    /// (3) SI prefix + known base. Exact matches always win over prefix-splitting, so
+    /// catalog names that look prefixable — e.g. <c>min</c> (not milli-<c>in</c>),
+    /// <c>mph</c>, <c>cal</c> — are never mis-split. Returns <see langword="null"/>
+    /// when no path resolves (e.g. <c>kzorp</c>); callers surface that as
+    /// <see cref="Errors.ErrorKind.UnknownUnit"/>.
+    /// </summary>
     /// <param name="name">The unit name to resolve (case-sensitive).</param>
     /// <returns>The dimension for the unit, or <see langword="null"/> if not found.</returns>
-    public UnitDimension? Resolve(string name) =>
-        _userDefined.TryGetValue(name, out var u) ? u
-        : _builtins.TryGetValue(name, out var b) ? b
-        : null;
+    public UnitDimension? Resolve(string name)
+    {
+        if (_userDefined.TryGetValue(name, out var u)) return u;
+        if (_builtins.TryGetValue(name, out var b)) return b;
+        return ResolvePrefixed(name);
+    }
+
+    /// <summary>
+    /// Attempts to split a known SI prefix off the front of <paramref name="name"/>
+    /// and resolve the remainder as a base unit, returning the prefix-scaled dimension.
+    /// The prefix table is scanned in longest-first order. The base is looked up in
+    /// exact maps only (no recursion) — there is no such thing as a doubly-prefixed
+    /// unit (e.g. <c>kkN</c>). Returns <see langword="null"/> when no valid split exists.
+    /// </summary>
+    private UnitDimension? ResolvePrefixed(string name)
+    {
+        foreach (var (prefix, factor) in SiPrefixes)
+        {
+            if (name.Length <= prefix.Length ||
+                !name.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var baseName = name[prefix.Length..];
+
+            UnitDimension baseDim;
+            if (_userDefined.TryGetValue(baseName, out var ub)) { baseDim = ub; }
+            else if (_builtins.TryGetValue(baseName, out var bb)) { baseDim = bb; }
+            else { continue; }  // this prefix split to an unknown base; try the next prefix
+
+            // Scale the base by the prefix factor. Offset is forced to 0 — prefixing
+            // is purely multiplicative; offset units (degC/degF) are never prefixed.
+            return baseDim with
+            {
+                Scale = baseDim.Scale * factor,
+                Offset = 0m,
+                DisplayName = name,
+            };
+        }
+
+        return null;
+    }
 
     /// <summary>True when two dimensions share the same exponent vector (ignoring scale/offset).</summary>
     /// <param name="a">First dimension.</param>
