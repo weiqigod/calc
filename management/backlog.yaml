@@ -55,6 +55,9 @@ completed:
   - id: P2-003
     completed_date: 2026-06-16
     verified_by: ai
+  - id: P2-004
+    completed_date: 2026-06-16
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -301,8 +304,10 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-004
-        status: review
+        status: done
         planned_date: 2026-06-16
+        completed_date: 2026-06-16
+        verified_by: ai
         branch: feature/P2-004-conversion-operator
       - id: P2-005
         status: backlog
