@@ -3,6 +3,28 @@ using Calc.Core.Errors;
 
 namespace Calc.Core.Tests;
 
+public class CalcErrorTests
+{
+    [Fact]
+    public void WithCallSite_OnFrameless_AttachesFrame()
+    {
+        var e = new CalcError(ErrorKind.DivisionByZero, new SourceSpan(2, 17, 1), "division by zero");
+        var wrapped = e.WithCallSite(new CallFrame("f", 4));
+        Assert.Equal(new CallFrame("f", 4), wrapped.CallSite);
+        Assert.Equal(ErrorKind.DivisionByZero, wrapped.Kind);   // preserved
+        Assert.Equal(2, wrapped.Span.Line);                      // preserved
+    }
+
+    [Fact]
+    public void WithCallSite_WhenAlreadyFramed_KeepsInnermost()
+    {
+        var inner = new CalcError(ErrorKind.DivisionByZero, new SourceSpan(2, 17, 1), "division by zero")
+            .WithCallSite(new CallFrame("g", 3));
+        var outer = inner.WithCallSite(new CallFrame("f", 9));
+        Assert.Equal(new CallFrame("g", 3), outer.CallSite);     // innermost wins
+    }
+}
+
 public class ErrorFormatterTests
 {
     [Theory]
@@ -55,6 +77,33 @@ public class ErrorFormatterTests
             "Error[division-by-zero] at col 3: division by zero"
                 + Environment.NewLine
                 + "  hint: check that the divisor is non-zero",
+            ErrorFormatter.Format(error));
+    }
+
+    // P1-020: call-frame rendering (spec §13)
+
+    [Fact]
+    public void Format_WithCallSite_RendersFrameBetweenMessageAndHint()
+    {
+        var error = new CalcError(
+            ErrorKind.DivisionByZero, new SourceSpan(2, 17, 1), "division by zero",
+            hint: "check that the divisor is non-zero") { CallSite = new CallFrame("f", 4) };
+
+        Assert.Equal(
+            "Error[division-by-zero] at line 2, col 17: division by zero"
+                + Environment.NewLine + "  in function 'f', called at line 4"
+                + Environment.NewLine + "  hint: check that the divisor is non-zero",
+            ErrorFormatter.Format(error));
+    }
+
+    [Fact]
+    public void Format_WithCallSiteNoHint_RendersFrameOnly()
+    {
+        var error = new CalcError(ErrorKind.Undefined, new SourceSpan(2, 9, 1), "undefined name 'z'")
+            { CallSite = new CallFrame("f", 4) };
+        Assert.Equal(
+            "Error[undefined] at line 2, col 9: undefined name 'z'"
+                + Environment.NewLine + "  in function 'f', called at line 4",
             ErrorFormatter.Format(error));
     }
 }
