@@ -1503,6 +1503,45 @@ public class EvaluatorTests
         Assert.Equal("3 min2", Interpreter.Run("let widget = 5; unit min2 = 60 s; 3 min2"));
     }
 
+    // P2-011: withUnit evaluation tests
+
+    [Theory]
+    [InlineData("withUnit K 20.1", "20.1 K")]
+    [InlineData("withUnit kg*m/s^2 5", "5 N")]
+    [InlineData("withUnit m 5", "5 m")]
+    public void Eval_WithUnit_AttachesUnitNoConversion(string src, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(src)));
+
+    [Fact]
+    public void Eval_WithUnit_AlreadyHasUnit_RaisesError()
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate("withUnit m (5 kg)"));
+        Assert.Equal(ErrorKind.AlreadyHasUnit, err.Kind);
+        Assert.Equal("value already has unit 'kg'; cannot attach 'm'", err.Message);
+    }
+
+    [Fact]
+    public void Eval_WithUnit_DoesNotConvertMagnitude()
+    {
+        // 20.1 stays 20.1 — withUnit asserts, it does not convert (spec §1670).
+        var v = Evaluate("withUnit K 20.1");
+        Assert.Equal("20.1 K", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_WithUnit_UnitShadowingCarriesUnitForward()
+    {
+        // let temp = withUnit K temp where temp was dimensionless (behavior 6).
+        Assert.Equal("300 K", Interpreter.Run("let temp = 300; let temp = withUnit K temp; temp"));
+    }
+
+    [Fact]
+    public void Eval_WithUnit_NonNumericValue_RaisesType()
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate("withUnit m true"));
+        Assert.Equal(ErrorKind.Type, err.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

@@ -373,7 +373,11 @@ capabilities:
         verified_by: ai
         branch: feature/P2-010-custom-unit-definitions
       - id: P2-011
-        status: backlog
+        status: done
+        planned_date: 2026-06-17
+        completed_date: 2026-06-17
+        verified_by: ai
+        branch: feature/P2-011-withunit-dimensionless
 
   complex_units:
     description: "Complex numbers with units (e.g. (3+4i) Ohm) and :units REPL command"

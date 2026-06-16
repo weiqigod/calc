@@ -1664,4 +1664,27 @@ public class CliTests
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("Error[unknown-unit]", result.Stderr);
     }
+
+    // P2-011: withUnit integration tests
+
+    [Theory]
+    [InlineData("withUnit K 20.1", "20.1 K")]
+    [InlineData("withUnit kg*m/s^2 5", "5 N")]
+    public void Cli_WithUnit_AttachesUnitExit0(string expression, string expected)
+    {
+        var result = RunCli("-e", expression);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_WithUnit_AlreadyHasUnit_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "withUnit m (5 kg)");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[already-has-unit]", result.Stderr);
+        Assert.Contains("value already has unit 'kg'; cannot attach 'm'", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
 }

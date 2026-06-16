@@ -60,6 +60,12 @@ public class ErrorFormatterTests
         Assert.Contains($"Error[{expectedTag}]", ErrorFormatter.Format(error));
     }
 
+    // P2-011: new error kind for withUnit applied to a value that already has a unit
+    [Theory]
+    [InlineData(ErrorKind.AlreadyHasUnit, "already-has-unit")]
+    public void KindToken_AlreadyHasUnit_RendersKebabCase(ErrorKind kind, string expected) =>
+        Assert.Equal(expected, ErrorFormatter.KindToken(kind));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {

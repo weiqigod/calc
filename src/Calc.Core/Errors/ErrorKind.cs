@@ -65,4 +65,8 @@ public enum ErrorKind
     /// <summary>A <c>unit</c> statement appearing inside a function body; <c>unit</c>
     /// is top-level only (spec §1630-1632). Renders as <c>unit-in-function-body</c>.</summary>
     UnitInFunctionBody,
+
+    /// <summary>A <c>withUnit</c> applied to a value that already carries a unit
+    /// (spec §417-422, §1668). Renders as <c>already-has-unit</c>.</summary>
+    AlreadyHasUnit,
 }

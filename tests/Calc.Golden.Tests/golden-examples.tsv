@@ -187,3 +187,6 @@ unit inch2 = 2.54 cm; 10 inch2 => cm	25.4 cm	docs/golden/examples.md:352
 1 nOhm => Ohm	0.000000001 Ohm	docs/golden/examples.md:365
 5 mL => L	0.005 L	docs/golden/examples.md:366
 1 min => s	60.0 s	docs/golden/examples.md:367
+withUnit K 20.1	20.1 K	docs/golden/examples.md:376
+withUnit kg*m/s^2 5	5 N	docs/golden/examples.md:377
+withUnit m 5	5 m	docs/golden/examples.md:378
