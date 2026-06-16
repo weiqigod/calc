@@ -172,6 +172,7 @@ public sealed class Evaluator
         IfExpr ife => EvaluateIf(ife, env),
         UnitAttachment ua => EvaluateUnitAttachment(ua, env),
         UnitConversion uc => EvaluateUnitConversion(uc, env),
+        WithUnit wu => EvaluateWithUnit(wu, env),
         // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
         // AST node that must only appear as UnitAttachment.Unit or UnitConversion.TargetUnit
         // and must never be evaluated independently.
@@ -203,6 +204,42 @@ public sealed class Evaluator
         var value = Evaluate(node.Value, env);
         var dimension = BuildUnitDimension(node.Unit);   // never null: parser already resolved every atom
         return value with { Unit = dimension };
+    }
+
+    // Stamp a unit onto a dimensionless value WITHOUT converting its magnitude
+    // (spec §1663-1671). Steps:
+    //   1. Evaluate the value argument.
+    //   2. Reject a value that already carries a unit → AlreadyHasUnit (spec §417-422).
+    //   3. Reject a non-numeric value (boolean/string/complex/NaN) → Type: a unit on a
+    //      non-number is ill-typed; vectors are deferred to P3.
+    //   4. Build the dimension from the UnitExpr and prefer a canonical derived-unit
+    //      name (kg*m/s^2 → N) via NormalizeDisplayName, else the verbatim spelling.
+    //   5. Attach with no magnitude change.
+    private CalcValue EvaluateWithUnit(WithUnit node, Environment env)
+    {
+        var value = Evaluate(node.Value, env);
+
+        if (value.Unit is { } existing)
+        {
+            throw new CalcError(
+                ErrorKind.AlreadyHasUnit,
+                node.Unit.Span,
+                $"value already has unit '{existing.DisplayName}'; cannot attach '{node.Unit.DisplayName}'",
+                hint: "withUnit stamps a unit onto a dimensionless value; this value already has one");
+        }
+
+        if (value is BooleanValue or StringValue or ComplexValue or NaNValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.Unit.Span,
+                "withUnit can only attach a unit to a number",
+                hint: "the value passed to withUnit must be a dimensionless number");
+        }
+
+        var dimension = BuildUnitDimension(node.Unit);
+        var displayName = _units.NormalizeDisplayName(dimension) ?? dimension.DisplayName;
+        return value with { Unit = dimension with { DisplayName = displayName } };
     }
 
     // Convert a unit-bearing value to a compatible target unit (engineering §5.5, spec §6).
