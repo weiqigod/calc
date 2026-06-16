@@ -357,7 +357,7 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-010
-        status: in_progress
+        status: review
         planned_date: 2026-06-17
         branch: feature/P2-010-custom-unit-definitions
       - id: P2-011
