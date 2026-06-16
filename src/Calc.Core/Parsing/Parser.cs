@@ -134,31 +134,24 @@ public sealed class Parser
         return index < _tokens.Count && _tokens[index].Kind == TokenKind.Indent;
     }
 
-    // The pre-existing inline path, unchanged in behaviour: leading 'let' locals
-    // separated by ';'/newline, then a single return expression.
+    // The pre-existing inline path: leading body statements (local 'let' bindings
+    // and nested function definitions, both produced by ParseLet) separated by
+    // ';'/newline, then a single return expression (spec §8).
     private FunctionBody ParseInlineBody()
     {
-        var locals = ImmutableArray.CreateBuilder<LetBinding>();
+        var statements = ImmutableArray.CreateBuilder<Expr>();
 
+        // Body statements are local 'let' bindings and nested function definitions
+        // (both produced by ParseLet, both starting with 'let'); the final
+        // expression is the return value (spec §8).
         while (Current.Kind == TokenKind.Let)
         {
-            // A local 'let' inside a body must be a value binding, not a nested
-            // function definition (nested defs are deferred). Reuse ParseLet and
-            // require a LetBinding result.
-            var statement = ParseLet();
-            if (statement is not LetBinding local)
-            {
-                throw new CalcError(
-                    ErrorKind.Parse, statement.Span,
-                    "nested function definitions are not supported on a single line");
-            }
-
-            locals.Add(local);
+            statements.Add(ParseLet());
             ExpectSeparator("expected ';' between statements in a function body");
         }
 
         var returnExpr = ParseExpr(0);
-        return new FunctionBody(locals.ToImmutable(), returnExpr);
+        return new FunctionBody(statements.ToImmutable(), returnExpr);
     }
 
     // INDENT { (localLet NEWLINE SkipSeparators) } returnExpr SkipSeparators DEDENT
@@ -179,18 +172,13 @@ public sealed class Parser
         SkipSeparators();
         Expect(TokenKind.Indent, "expected an indented block");
 
-        var locals = ImmutableArray.CreateBuilder<LetBinding>();
+        var statements = ImmutableArray.CreateBuilder<Expr>();
         while (Current.Kind == TokenKind.Let)
         {
-            var statement = ParseLet();
-            if (statement is not LetBinding local)
-            {
-                throw new CalcError(
-                    ErrorKind.Parse, statement.Span,
-                    "nested function definitions are not supported in a multi-line body");
-            }
-
-            locals.Add(local);
+            // Body statements: local 'let' bindings and nested function definitions
+            // (both produced by ParseLet). Both types are scoped to the body and do
+            // not leak (spec §8).
+            statements.Add(ParseLet());
             ExpectSeparator("expected a newline between statements in a function body");
 
             // Skip any blank lines between statements (behavior 3).
@@ -212,7 +200,7 @@ public sealed class Parser
         SkipSeparators();
 
         Expect(TokenKind.Dedent, "expected the function body to close (dedent)");
-        return new FunctionBody(locals.ToImmutable(), returnExpr);
+        return new FunctionBody(statements.ToImmutable(), returnExpr);
     }
 
     // Consume one required statement separator (';' or newline) after a local let
