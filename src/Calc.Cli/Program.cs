@@ -155,6 +155,11 @@ static string HelpText() =>
     in arithmetic and '=>' conversions. Definitions are top-level only (not inside a
     function body) and cannot redefine a built-in unit or an existing user unit.
 
+    Attach a unit to a dimensionless value with `withUnit <unit> <value>` (e.g.
+    `withUnit K 20.1` prints 20.1 K, `withUnit kg*m/s^2 5` prints 5 N). withUnit
+    asserts the value is already in that unit — it does NOT convert the magnitude.
+    Attaching a unit to a value that already has one is an error (exit 3).
+
     Piped input: when stdin is not a terminal (a pipe, '<file', or heredoc), the
     whole stream is evaluated as one script in a shared scope — e.g.
     'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.
