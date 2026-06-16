@@ -248,7 +248,7 @@ capabilities:
     phase: P1
     tasks:
       - id: P1-021
-        status: planned
+        status: in_progress
         planned_date: 2026-06-16
         branch: feature/P1-021-reserved-word-enforcement
       - id: P1-027
