@@ -968,6 +968,47 @@ public class EvaluatorTests
         Assert.Empty(warnings);
     }
 
+    // P2-001: unit attachment evaluation
+
+    [Fact]
+    public void Evaluate_FiveMeters_CarriesLengthDimensionAndDisplayName()
+    {
+        var v = Evaluate("5 m");
+        Assert.NotNull(v.Unit);
+        Assert.Equal(1, v.Unit!.Value.Length);
+        Assert.Equal("m", v.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Evaluate_Acceleration_HasLengthOverTimeSquared()
+    {
+        var v = Evaluate("9.8 m/s^2");
+        Assert.NotNull(v.Unit);
+        Assert.Equal(1, v.Unit!.Value.Length);
+        Assert.Equal(-2, v.Unit!.Value.Time);
+        Assert.Equal("m/s^2", v.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Evaluate_KmH_HasLengthAndTimeDimension()
+    {
+        var v = Evaluate("30 km/h");
+        Assert.NotNull(v.Unit);
+        Assert.Equal("km/h", v.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Evaluate_BareNumber_IsDimensionless() =>
+        Assert.Null(Evaluate("5").Unit);
+
+    [Fact]
+    public void Evaluate_FiveMeters_PreservesValue()
+    {
+        var v = Evaluate("5 m");
+        var iv = Assert.IsType<IntegerValue>(v);
+        Assert.Equal(5L, iv.Value);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
