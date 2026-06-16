@@ -1,6 +1,8 @@
 id: P1-019
 title: "INDENT/DEDENT lexer tokens with a single indented function body"
-status: planned
+status: done
+completed_date: 2026-06-16
+verified_by: ai
 priority: 1
 created: 2026-06-13
 phase: "P1: Core Calculator"
