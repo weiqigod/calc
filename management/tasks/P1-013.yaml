@@ -1,6 +1,6 @@
 id: P1-013
 title: "Scientific notation + hex/binary integer literals"
-status: backlog
+status: review
 priority: 2
 created: 2026-06-13
 phase: "P1: Core Calculator"
