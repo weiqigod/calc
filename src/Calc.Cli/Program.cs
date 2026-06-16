@@ -150,6 +150,11 @@ static string HelpText() =>
     instead (e.g. `calc -e "toK(20 degC)"` prints 293.15 K).
     Supported: K  degC  degF  deltaC  deltaF
 
+    Custom units: define your own with `unit NAME = [coefficient] <unit-expr>` at the
+    top level (e.g. `unit min2 = 60 s`, `unit myforce = kg*m/s^2`). User units then work
+    in arithmetic and '=>' conversions. Definitions are top-level only (not inside a
+    function body) and cannot redefine a built-in unit or an existing user unit.
+
     Piped input: when stdin is not a terminal (a pipe, '<file', or heredoc), the
     whole stream is evaluated as one script in a shared scope — e.g.
     'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.

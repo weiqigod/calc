@@ -1593,4 +1593,41 @@ public class CliTests
 
         return Path.Combine(dir.FullName, "src", "Calc.Cli", "bin", config, tfm, "calc.dll");
     }
+
+    // --- P2-010: custom unit definitions ---
+
+    [Fact]
+    public void Piped_DefineThenConvertUserUnit_Prints()
+    {
+        var r = RunCliWithStdin("unit min2 = 60 s\n90 min2 => h\n");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal("1.5 h", r.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Eval_CompoundUserUnitConversion_Prints()
+    {
+        var r = RunCli("-e", "unit myforce = kg*m/s^2; 10 myforce => N");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal("10.0 N", r.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Eval_RedefineBuiltinUnit_ExitsThree()
+    {
+        var r = RunCli("-e", "unit m = 5 cm");
+        Assert.Equal(3, r.ExitCode);
+        Assert.Contains("Error[unit-redefinition]", r.Stderr);
+        Assert.Contains("cannot redefine built-in unit 'm'", r.Stderr);
+    }
+
+    [Fact]
+    public void Eval_UnitInsideFunctionBody_ExitsThree()
+    {
+        // `unit` inside a function body is a parse-time rejection; the new error
+        // kind UnitInFunctionBody is NOT ErrorKind.Parse, so exit code is 3.
+        var r = RunCli("-e", "let f x = unit y = 2 m; x");
+        Assert.Equal(3, r.ExitCode);
+        Assert.Contains("Error[unit-in-function-body]", r.Stderr);
+    }
 }
