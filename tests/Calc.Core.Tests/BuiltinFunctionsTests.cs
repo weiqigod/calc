@@ -356,6 +356,90 @@ public class BuiltinFunctionsTests
     public void Evaluate_VariadicAndNewBuiltins_ReturnExpected(string src, string expected) =>
         Assert.Equal(expected, Interpreter.Run(src));
 
+    // P1-012: factorial / nCr / nPr
+
+    [Theory]
+    [InlineData("factorial 5", "120")]
+    [InlineData("factorial 0", "1")]
+    [InlineData("factorial 1", "1")]
+    [InlineData("factorial 10", "3628800")]
+    [InlineData("factorial 20", "2432902008176640000")] // largest fitting long
+    public void Run_Factorial_ProducesExpected(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
+
+    [Fact]
+    public void Run_Factorial_OverLongFitsDecimal_PromotesToScientific()
+    {
+        // 21! = 51090942171709440000 (magnitude 19) > long, fits decimal →
+        // integer-origin ScalarValue → scientific per spec §10 auto.
+        Assert.Equal("5.10909e19", Interpreter.Run("factorial 21"));
+    }
+
+    [Theory]
+    [InlineData("factorial -1")]   // negative
+    [InlineData("factorial 3.5")]  // non-integer
+    public void Run_Factorial_BadDomain_RaisesDomain(string src) =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(src).Error!.Kind);
+
+    [Fact]
+    public void Run_Factorial_NegativeOne_MessageMatchesSpec()
+    {
+        var error = Interpreter.TryRun("factorial -1").Error!;
+        Assert.Equal(ErrorKind.Domain, error.Kind);
+        Assert.Contains("requires a non-negative integer", error.Message);
+        Assert.Contains("-1", error.Message);
+    }
+
+    [Theory]
+    [InlineData("factorial 28")]    // first decimal overflow
+    [InlineData("factorial 1000")]  // task observable (far overflow)
+    public void Run_Factorial_TooLarge_RaisesOverflow(string src) =>
+        Assert.Equal(ErrorKind.Overflow, Interpreter.TryRun(src).Error!.Kind);
+
+    // P1-012: nCr / nPr
+
+    [Theory]
+    [InlineData("nCr 10 3", "120")]
+    [InlineData("nPr 10 3", "720")]
+    [InlineData("nCr 5 0", "1")]        // choose nothing
+    [InlineData("nCr 5 5", "1")]        // choose all
+    [InlineData("nCr 52 5", "2598960")] // poker hands — exercises symmetry path
+    [InlineData("nPr 5 5", "120")]      // = 5!
+    [InlineData("nCr 3 5", "0")]        // r > n convention
+    [InlineData("nPr 3 5", "0")]        // r > n convention
+    public void Run_Combinatorics_ProducesExpected(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
+
+    [Theory]
+    [InlineData("nCr -1 2")]
+    [InlineData("nPr 5 -1")]
+    [InlineData("nCr 5 2.5")]
+    public void Run_Combinatorics_BadDomain_RaisesDomain(string src) =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(src).Error!.Kind);
+
+    [Fact]
+    public void Run_Npr_Overflow_RaisesOverflow()
+    {
+        // nPr 30 30 = 30! ≈ 2.65e32 > decimal max → Overflow.
+        Assert.Equal(ErrorKind.Overflow, Interpreter.TryRun("nPr 30 30").Error!.Kind);
+    }
+
+    [Theory]
+    [InlineData("nCr 10")]       // binary, 1 arg
+    [InlineData("nPr 10 3 1")]   // binary, 3 args
+    [InlineData("factorial 5 6")] // unary, 2 args
+    public void Run_Combinatorics_WrongArity_RaisesArity(string src) =>
+        Assert.Equal(ErrorKind.Arity, Interpreter.TryRun(src).Error!.Kind);
+
+    [Fact]
+    public void IsBuiltin_CombinatoricsNames_ReturnsTrue()
+    {
+        foreach (var name in new[] { "factorial", "nCr", "nPr" })
+        {
+            Assert.True(BuiltinFunctions.IsBuiltin(name), $"Expected '{name}' to be a builtin");
+        }
+    }
+
     private static SourceSpan Span() => new(1, 1, 1);
 }
 
@@ -515,5 +599,30 @@ public class BuiltinFunctionPropertyTests
         var src2 = string.Format(System.Globalization.CultureInfo.InvariantCulture, "clamp {0} {1} {2}", once, lo, hi);
         var twice = Interpreter.Run(src2);
         return once == twice;
+    }
+
+    // P1-012: property tests for combinatorics invariants
+
+    // nCr n r == nCr n (n-r) — Pascal symmetry — for small non-negative n, r ≤ n.
+    [Property]
+    public bool Ncr_IsSymmetric(byte nB, byte rB)
+    {
+        var n = nB % 25;                 // keep within exact decimal range
+        var r = rB % (n + 1);            // 0 ≤ r ≤ n
+        var a = Interpreter.Run($"nCr {n} {r}");
+        var b = Interpreter.Run($"nCr {n} {n - r}");
+        return a == b;
+    }
+
+    // nPr n r == nCr n r * factorial r — for small n, r ≤ n (all exact).
+    [Property]
+    public bool Npr_Equals_Ncr_Times_RFactorial(byte nB, byte rB)
+    {
+        var n = nB % 12;                 // keep r! and nPr within long
+        var r = rB % (n + 1);
+        var npr = long.Parse(Interpreter.Run($"nPr {n} {r}"));
+        var ncr = long.Parse(Interpreter.Run($"nCr {n} {r}"));
+        var rfac = long.Parse(Interpreter.Run($"factorial {r}"));
+        return npr == ncr * rfac;
     }
 }
