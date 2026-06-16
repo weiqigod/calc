@@ -1,0 +1,45 @@
+# Improvement Report: P2-002
+
+**Task:** Unit arithmetic: dimensional checking for + - * / ^
+**Date:** 2026-06-16
+**Review:** management/reviews/P2-002-review.md
+
+## Resolved Findings
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Critical | `Mul` path discarded `MagnitudeScaleFixup` with `_`, silently producing wrong numeric results when multiplication caused full dimension cancellation with different-scale units | Applied `mulFixup` via `ScaleValue(mulResult, mulFixup)` on the Mul path, mirroring the working Div path. The fast path (`mulFixup == 1m`) avoids any work for same-scale cancellations. | ✓ tests pass |
+| 2 | Critical | `null / unit` path set `DisplayName = null` on the inverted dimension, causing `1/(5 m)` to render as a bare number with invisible unit | Set `DisplayName = UnitNaming.Divide("1", invertedName)` on the inverted unit record, so `1/m` renders correctly. Variable renamed `invertedName` to avoid conflict with outer scope `rightName`. | ✓ tests pass |
+| 3 | High | Task YAML `observable` section documented `2 m/s` and `5` as expected output, but division always produces floats (`2.0 m/s`, `5.0`) per spec §1539 | Updated task YAML observables to `2.0 m/s` and `5.0`; updated behavior #5 description to note float result. | ✓ tests pass |
+| 4 | Medium | No test for multiplication cancellation with different-scale units (the path that triggered finding #1) | Added `Multiplicative_InvertedKmTimesM_CancelsWithScaleFixup`: constructs an inverted-km dimension and multiplies by m, asserting `unit == null` and `fixup == 0.001`. | ✓ tests pass |
+| 5 | Medium | `Multiplicative_NullDividedByUnit_KeepsRightUnitNegated` did not assert `DisplayName`, leaving finding #2 directly untested | Added `Assert.NotNull(unit!.Value.DisplayName)` and `Assert.Equal("1/m", unit!.Value.DisplayName)` to the existing test. | ✓ tests pass |
+| 6 | Medium | No evaluator test for `1 / (5 m)` (dimensionless divided by unit), leaving both critical correctness paths untested end-to-end | Added `Eval_DimensionlessOverUnit_ProducesInverseDimension` asserting the result carries a non-null unit with a visible `DisplayName` containing `"1/m"`. | ✓ tests pass |
+| 7 | Medium | `DimensionCategory` helpers `IsOnlyMass`, `IsOnlyCurrent`, `IsOnlyTemperature`, `IsOnlyAmount`, `IsOnlyLuminosity` had 0% branch coverage with only m/km/s/h in the seeded registry | Added five `DimensionCategory_*_MismatchMessage*` tests using hand-constructed `UnitDimension` values, triggering mismatch messages for mass, current, temperature, amount, and luminosity. `UnitArithmetic` branch coverage improved from 47.59% to 72.8%. | ✓ tests pass |
+| 8 | Medium | No FsCheck property tests for `UnitArithmetic`, violating CLAUDE.md requirement for property tests covering arithmetic identities and unit algebra | Added two `[FsCheck.Xunit.Property]` tests: `Additive_SameDimension_AlwaysReturnsFactorOne` (same-dimension + always returns scale factor 1 for arbitrary exponents) and `Multiplicative_UnitTimesNull_AlwaysReturnsSameUnit` (unit × dimensionless preserves unit unchanged). | ✓ tests pass |
+
+## Out of Scope (Deferred)
+
+No findings deferred. All findings resolved.
+
+## Quality Gate
+
+| Check | Result |
+|-------|--------|
+| `dotnet build` | PASS |
+| `dotnet test` | PASS |
+| `dotnet format --verify-no-changes` | PASS |
+| Line coverage (overall) | 94.6% |
+| Branch coverage (overall) | 86.7% |
+| `UnitArithmetic` line coverage | 99.2% (up from 94.0%) |
+| `UnitArithmetic` branch coverage | 72.8% (up from 47.59%) |
+
+## Fix Commits
+
+| Commit | Message | Findings Resolved |
+|--------|---------|-------------------|
+| 5e7514e | fix(units): apply Mul scale fixup and restore null/unit DisplayName | #1, #2, #3 |
+| c6d38e6 | test(units): add missing tests for mul-cancel fixup, null/unit DisplayName, and inverse dimension | #4, #5, #6 |
+| 1a68a43 | test(units): add DimensionCategory coverage and FsCheck property tests | #7, #8 |
+
+## Summary
+8/8 findings resolved. 0 deferred.
