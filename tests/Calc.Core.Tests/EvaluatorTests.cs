@@ -766,6 +766,45 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Domain, error.Kind);
     }
 
+    // P1-014 review finding #1 + #4: complex equality (== and !=)
+    [Fact]
+    public void Eval_ComplexEquality_EqualValues_ReturnsTrue()
+    {
+        var result = Assert.IsType<BooleanValue>(Evaluate("(3+4i) == (3+4i)"));
+        Assert.True(result.Value);
+    }
+
+    [Fact]
+    public void Eval_ComplexEquality_DifferentImaginary_ReturnsFalse()
+    {
+        var result = Assert.IsType<BooleanValue>(Evaluate("(3+4i) == (3+5i)"));
+        Assert.False(result.Value);
+    }
+
+    [Fact]
+    public void Eval_ComplexInequality_EqualValues_ReturnsFalse()
+    {
+        var result = Assert.IsType<BooleanValue>(Evaluate("(3+4i) != (3+4i)"));
+        Assert.False(result.Value);
+    }
+
+    [Fact]
+    public void Eval_ComplexInequality_DifferentReal_ReturnsTrue()
+    {
+        var result = Assert.IsType<BooleanValue>(Evaluate("(2+4i) != (3+4i)"));
+        Assert.True(result.Value);
+    }
+
+    [Fact]
+    public void Eval_ComplexLessThan_ThrowsTypeError_WithOrderingMessage()
+    {
+        // Ordering (<, <=, >, >=) on complex must raise Type error
+        // and the message must reference ordering (NOT equality).
+        var error = Assert.Throws<CalcError>(() => Evaluate("(3+4i) < (1+2i)"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+        Assert.Contains("ordering", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

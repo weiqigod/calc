@@ -757,6 +757,18 @@ public sealed class Evaluator
                     hint: "== and != require both operands to be numbers or both booleans");
             }
 
+            // Complex equality is well-defined: two complex numbers are equal iff
+            // both real AND imaginary parts are equal. When either operand is complex,
+            // promote the other (if numeric) and compare component-wise. Ordering
+            // operators (< <= > >=) on complex still raise an error (see below).
+            if (left is ComplexValue || right is ComplexValue)
+            {
+                var lc = ToComplexForEquality(left, operatorSpan);
+                var rc = ToComplexForEquality(right, operatorSpan);
+                var equal = lc.Real == rc.Real && lc.Imaginary == rc.Imaginary;
+                return new BooleanValue(op == BinaryOperator.Eq ? equal : !equal);
+            }
+
             var numericEqual = ToComparable(left, operatorSpan) == ToComparable(right, operatorSpan);
             return new BooleanValue(op == BinaryOperator.Eq ? numericEqual : !numericEqual);
         }
@@ -796,5 +808,19 @@ public sealed class Evaluator
             "complex numbers have no ordering",
             hint: "use abs() to compare magnitudes, or compare real/imaginary parts separately"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
+    };
+
+    // Promote a numeric value to ComplexValue for the == / != component comparison.
+    // A boolean has no numeric identity and raises a type error. This is called only
+    // after the boolean guard above, so the boolean arm here is a defensive fallback.
+    private static ComplexValue ToComplexForEquality(CalcValue value, SourceSpan operatorSpan) => value switch
+    {
+        ComplexValue c => c,
+        IntegerValue i => new ComplexValue(i.Value, 0m),
+        ScalarValue s => new ComplexValue(s.Value, 0m),
+        _ => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "cannot compare this type for equality"),
     };
 }
