@@ -274,6 +274,14 @@ let f x = x * 2; f (5 m)                                                #=> 10 m
 sqrt 4 m                                                                 #=> 2 m
 ```
 
+## Unit conversion (spec §6) — P2-004
+
+```calc
+10 ft => m     #=> 3.048 m
+1.8 m => ft    #=> 5.90551181102 ft
+1 km => m      #=> 1000.0 m
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

@@ -1322,6 +1322,37 @@ public class CliTests
         Assert.Equal("1.8 m", result.Stdout.Trim());
     }
 
+    // P2-004: unit conversion via => operator.
+
+    [Theory]
+    [InlineData("10 ft => m", "3.048 m")]
+    [InlineData("1.8 m => ft", "5.90551181102 ft")]
+    public void Cli_Conversion_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_IncompatibleConversion_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "10 m => kg");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Contains("cannot convert length to mass", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesConversion()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("=>", result.Stdout);
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {

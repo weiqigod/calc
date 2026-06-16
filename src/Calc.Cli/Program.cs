@@ -137,10 +137,13 @@ static string HelpText() =>
 
     Units: attach a unit to a number with a space — `<number> <unit>` (e.g. 5 m,
     9.8 m/s^2, 30 km/h). Compound units use * / and ^. Unknown units error (exit 3).
-    Supported units (this release): m  km  s  h
+    Supported units (this release): m  km  s  h  ft  kg
     Unit arithmetic: operators combine dimensions (10 m * 5 s → 50 m*s,
     10 m / 5 s → 2.0 m/s, (5 m)^2 → 25 m^2, 10 m / 2 m → 5.0 dimensionless).
     Adding mismatched dimensions (e.g. 3 m + 2 s) is an error (exit 3).
+    Unit conversion: use => to convert between compatible units (e.g. 10 ft => m
+    prints 3.048 m). Converting incompatible dimensions (e.g. 10 m => kg) is an
+    error (exit 3). Example: `calc -e "10 ft => m"` prints 3.048 m.
 
     Piped input: when stdin is not a terminal (a pipe, '<file', or heredoc), the
     whole stream is evaluated as one script in a shared scope — e.g.

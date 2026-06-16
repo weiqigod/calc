@@ -121,4 +121,44 @@ public sealed class UnitNamingTests
             Scale: 1m, Offset: 0m, DisplayName: "m/s");
         Assert.Equal("[L/T]", UnitNaming.DimensionSummary(dim));
     }
+
+    // P2-004: CategoryName — human-readable category for single-base and compound dimensions.
+    [Theory]
+    [InlineData(1, 0, 0, 0, 0, 0, 0, "length")]
+    [InlineData(0, 1, 0, 0, 0, 0, 0, "mass")]
+    [InlineData(0, 0, 1, 0, 0, 0, 0, "time")]
+    [InlineData(0, 0, 0, 1, 0, 0, 0, "electric current")]
+    [InlineData(0, 0, 0, 0, 1, 0, 0, "temperature")]
+    [InlineData(0, 0, 0, 0, 0, 1, 0, "amount")]
+    [InlineData(0, 0, 0, 0, 0, 0, 1, "luminosity")]
+    public void CategoryName_SingleBase_ReturnsName(
+        int length, int mass, int time, int current, int temperature, int amount, int luminosity,
+        string expected)
+    {
+        var dim = new UnitDimension(length, mass, time, current, temperature, amount, luminosity,
+            Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: null);
+        Assert.Equal(expected, UnitNaming.CategoryName(dim));
+    }
+
+    [Fact]
+    public void CategoryName_CompoundDimension_ReturnsBracketSummary()
+    {
+        // m/s: Length=1, Time=-1 — compound, not a single-base category
+        var dim = new UnitDimension(
+            Length: 1, Mass: 0, Time: -1, Current: 0, Temperature: 0,
+            Amount: 0, Luminosity: 0, Angle: 0, Data: 0,
+            Scale: 1m, Offset: 0m, DisplayName: "m/s");
+        // CategoryName returns the bracket summary for compound/uncategorised
+        Assert.Equal("[L/T]", UnitNaming.CategoryName(dim));
+    }
+
+    [Fact]
+    public void CategoryName_Dimensionless_ReturnsBracketOne()
+    {
+        var dim = new UnitDimension(
+            Length: 0, Mass: 0, Time: 0, Current: 0, Temperature: 0,
+            Amount: 0, Luminosity: 0, Angle: 0, Data: 0,
+            Scale: 1m, Offset: 0m, DisplayName: null);
+        Assert.Equal("[1]", UnitNaming.CategoryName(dim));
+    }
 }

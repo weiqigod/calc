@@ -1138,6 +1138,46 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
     }
 
+    // P2-004: unit conversion via =>
+    [Theory]
+    [InlineData("10 ft => m", "3.048 m")]
+    [InlineData("1.8 m => ft", "5.90551181102 ft")]   // 12 sig digits — see plan decision 7
+    [InlineData("1 km => m", "1000.0 m")]              // scale-up, exact
+    [InlineData("1000 m => km", "1.0 km")]             // scale-down, exact
+    public void Convert_Compatible_ProducesScaledValue(string src, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(src)));
+
+    [Fact]
+    public void Convert_LengthToMass_UnitMismatch()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("10 m => kg"));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+        Assert.Equal("cannot convert length to mass", error.Message);
+    }
+
+    [Fact]
+    public void Convert_DimensionlessSource_UnitMismatch()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("5 => m"));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+        Assert.Contains("dimensionless", error.Message);
+    }
+
+    [Fact]
+    public void Convert_UnknownTargetUnit_UnknownUnit()
+    {
+        // Raised at PARSE time by ParseUnitAtom; asserted here via the full pipeline.
+        var error = Assert.Throws<CalcError>(() => Evaluate("10 m => zorp"));
+        Assert.Equal(ErrorKind.UnknownUnit, error.Kind);
+    }
+
+    [Fact]
+    public void Convert_BooleanSource_TypeError()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("true => m"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

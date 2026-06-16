@@ -48,6 +48,16 @@ internal static class BindingPower
     /// </summary>
     public static readonly (int L, int R) Or = (8, 9);
 
+    /// <summary>
+    /// <c>=&gt;</c> (unit conversion, left-associative, spec §5 level 11). The
+    /// loosest binary operator — looser than every arithmetic/logical operator and
+    /// looser than <c>if/then/else</c> (recursion floor <see cref="Conditional"/> = 6),
+    /// so <c>if c then a else b =&gt; km</c> parses as <c>(if c then a else b) =&gt; km</c>.
+    /// Left-associative (<c>R = L + 1</c>). The right operand is NOT parsed as a value
+    /// at <c>R</c>; it is read as a <see cref="Ast.UnitExpr"/> by the parser.
+    /// </summary>
+    public static readonly (int L, int R) Conversion = (4, 5);
+
     /// <summary><c>* / %</c> (left-associative, binds tighter than additive).</summary>
     public static readonly (int L, int R) Multiplicative = (18, 19);
 

@@ -1079,4 +1079,49 @@ public class ParserTests
         Assert.True(literal.IsInteger);
         Assert.Equal(expected, literal.Value);
     }
+
+    // P2-004: => (unit conversion) parsing tests.
+
+    [Fact]
+    public void Parse_Conversion_BuildsUnitConversionNode()
+    {
+        // "10 ft => m" => UnitConversion(UnitAttachment(10, ft), UnitExpr[m])
+        var expr = Parse("10 ft => m");
+        var conv = Assert.IsType<UnitConversion>(expr);
+        Assert.IsType<UnitAttachment>(conv.Value);
+        Assert.Single(conv.TargetUnit.Factors);
+        Assert.Equal("m", conv.TargetUnit.Factors[0].Name);
+    }
+
+    [Fact]
+    public void Parse_CompoundConversionTarget_ParsesUnitExpr()
+    {
+        // "(10 m) => m/s" — target is a compound unit expr (m/s), not a value
+        var conv = Assert.IsType<UnitConversion>(Parse("(10 m) => m/s"));
+        Assert.Equal("m/s", conv.TargetUnit.DisplayName);
+    }
+
+    [Fact]
+    public void Parse_Conversion_IsLooserThanArithmetic()
+    {
+        // "10 m + 5 m => m" => UnitConversion(BinaryOp(Add, ...), [m])
+        var conv = Assert.IsType<UnitConversion>(Parse("10 m + 5 m => m"));
+        Assert.IsType<BinaryOp>(conv.Value);
+    }
+
+    [Fact]
+    public void Parse_UnknownTargetUnit_RaisesUnknownUnit()
+    {
+        var error = Assert.Throws<CalcError>(() => Parse("10 m => zorp"));
+        Assert.Equal(ErrorKind.UnknownUnit, error.Kind);
+    }
+
+    [Fact]
+    public void Parse_Conversion_IsLeftAssociative()
+    {
+        // "10 m => m => km" parses as "(10 m => m) => km" (left-associative)
+        var outer = Assert.IsType<UnitConversion>(Parse("10 m => m => km"));
+        Assert.IsType<UnitConversion>(outer.Value);
+        Assert.Equal("km", outer.TargetUnit.Factors[0].Name);
+    }
 }

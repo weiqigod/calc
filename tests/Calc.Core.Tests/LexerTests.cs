@@ -634,4 +634,22 @@ public class LexerTests
         var error = Assert.Throws<CalcError>(() => new Lexer("\"a\nb\"").Tokenize());
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
+
+    // P2-004: FatArrow (=>) token for unit conversion.
+    [Fact]
+    public void Tokenize_FatArrow_ProducesSingleToken()
+    {
+        var tokens = new Lexer("10 m => m").Tokenize();
+        Assert.Contains(tokens, t => t.Kind == TokenKind.FatArrow && t.Lexeme == "=>");
+    }
+
+    [Theory]
+    [InlineData("=>", TokenKind.FatArrow)]
+    [InlineData("==", TokenKind.EqualEqual)]   // regression: '==' still wins
+    [InlineData("=", TokenKind.Equals)]       // regression: bare '=' unaffected
+    public void Tokenize_EqualsFamily_DisambiguatesCorrectly(string src, TokenKind expected)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(expected, tokens[0].Kind);
+    }
 }

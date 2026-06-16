@@ -120,4 +120,23 @@ public class UnitRegistryTests
         Assert.Equal(1m, kg.Value.Scale);
         Assert.Equal("kg", kg.Value.DisplayName);
     }
+
+    // P2-004: ft seeded as a length unit (1 ft = 0.3048 m exactly).
+    [Fact]
+    public void Resolve_Foot_IsLengthScale0_3048()
+    {
+        var ft = new UnitRegistry().Resolve("ft");
+        Assert.NotNull(ft);
+        Assert.Equal(1, ft!.Value.Length);
+        Assert.Equal(0m, ft!.Value.Mass);
+        Assert.Equal(0.3048m, ft!.Value.Scale);
+        Assert.Equal("ft", ft!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Names_ContainsFt()
+    {
+        var names = new UnitRegistry().Names.ToHashSet();
+        Assert.Contains("ft", names);
+    }
 }
