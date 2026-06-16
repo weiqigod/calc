@@ -1,6 +1,6 @@
 id: P2-001
 title: "Unit foundation: dimension model, registry, and unit attachment parsing"
-status: in_progress
+status: review
 priority: 1
 created: 2026-06-16
 phase: "P2: Units and Conversion"
