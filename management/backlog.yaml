@@ -269,7 +269,9 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-001
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P2-001-unit-foundation
       - id: P2-002
         status: backlog
       - id: P2-003
