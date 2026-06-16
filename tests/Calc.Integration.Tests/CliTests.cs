@@ -601,6 +601,35 @@ public class CliTests
         Assert.Equal(0, result.ExitCode);
     }
 
+    // --- P1-023: REPL multiline continuation ---
+
+    [Fact]
+    public void Cli_Repl_MultilineContinuation_PrintsResultExit0()
+    {
+        // Task observable: a let header + indented body, blank line submits, then f 5.
+        var result = RunCliWithStdin("let f x =\n    x * 2\n\nf 5\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("10", result.Stdout);
+        Assert.Contains("....>", result.Stdout);   // continuation prompt was shown
+    }
+
+    [Fact]
+    public void Cli_Repl_UnclosedParenAcrossLines_PrintsResultExit0()
+    {
+        // Task observable: (1 +\n2) should print 3.
+        var result = RunCliWithStdin("(1 +\n2)\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("3", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsMultilineContinuation()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("....>", result.Stdout);
+    }
+
     // --- P1-027: piped stdin as a script (exit codes 0/2/3) ---
 
     [Fact]
