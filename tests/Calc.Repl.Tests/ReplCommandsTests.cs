@@ -164,6 +164,24 @@ public class ReplCommandsTests
     }
 
     [Fact]
+    public void Dispatch_Type_NoArg_ReturnsUsageError()
+    {
+        var outcome = ReplCommands.Dispatch(":type", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("Error[usage]", outcome.Error);
+        Assert.Empty(outcome.Output);
+    }
+
+    [Fact]
+    public void Dispatch_Info_NoArg_ReturnsUsageError()
+    {
+        var outcome = ReplCommands.Dispatch(":info", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("Error[usage]", outcome.Error);
+        Assert.Empty(outcome.Output);
+    }
+
+    [Fact]
     public void Dispatch_Help_ListsTypeAndInfo()
     {
         var outcome = ReplCommands.Dispatch(":help", new Session());
