@@ -107,4 +107,67 @@ public class ReplCommandsTests
         Assert.Contains("unknown-command", outcome.Error);
         Assert.Empty(outcome.Output);
     }
+
+    // --- P1-025: :type and :info commands ---
+
+    [Fact]
+    public void Dispatch_Type_BoundVariable_ReportsType()
+    {
+        var s = new Session();
+        s.Evaluate("let x = 5");
+        var outcome = ReplCommands.Dispatch(":type x", s);
+        Assert.False(outcome.Exit);
+        Assert.Contains("x :", outcome.Output);
+        Assert.Contains("integer", outcome.Output);   // 5 → IntegerValue
+    }
+
+    [Theory]
+    [InlineData(":type 3 < 5", "boolean")]
+    [InlineData(":type \"hi\"", "string")]
+    public void Dispatch_Type_Expression_ReportsType(string line, string expectedType)
+    {
+        var outcome = ReplCommands.Dispatch(line, new Session());
+        Assert.Contains(expectedType, outcome.Output);
+    }
+
+    [Fact]
+    public void Dispatch_Type_UndefinedName_PrintsErrorAndContinues()
+    {
+        var outcome = ReplCommands.Dispatch(":type undefinedName", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("Error[undefined]", outcome.Error);
+        Assert.Empty(outcome.Output);
+    }
+
+    [Fact]
+    public void Dispatch_Info_KnownBuiltin_PrintsArityAndDescription()
+    {
+        var outcome = ReplCommands.Dispatch(":info atan2", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("atan2 : built-in function, arity: 2", outcome.Output);
+        Assert.Contains("arctangent", outcome.Output);   // from the description
+    }
+
+    [Fact]
+    public void Dispatch_Info_Sqrt_PrintsArityOne()
+    {
+        var outcome = ReplCommands.Dispatch(":info sqrt", new Session());
+        Assert.Contains("arity: 1", outcome.Output);
+    }
+
+    [Fact]
+    public void Dispatch_Info_UnknownName_PrintsNotBuiltinAndContinues()
+    {
+        var outcome = ReplCommands.Dispatch(":info notafunction", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("not a built-in", outcome.Output);
+    }
+
+    [Fact]
+    public void Dispatch_Help_ListsTypeAndInfo()
+    {
+        var outcome = ReplCommands.Dispatch(":help", new Session());
+        Assert.Contains(":type", outcome.Output);
+        Assert.Contains(":info", outcome.Output);
+    }
 }
