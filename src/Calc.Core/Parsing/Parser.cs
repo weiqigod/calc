@@ -293,7 +293,8 @@ public sealed class Parser
             (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
             || callee is FunctionApplication,
         _ => Current.Kind is
-            TokenKind.Integer or TokenKind.Float or TokenKind.Identifier or TokenKind.LParen or
+            TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
+            TokenKind.Identifier or TokenKind.LParen or
             TokenKind.True or TokenKind.False or TokenKind.If,
     };
 
@@ -364,6 +365,16 @@ public sealed class Parser
 
             case TokenKind.If:
                 return ParseIf();
+
+            case TokenKind.Complex:
+                Advance();
+                return token.Value switch
+                {
+                    ValueTuple<decimal, decimal> parts =>
+                        new ComplexLiteral(parts.Item1, parts.Item2) { Span = token.Span },
+                    _ => throw new InvalidOperationException(
+                        "complex token without a (decimal, decimal) value"),
+                };
 
             default:
                 var message = token.Kind == TokenKind.Eof
