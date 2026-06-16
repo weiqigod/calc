@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **REPL multiline continuation for incomplete input (P1-023).** Lines ending
+  with an unclosed `(`, a `let f x =` header, `if … then` without `else`, a
+  trailing operator, or an explicit `\` switch the prompt to `....>` and
+  accumulate further lines until the buffer is a complete program. A blank line
+  at `....>` cancels expression-continuation and returns the main prompt; a blank
+  line after an indented function body submits it. The whole accumulation is
+  evaluated as one unit and stored as a single history entry. Implemented as a
+  pure `InputCompleteness` classifier in `Calc.Core` (zero I/O, unit-testable)
+  plus a `ReadUnit` loop in `ReplEngine`.
 - **Numeric edge cases: division-by-zero, integer overflow promotion, float overflow, `0^0` (P1-016).**
   `1/0` and `0/0` raise `Error[division-by-zero]` at the operator span with a hint (exit 3).
   Integer arithmetic that overflows `long` silently promotes to `ScalarValue` (decimal) and
