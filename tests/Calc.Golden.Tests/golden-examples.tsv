@@ -150,3 +150,6 @@ let height = 1.8 m; let weight = 70 kg; weight / height^2	21.6049382716 kg/m^2	d
 let f x = x * 2; f 5 m	10 m	docs/golden/examples.md:272
 let f x = x * 2; f (5 m)	10 m	docs/golden/examples.md:273
 sqrt 4 m	2 m	docs/golden/examples.md:274
+10 ft => m	3.048 m	docs/golden/examples.md:280
+1.8 m => ft	5.90551181102 ft	docs/golden/examples.md:281
+1 km => m	1000.0 m	docs/golden/examples.md:282
