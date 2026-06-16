@@ -1213,6 +1213,61 @@ public class EvaluatorTests
         Assert.False(value.Value);
     }
 
+    // P2-008: => offset blocking (engineering §5.5 step 3).
+
+    [Fact]
+    public void Convert_AbsoluteTemperature_IsOffsetBlocked()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("20 degC => degF"));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+        Assert.Contains("toK", error.Hint ?? string.Empty);   // steering hint names the functions
+    }
+
+    [Fact]
+    public void Convert_DegFSource_IsOffsetBlocked()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("68 degF => degC"));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    [Fact]
+    public void Convert_KelvinToKelvin_IsNotOffsetBlocked()
+    {
+        // K has Offset 0, so => is allowed. Result: 300 K.
+        Assert.Equal("300.0 K", ValueFormatter.Format(Evaluate("300 K => K")));
+    }
+
+    // P2-008: offset preservation through atomic unit attachment.
+
+    [Fact]
+    public void Evaluate_DegCValue_CarriesKelvinOffset()
+    {
+        var value = Evaluate("20 degC");
+        Assert.Equal(273.15m, value.Unit!.Value.Offset);
+    }
+
+    [Fact]
+    public void Evaluate_DegFValue_CarriesDegFOffset()
+    {
+        var value = Evaluate("68 degF");
+        Assert.Equal(459.67m * 5m / 9m, value.Unit!.Value.Offset);
+    }
+
+    [Fact]
+    public void Evaluate_MeterValue_HasZeroOffset()
+    {
+        var value = Evaluate("5 m");
+        Assert.Equal(0m, value.Unit!.Value.Offset);
+    }
+
+    [Fact]
+    public void Evaluate_PoweredUnit_DropsOffset()
+    {
+        // degC^2 is nonsensical but must not carry an offset on a compound dimension.
+        var value = Evaluate("4 degC^2");
+        Assert.Equal(0m, value.Unit!.Value.Offset);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

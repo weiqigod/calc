@@ -1412,6 +1412,44 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
+    // ─── P2-008: temperature conversions and offset blocking ─────────────────
+
+    /// <summary>
+    /// Exercises the real binary for the three spec §6 temperature conversions
+    /// (spec observable: toK, toCelsius, toFahrenheit).
+    /// </summary>
+    [Theory]
+    [InlineData("toK(20 degC)", "293.15 K")]
+    [InlineData("toCelsius(300 K)", "26.85 degC")]
+    [InlineData("toFahrenheit(20 degC)", "68 degF")]
+    public void Cli_TemperatureConversion_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_AbsoluteTemperatureConversion_IsBlockedExit3()
+    {
+        var result = RunCli("-e", "20 degC => degF");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Contains("toK", result.Stderr);   // steering hint
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesTemperatureFunctions()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("toK", result.Stdout);
+        Assert.Contains("toCelsius", result.Stdout);
+        Assert.Contains("toFahrenheit", result.Stdout);
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {

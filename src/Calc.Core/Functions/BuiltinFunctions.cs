@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Types;
+using Calc.Core.Units;
 
 namespace Calc.Core.Functions;
 
@@ -52,6 +53,10 @@ public static class BuiltinFunctions
             ["factorial"] = Unary("factorial", Factorial),
             ["nCr"] = Binary("nCr", Ncr),
             ["nPr"] = Binary("nPr", Npr),
+            // P2-008: offset-aware temperature conversions (spec §6, engineering §5.6).
+            ["toK"] = Unary("toK", ToKelvin),
+            ["toCelsius"] = Unary("toCelsius", ToCelsius),
+            ["toFahrenheit"] = Unary("toFahrenheit", ToFahrenheit),
         };
 
     /// <summary>
@@ -93,6 +98,10 @@ public static class BuiltinFunctions
             ["factorial"] = new("1", "n! — the product 1·2·…·n. Domain: non-negative integers."),
             ["nCr"] = new("2", "Combinations (n choose r)."),
             ["nPr"] = new("2", "Permutations of n taken r at a time."),
+            // P2-008: temperature conversions
+            ["toK"] = new("1", "Convert an absolute temperature (degC, degF, or K) to kelvin."),
+            ["toCelsius"] = new("1", "Convert an absolute temperature (K, degF, or degC) to degrees Celsius."),
+            ["toFahrenheit"] = new("1", "Convert an absolute temperature (K, degC, or degF) to degrees Fahrenheit."),
         };
 
     /// <summary>
@@ -648,6 +657,128 @@ public static class BuiltinFunctions
 
     private static CalcError OverflowFor(string name, SourceSpan span) =>
         new(ErrorKind.Overflow, span, $"{name} result is too large to represent");
+
+    // -------------------------------------------------------------------------
+    // P2-008: temperature conversions — offset-aware (spec §6, engineering §5.6).
+    // Each absolute scale u satisfies  T_K = magnitude*u.Scale + u.Offset.
+    // We convert the source magnitude to kelvin via its own scale+offset, then to
+    // the requested target scale+offset. The required offsets live in the unit
+    // catalog (units.tsv); this type owns a private registry to read them, so the
+    // constants are defined in exactly one place. Calc.Core stays I/O-free.
+    // -------------------------------------------------------------------------
+
+    /// <summary>Private registry for resolving temperature unit metadata (offsets + scales).
+    /// Same pattern as <see cref="Evaluation.Evaluator"/> — embedded resource, no I/O.</summary>
+    private static readonly UnitRegistry Registry = new();
+
+    private static CalcValue ToKelvin(CalcValue arg, SourceSpan span) =>
+        ConvertTemperature(arg, "K", "toK", span);
+
+    private static CalcValue ToCelsius(CalcValue arg, SourceSpan span) =>
+        ConvertTemperature(arg, "degC", "toCelsius", span);
+
+    private static CalcValue ToFahrenheit(CalcValue arg, SourceSpan span) =>
+        ConvertTemperature(arg, "degF", "toFahrenheit", span);
+
+    /// <summary>
+    /// Convert a temperature-bearing argument to <paramref name="targetName"/>.
+    /// The argument must carry a temperature dimension whose unit is one of the
+    /// absolute scales (K, degC, degF); anything else (no unit, a non-temperature
+    /// unit, an offset-free delta unit) raises <see cref="ErrorKind.UnitMismatch"/>.
+    /// </summary>
+    private static CalcValue ConvertTemperature(
+        CalcValue arg, string targetName, string fnName, SourceSpan span)
+    {
+        var magnitude = ToTemperatureMagnitude(arg, fnName, span);
+        var source = arg.Unit!.Value;   // non-null: ToTemperatureMagnitude guaranteed it
+        var target = Registry.Resolve(targetName)!.Value;
+
+        // Source magnitude → kelvin → target magnitude (engineering §5.6 formula).
+        var kelvin = magnitude * source.Scale + source.Offset;
+        var result = (kelvin - target.Offset) / target.Scale;
+
+        return FromTemperatureResult(result) with { Unit = target with { DisplayName = targetName } };
+    }
+
+    /// <summary>
+    /// Validates that <paramref name="arg"/> is an absolute temperature value and returns
+    /// its magnitude. A dimensionless value, a non-temperature unit, or an offset-free
+    /// temperature unit (deltaC/deltaF) raises <see cref="ErrorKind.UnitMismatch"/>.
+    /// A non-number magnitude (boolean/string/complex/NaN) raises
+    /// <see cref="ErrorKind.Type"/> via <c>ToDecimal</c>.
+    /// </summary>
+    private static decimal ToTemperatureMagnitude(CalcValue arg, string fnName, SourceSpan span)
+    {
+        if (arg.Unit is not { } unit || !IsAbsoluteTemperature(unit))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch, span,
+                $"'{fnName}' expects an absolute temperature (degC, degF, or K)",
+                hint: "attach a temperature unit, e.g. toK(20 degC)");
+        }
+
+        return ToDecimal(arg, span);   // raises Type for a non-number magnitude
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when the unit is a pure temperature dimension
+    /// with a non-zero offset or is kelvin itself (absolute scale). Excludes
+    /// deltaC/deltaF (Offset 0, non-kelvin) which are difference units, not absolute
+    /// scales — converting a difference to an absolute temperature is meaningless.
+    /// <para>
+    /// K and deltaC have identical <see cref="UnitDimension"/> structs (Temperature=1,
+    /// Scale=1, Offset=0), so we distinguish them by <see cref="UnitDimension.DisplayName"/>.
+    /// </para>
+    /// </summary>
+    private static bool IsAbsoluteTemperature(in UnitDimension unit) =>
+        IsPureTemperatureDimension(unit) &&
+        (unit.Offset != 0m || IsKelvinByName(unit));
+
+    /// <summary>K is the only offset-free absolute temperature — identified by name,
+    /// since K and deltaC share the same Scale/Offset/dimension vector.</summary>
+    private static bool IsKelvinByName(in UnitDimension unit) =>
+        unit.DisplayName is "K";
+
+    /// <summary>True when all dimension exponents except Temperature are zero and Temperature == 1.</summary>
+    private static bool IsPureTemperatureDimension(in UnitDimension d) =>
+        d.Temperature == 1 && d.Length == 0 && d.Mass == 0 && d.Time == 0 &&
+        d.Current == 0 && d.Amount == 0 && d.Luminosity == 0 && d.Angle == 0 && d.Data == 0;
+
+    /// <summary>
+    /// A temperature result re-tightens to an exact <see cref="IntegerValue"/> when
+    /// whole (so <c>toFahrenheit(20 degC)</c> prints '68 degF', not '68.0 degF').
+    /// Non-whole results keep their decimal digits via <see cref="ScalarValue"/> with
+    /// <c>IsFloat: true</c>. Mirrors the <c>FromDecimal</c> / <c>lerp</c> pattern.
+    /// <para>
+    /// Results are rounded to <see cref="ValueFormatter.DefaultPrecision"/> significant
+    /// digits before the integer-tightening check. The offset computation involving the
+    /// 28-digit literal for degF's offset can produce residuals like 67.9999...9 rather
+    /// than exactly 68; rounding to 12 significant digits snaps these to the intended value
+    /// and matches what the formatter would display.
+    /// </para>
+    /// </summary>
+    private static CalcValue FromTemperatureResult(decimal result)
+    {
+        // Round to formatter precision (12 sig digits) to snap near-integer residuals
+        // that arise from limited decimal precision in the offset computation.
+        // 12 significant digits: matches ValueFormatter.DefaultPrecision (spec §10).
+        var rounded = RoundToSignificantDigits(result, 12);
+        return rounded == Math.Truncate(rounded) && rounded >= long.MinValue && rounded <= long.MaxValue
+            ? new IntegerValue((long)rounded)
+            : new ScalarValue(rounded, IsFloat: true);
+    }
+
+    /// <summary>
+    /// Rounds <paramref name="value"/> to <paramref name="digits"/> significant
+    /// figures. A zero value is returned unchanged.
+    /// </summary>
+    private static decimal RoundToSignificantDigits(decimal value, int digits)
+    {
+        if (value == 0m) return 0m;
+        var magnitude = (int)Math.Floor(Math.Log10((double)Math.Abs(value)));
+        var decimalPlaces = Math.Max(0, digits - magnitude - 1);
+        return Math.Round(value, decimalPlaces, MidpointRounding.AwayFromZero);
+    }
 
     // -------------------------------------------------------------------------
     // Shared helpers

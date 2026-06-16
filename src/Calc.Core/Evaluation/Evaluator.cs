@@ -248,6 +248,20 @@ public sealed class Evaluator
                 hint: "the left side of '=>' must carry a unit to convert");
         }
 
+        // Engineering §5.5 step 3: '=>' is purely multiplicative and cannot apply an
+        // additive offset, so a value on an ABSOLUTE temperature scale (degC/degF,
+        // Offset != 0) cannot be converted with '=>'. Steer the user to the dedicated
+        // offset-aware functions. deltaC/deltaF (Offset 0) are unaffected and keep
+        // their '=>' path (P2-009).
+        if (source.Offset != 0m)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                node.TargetUnit.Span,
+                $"cannot use '=>' on an absolute temperature ({source.DisplayName})",
+                hint: "use toK, toCelsius, or toFahrenheit for offset temperature conversions");
+        }
+
         if (!_units.AreDimensionsCompatible(source, target))
         {
             throw new CalcError(
@@ -267,6 +281,20 @@ public sealed class Evaluator
     // DisplayName is taken verbatim from the UnitExpr so output echoes the source.
     private UnitDimension BuildUnitDimension(UnitExpr unitExpr)
     {
+        // Special case: a single atomic factor with exponent +1 (the only shape an
+        // offset temperature unit ever takes — degC, degF, K). Pow/Combine zero the
+        // Offset, so for any other shape the offset is correctly dropped (an offset on
+        // a compound or powered dimension is meaningless). Preserving it here is what
+        // lets '20 degC' carry its 273.15 offset into '=>' blocking and the temperature
+        // functions. For non-offset units (m, kg, etc.) the resolved record already has
+        // Offset 0, so this is a no-op for them and preserves backward compatibility.
+        if (unitExpr.Factors is [{ Exponent: 1 } only])
+        {
+            // ! justified: the parser already validated all unit names (same as below).
+            var resolved = _units.Resolve(only.Name)!.Value;
+            return resolved with { DisplayName = unitExpr.DisplayName };
+        }
+
         UnitDimension? acc = null;
         foreach (var factor in unitExpr.Factors)
         {

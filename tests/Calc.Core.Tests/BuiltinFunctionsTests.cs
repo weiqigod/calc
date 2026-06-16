@@ -454,6 +454,63 @@ public class BuiltinFunctionsTests
         }
     }
 
+    // P2-008: temperature conversion functions.
+
+    // The six spec §6 conversions (engineering §5.6), asserted on formatted output.
+    [Theory]
+    [InlineData("toK", "20 degC", "293.15 K")]
+    [InlineData("toK", "68 degF", "293.15 K")]
+    [InlineData("toCelsius", "300 K", "26.85 degC")]
+    [InlineData("toCelsius", "68 degF", "20 degC")]
+    [InlineData("toFahrenheit", "300 K", "80.33 degF")]
+    [InlineData("toFahrenheit", "20 degC", "68 degF")]
+    public void TemperatureFunction_Converts_ProducesSpecOutput(string fn, string arg, string expected)
+    {
+        // Evaluate the full source so unit attachment runs (offset must be present).
+        Assert.Equal(expected, Interpreter.Run($"{fn}({arg})"));
+    }
+
+    [Fact]
+    public void TemperatureFunction_OnNonTemperatureUnit_RaisesUnitMismatch()
+    {
+        var error = Interpreter.TryRun("toK(5 m)").Error;
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.UnitMismatch, error!.Kind);
+    }
+
+    [Fact]
+    public void TemperatureFunction_OnDimensionless_RaisesUnitMismatch()
+    {
+        var error = Interpreter.TryRun("toK(5)").Error;
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.UnitMismatch, error!.Kind);
+    }
+
+    [Fact]
+    public void TemperatureFunction_OnDeltaUnit_RaisesUnitMismatch()
+    {
+        var error = Interpreter.TryRun("toK(5 deltaC)").Error;
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.UnitMismatch, error!.Kind);
+    }
+
+    [Theory]
+    [InlineData("toK")]
+    [InlineData("toCelsius")]
+    [InlineData("toFahrenheit")]
+    public void TemperatureFunction_HasInfoMetadata(string name)
+    {
+        Assert.True(BuiltinFunctions.TryGetInfo(name, out var info));
+        Assert.Equal("1", info.Arity);
+    }
+
+    [Theory]
+    [InlineData("toK")]
+    [InlineData("toCelsius")]
+    [InlineData("toFahrenheit")]
+    public void TemperatureFunction_IsBuiltin(string name) =>
+        Assert.True(BuiltinFunctions.IsBuiltin(name));
+
     private static SourceSpan Span() => new(1, 1, 1);
 }
 
