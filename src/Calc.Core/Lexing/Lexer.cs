@@ -123,7 +123,8 @@ public sealed class Lexer
 
             // Two-character relational/equality operators take priority over their
             // single-char prefixes: '==' before '=' (let assignment), '<=' before
-            // '<', '>=' before '>', and '!=' (the only '!' form in this slice).
+            // '<', '>=' before '>', and '!=' takes priority over bare '!'
+            // (P1-008 added Bang as a second '!' form; '!=' still wins here).
             var next = i + 1 < _source.Length ? _source[i + 1] : '\0';
             var twoCharKind = TwoCharKind(c, next);
             if (twoCharKind is not null)
@@ -365,14 +366,17 @@ public sealed class Lexer
         _ => TokenKind.Identifier,
     };
 
-    // Match two-character relational/equality operators. A bare '!' not followed by
-    // '=' returns null and falls through to SingleCharKind → "unexpected character".
+    // Match two-character relational/equality/logical operators. Two-char matches are
+    // checked before single-char so '!=' takes priority over bare '!' and '==' over '='.
+    // A bare '&' or '|' (not doubled) falls through to SingleCharKind → "unexpected character".
     private static TokenKind? TwoCharKind(char c, char next) => (c, next) switch
     {
         ('=', '=') => TokenKind.EqualEqual,
-        ('!', '=') => TokenKind.BangEqual,
+        ('!', '=') => TokenKind.BangEqual,   // keep '!=' ahead of bare '!' in SingleCharKind
         ('<', '=') => TokenKind.LessEqual,
         ('>', '=') => TokenKind.GreaterEqual,
+        ('&', '&') => TokenKind.AmpAmp,
+        ('|', '|') => TokenKind.PipePipe,
         _ => null,
     };
 
@@ -390,6 +394,7 @@ public sealed class Lexer
         '=' => TokenKind.Equals,
         '<' => TokenKind.Less,
         '>' => TokenKind.Greater,
+        '!' => TokenKind.Bang,   // prefix logical-not (P1-008); '!=' is handled in TwoCharKind
         _ => null,
     };
 }

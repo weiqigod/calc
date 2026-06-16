@@ -326,6 +326,15 @@ public sealed class Parser
                     Span = SpanOf(minusSpan, operand),
                 };
 
+            case TokenKind.Bang:
+                var bangSpan = token.Span;
+                Advance(); // consume the '!'
+                var notOperand = ParseExpr(BindingPower.UnaryPrefix);
+                return new UnaryOp(UnaryOperator.Not, notOperand, bangSpan)
+                {
+                    Span = SpanOf(bangSpan, notOperand),
+                };
+
             case TokenKind.LParen:
                 Advance();
                 var inner = ParseExpr(0);
@@ -388,6 +397,8 @@ public sealed class Parser
         TokenKind.GreaterEqual => (BindingPower.Comparison.L, BindingPower.Comparison.R, BinaryOperator.Ge),
         TokenKind.EqualEqual => (BindingPower.Equality.L, BindingPower.Equality.R, BinaryOperator.Eq),
         TokenKind.BangEqual => (BindingPower.Equality.L, BindingPower.Equality.R, BinaryOperator.Ne),
+        TokenKind.AmpAmp => (BindingPower.And.L, BindingPower.And.R, BinaryOperator.And),
+        TokenKind.PipePipe => (BindingPower.Or.L, BindingPower.Or.R, BinaryOperator.Or),
         _ => null,
     };
 

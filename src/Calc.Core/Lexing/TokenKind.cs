@@ -3,7 +3,8 @@ namespace Calc.Core.Lexing;
 /// <summary>
 /// The lexical categories produced by the <see cref="Lexer"/>: integer literals,
 /// the six arithmetic operators (<c>+ - * / ^ %</c>), six relational operators
-/// (<c>== != &lt; &lt;= &gt; &gt;=</c>), grouping parentheses, statement separators
+/// (<c>== != &lt; &lt;= &gt; &gt;=</c>), logical operators (<c>&amp;&amp; || !</c>),
+/// grouping parentheses, statement separators
 /// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal
 /// keywords (<c>true</c>/<c>false</c>), conditional keywords (<c>if</c>/<c>then</c>/<c>else</c>),
 /// the assignment <c>=</c>, synthetic indentation markers (<c>Indent</c>/<c>Dedent</c>),
@@ -56,6 +57,15 @@ public enum TokenKind
 
     /// <summary>The <c>&gt;=</c> greater-than-or-equal operator.</summary>
     GreaterEqual,
+
+    /// <summary>The <c>&amp;&amp;</c> logical-and operator (short-circuiting).</summary>
+    AmpAmp,
+
+    /// <summary>The <c>||</c> logical-or operator (short-circuiting).</summary>
+    PipePipe,
+
+    /// <summary>The <c>!</c> prefix logical-not operator.</summary>
+    Bang,
 
     /// <summary>The <c>+</c> operator.</summary>
     Plus,

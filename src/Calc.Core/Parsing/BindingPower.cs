@@ -26,11 +26,27 @@ internal static class BindingPower
     public static readonly (int L, int R) Comparison = (14, 15);
 
     /// <summary>
-    /// <c>== !=</c> (left-associative, spec §5 level 7 equality tier). Loosest of the
-    /// operators in this slice, still tighter than <c>if/then/else</c> (Conditional),
-    /// so a comparison can feed an <c>if</c> condition directly.
+    /// <c>== !=</c> (left-associative, spec §5 level 7 equality tier). Tighter than
+    /// the logical operators (<c>&amp;&amp;</c> and <c>||</c>) so a comparison can feed
+    /// a logical expression directly: <c>1 &lt; 2 &amp;&amp; 2 &lt; 3</c> parses as
+    /// <c>(1 &lt; 2) &amp;&amp; (2 &lt; 3)</c>.
     /// </summary>
     public static readonly (int L, int R) Equality = (12, 13);
+
+    /// <summary>
+    /// <c>&amp;&amp;</c> (logical-and, left-associative, spec §5 level 8). Looser than
+    /// equality so <c>1 &lt; 2 &amp;&amp; 2 &lt; 3</c> parses as
+    /// <c>(1 &lt; 2) &amp;&amp; (2 &lt; 3)</c>; tighter than <c>||</c> so
+    /// <c>a || b &amp;&amp; c</c> parses as <c>a || (b &amp;&amp; c)</c>.
+    /// </summary>
+    public static readonly (int L, int R) And = (10, 11);
+
+    /// <summary>
+    /// <c>||</c> (logical-or, left-associative, spec §5 level 9). Loosest binary
+    /// operator in this slice — looser than <c>&amp;&amp;</c>, tighter than
+    /// <c>if/then/else</c>.
+    /// </summary>
+    public static readonly (int L, int R) Or = (8, 9);
 
     /// <summary><c>* / %</c> (left-associative, binds tighter than additive).</summary>
     public static readonly (int L, int R) Multiplicative = (18, 19);
@@ -64,10 +80,14 @@ internal static class BindingPower
     /// <summary>
     /// The recursion floor for the three sub-expressions of an <c>if/then/else</c>
     /// (spec §9 precedence level 10): looser than all arithmetic/comparison/logical
-    /// operators, tighter than a future <c>=&gt;</c> conversion. Every operator in the
-    /// current slice has a left binding power ≥ this, so each branch greedily swallows
-    /// its arithmetic (e.g. the else-branch of <c>if false then 10 else 20 * 2</c> is
-    /// the whole <c>20 * 2</c>).
+    /// operators so each branch greedily swallows its sub-expression
+    /// (e.g. the else-branch of <c>if false then 10 else 20 * 2</c> is the whole
+    /// <c>20 * 2</c>). Lowered from 10 to 6 in P1-008 to open room for the
+    /// <c>&amp;&amp;</c> (L=10) and <c>||</c> (L=8) rungs between Conditional and
+    /// Equality (L=12). Purely relative — Conditional is only ever a recursion
+    /// floor (the <c>if</c> parser passes it as minBp to ParseExpr), never compared
+    /// as a left binding power in the infix loop. Every operator's L ≥ 8 &gt; 6,
+    /// so each branch still greedily swallows its full sub-expression.
     /// </summary>
-    public const int Conditional = 10;
+    public const int Conditional = 6;
 }

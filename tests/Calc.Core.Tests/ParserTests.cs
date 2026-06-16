@@ -630,6 +630,96 @@ public class ParserTests
         Assert.IsType<FunctionDefinition>(def.Body.Statements[1]);
     }
 
+    // P1-008: logical operators && || !
+
+    [Theory]
+    [InlineData("true && false", BinaryOperator.And)]
+    [InlineData("true || false", BinaryOperator.Or)]
+    public void Parse_LogicalInfix_ProducesBinaryOp(string src, BinaryOperator op)
+    {
+        var bin = Assert.IsType<BinaryOp>(Parse(src));
+        Assert.Equal(op, bin.Op);
+    }
+
+    [Fact]
+    public void Parse_Not_ProducesUnaryOp()
+    {
+        var un = Assert.IsType<UnaryOp>(Parse("!true"));
+        Assert.Equal(UnaryOperator.Not, un.Op);
+        Assert.IsType<BooleanLiteral>(un.Operand);
+    }
+
+    [Fact]
+    public void Parse_NotParenthesised_OperandIsTheParenExpr()
+    {
+        // "!(3 > 5)" => Not( (3 > 5) )
+        var un = Assert.IsType<UnaryOp>(Parse("!(3 > 5)"));
+        Assert.Equal(UnaryOperator.Not, un.Op);
+        Assert.Equal(BinaryOperator.Gt, Assert.IsType<BinaryOp>(un.Operand).Op);
+    }
+
+    [Fact]
+    public void Parse_And_BindsLooserThanEquality()
+    {
+        // "1 < 2 && 2 < 3" => (1 < 2) && (2 < 3)
+        var bin = Assert.IsType<BinaryOp>(Parse("1 < 2 && 2 < 3"));
+        Assert.Equal(BinaryOperator.And, bin.Op);
+        Assert.Equal(BinaryOperator.Lt, Assert.IsType<BinaryOp>(bin.Left).Op);
+        Assert.Equal(BinaryOperator.Lt, Assert.IsType<BinaryOp>(bin.Right).Op);
+    }
+
+    [Fact]
+    public void Parse_Or_BindsLooserThanAnd()
+    {
+        // "true || false && false" => true || (false && false)
+        var bin = Assert.IsType<BinaryOp>(Parse("true || false && false"));
+        Assert.Equal(BinaryOperator.Or, bin.Op);
+        Assert.IsType<BooleanLiteral>(bin.Left);
+        Assert.Equal(BinaryOperator.And, Assert.IsType<BinaryOp>(bin.Right).Op);
+    }
+
+    [Fact]
+    public void Parse_And_IsLeftAssociative()
+    {
+        // "a && b && c" => (a && b) && c
+        var bin = Assert.IsType<BinaryOp>(Parse("true && false && true"));
+        Assert.Equal(BinaryOperator.And, bin.Op);
+        Assert.Equal(BinaryOperator.And, Assert.IsType<BinaryOp>(bin.Left).Op);
+    }
+
+    [Fact]
+    public void Parse_Or_IsLeftAssociative()
+    {
+        // "false || true || false" => (false || true) || false
+        var bin = Assert.IsType<BinaryOp>(Parse("false || true || false"));
+        Assert.Equal(BinaryOperator.Or, bin.Op);
+        Assert.Equal(BinaryOperator.Or, Assert.IsType<BinaryOp>(bin.Left).Op);
+    }
+
+    [Fact]
+    public void Parse_Not_BindsTighterThanAnd()
+    {
+        // "!true && false" => (!true) && false
+        var bin = Assert.IsType<BinaryOp>(Parse("!true && false"));
+        Assert.Equal(BinaryOperator.And, bin.Op);
+        Assert.IsType<UnaryOp>(bin.Left);
+    }
+
+    [Fact]
+    public void Parse_LogicalFeedsIfCondition()
+    {
+        // "if a && b then 1 else 0" => condition is (a && b)
+        var ife = Assert.IsType<IfExpr>(Parse("if true && false then 1 else 0"));
+        Assert.Equal(BinaryOperator.And, Assert.IsType<BinaryOp>(ife.Condition).Op);
+    }
+
+    [Fact]
+    public void Parse_Not_CapturesOperatorSpan()
+    {
+        var un = Assert.IsType<UnaryOp>(Parse("!true"));
+        Assert.Equal(1, un.OperatorSpan.Column);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);

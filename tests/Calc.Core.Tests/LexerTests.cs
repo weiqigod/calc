@@ -261,11 +261,43 @@ public class LexerTests
         Assert.Equal(2, tokens[1].Span.Length);
     }
 
-    [Fact]
-    public void Tokenize_BareBang_IsUnexpectedCharacter()
+    // P1-008: logical operators && || !
+
+    [Theory]
+    [InlineData("&&", TokenKind.AmpAmp)]
+    [InlineData("||", TokenKind.PipePipe)]
+    [InlineData("!", TokenKind.Bang)]
+    public void Tokenize_LogicalOperator_ProducesExpectedKind(string src, TokenKind kind)
     {
-        // Logical-not '!' arrives in P1-008; a lone '!' is still a parse error here.
-        var error = Assert.Throws<CalcError>(() => new Lexer("!5").Tokenize());
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(kind, tokens[0].Kind);
+        Assert.Equal(src, tokens[0].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_BangEquals_StillProducesBangEqual_NotBang()
+    {
+        // Regression: '!=' must not be split into Bang + Equals now that '!' lexes.
+        var tokens = new Lexer("2 != 3").Tokenize();
+        Assert.Equal(TokenKind.BangEqual, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_AmpAmp_HasLengthTwoAndCorrectColumn()
+    {
+        var tokens = new Lexer("true && false").Tokenize();
+        Assert.Equal(TokenKind.AmpAmp, tokens[1].Kind);
+        Assert.Equal(6, tokens[1].Span.Column);
+        Assert.Equal(2, tokens[1].Span.Length);
+    }
+
+    [Theory]
+    [InlineData("&")]   // single ampersand has no meaning in this slice
+    [InlineData("|")]
+    public void Tokenize_SingleAmpOrPipe_IsUnexpectedCharacter(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => new Lexer(src).Tokenize());
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 

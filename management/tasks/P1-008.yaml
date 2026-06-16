@@ -1,8 +1,10 @@
 id: P1-008
 title: "Logical operators && || ! with short-circuit"
-status: backlog
+status: done
 priority: 2
 created: 2026-06-13
+completed_date: 2026-06-16
+verified_by: ai
 phase: "P1: Core Calculator"
 dependencies:
   - P1-007

@@ -605,6 +605,78 @@ public class EvaluatorTests
         Assert.Contains("ans", error.Message);
     }
 
+    // P1-008: logical operators with short-circuit
+
+    [Theory]
+    [InlineData("true && false", false)]
+    [InlineData("true && true", true)]
+    [InlineData("false && true", false)]
+    [InlineData("true || false", true)]
+    [InlineData("false || false", false)]
+    [InlineData("false || true", true)]
+    [InlineData("!true", false)]
+    [InlineData("!false", true)]
+    [InlineData("!(3 > 5)", true)]
+    [InlineData("1 < 2 && 2 < 3", true)]        // idiomatic chained-comparison replacement
+    [InlineData("true || false && false", true)] // && binds tighter than ||
+    public void Eval_Logical_ReturnsBoolean(string src, bool expected)
+    {
+        var value = Assert.IsType<BooleanValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Fact]
+    public void Eval_And_ShortCircuits_DoesNotEvaluateRight()
+    {
+        // false && (1/0 == 0): right operand is never evaluated → no division error.
+        var value = Assert.IsType<BooleanValue>(Evaluate("false && (1 / 0 == 0)"));
+        Assert.False(value.Value);
+    }
+
+    [Fact]
+    public void Eval_Or_ShortCircuits_DoesNotEvaluateRight()
+    {
+        // true || (1/0 == 0): right operand is never evaluated → no division error.
+        var value = Assert.IsType<BooleanValue>(Evaluate("true || (1 / 0 == 0)"));
+        Assert.True(value.Value);
+    }
+
+    [Theory]
+    [InlineData("1 && true")]   // non-boolean left operand
+    [InlineData("true && 1")]   // non-boolean right operand (left is true, no short-circuit)
+    [InlineData("0 || false")]  // non-boolean left operand
+    [InlineData("false || 2")]  // non-boolean right operand (left is false, no short-circuit)
+    public void Eval_LogicalOnNonBoolean_ThrowsType(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
+    [Theory]
+    [InlineData("!5")]
+    [InlineData("!3.5")]
+    public void Eval_NotOnNonBoolean_ThrowsType(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_AndShortCircuit_LeftFalse_DoesNotTypeCheckRight()
+    {
+        // `false && 1`: left is false → short-circuit returns false WITHOUT
+        // evaluating/type-checking the (non-boolean) right.
+        var value = Assert.IsType<BooleanValue>(Evaluate("false && 1"));
+        Assert.False(value.Value);
+    }
+
+    [Fact]
+    public void Eval_OrShortCircuit_LeftTrue_DoesNotTypeCheckRight()
+    {
+        var value = Assert.IsType<BooleanValue>(Evaluate("true || 1"));
+        Assert.True(value.Value);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

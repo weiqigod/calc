@@ -339,6 +339,15 @@ public sealed class Evaluator
                     hint: "negation applies to numbers, not booleans"),
                 _ => throw new InvalidOperationException($"non-numeric operand {operand.GetType().Name}"),
             },
+            UnaryOperator.Not => operand switch
+            {
+                BooleanValue b => new BooleanValue(!b.Value),
+                _ => throw new CalcError(
+                    ErrorKind.Type,
+                    node.OperatorSpan,
+                    "logical not requires a boolean operand",
+                    hint: "'!' applies to true/false values, not numbers"),
+            },
             _ => throw new InvalidOperationException($"unhandled unary operator {node.Op}"),
         };
     }
@@ -357,8 +366,51 @@ public sealed class Evaluator
         }
     }
 
+    // && / ||: evaluate the left operand (must be boolean), then short-circuit.
+    //   false && _  => false      true  || _  => true
+    // Otherwise the result is the right operand, which must also be a boolean.
+    private CalcValue EvaluateLogical(BinaryOp node, Environment env)
+    {
+        var left = RequireBoolean(Evaluate(node.Left, env), node.OperatorSpan);
+
+        // Short-circuit: && stops on a false left; || stops on a true left.
+        // The right operand is not evaluated (or type-checked) in either of these cases.
+        if (node.Op == BinaryOperator.And && !left)
+        {
+            return new BooleanValue(false);
+        }
+
+        if (node.Op == BinaryOperator.Or && left)
+        {
+            return new BooleanValue(true);
+        }
+
+        // The result is decided by the right operand (also required to be a boolean).
+        var right = RequireBoolean(Evaluate(node.Right, env), node.OperatorSpan);
+        return new BooleanValue(right);
+    }
+
+    // Coerce a logical operand to bool, or raise a type error at the operator span.
+    private static bool RequireBoolean(CalcValue value, SourceSpan operatorSpan) => value switch
+    {
+        BooleanValue b => b.Value,
+        _ => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "logical operators require boolean operands",
+            hint: "use a comparison (e.g. x > 0) or a true/false value"),
+    };
+
     private CalcValue EvaluateBinary(BinaryOp node, Environment env)
     {
+        // Logical operators short-circuit: the right operand is evaluated only when
+        // the left does not already decide the result. This must run before the eager
+        // evaluation below so `false && (1/0 == 0)` never touches the division.
+        if (node.Op is BinaryOperator.And or BinaryOperator.Or)
+        {
+            return EvaluateLogical(node, env);
+        }
+
         var left = Evaluate(node.Left, env);
         var right = Evaluate(node.Right, env);
 

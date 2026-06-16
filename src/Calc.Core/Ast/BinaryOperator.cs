@@ -2,7 +2,8 @@ namespace Calc.Core.Ast;
 
 /// <summary>
 /// The binary operators supported by the evaluator: arithmetic
-/// (<c>+ - * / ^ %</c>) and relational (<c>== != &lt; &lt;= &gt; &gt;=</c>).
+/// (<c>+ - * / ^ %</c>), relational (<c>== != &lt; &lt;= &gt; &gt;=</c>),
+/// and logical (<c>&amp;&amp; ||</c>).
 /// </summary>
 public enum BinaryOperator
 {
@@ -41,4 +42,10 @@ public enum BinaryOperator
 
     /// <summary>Greater-than-or-equal (<c>&gt;=</c>).</summary>
     Ge,
+
+    /// <summary>Logical AND (<c>&amp;&amp;</c>), short-circuiting, left-associative.</summary>
+    And,
+
+    /// <summary>Logical OR (<c>||</c>), short-circuiting, left-associative.</summary>
+    Or,
 }

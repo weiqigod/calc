@@ -139,6 +139,19 @@ let f x = let g y = y + 1; g x; f 4                                   #=> 5
 let outer x = let inner z = z * z; inner x + 1; outer 3               #=> 10
 ```
 
+## Logical operators && || ! with short-circuit (spec §5) — P1-008
+
+```calc
+true && false          #=> false
+true || false          #=> true
+!true                  #=> false
+!false                 #=> true
+1 < 2 && 2 < 3         #=> true
+!(3 > 5)               #=> true
+false && true          #=> false
+true || false && false  #=> true
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
@@ -146,6 +159,5 @@ so they live in a plain fence (never scanned into the corpus). Each moves up int
 a `` ```calc `` fence in the slice noted beside it.
 
 ```text
-true && false  #=> false    # boolean logic — booleans_logic (P1-008)
-!false         #=> true     # boolean logic — booleans_logic (P1-008)
+# (all P1-008 examples have been promoted above)
 ```
