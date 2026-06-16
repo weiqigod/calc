@@ -153,3 +153,8 @@ sqrt 4 m	2 m	docs/golden/examples.md:274
 10 ft => m	3.048 m	docs/golden/examples.md:280
 1.8 m => ft	5.90551181102 ft	docs/golden/examples.md:281
 1 km => m	1000.0 m	docs/golden/examples.md:282
+10 m + 4 ft	11.2192 m	docs/golden/examples.md:292
+4 ft + 10 m	36.8083989501 ft	docs/golden/examples.md:293
+(4 ft + 10 m) => inch	441.700787402 inch	docs/golden/examples.md:294
+25 m - 4 ft	23.7808 m	docs/golden/examples.md:295
+30 cm < 0.5 m	true	docs/golden/examples.md:296
