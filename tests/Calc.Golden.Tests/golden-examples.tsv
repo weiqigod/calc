@@ -99,3 +99,13 @@ rem -7 -3	2	docs/golden/examples.md:170
 2e3	2000	docs/golden/examples.md:181
 0xFF + 1	256	docs/golden/examples.md:182
 2e3 * 2	4000	docs/golden/examples.md:183
+3+4i	3+4i	docs/golden/examples.md:189
+5i	0+5i	docs/golden/examples.md:190
+3-4i	3-4i	docs/golden/examples.md:191
+1.5e2+3i	150+3i	docs/golden/examples.md:192
+1+3e2i	1+300i	docs/golden/examples.md:193
+(3+4i) + (1+2i)	4+6i	docs/golden/examples.md:194
+(3+4i) * (1+2i)	-5+10i	docs/golden/examples.md:195
+abs (3+4i)	5	docs/golden/examples.md:196
+sqrt -1	0+1i	docs/golden/examples.md:197
+(-1) ^ 0.5	0+1i	docs/golden/examples.md:198

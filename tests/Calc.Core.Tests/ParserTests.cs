@@ -734,6 +734,35 @@ public class ParserTests
         Assert.Equal(expected, Interpreter.Run(src));
     }
 
+    // P1-014: complex literal parsing
+
+    [Fact]
+    public void Parse_ComplexLiteral_ProducesComplexLiteralNode()
+    {
+        var node = Parse("3+4i");
+        var complex = Assert.IsType<ComplexLiteral>(node);
+        Assert.Equal(3m, complex.Real);
+        Assert.Equal(4m, complex.Imaginary);
+    }
+
+    [Fact]
+    public void Parse_PurelyImaginaryLiteral_ProducesComplexLiteralWithZeroReal()
+    {
+        var node = Parse("5i");
+        var complex = Assert.IsType<ComplexLiteral>(node);
+        Assert.Equal(0m, complex.Real);
+        Assert.Equal(5m, complex.Imaginary);
+    }
+
+    [Fact]
+    public void Parse_AbsComplexArgument_ParsesComplexAsArgument()
+    {
+        // "abs 5i" — complex literal is a valid function argument
+        var app = Assert.IsType<FunctionApplication>(Parse("abs 5i"));
+        Assert.Equal("abs", Assert.IsType<Identifier>(app.Callee).Name);
+        Assert.IsType<ComplexLiteral>(app.Argument);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);

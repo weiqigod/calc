@@ -348,10 +348,12 @@ public class EvaluatorTests
     }
 
     [Fact]
-    public void Eval_SqrtNegative_ThrowsDomain()
+    public void Eval_SqrtNegative_PromotesToComplex()
     {
-        var error = Assert.Throws<CalcError>(() => Evaluate("sqrt -1"));
-        Assert.Equal(ErrorKind.Domain, error.Kind);
+        // P1-014: sqrt of a negative real promotes to complex (spec §12: sqrt -1 → 0+1i).
+        var v = Assert.IsType<ComplexValue>(Evaluate("sqrt -1"));
+        Assert.Equal(0m, v.Real);
+        Assert.Equal(1m, v.Imaginary);
     }
 
     [Fact]
@@ -688,6 +690,119 @@ public class EvaluatorTests
     public void Evaluate_NewLiteral_Arithmetic(string src, string expected)
     {
         Assert.Equal(expected, Interpreter.Run(src));
+    }
+
+    // P1-014: sqrt/power complex promotion
+
+    [Theory]
+    [InlineData("(-1) ^ 0.5", 0, 1)]
+    public void Eval_NegativeBaseFractionalExponent_PromotesToComplex(string src, double re, double im)
+    {
+        var v = Assert.IsType<ComplexValue>(Evaluate(src));
+        Assert.Equal((decimal)re, v.Real);
+        Assert.Equal((decimal)im, v.Imaginary);
+    }
+
+    [Theory]
+    [InlineData("4 ^ 0.5", 2L)]   // latent truncation bug fix: was returning 1
+    [InlineData("9 ^ 0.5", 3L)]
+    public void Eval_PositiveBaseFractionalExponent_ReturnsRealRoot(string src, long expected)
+    {
+        var v = Assert.IsType<IntegerValue>(Evaluate(src));
+        Assert.Equal(expected, v.Value);
+    }
+
+    // P1-014: complex number literals, arithmetic, and promotion
+
+    [Theory]
+    [InlineData("(3+4i) + (1+2i)", 4, 6)]
+    [InlineData("(3+4i) * (1+2i)", -5, 10)]
+    [InlineData("(3+4i) - (1+2i)", 2, 2)]
+    [InlineData("5 + 2i", 5, 2)]            // real promoted to complex
+    [InlineData("2i * 2i", -4, 0)]          // i² = -1 → -4+0i
+    public void Eval_ComplexArithmetic_ReturnsComplexValue(string src, double re, double im)
+    {
+        var value = Assert.IsType<ComplexValue>(Evaluate(src));
+        Assert.Equal((decimal)re, value.Real);
+        Assert.Equal((decimal)im, value.Imaginary);
+    }
+
+    [Fact]
+    public void Eval_ComplexDivision_ReturnsComplexValue()
+    {
+        // (3+4i) / (1+2i) = (3+4i)(1-2i) / (1+4) = (3-6i+4i-8i²) / 5
+        //                  = (3-2i+8) / 5 = (11-2i) / 5 = 2.2 - 0.4i
+        var value = Assert.IsType<ComplexValue>(Evaluate("(3+4i) / (1+2i)"));
+        Assert.Equal(2.2m, value.Real);
+        Assert.Equal(-0.4m, value.Imaginary);
+    }
+
+    [Fact]
+    public void Eval_ComplexDivisionByZero_Throws()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("(1+1i) / (0+0i)"));
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_ComplexNegation_NegatesBothComponents()
+    {
+        var value = Assert.IsType<ComplexValue>(Evaluate("-(3+4i)"));
+        Assert.Equal(-3m, value.Real);
+        Assert.Equal(-4m, value.Imaginary);
+    }
+
+    [Fact]
+    public void Eval_ComplexZeroImaginary_CollapsesToReal()
+    {
+        // (3+0i) → displays as 3 (collapses on format, not evaluation)
+        Assert.Equal("3", Interpreter.Run("(3+0i)"));
+    }
+
+    [Fact]
+    public void Eval_ComplexModulo_ThrowsDomain()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("3+4i % 2"));
+        Assert.Equal(ErrorKind.Domain, error.Kind);
+    }
+
+    // P1-014 review finding #1 + #4: complex equality (== and !=)
+    [Fact]
+    public void Eval_ComplexEquality_EqualValues_ReturnsTrue()
+    {
+        var result = Assert.IsType<BooleanValue>(Evaluate("(3+4i) == (3+4i)"));
+        Assert.True(result.Value);
+    }
+
+    [Fact]
+    public void Eval_ComplexEquality_DifferentImaginary_ReturnsFalse()
+    {
+        var result = Assert.IsType<BooleanValue>(Evaluate("(3+4i) == (3+5i)"));
+        Assert.False(result.Value);
+    }
+
+    [Fact]
+    public void Eval_ComplexInequality_EqualValues_ReturnsFalse()
+    {
+        var result = Assert.IsType<BooleanValue>(Evaluate("(3+4i) != (3+4i)"));
+        Assert.False(result.Value);
+    }
+
+    [Fact]
+    public void Eval_ComplexInequality_DifferentReal_ReturnsTrue()
+    {
+        var result = Assert.IsType<BooleanValue>(Evaluate("(2+4i) != (3+4i)"));
+        Assert.True(result.Value);
+    }
+
+    [Fact]
+    public void Eval_ComplexLessThan_ThrowsTypeError_WithOrderingMessage()
+    {
+        // Ordering (<, <=, >, >=) on complex must raise Type error
+        // and the message must reference ordering (NOT equality).
+        var error = Assert.Throws<CalcError>(() => Evaluate("(3+4i) < (1+2i)"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+        Assert.Contains("ordering", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)

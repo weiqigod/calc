@@ -257,12 +257,13 @@ public class CliTests
     }
 
     [Fact]
-    public void Cli_SqrtNegative_WritesDomainErrorExit3()
+    public void Cli_SqrtNegative_WritesComplexExit0()
     {
+        // P1-014: sqrt of a negative real promotes to complex (spec §12: sqrt -1 → 0+1i).
         var result = RunCli("-e", "sqrt -1");
-        Assert.Equal(3, result.ExitCode);
-        Assert.Contains("Error[domain]", result.Stderr);
-        Assert.Equal(string.Empty, result.Stdout.Trim());
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0+1i", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr);
     }
 
     [Fact]
@@ -806,6 +807,40 @@ public class CliTests
         Assert.Contains("Error[parse]", result.Stderr);
         Assert.Contains("col", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    // P1-014: complex numbers integration tests
+
+    [Fact]
+    public void Cli_ComplexLiteral_Prints()
+    {
+        var result = RunCli("-e", "3+4i");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("3+4i", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_AbsComplex_PrintsMagnitude()
+    {
+        var result = RunCli("-e", "abs (3+4i)");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("5", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_NegativeBaseHalfPower_PrintsComplex()
+    {
+        var result = RunCli("-e", "(-1) ^ 0.5");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0+1i", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ComplexZeroImaginary_CollapsesToReal()
+    {
+        var result = RunCli("-e", "(3+0i)");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("3", result.Stdout.Trim());
     }
 
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(
