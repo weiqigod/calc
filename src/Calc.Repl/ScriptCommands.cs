@@ -65,7 +65,7 @@ public sealed class ScriptCommands
         {
             var result = _loader.Load(path, session);
             _lastLoadedPath = path;
-            return FormatLoadResult(result, path);
+            return FormatLoadResult(result);
         }
         catch (CalcError err)
         {
@@ -156,7 +156,7 @@ public sealed class ScriptCommands
         {
             var result = _loader.Load(_lastLoadedPath, session);
             var msg = new StringBuilder("reset\n");
-            msg.Append(FormatLoadResult(result, _lastLoadedPath).Output);
+            msg.Append(FormatLoadResult(result).Output);
             return CommandOutcome.Ok(msg.ToString());
         }
         catch (CalcError err)
@@ -176,7 +176,7 @@ public sealed class ScriptCommands
         try
         {
             var result = _loader.Load(_lastLoadedPath!, session);
-            return FormatLoadResult(result, _lastLoadedPath!);
+            return FormatLoadResult(result);
         }
         catch (CalcError err)
         {
@@ -191,7 +191,7 @@ public sealed class ScriptCommands
         try
         {
             var result = _loader.Load(_lastLoadedPath!, session);
-            var line = FormatLoadResult(result, _lastLoadedPath!);
+            var line = FormatLoadResult(result);
             if (line.Output.Length > 0) _output?.WriteLine(line.Output);
             if (line.Error.Length > 0) _error?.WriteLine(line.Error);
         }
@@ -202,7 +202,7 @@ public sealed class ScriptCommands
     }
 
     // Format a LoadResult as a CommandOutcome for the REPL.
-    private static CommandOutcome FormatLoadResult(LoadResult result, string path)
+    private static CommandOutcome FormatLoadResult(LoadResult result)
     {
         var count = result.Names.Length;
         var noun = count == 1 ? "binding" : "bindings";
