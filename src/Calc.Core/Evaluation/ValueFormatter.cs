@@ -42,6 +42,7 @@ public static class ValueFormatter
         ScalarValue { IsFloat: true } s => FormatFloat(s.Value, precision),
         ScalarValue { IsFloat: false } s => FormatIntegerOriginScalar(s.Value, precision),
         BooleanValue b => b.Value ? "true" : "false",
+        NaNValue => "NaN",
         Types.ComplexValue c => FormatComplex(c, precision),
         // FunctionValue is not printable: a bare function reference must raise an
         // arity error before reaching the formatter. This arm exists as a defensive
