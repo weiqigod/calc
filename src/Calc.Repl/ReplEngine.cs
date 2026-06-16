@@ -1,3 +1,4 @@
+using System.Text;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Parsing;
@@ -95,7 +96,7 @@ public sealed class ReplEngine
     /// </remarks>
     private (string? Raw, string? ForEval) ReadUnit()
     {
-        var buffer = new System.Text.StringBuilder();
+        var buffer = new StringBuilder();
         var first = true;
         var lastVerdict = Completeness.Complete;
         // Track whether any ContinueExpression path was taken so we can normalise
