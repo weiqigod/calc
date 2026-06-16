@@ -153,6 +153,11 @@ public sealed class Evaluator
         BinaryOp b => EvaluateBinary(b, env),
         IfExpr ife => EvaluateIf(ife, env),
         UnitAttachment ua => EvaluateUnitAttachment(ua, env),
+        // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
+        // AST node that must only appear as UnitAttachment.Unit and must never be
+        // evaluated independently.
+        UnitExpr => throw new InvalidOperationException(
+            "UnitExpr is an internal AST node and must only appear as UnitAttachment.Unit; it must not be evaluated directly"),
         // A LetBinding reaching Evaluate directly is a programmer bug: bindings flow
         // through EvaluateStatement, never the expression path.
         LetBinding => throw new InvalidOperationException(
