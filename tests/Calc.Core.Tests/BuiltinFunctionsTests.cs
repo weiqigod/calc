@@ -433,7 +433,10 @@ public class BuiltinFunctionPropertyTests
         var a = aSmall % 1000;                            // keep magnitudes modest
         var b = bSmall % 1000;
         if (b == 0) return true;
-        var r = Interpreter.Run($"rem {a} {b}");
+        // Use InvariantCulture to format: sv-SE (and similar locales) use Unicode minus (U+2212)
+        // in string interpolation, which the calc lexer rejects as an unexpected character.
+        var src = string.Format(System.Globalization.CultureInfo.InvariantCulture, "rem {0} {1}", a, b);
+        var r = Interpreter.Run(src);
         var rv = decimal.Parse(r, System.Globalization.CultureInfo.InvariantCulture);
         return rv >= 0m && rv < Math.Abs((decimal)b);
     }
@@ -444,7 +447,8 @@ public class BuiltinFunctionPropertyTests
     {
         if (a == 0 && b == 0) return true;                // gcd(0,0)=0, division undefined
         if (a == int.MinValue || b == int.MinValue) return true; // abs overflow guard
-        var g = long.Parse(Interpreter.Run($"gcd {a} {b}"));
+        var src = string.Format(System.Globalization.CultureInfo.InvariantCulture, "gcd {0} {1}", a, b);
+        var g = long.Parse(Interpreter.Run(src));
         return g > 0 && a % g == 0 && b % g == 0;
     }
 
@@ -452,6 +456,7 @@ public class BuiltinFunctionPropertyTests
     [Property]
     public bool Hypot_IsSymmetric(byte a, byte b)
     {
+        // byte values are always non-negative; no locale issue but explicit for consistency.
         return Interpreter.Run($"hypot {a} {b}") == Interpreter.Run($"hypot {b} {a}");
     }
 
@@ -461,8 +466,12 @@ public class BuiltinFunctionPropertyTests
     {
         var lo = (int)loB;
         var hi = lo + (int)hiSpan;                        // guarantee lo <= hi
-        var once = Interpreter.Run($"clamp {x} {lo} {hi}");
-        var twice = Interpreter.Run($"clamp {once} {lo} {hi}");
+        // Use InvariantCulture to format: sv-SE and similar locales use Unicode minus (U+2212)
+        // in string interpolation which the calc lexer rejects as an unexpected character.
+        var src = string.Format(System.Globalization.CultureInfo.InvariantCulture, "clamp {0} {1} {2}", x, lo, hi);
+        var once = Interpreter.Run(src);
+        var src2 = string.Format(System.Globalization.CultureInfo.InvariantCulture, "clamp {0} {1} {2}", once, lo, hi);
+        var twice = Interpreter.Run(src2);
         return once == twice;
     }
 }
