@@ -73,9 +73,17 @@ public static class InputCompleteness
             if (k == TokenKind.Equals) return Completeness.ContinueExpression;
         }
 
-        // 4. `if` without `else`: count If and Else tokens. When brackets are balanced
-        //    and we are not in a body, an If/Else imbalance means the conditional is
-        //    dangling. Also handle a trailing `then` (an If with a Then but no Else).
+        // 4. `if` without `else` / trailing `then` or `else` keyword: when brackets are
+        //    balanced and we are not in a body, an If/Else imbalance means the
+        //    conditional is dangling. Also handle a trailing `then` or `else` keyword
+        //    (both require a following expression that hasn't been provided yet).
+        if (last is { } lastKind
+            && lastKind is TokenKind.Then or TokenKind.Else)
+        {
+            // `then` or `else` at the tail: the branch expression is missing.
+            return Completeness.ContinueExpression;
+        }
+
         var ifCount = 0;
         var elseCount = 0;
         foreach (var t in tokens)

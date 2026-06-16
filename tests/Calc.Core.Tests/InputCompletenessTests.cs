@@ -109,4 +109,20 @@ public class InputCompletenessTests
         Assert.Equal(Completeness.ContinueExpression,
             InputCompleteness.Classify("1 + 2; 3 +"));
     }
+
+    [Fact]
+    public void Classify_TrailingThen_IsExpression()
+    {
+        // `if true then` — `then` keyword needs a branch expression.
+        Assert.Equal(Completeness.ContinueExpression,
+            InputCompleteness.Classify("if true then"));
+    }
+
+    [Fact]
+    public void Classify_TrailingElse_IsExpression()
+    {
+        // `if true then 1 else` — `else` keyword needs its branch expression.
+        Assert.Equal(Completeness.ContinueExpression,
+            InputCompleteness.Classify("if true then 1 else"));
+    }
 }
