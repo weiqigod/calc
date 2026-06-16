@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- CSV/JSON/script loading. Placeholder this slice; depends only on Core. -->
+  <!-- CSV/JSON/script loading. Depends only on Core. -->
   <ItemGroup>
     <ProjectReference Include="..\Calc.Core\Calc.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Expose internal members to the unit-test project. -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>Calc.IO.Tests</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>
