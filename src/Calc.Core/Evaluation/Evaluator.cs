@@ -248,6 +248,20 @@ public sealed class Evaluator
                 hint: "the left side of '=>' must carry a unit to convert");
         }
 
+        // Engineering §5.5 step 3: '=>' is purely multiplicative and cannot apply an
+        // additive offset, so a value on an ABSOLUTE temperature scale (degC/degF,
+        // Offset != 0) cannot be converted with '=>'. Steer the user to the dedicated
+        // offset-aware functions. deltaC/deltaF (Offset 0) are unaffected and keep
+        // their '=>' path (P2-009).
+        if (source.Offset != 0m)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                node.TargetUnit.Span,
+                $"cannot use '=>' on an absolute temperature ({source.DisplayName})",
+                hint: "use toK, toCelsius, or toFahrenheit for offset temperature conversions");
+        }
+
         if (!_units.AreDimensionsCompatible(source, target))
         {
             throw new CalcError(
