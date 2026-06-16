@@ -51,6 +51,13 @@ public enum TokenKind
     /// <summary>The assignment <c>=</c> operator in a <c>let</c> binding.</summary>
     Equals,
 
+    /// <summary>
+    /// The <c>=&gt;</c> unit-conversion operator (spec §6). Used as an infix
+    /// operator whose right operand is a unit expression (not a value expression).
+    /// Example: <c>10 ft =&gt; m</c> converts 10 feet to metres.
+    /// </summary>
+    FatArrow,
+
     /// <summary>The <c>==</c> equality operator.</summary>
     EqualEqual,
 

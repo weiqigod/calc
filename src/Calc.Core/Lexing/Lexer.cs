@@ -724,9 +724,11 @@ public sealed class Lexer
     // Match two-character relational/equality/logical operators. Two-char matches are
     // checked before single-char so '!=' takes priority over bare '!' and '==' over '='.
     // A bare '&' or '|' (not doubled) falls through to SingleCharKind → "unexpected character".
+    // '=>' is matched before '=' (assignment) so a bare '=' is not mis-consumed as part of '=>'.
     private static TokenKind? TwoCharKind(char c, char next) => (c, next) switch
     {
         ('=', '=') => TokenKind.EqualEqual,
+        ('=', '>') => TokenKind.FatArrow,    // unit conversion (spec §6); probed before bare '='
         ('!', '=') => TokenKind.BangEqual,   // keep '!=' ahead of bare '!' in SingleCharKind
         ('<', '=') => TokenKind.LessEqual,
         ('>', '=') => TokenKind.GreaterEqual,
