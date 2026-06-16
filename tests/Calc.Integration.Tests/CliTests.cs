@@ -1102,6 +1102,40 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P1-021: reserved-word enforcement + built-in shadow warning
+
+    [Theory]
+    [InlineData("let if = 5")]
+    [InlineData("let for = 5")]
+    [InlineData("let _ = 5")]
+    [InlineData("let f if = if")]
+    public void Cli_LetReservedWord_WritesStderrExit3(string expr)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[reserved-word]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_LetUnderscoreInName_PrintsValueExit0()
+    {
+        var result = RunCli("-e", "let my_var = 5; my_var");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("5", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ShadowBuiltin_PrintsResultAndWarnsExit0()
+    {
+        var result = RunCli("-e", "let sin x = x + 1; sin 2");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("3", result.Stdout.Trim());
+        Assert.Contains("Warning[shadow]", result.Stderr);
+        Assert.Contains("sin", result.Stderr);
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {

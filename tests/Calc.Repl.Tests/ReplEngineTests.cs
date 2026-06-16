@@ -199,4 +199,16 @@ public class ReplEngineTests
         var (_, _, _, history) = Run("let g = 5\n:vars\n");
         Assert.Contains(":vars", history);            // commands are still history items
     }
+
+    // P1-021: REPL surfaces shadow warning to the error writer, session continues.
+
+    [Fact]
+    public void Run_ShadowBuiltin_WritesWarningToErrorAndContinues()
+    {
+        var (output, error, code, _) = Run("let sin x = x + 1\nsin 2\n");
+        Assert.Equal(0, code);
+        Assert.Contains("3", output);
+        Assert.Contains("Warning[shadow]", error);
+        Assert.Contains("sin", error);
+    }
 }
