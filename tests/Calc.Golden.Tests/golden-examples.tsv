@@ -70,3 +70,11 @@ let myabs x = if x < 0 then -x else x; myabs (-7)	7	docs/golden/examples.md:128
 let f x = let y = x * 2; y + 1; f 5	11	docs/golden/examples.md:129
 let f x = let g y = y + 1; g x; f 4	5	docs/golden/examples.md:138
 let outer x = let inner z = z * z; inner x + 1; outer 3	10	docs/golden/examples.md:139
+true && false	false	docs/golden/examples.md:145
+true || false	true	docs/golden/examples.md:146
+!true	false	docs/golden/examples.md:147
+!false	true	docs/golden/examples.md:148
+1 < 2 && 2 < 3	true	docs/golden/examples.md:149
+!(3 > 5)	true	docs/golden/examples.md:150
+false && true	false	docs/golden/examples.md:151
+true || false && false	true	docs/golden/examples.md:152
