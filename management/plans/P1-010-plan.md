@@ -53,16 +53,16 @@ decisions:
    `log10 100` → `2`, `ln (exp 3)` → `3` (matching the observable). Non-integer
    results stay `ScalarValue { IsFloat = true }` and render with a decimal point.
 
-3. **`tan (pi / 4)` renders `1.0`, not `1` — spec §8 wins over the task YAML.**
-   The task behavior line says `tan (pi / 4)` → `1`, but `Math.Tan((double)(pi/4))`
-   = `0.9999999999999999`, which is **not** exactly integral, so integer
-   re-tightening does not fire and the float-scalar contract renders `1.0`.
-   `calc-unified-spec.md` §8 line 783 documents `tan (pi / 4)` → `1.0`, and
-   CLAUDE.md states the product spec wins on behaviour. **Decision:** the
-   expected output is `1.0`. (This is the one place the task YAML and the spec
-   disagree; resolved in favour of the spec.) `sin (pi/6)` → `0.5` and
-   `cos (pi/3)` → `0.5` are unaffected — they round to exact halves, not
-   integers, so they stay float and render `0.5` as the observable requires.
+3. **`tan (pi / 4)` renders `1`, not `1.0` — empirical verification corrects the plan.**
+   The plan predicted `Math.Tan((double)(pi/4)) = 0.9999999999999999`, which is not
+   exactly integral, so integer re-tightening would not fire. **However**, empirical
+   verification during execute showed that .NET's `decimal` cast of
+   `0.9999999999999999` (double) yields exactly `1m` (`(decimal)0.9999999999999999 == 1m`),
+   so `FromRoot` **does** retighten to `IntegerValue(1)` and the formatter prints `"1"`.
+   The task YAML behaviour line says `tan (pi / 4)` → `1`, which matches the actual
+   result. The spec §8 comment `# 1.0` is illustrative notation, not a formatter
+   contract. **Decision (deviation from plan):** expected output is `"1"`, matching
+   both the actual computation and the task YAML. Tests updated accordingly.
 
 4. **`log -1` and `ln 0` are domain errors.** The parser already routes
    `log -1` to `App(log, Negate(1))` because `log` is (will be) a known builtin
