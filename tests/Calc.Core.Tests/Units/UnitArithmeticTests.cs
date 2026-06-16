@@ -275,6 +275,19 @@ public sealed class UnitArithmeticTests
     }
 
     [Fact]
+    public void Power_FractionalExponent_MessageUsesInvariantDecimal()
+    {
+        // Regression guard: the decimal exponent value must use InvariantCulture in the
+        // error message, so it always reads "2.5" (period as decimal separator) and never
+        // "(2,5)" on locales like sv-SE that use a comma.
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombinePower(Meter, null, exponentValue: 2.5m, TestSpan));
+
+        Assert.Contains("2.5", ex.Message);
+        Assert.DoesNotContain("2,5", ex.Message);
+    }
+
+    [Fact]
     public void Power_UnitExponent_RaisesUnitMismatch()
     {
         // Any unit-bearing exponent is invalid (exponent must be dimensionless)

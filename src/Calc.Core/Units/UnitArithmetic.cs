@@ -186,7 +186,7 @@ public static class UnitArithmetic
             throw new CalcError(
                 ErrorKind.UnitMismatch,
                 operatorSpan,
-                $"a non-integer exponent ({exponentValue}) cannot be applied to a unit-bearing value; "
+                $"a non-integer exponent ({exponentValue.ToString(System.Globalization.CultureInfo.InvariantCulture)}) cannot be applied to a unit-bearing value; "
                     + "fractional unit powers are not representable",
                 hint: "use an integer exponent, or strip the unit before raising to a fractional power");
         }
