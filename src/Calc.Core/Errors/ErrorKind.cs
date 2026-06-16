@@ -56,4 +56,13 @@ public enum ErrorKind
     /// <summary>A unit name used in a unit expression that is not registered
     /// in the <c>UnitRegistry</c> (e.g. <c>5 zorp</c>). Renders as <c>unknown-unit</c>.</summary>
     UnknownUnit,
+
+    /// <summary>A <c>unit NAME = …</c> definition that collides with a built-in
+    /// unit (cannot redefine a built-in) or re-defines an existing user unit.
+    /// Renders as <c>unit-redefinition</c> (spec §391-392).</summary>
+    UnitRedefinition,
+
+    /// <summary>A <c>unit</c> statement appearing inside a function body; <c>unit</c>
+    /// is top-level only (spec §1630-1632). Renders as <c>unit-in-function-body</c>.</summary>
+    UnitInFunctionBody,
 }
