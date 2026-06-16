@@ -4,7 +4,7 @@
 **Reviewer:** AI
 **Date:** 2026-06-16
 **Branch:** feature/P2-002-unit-arithmetic
-**Iteration:** 5 (post-improve × 4)
+**Iteration:** 6
 
 ## Verdict: FAIL
 
@@ -12,26 +12,25 @@
 
 | # | Severity | Category | File | Line | Finding | Recommendation |
 |---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Correctness | `src/Calc.Core/Units/UnitArithmetic.cs` | 45, 61 | Double-space in mismatch messages for compound or higher-power dimensions. `DimensionCategory` returns `""` for any dimension that is not a simple single-base unit at exponent +1 (e.g. `m/s`, `m^2`, `m/s^2`). The format strings on lines 45 and 61 then produce `"cannot add  [L/T] and length [L]"` — two spaces between the verb and the bracket summary. Confirmed live: `calc -e "1 m/s + 3 m"` → `cannot add  [L/T] and length [L]` and `calc -e "(5 m^2) + 3 s"` → `cannot add  [L^2] and time [T]`. These are user-visible error messages with a formatting defect. | Change the format strings to trim or conditionally include the category: e.g. use a helper `string Cat(UnitDimension d) { var c = DimensionCategory(d); return c.Length > 0 ? c + " " : ""; }` so the bracket summary immediately follows the verb when no category name applies: `$"cannot {verb} {Cat(l)}{leftSummary} and {Cat(r)}{rightSummary}"`. Both call-sites (line 45 and 61) need the same fix. |
-| 2 | Medium | Test Quality | `tests/Calc.Core.Tests/Units/UnitArithmeticTests.cs` | — | No test asserts the message content for a mismatch involving a compound or higher-power dimension (e.g. `m/s + m`, `m^2 + s`). The double-space defect in finding #1 is therefore not caught by the test suite. All existing mismatch message tests only exercise simple single-base units (`m` → `[L]`, `s` → `[T]`), where `DimensionCategory` returns a non-empty string and no double-space occurs. | Add a theory or fact that asserts the mismatch message for a compound-dimension operand does NOT contain a double space and does include the correct bracket summary; e.g. assert `!ex.Message.Contains("  ")` (no double space) for a `m/s + m` case. |
+| 1 | High | Correctness | `src/Calc.Core/Evaluation/Evaluator.cs` | 660-671 | Boolean operands in additive (`+`/`-`) expressions where the other operand carries a unit surface the wrong error kind. `true + 5 m` raises `ErrorKind.UnitMismatch` ("cannot add length [L] and dimensionless [1]") instead of `ErrorKind.Type` ("arithmetic operands must be numbers, not booleans"). This occurs because `CombineAdditive(null, Meter)` throws `UnitMismatch` before `IntegerOrDecimalArithmetic` / `ToDecimalOperand` can raise the type error. The string-type guard placed earlier (lines 567-575) works correctly for strings but was not extended to booleans. The same bug affects `false - 5 m`, `5 m + true`, and `5 m - false`. Other operators (`*`, `/`, `^`) are unaffected because their code paths call `ToDecimalOperand` or `CombineMultiplicative` (which doesn't throw for dimensionless×unit) before the unit check that throws. | Add a boolean type guard before `CombineAdditive`, mirroring the existing string guard: `if (left is BooleanValue or right is BooleanValue) { ToDecimalOperand(left/right, span); }` |
+| 2 | Low | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | — | No evaluator-level test for the "unit-bearing exponent" path (`2 ^ (3 m)`). The `UnitArithmetic.Power_UnitExponent_RaisesUnitMismatch` test covers the helper in isolation, but no evaluator test verifies that the wiring from `EvaluateBinary` → `CombinePower` → error raises correctly end-to-end for this specific expression. Task behavior: "Given a unit-bearing exponent (`2 ^ (3 m)`), raises a `CalcError`." | Add `Eval_UnitBearingExponent_RaisesUnitMismatch` to `EvaluatorTests.cs` asserting `ErrorKind.UnitMismatch` for `"2 ^ (3 m)"`. |
+| 3 | Low | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | 1259-1265 | `Cli_IncompatibleUnits_WritesStderrExit3` asserts only `Contains("Error[unit-mismatch]")` and empty stdout. It does not assert: (a) the operator column in the error (`at col 5`), (b) the presence of `[L]` and `[T]` dimension summaries, or (c) the convert-first hint. The task YAML behavior explicitly requires "reporting left `[L]` and right `[T]` with the convert-first hint". These are verified by unit-level tests but not at the integration boundary. | Extend the assertion to also check `Assert.Contains("at col 5", result.Stderr)`, `Assert.Contains("[L]", result.Stderr)`, `Assert.Contains("[T]", result.Stderr)`, and `Assert.Contains("convert", result.Stderr)`. |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError` with `ErrorKind.UnitMismatch`, `SourceSpan`, and `Hint` on all mismatch paths. `[L]`/`[T]` dimension summaries present. `InvariantCulture` used for the fractional exponent value (iteration-4 fix confirmed present and tested). No bare exceptions for expected failures. |
-| Input Validation | PASS | Null dimensionless fast paths handled correctly. `null / unit` correctly produces `1/m` display name. NaN dominance short-circuits before unit checking. Boolean/string type errors raised correctly before arithmetic reaches the unit path. |
-| Naming | PASS | PascalCase types/members, camelCase locals, `_camelCase` private fields. No stuttering. XML doc comments on all public types, methods, and properties. |
-| Code Organization | PASS | All new code in `Calc.Core/Units` and `Calc.Core/Evaluation`. No I/O or console dependencies in `Calc.Core`. Module boundary respected. Dependency flow is one-way. |
-| Correctness | FAIL | The double-space in mismatch messages for compound/higher-power dimensions is a user-visible formatting defect (finding #1). All arithmetic behaviors from the task YAML produce correct numeric results and unit labels. Division scale fixup is correctly applied. |
-| Test Quality | FAIL | The compound-dimension mismatch message format defect is not covered by any test (finding #2). All 8 behaviors from the task YAML are otherwise covered by at least one test. |
+| Error Handling | FAIL | Finding #1: additive path raises wrong `ErrorKind` (UnitMismatch instead of Type) for boolean + unit-bearing operand. All other error paths use correct `CalcError` with `ErrorKind`, `SourceSpan`, and `Hint`. |
+| Input Validation | FAIL | Finding #1: boolean input is not validated before the unit check in the additive path; produces a misleading error message. |
+| Naming | PASS | PascalCase types/members, camelCase locals. All public members have XML doc comments. No stuttering. |
+| Code Organization | PASS | `Calc.Core` has no I/O dependencies. `UnitArithmetic` and `UnitNaming` are pure helpers in the right namespace. Dependency flow is correct. |
+| Correctness | FAIL | Finding #1: wrong error kind for boolean+unit additive. All other unit arithmetic paths (add-same-unit, mul, div, pow, dimensionless collapse, scale conversion) produce correct results. |
+| Test Quality | FAIL | Findings #2 and #3: missing evaluator-level test for unit-bearing exponent; integration test for unit-mismatch error is under-asserted. |
 
 ## Test Coverage
-- Coverage: 94.6% line (passes the 80% gate)
-- Total tests: 1368 (911 core, 144 golden, 234 integration, 70 REPL, 9 IO)
-- All tests pass
-- All 8 task behaviors are covered by at least one test
+- Coverage: 94.6% (exceeds 80% minimum)
+- Missing coverage: No material gaps in UnitArithmetic or UnitNaming. The `IsOnlyAngle` and `IsOnlyData` helpers are absent (angle/data units not yet in the seeded registry for this slice — acceptable for P2-002 scope). 
 
 ## Summary
 
-Both findings from iteration 4 (InvariantCulture formatting of the decimal exponent in `CombinePower`, and the companion regression test) are correctly fixed and confirmed. A new formatting defect was identified: `DimensionCategory` returns an empty string for compound or higher-power dimensions (e.g. `m/s`, `m^2`), and the format strings that embed its return value before the bracket summary produce a double space in the user-visible error message. No test exercises the mismatch message content for compound-dimension operands, so this defect was not previously detected. Fix is straightforward — eliminate the space when `DimensionCategory` returns empty — and a companion test should assert the message never contains a consecutive double space.
+The core unit arithmetic implementation is solid — dimension algebra, naming, golden tests, scale conversion, and dimensional collapse all work correctly. Three issues remain: a genuine correctness bug where boolean operands in additive expressions with a unit-bearing partner surface the wrong error kind (UnitMismatch instead of TypeError), and two under-specified tests (missing evaluator-level wiring test for unit-bearing exponent, and an integration test that doesn't assert the error detail required by the task behavior). The boolean/type ordering issue is the most impactful: it produces a misleading error message and violates the established error-classification contract.
