@@ -688,6 +688,15 @@ public class ParserTests
     }
 
     [Fact]
+    public void Parse_Or_IsLeftAssociative()
+    {
+        // "false || true || false" => (false || true) || false
+        var bin = Assert.IsType<BinaryOp>(Parse("false || true || false"));
+        Assert.Equal(BinaryOperator.Or, bin.Op);
+        Assert.Equal(BinaryOperator.Or, Assert.IsType<BinaryOp>(bin.Left).Op);
+    }
+
+    [Fact]
     public void Parse_Not_BindsTighterThanAnd()
     {
         // "!true && false" => (!true) && false
