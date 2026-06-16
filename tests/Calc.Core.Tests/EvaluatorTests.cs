@@ -1490,7 +1490,9 @@ public class EvaluatorTests
     public void Evaluate_UnitDefinition_DoesNotUpdateAns()
     {
         // 2+2 sets ans=4; the unit statement must not overwrite it.
-        Assert.Equal("4", Interpreter.Run("2 + 2; unit min2 = 60 s; ans"));
+        // The output is "4\n4": first from the expression, second from `ans`.
+        var output = Interpreter.Run("2 + 2; unit min2 = 60 s; ans");
+        Assert.Equal("4\n4", output);
     }
 
     [Fact]
