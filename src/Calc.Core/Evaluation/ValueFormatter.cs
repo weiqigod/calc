@@ -38,6 +38,7 @@ public static class ValueFormatter
         ScalarValue { IsFloat: true } s => FormatFloat(s.Value, precision),
         ScalarValue { IsFloat: false } s => FormatIntegerOriginScalar(s.Value, precision),
         BooleanValue b => b.Value ? "true" : "false",
+        Types.ComplexValue c => FormatComplex(c, precision),
         // FunctionValue is not printable: a bare function reference must raise an
         // arity error before reaching the formatter. This arm exists as a defensive
         // guard so a leak is an obvious programmer bug rather than a silent fall-through.
@@ -46,6 +47,33 @@ public static class ValueFormatter
             + "an arity error before reaching the formatter"),
         _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
     };
+
+    // Render a complex value as `a+bi` / `a-bi`. A zero imaginary part collapses
+    // to the real part alone (spec §12: `3+0i` prints `3`). Each component is
+    // rendered by the same real-number rules used elsewhere: an integral component
+    // prints bare, a fractional one with a decimal point. The imaginary sign is
+    // emitted explicitly, and the magnitude of the imaginary coefficient is what
+    // follows it (so `3-4i`, not `3+-4i`).
+    private static string FormatComplex(Types.ComplexValue c, int precision)
+    {
+        if (c.Imaginary == 0m)
+        {
+            return FormatRealComponent(c.Real, precision);
+        }
+
+        var real = FormatRealComponent(c.Real, precision);
+        var sign = c.Imaginary < 0m ? "-" : "+";
+        var imag = FormatRealComponent(Math.Abs(c.Imaginary), precision);
+        return $"{real}{sign}{imag}i";
+    }
+
+    // Render one real component of a complex value. Integral values print bare
+    // (3, 0, 150); non-integral values use the float renderer so they keep a
+    // decimal point. This mirrors how IntegerValue vs ScalarValue would render.
+    private static string FormatRealComponent(decimal value, int precision) =>
+        value == Math.Truncate(value)
+            ? FormatIntegerOriginScalar(value, precision)
+            : FormatFloat(value, precision);
 
     // Division results: fixed-point at `precision` significant digits with
     // redundant trailing zeros trimmed (2.50 -> "2.5"), but always keeping a
