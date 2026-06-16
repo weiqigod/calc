@@ -4,7 +4,7 @@ namespace Calc.Core.Units;
 
 /// <summary>
 /// Resolves unit names to <see cref="UnitDimension"/> and answers compatibility /
-/// conversion questions (engineering §2.3). Seeded with the minimal m/km/s/h set the
+/// conversion questions (engineering §2.3). Seeded with the minimal m/km/s/h/kg set the
 /// Phase-2 foundation needs; the full catalog and SI-prefix decomposition land in P2-006.
 /// Pure (no I/O) — lives in Calc.Core.
 /// </summary>
@@ -24,6 +24,11 @@ public sealed class UnitRegistry
             Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "s"));
         Seed("h", new(Length: 0, Mass: 0, Time: 1, Current: 0, Temperature: 0,
             Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 3600m, Offset: 0m, DisplayName: "h"));
+        // kg: SI base unit of mass (Scale 1 — the unprefixed mass base in this engine).
+        // The full mass family (g, mg, t, …) and SI-prefix decomposition land in P2-006;
+        // kg is seeded here because P2-003's observable (weight / height^2 → kg/m^2) needs it.
+        Seed("kg", new(Length: 0, Mass: 1, Time: 0, Current: 0, Temperature: 0,
+            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "kg"));
     }
 
     /// <summary>Resolves a unit name to its dimension, or <see langword="null"/> if unknown.</summary>

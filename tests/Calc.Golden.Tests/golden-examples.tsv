@@ -145,3 +145,8 @@ let missing = NaN; missing + 5	NaN	docs/golden/examples.md:233
 10 m / 2 m	5.0	docs/golden/examples.md:262
 5 m * 3	15 m	docs/golden/examples.md:263
 1 km + 500 m	1.5 km	docs/golden/examples.md:264
+let height = 1.8 m; height	1.8 m	docs/golden/examples.md:270
+let height = 1.8 m; let weight = 70 kg; weight / height^2	21.6049382716 kg/m^2	docs/golden/examples.md:271
+let f x = x * 2; f 5 m	10 m	docs/golden/examples.md:272
+let f x = x * 2; f (5 m)	10 m	docs/golden/examples.md:273
+sqrt 4 m	2 m	docs/golden/examples.md:274

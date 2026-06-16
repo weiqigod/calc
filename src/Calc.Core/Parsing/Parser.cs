@@ -267,12 +267,31 @@ public sealed class Parser
         }
     }
 
-    // Precedence climbing: parse a prefix (with application), then fold in any infix
-    // operator whose left binding power is at least minBp, recursing on its right
-    // binding power.
+    // Precedence climbing: parse a prefix (with application), then:
+    // 1. Check for a postfix unit attachment (bp 24) if the floor allows it and the
+    //    next token is an Identifier. This makes `f 5 m` parse as `(f 5) m` because
+    //    arguments are parsed at the Application floor (30), where 24 < 30 suppresses
+    //    the postfix; the outer call (minBp = 0) attaches the unit to the already-folded
+    //    application node.
+    // 2. Fold in any infix operator whose left binding power is at least minBp.
     private Expr ParseExpr(int minBp)
     {
         var left = ParseApplication();
+
+        // Postfix unit attachment (spec §5 level 3): only fires when
+        //   (a) the binding-power floor allows it (24 >= minBp), AND
+        //   (b) the next token is an Identifier.
+        // The registry check for unknown units is deliberately left inside ParseUnitAtom
+        // (unchanged), so `5 zorp` still raises ErrorKind.UnknownUnit at 'zorp'.
+        // The bare Identifier check (not registry-resolving) means `f x` (where x is
+        // not a unit) would also enter ParseUnitExpr and raise UnknownUnit — but that
+        // case never reaches here: ParseApplication has already consumed all argument
+        // identifiers before ParseExpr inspects the postfix position.
+        if (BindingPower.UnitAttachment >= minBp && Current.Kind == TokenKind.Identifier)
+        {
+            var unit = ParseUnitExpr();
+            left = new UnitAttachment(left, unit) { Span = SpanOf(left, unit) };
+        }
 
         while (PeekInfix() is { } infix && infix.L >= minBp)
         {
@@ -329,14 +348,23 @@ public sealed class Parser
     //       (`quadratic 1 -2 1 3` → the second arg is Negate(2)).
     // User-defined functions that need a negative first argument must parenthesise
     // it: `myabs (-7)` rather than `myabs -7`.
+    //
+    // Unit names (Identifiers that resolve to a known unit in the registry) are NOT
+    // treated as argument starters: they are postfix unit attachments handled in
+    // ParseExpr, not expressions passed as arguments. This is what makes `f 5 m`
+    // parse as `(f 5) m` — after consuming `5`, the loop sees `m` (a unit) and exits,
+    // leaving `m` for the ParseExpr postfix to attach to the accumulated application.
+    // A bare unit identifier (`f m` where `m` is meant as a unit) is not a valid
+    // argument form; use `f (1 m)` to pass a unit-bearing value.
     private bool CanStartArgument(Expr callee) => Current.Kind switch
     {
         TokenKind.Minus =>
             (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
             || callee is FunctionApplication,
+        TokenKind.Identifier => _units.Resolve(Current.Lexeme) is null,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
-            TokenKind.Identifier or TokenKind.LParen or
+            TokenKind.LParen or
             TokenKind.True or TokenKind.False or TokenKind.If or TokenKind.NaN or
             TokenKind.String,
     };
@@ -352,13 +380,13 @@ public sealed class Parser
                 // Integer tokens carry a boxed long (fits long) or a boxed decimal
                 // (oversized integer, hex, or binary that overflows long). Both render
                 // bare: long → integer value; decimal → integer-origin scalar.
-                Expr intLit = token.Value switch
+                // Unit attachment is handled as a postfix in ParseExpr, not here.
+                return token.Value switch
                 {
                     long l => new NumberLiteral(l, IsInteger: true) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
                 };
-                return TryAttachUnit(intLit);
 
             case TokenKind.Float:
                 Advance();
@@ -368,13 +396,13 @@ public sealed class Parser
                 // payload means the lexeme was syntactically valid but beyond decimal's
                 // range (e.g. 1e308): produce an overflow-flagged literal so the evaluator
                 // raises ErrorKind.Overflow (exit 3) rather than a hard parse error.
-                Expr floatLit = token.Value switch
+                // Unit attachment is handled as a postfix in ParseExpr, not here.
+                return token.Value switch
                 {
                     Lexing.ScalarOverflow => new NumberLiteral(decimal.Zero, IsInteger: false, IsFloat: true, IsOverflow: true) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
                     _ => throw new InvalidOperationException("float token without a numeric value"),
                 };
-                return TryAttachUnit(floatLit);
 
             case TokenKind.Minus:
                 var minusSpan = token.Span;
@@ -494,21 +522,6 @@ public sealed class Parser
         new(ErrorKind.ReservedWord, span,
             $"'{lexeme}' is a reserved keyword and cannot be used as an identifier",
             hint: $"'{lexeme}' is a keyword; choose a different name");
-
-    // A number atom may be followed by a postfix unit. We only enter unit parsing when
-    // the very next token is an Identifier (a unit name must lead a UnitExpr). This keeps
-    // `5 + 3` (Plus follows) and bare numbers (`5`, behavior 6) dimensionless, and never
-    // fires for function callees (numbers are not callable). bp 24 is realised positionally.
-    private Expr TryAttachUnit(Expr value)
-    {
-        if (Current.Kind != TokenKind.Identifier)
-        {
-            return value;  // dimensionless
-        }
-
-        var unit = ParseUnitExpr();
-        return new UnitAttachment(value, unit) { Span = SpanOf(value, unit) };
-    }
 
     // UnitExpr ← UnitAtom (('*' | '/') UnitAtom)*   (engineering §6.3)
     // The verbatim unit text is reconstructed from factors for the DisplayName

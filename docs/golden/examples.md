@@ -264,6 +264,16 @@ let missing = NaN; missing + 5   #=> NaN
 1 km + 500 m   #=> 1.5 km
 ```
 
+## Variables with units and application-vs-unit precedence (spec §6) — P2-003
+
+```calc
+let height = 1.8 m; height                                              #=> 1.8 m
+let height = 1.8 m; let weight = 70 kg; weight / height^2              #=> 21.6049382716 kg/m^2
+let f x = x * 2; f 5 m                                                  #=> 10 m
+let f x = x * 2; f (5 m)                                                #=> 10 m
+sqrt 4 m                                                                 #=> 2 m
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

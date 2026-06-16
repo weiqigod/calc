@@ -1,6 +1,8 @@
 id: P2-003
 title: "Variables with units and function-application-vs-unit precedence"
-status: backlog
+status: done
+completed_date: 2026-06-16
+verified_by: ai
 priority: 2
 created: 2026-06-16
 phase: "P2: Units and Conversion"

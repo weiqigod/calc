@@ -70,10 +70,11 @@ internal static class BindingPower
     /// <summary>
     /// Postfix unit attachment (<c>5 m</c>), spec §5 precedence level 3. Binds tighter
     /// than power (L=22) so <c>2 m^2</c> attaches the unit <c>m^2</c>, and looser than
-    /// function application (30) so <c>f 5 m</c> is <c>(f 5) m</c> (the
-    /// application-vs-unit disambiguation itself lands in P2-003; this constant fixes
-    /// the rung). In this slice unit attachment is realised as a postfix on a number
-    /// atom in ParsePrefix, so the constant is documentary + forward-looking.
+    /// function application (30) so <c>f 5 m</c> is <c>(f 5) m</c>. Realised as a
+    /// postfix operator in the <see cref="Parser.ParseExpr"/> precedence loop (P2-003):
+    /// when arguments are parsed at the Application floor (30), <c>24 &lt; 30</c>
+    /// suppresses the postfix, so a trailing unit attaches to the whole call expression
+    /// in the outer loop rather than to the last argument.
     /// </summary>
     public const int UnitAttachment = 24;
 
