@@ -785,8 +785,17 @@ public sealed class Evaluator
         if (node.Op is BinaryOperator.Add or BinaryOperator.Sub)
         {
             var isAdd = node.Op == BinaryOperator.Add;
-            var (addUnit, rightFactor) = Units.UnitArithmetic.CombineAdditive(
-                left.Unit, right.Unit, isAdd, node.OperatorSpan);
+
+            // Temperature rule (spec §6): absolute±difference→absolute, absolute−absolute→
+            // difference, absolute+absolute→error. Returns null when no absolute temperature
+            // is involved → fall through to the generic additive path (unchanged for all
+            // non-temperature units, deltaC, and K).
+            var tempAdd = Units.TemperatureRules.ApplyAdditive(
+                left.Unit, right.Unit, isAdd, node.OperatorSpan, _units);
+
+            var (addUnit, rightFactor) = tempAdd is { } t
+                ? (t.Unit, t.RightScaleFactor)
+                : Units.UnitArithmetic.CombineAdditive(left.Unit, right.Unit, isAdd, node.OperatorSpan);
 
             // When scales differ, pre-scale the right operand before the numeric add/sub.
             // Same-scale (rightFactor == 1) leaves the integer path untouched.
@@ -798,6 +807,11 @@ public sealed class Evaluator
         // Multiplication: unit check first, then numeric path.
         if (node.Op == BinaryOperator.Mul)
         {
+            // Temperature rule (spec §6): scaling an absolute temperature by a
+            // dimensionless value is meaningless → reject. Difference units and all
+            // other products fall through unchanged.
+            Units.TemperatureRules.RejectIfScalingAbsolute(left.Unit, right.Unit, node.OperatorSpan);
+
             var (mulUnit, mulFixup) = Units.UnitArithmetic.CombineMultiplicative(
                 left.Unit, right.Unit, sign: +1, node.OperatorSpan, _units);
 

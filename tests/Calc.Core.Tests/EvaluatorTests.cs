@@ -1268,6 +1268,204 @@ public class EvaluatorTests
         Assert.Equal(0m, value.Unit!.Value.Offset);
     }
 
+    // P2-009: temperature arithmetic rules (spec §6)
+
+    [Fact]
+    public void Eval_AbsolutePlusDifference_YieldsAbsolute()
+    {
+        var v = Evaluate("20 degC + 5 deltaC");
+        Assert.Equal("25 degC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_AbsoluteMinusAbsolute_YieldsDifference()
+    {
+        var v = Evaluate("25 degC - 20 degC");
+        Assert.Equal("5 deltaC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_DegFMinusDegF_YieldsDeltaF()
+    {
+        var v = Evaluate("100 degF - 32 degF");
+        Assert.Equal("deltaF", v.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Eval_AbsolutePlusAbsolute_ThrowsUnitMismatch()
+    {
+        var ex = Assert.Throws<CalcError>(() => Evaluate("20 degC + 20 degC"));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("absolute temperatures", ex.Message);
+    }
+
+    [Fact]
+    public void Eval_ScalingAbsolute_ThrowsUnitMismatch()
+    {
+        var ex = Assert.Throws<CalcError>(() => Evaluate("20 degC * 2"));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("scaling an absolute temperature", ex.Message);
+    }
+
+    [Fact]
+    public void Eval_ScalingAbsolute_Commutative_Throws()
+    {
+        Assert.Throws<CalcError>(() => Evaluate("2 * 20 degC"));
+    }
+
+    [Fact]
+    public void Eval_ScalingDifference_IsAllowed()
+    {
+        var v = Evaluate("5 deltaC * 2");
+        Assert.Equal("10 deltaC", ValueFormatter.Format(v));
+    }
+
+    // Regression: non-temperature and difference arithmetic untouched
+    [Fact]
+    public void Eval_DeltaCPlusDeltaC_StillWorks()
+    {
+        var v = Evaluate("5 deltaC + 3 deltaC");
+        Assert.Equal("8 deltaC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_KelvinPlusKelvin_StillWorks()
+    {
+        var v = Evaluate("5 K + 3 K");  // K has Offset 0 → generic path
+        Assert.Equal("8 K", ValueFormatter.Format(v));
+    }
+
+    // Delta conversion (already works; locks behaviour at the evaluator level)
+    [Fact]
+    public void Convert_DeltaCToDeltaF_Works()
+    {
+        Assert.Equal("9.0 deltaF", ValueFormatter.Format(Evaluate("5 deltaC => deltaF")));
+    }
+
+    [Fact]
+    public void Convert_DeltaCToKelvin_Works()
+    {
+        Assert.Equal("1.0 K", ValueFormatter.Format(Evaluate("1 deltaC => K")));
+    }
+
+    // ─── P2-009 improvement: all operand orderings and scale combinations ─────
+    // Covers numeric correctness for all 4 orderings and rejects cross-scale "absolute on right".
+
+    // Ordering 1: absolute + difference (absolute on left, same scale)
+    [Fact]
+    public void Eval_DegCPlusDeltaC_YieldsDegC_NumericCorrect()
+    {
+        var v = Evaluate("20 degC + 5 deltaC");
+        Assert.Equal("25 degC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_DegFPlusDeltaF_YieldsDegF_NumericCorrect()
+    {
+        var v = Evaluate("32 degF + 9 deltaF");
+        Assert.Equal("41 degF", ValueFormatter.Format(v));
+    }
+
+    // Ordering 2: absolute - difference (absolute on left, same scale)
+    [Fact]
+    public void Eval_DegCMinusDeltaC_YieldsDegC_NumericCorrect()
+    {
+        var v = Evaluate("25 degC - 5 deltaC");
+        Assert.Equal("20 degC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_DegFMinusDeltaF_YieldsDegF_NumericCorrect()
+    {
+        var v = Evaluate("41 degF - 9 deltaF");
+        Assert.Equal("32 degF", ValueFormatter.Format(v));
+    }
+
+    // Ordering 1 cross-scale: absolute + difference, different scales (well-defined, rescales right)
+    // 32 degF + 5 deltaC: rightFactor = deltaC.Scale/degF.Scale = 1/(5/9) = 9/5 = 1.8
+    // result = 32 + 5 * 1.8 = 32 + 9 = 41 degF
+    [Fact]
+    public void Eval_DegFPlusDeltaC_CrossScale_YieldsDegF_NumericCorrect()
+    {
+        var v = Evaluate("32 degF + 5 deltaC");
+        Assert.Equal("41 degF", ValueFormatter.Format(v));
+    }
+
+    // 20 degC + 9 deltaF: rightFactor = deltaF.Scale/degC.Scale = (5/9)/1 = 5/9
+    // result = 20 + 9*(5/9) = 20 + 5 = 25 degC
+    [Fact]
+    public void Eval_DegCPlusDeltaF_CrossScale_YieldsDegC_NumericCorrect()
+    {
+        var v = Evaluate("20 degC + 9 deltaF");
+        Assert.Equal("25 degC", ValueFormatter.Format(v));
+    }
+
+    // Ordering 3: difference + absolute (absolute on right, same scale)
+    // 5 deltaC + 20 degC = 25 degC (evaluator: left + right*1 = 5 + 20 = 25)
+    [Fact]
+    public void Eval_DeltaCPlusDegC_SameScale_YieldsDegC_NumericCorrect()
+    {
+        var v = Evaluate("5 deltaC + 20 degC");
+        Assert.Equal("25 degC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_DeltaFPlusDegF_SameScale_YieldsDegF_NumericCorrect()
+    {
+        var v = Evaluate("9 deltaF + 32 degF");
+        Assert.Equal("41 degF", ValueFormatter.Format(v));
+    }
+
+    // Ordering 4: difference - absolute (absolute on right, same scale)
+    // 5 deltaC - 20 degC = -15 degC (plan promised this test; same scale, does not crash)
+    [Fact]
+    public void Eval_DifferenceMinusAbsolute_SameScale_DeltaCMinusDegC_YieldsDegC()
+    {
+        var v = Evaluate("5 deltaC - 20 degC");
+        Assert.Equal("degC", v.Unit!.Value.DisplayName);
+        Assert.Equal("-15", ValueFormatter.Format(v with { Unit = null })); // magnitude check
+    }
+
+    [Fact]
+    public void Eval_DifferenceMinusAbsolute_SameScale_DeltaFMinusDegF_YieldsDegF()
+    {
+        var v = Evaluate("9 deltaF - 32 degF");
+        Assert.Equal("degF", v.Unit!.Value.DisplayName);
+    }
+
+    // Ordering 3 & 4 cross-scale: difference ± absolute where scales differ → UnitMismatch
+    [Fact]
+    public void Eval_DeltaFPlusDegC_CrossScale_ThrowsUnitMismatch()
+    {
+        var ex = Assert.Throws<CalcError>(() => Evaluate("5 deltaF + 20 degC"));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("cannot mix temperature scales", ex.Message);
+    }
+
+    [Fact]
+    public void Eval_DeltaCPlusDegF_CrossScale_ThrowsUnitMismatch()
+    {
+        var ex = Assert.Throws<CalcError>(() => Evaluate("5 deltaC + 20 degF"));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("cannot mix temperature scales", ex.Message);
+    }
+
+    [Fact]
+    public void Eval_DeltaFMinusDegC_CrossScale_ThrowsUnitMismatch()
+    {
+        var ex = Assert.Throws<CalcError>(() => Evaluate("5 deltaF - 20 degC"));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("cannot mix temperature scales", ex.Message);
+    }
+
+    [Fact]
+    public void Eval_DeltaCMinusDegF_CrossScale_ThrowsUnitMismatch()
+    {
+        var ex = Assert.Throws<CalcError>(() => Evaluate("5 deltaC - 20 degF"));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("cannot mix temperature scales", ex.Message);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

@@ -324,6 +324,20 @@ toFahrenheit(300 K)   #=> 80.33 degF
 toFahrenheit(20 degC) #=> 68 degF
 ```
 
+## Temperature differences and arithmetic (spec §6) — P2-009
+
+The spec's `#` comments round for readability; `=>` results render with IsFloat
+formatting (trailing `.0` for whole numbers), matching the conversion contract.
+
+```calc
+5 deltaC => deltaF    #=> 9.0 deltaF
+10 deltaF => deltaC   #=> 5.55555555556 deltaC
+1 deltaC => K         #=> 1.0 K
+20 degC + 5 deltaC    #=> 25 degC
+25 degC - 20 degC     #=> 5 deltaC
+5 deltaC * 2          #=> 10 deltaC
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
