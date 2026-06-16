@@ -83,6 +83,39 @@ public class ValueFormatterTests
         Assert.Equal(expected, ValueFormatter.Format(value));
     }
 
+    // P1-016: scientific notation for large magnitudes (spec §10 `auto` mode).
+    // The formatter switches to scientific when magnitude > precision (default 12),
+    // i.e. when the value has more than 12 integer digits.
+
+    [Theory]
+    // Integer-overflow-origin scalars (IsFloat: false) at magnitude > precision.
+    [InlineData("9223372036854775808", "9.22337e18")] // long.MaxValue + 1 (observable)
+    [InlineData("10000000000000", "1e13")]             // magnitude 13 (boundary: switches at 13 digits)
+    [InlineData("12345678901234567", "1.23457e16")]    // mantissa rounds to 6 sig figs
+    public void Format_LargeIntegerOriginScalar_UsesScientific(string input, string expected)
+    {
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: false);
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
+
+    [Theory]
+    // IsFloat: true (division-origin) scalars switch on the same threshold.
+    [InlineData("10000000000000", "1e13")]
+    public void Format_LargeFloatScalar_UsesScientific(string input, string expected)
+    {
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: true);
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
+
+    [Theory]
+    // Below the threshold must stay fixed-point (regression guard for the locked goldens).
+    [InlineData("1000000000000")] // magnitude 12 → fixed-point, NOT scientific
+    public void Format_AtThreshold_StaysFixedPoint(string input)
+    {
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: false);
+        Assert.DoesNotContain("e", ValueFormatter.Format(value));
+    }
+
     // Characterization tests for the interim (P1-001) fixed-point-only formatter.
     // The spec "auto" notation switches to scientific for magnitudes > 10^precision
     // or < 10^-4 (calc-unified-spec.md §1097). The P1-001 formatter uses fixed-point
