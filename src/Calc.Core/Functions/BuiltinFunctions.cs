@@ -48,6 +48,10 @@ public static class BuiltinFunctions
             ["gcd"] = Binary("gcd", Gcd),
             ["lcm"] = Binary("lcm", Lcm),
             ["rem"] = Binary("rem", Rem),
+            // P1-012: combinatorics — non-negative integer domain, decimal-range overflow
+            ["factorial"] = Unary("factorial", Factorial),
+            ["nCr"] = Binary("nCr", Ncr),
+            ["nPr"] = Binary("nPr", Npr),
         };
 
     /// <summary>The names of all built-in functions (for did-you-mean and tests).</summary>
@@ -457,6 +461,142 @@ public static class BuiltinFunctions
             ? new IntegerValue((long)r)
             : new ScalarValue(r, IsFloat: false);
     }
+
+    // -------------------------------------------------------------------------
+    // P1-012: combinatorics — factorial / nCr / nPr
+    // Inputs are non-negative integers (Domain otherwise). Results are computed
+    // exactly on decimal; a value exceeding decimal range raises Overflow. A
+    // result exceeding long but within decimal promotes to an integer-origin
+    // ScalarValue (the P1-016 promotion path), printed bare / scientific.
+    // -------------------------------------------------------------------------
+
+    /// <summary>n! — the product 1·2·…·n. Domain: non-negative integers
+    /// (spec §8). <c>factorial 0</c> = 1. Overflows decimal at 28! → Overflow.</summary>
+    private static CalcValue Factorial(CalcValue arg, SourceSpan span)
+    {
+        var n = ToNonNegativeInteger(arg, span, "factorial");
+        try
+        {
+            decimal result = 1m;
+            for (long k = 2; k <= n; k++)
+            {
+                result = checked(result * k);
+            }
+
+            return FromCountingResult(result);
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(ErrorKind.Overflow, span,
+                "factorial result is too large to represent",
+                hint: "the largest representable factorial is 27!");
+        }
+    }
+
+    /// <summary>nPr — permutations: n·(n-1)·…·(n-r+1). Domain: non-negative
+    /// integers; r &gt; n yields 0 (no permutations) per spec convention.</summary>
+    private static CalcValue Npr(CalcValue nArg, CalcValue rArg, SourceSpan span)
+    {
+        var n = ToNonNegativeInteger(nArg, span, "nPr");
+        var r = ToNonNegativeInteger(rArg, span, "nPr");
+        if (r > n)
+        {
+            return new IntegerValue(0);
+        }
+
+        try
+        {
+            decimal result = 1m;
+            for (long i = 0; i < r; i++)
+            {
+                result = checked(result * (n - i));
+            }
+
+            return FromCountingResult(result);
+        }
+        catch (OverflowException)
+        {
+            throw OverflowFor("nPr", span);
+        }
+    }
+
+    /// <summary>nCr — combinations (n choose r). Domain: non-negative integers;
+    /// r &gt; n yields 0. Computed by the incremental binomial identity so the
+    /// running value is integral at every step and overflow is deferred.</summary>
+    private static CalcValue Ncr(CalcValue nArg, CalcValue rArg, SourceSpan span)
+    {
+        var n = ToNonNegativeInteger(nArg, span, "nCr");
+        var r = ToNonNegativeInteger(rArg, span, "nCr");
+        if (r > n)
+        {
+            return new IntegerValue(0);
+        }
+
+        // Symmetry: C(n, r) == C(n, n-r); pick the smaller r to shrink the loop.
+        var k = Math.Min(r, n - r);
+        try
+        {
+            decimal result = 1m;
+            for (long i = 1; i <= k; i++)
+            {
+                // result *= (n - k + i); result /= i  — exact at each step.
+                result = checked(result * (n - k + i)) / i;
+            }
+
+            return FromCountingResult(result);
+        }
+        catch (OverflowException)
+        {
+            throw OverflowFor("nCr", span);
+        }
+    }
+
+    // Coerce an argument to a non-negative long for combinatorics functions.
+    // Accepts an IntegerValue or an exactly-integral ScalarValue. A fractional
+    // value, a negative value, or a value outside long range raises Domain, with
+    // the spec's wording ('<name>' requires a non-negative integer, got <v>).
+    private static long ToNonNegativeInteger(CalcValue value, SourceSpan span, string name)
+    {
+        var d = ToDecimal(value, span);   // raises Type for non-numeric (e.g. boolean)
+        if (d != Math.Truncate(d))
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"'{name}' requires an integer, got {Render(d)}");
+        }
+
+        if (d < 0m)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"'{name}' requires a non-negative integer, got {Render(d)}");
+        }
+
+        if (d > long.MaxValue)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"'{name}' argument is too large",
+                hint: "the argument exceeds the 64-bit integer range");
+        }
+
+        return (long)d;
+    }
+
+    // A non-negative counting result: fits long → exact IntegerValue; otherwise
+    // (within decimal range but over long) → integer-origin ScalarValue, which the
+    // formatter prints bare / in scientific notation (P1-016 promotion path).
+    private static CalcValue FromCountingResult(decimal result) =>
+        result <= long.MaxValue
+            ? new IntegerValue((long)result)
+            : new ScalarValue(result, IsFloat: false);
+
+    // Render a decimal argument for an error message, invariantly and without a
+    // spurious ".0" for whole numbers (so factorial -1 reports "-1", not "-1.0").
+    private static string Render(decimal d) =>
+        d == Math.Truncate(d) && d >= long.MinValue && d <= long.MaxValue
+            ? ((long)d).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : d.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static CalcError OverflowFor(string name, SourceSpan span) =>
+        new(ErrorKind.Overflow, span, $"{name} result is too large to represent");
 
     // -------------------------------------------------------------------------
     // Shared helpers
