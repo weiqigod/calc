@@ -282,6 +282,20 @@ sqrt 4 m                                                                 #=> 2 m
 1 km => m      #=> 1000.0 m
 ```
 
+## Mixed-unit arithmetic & comparisons (spec §6, §12) — P2-005
+
+Exact evaluator output is locked here; the spec's `#` comments show rounded
+illustrations (`36.8110 ft`, `441.732 inch`) but the decimal engine produces
+the values below.
+
+```calc
+10 m + 4 ft                  #=> 11.2192 m
+4 ft + 10 m                  #=> 36.8083989501 ft
+(4 ft + 10 m) => inch        #=> 441.700787402 inch
+25 m - 4 ft                  #=> 23.7808 m
+30 cm < 0.5 m                #=> true
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

@@ -1353,6 +1353,41 @@ public class CliTests
         Assert.Contains("=>", result.Stdout);
     }
 
+    // P2-005: mixed-unit arithmetic and unit-aware comparisons.
+
+    [Theory]
+    [InlineData("10 m + 4 ft", "11.2192 m")]
+    [InlineData("4 ft + 10 m", "36.8083989501 ft")]
+    [InlineData("25 m - 4 ft", "23.7808 m")]
+    [InlineData("(4 ft + 10 m) => inch", "441.700787402 inch")]
+    public void Cli_MixedUnitArithmetic_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Theory]
+    [InlineData("30 cm < 0.5 m", "true")]
+    [InlineData("100 cm > 0.5 m", "true")]
+    public void Cli_UnitComparison_PrintsBooleanExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_IncompatibleComparison_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "5 m < 3 s");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {
