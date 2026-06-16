@@ -290,6 +290,7 @@ public sealed class Evaluator
         // Offset 0, so this is a no-op for them and preserves backward compatibility.
         if (unitExpr.Factors is [{ Exponent: 1 } only])
         {
+            // ! justified: the parser already validated all unit names (same as below).
             var resolved = _units.Resolve(only.Name)!.Value;
             return resolved with { DisplayName = unitExpr.DisplayName };
         }
