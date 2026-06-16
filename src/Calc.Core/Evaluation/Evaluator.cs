@@ -658,18 +658,18 @@ public sealed class Evaluator
     // for this slice and raise ErrorKind.Domain.
     private static CalcValue ComplexArithmetic(
         ComplexValue a, ComplexValue b, BinaryOperator op, SourceSpan operatorSpan) => op switch
-    {
-        BinaryOperator.Add => new ComplexValue(a.Real + b.Real, a.Imaginary + b.Imaginary),
-        BinaryOperator.Sub => new ComplexValue(a.Real - b.Real, a.Imaginary - b.Imaginary),
-        BinaryOperator.Mul => new ComplexValue(
-            a.Real * b.Real - a.Imaginary * b.Imaginary,
-            a.Real * b.Imaginary + a.Imaginary * b.Real),
-        BinaryOperator.Div => ComplexDivide(a, b, operatorSpan),
-        _ => throw new CalcError(
-            ErrorKind.Domain, operatorSpan,
-            $"operator '{OperatorText(op)}' is not defined on complex numbers",
-            hint: "complex numbers support + - * / in this release"),
-    };
+        {
+            BinaryOperator.Add => new ComplexValue(a.Real + b.Real, a.Imaginary + b.Imaginary),
+            BinaryOperator.Sub => new ComplexValue(a.Real - b.Real, a.Imaginary - b.Imaginary),
+            BinaryOperator.Mul => new ComplexValue(
+                a.Real * b.Real - a.Imaginary * b.Imaginary,
+                a.Real * b.Imaginary + a.Imaginary * b.Real),
+            BinaryOperator.Div => ComplexDivide(a, b, operatorSpan),
+            _ => throw new CalcError(
+                ErrorKind.Domain, operatorSpan,
+                $"operator '{OperatorText(op)}' is not defined on complex numbers",
+                hint: "complex numbers support + - * / in this release"),
+        };
 
     // Complex division using the conjugate: (a · conj(b)) / |b|².
     // Raises ErrorKind.DivisionByZero when the denominator is 0+0i.
