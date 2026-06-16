@@ -109,6 +109,14 @@ public enum TokenKind
     /// <summary>A decrease in indentation that closes a block (multi-line body).</summary>
     Dedent,
 
+    /// <summary>
+    /// A complex-number literal: either a purely-imaginary suffix (<c>5i</c>)
+    /// or a combined real+imaginary form with no whitespace (<c>3+4i</c>, <c>3-4i</c>).
+    /// The token's <c>Value</c> is a boxed <c>(decimal Real, decimal Imaginary)</c>
+    /// value-tuple. See spec §12 and <see cref="Lexer"/> for the scanning rules.
+    /// </summary>
+    Complex,
+
     /// <summary>The synthetic marker for the end of input.</summary>
     Eof,
 }

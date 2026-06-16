@@ -498,4 +498,53 @@ public class LexerTests
         Assert.Equal(TokenKind.Integer, tokens[0].Kind);
         Assert.IsType<decimal>(tokens[0].Value);
     }
+
+    // P1-014: complex number literals
+
+    [Theory]
+    [InlineData("5i", 0, 5)]
+    [InlineData("3+4i", 3, 4)]
+    [InlineData("3-4i", 3, -4)]
+    [InlineData("1.5e2+3i", 150, 3)]
+    [InlineData("1+3e2i", 1, 300)]
+    [InlineData("0i", 0, 0)]
+    public void Tokenize_ComplexLiteral_ProducesComplexToken(string src, double re, double im)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(TokenKind.Complex, tokens[0].Kind);
+        var (real, imag) = ((decimal, decimal))tokens[0].Value!;
+        Assert.Equal((decimal)re, real);
+        Assert.Equal((decimal)im, imag);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_SpacedComplex_LexesAsTermPlusImaginary()
+    {
+        // "3 + 4i" must NOT be a single complex token: Integer(3), Plus, then Complex(0,4).
+        var tokens = new Lexer("3 + 4i").Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(TokenKind.Plus, tokens[1].Kind);
+        Assert.Equal(TokenKind.Complex, tokens[2].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_IdentifierAfterDigit_NotMistakenForImaginary()
+    {
+        // "3in" is Integer(3) then identifier "in", never Complex.
+        var tokens = new Lexer("3in").Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[1].Kind);
+        Assert.Equal("in", tokens[1].Lexeme);
+    }
+
+    [Fact]
+    public void Tokenize_ComplexNoI_LexesAsIntegerPlusOperator()
+    {
+        // "3+4" has no trailing 'i' — should not be a complex token.
+        var tokens = new Lexer("3+4").Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(TokenKind.Plus, tokens[1].Kind);
+        Assert.Equal(TokenKind.Integer, tokens[2].Kind);
+    }
 }

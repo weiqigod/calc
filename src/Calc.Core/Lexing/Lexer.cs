@@ -111,6 +111,21 @@ public sealed class Lexer
                 var lexeme = _source[start..i];
                 var span = new SourceSpan(line, startColumn, lexeme.Length);
 
+                // Probe for a complex suffix BEFORE emitting a plain number token.
+                // This handles:
+                //   NUMBERi            → Complex(0, NUMBER)    e.g. 5i, 3e2i
+                //   NUMBER[+-]NUMBERi  → Complex(±real, ±imag) e.g. 3+4i, 3-4i (no spaces)
+                // If the probe fails it returns null and we fall through to the plain
+                // number path (token index i is unchanged).
+                var complexToken = TryScanComplexSuffix(
+                    ref i, ref column, line, startColumn,
+                    lexeme, hasFraction || hasExponent);
+                if (complexToken is { } ct)
+                {
+                    tokens.Add(ct);
+                    continue;
+                }
+
                 // A literal is FLOAT-valued only when its decimal value is not a whole
                 // number representable as a long. Both '.' and 'e' forms are routed
                 // through the same value-based decision so 1.5e2 → 150 (Integer) and
@@ -339,6 +354,140 @@ public sealed class Lexer
 
         return i;
     }
+
+    // Probe for a complex-number suffix starting at position i (immediately after the
+    // real part has been scanned). Two forms are recognised:
+    //
+    //   1. Purely imaginary (NUMBERi): _source[i] == 'i' and the char after 'i' is
+    //      not an identifier-continuation character (letter/digit/_). Examples:
+    //        5i → Complex(0, 5)    3e2i → Complex(0, 300)
+    //
+    //   2. Full complex (NUMBER[+-]NUMBERi): _source[i] is '+' or '-' AND the next
+    //      character immediately starts a digit (no whitespace allowed between the
+    //      real part and the sign). We scan the imaginary number and require a
+    //      trailing 'i' not followed by an identifier char. Examples:
+    //        3+4i  → Complex(3,  4)   3-4i   → Complex(3, -4)
+    //        1.5e2+3i → Complex(150, 3)    1+3e2i → Complex(1, 300)
+    //      On any failure (no digit after sign, no trailing 'i', etc.), no characters
+    //      are consumed and null is returned.
+    //
+    // When the probe succeeds, i and column are advanced past the consumed suffix.
+    // When it fails, i and column are left unchanged.
+    private Token? TryScanComplexSuffix(
+        ref int i, ref int column, int line, int startColumn,
+        string realLexeme, bool couldBeFloat)
+    {
+        if (!decimal.TryParse(
+                realLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var realValue))
+        {
+            // The real part couldn't be parsed — should not happen in practice since
+            // MakeNumberToken would also throw, but guard defensively.
+            return null;
+        }
+
+        // Form 1: purely imaginary (NUMBERi) — e.g. 5i, 3e2i, 0i.
+        // The 'i' must not be followed by an identifier-continuation char (letter/digit/_).
+        if (i < _source.Length && _source[i] == 'i')
+        {
+            var afterI = i + 1;
+            if (afterI >= _source.Length || !IsIdentifierContinuation(_source[afterI]))
+            {
+                var span = new SourceSpan(line, startColumn, realLexeme.Length + 1);
+                column++;
+                i++;
+                return new Token(TokenKind.Complex, realLexeme + "i", span,
+                    (decimal.Zero, realValue));
+            }
+        }
+
+        // Form 2: full complex (NUMBER[+-]NUMBERi) — no whitespace before sign.
+        if (i < _source.Length && (_source[i] == '+' || _source[i] == '-'))
+        {
+            var sign = _source[i] == '+' ? 1m : -1m;
+            var savedI = i;
+            var savedColumn = column;
+
+            i++; column++; // consume the sign
+
+            // The character immediately after the sign must start a digit run.
+            if (i >= _source.Length || !char.IsAsciiDigit(_source[i]))
+            {
+                i = savedI; column = savedColumn; // backtrack
+                return null;
+            }
+
+            // Scan the imaginary number: digits, optional fraction, optional exponent.
+            var imagStart = i;
+            while (i < _source.Length && char.IsAsciiDigit(_source[i]))
+            {
+                i++; column++;
+            }
+
+            var imagHasFraction = i < _source.Length && _source[i] == '.'
+                && i + 1 < _source.Length && char.IsAsciiDigit(_source[i + 1]);
+            if (imagHasFraction)
+            {
+                i++; column++; // consume '.'
+                while (i < _source.Length && char.IsAsciiDigit(_source[i]))
+                {
+                    i++; column++;
+                }
+            }
+
+            if (i < _source.Length && (_source[i] == 'e' || _source[i] == 'E'))
+            {
+                var imagSpan = new SourceSpan(line, startColumn, i - imagStart + 1);
+                try
+                {
+                    ScanExponent(ref i, ref column, line, startColumn, imagSpan);
+                }
+                catch
+                {
+                    i = savedI; column = savedColumn; // backtrack the whole complex attempt
+                    return null;
+                }
+            }
+
+            var imagLexeme = _source[imagStart..i];
+
+            // Require trailing 'i' not followed by an identifier char.
+            if (i >= _source.Length || _source[i] != 'i')
+            {
+                i = savedI; column = savedColumn; // backtrack
+                return null;
+            }
+
+            var afterI = i + 1;
+            if (afterI < _source.Length && IsIdentifierContinuation(_source[afterI]))
+            {
+                i = savedI; column = savedColumn; // backtrack — e.g. "3+4in" should not match
+                return null;
+            }
+
+            // Consume the 'i'.
+            i++; column++;
+
+            if (!decimal.TryParse(
+                    imagLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var imagAbs))
+            {
+                i = savedI; column = savedColumn; // backtrack
+                return null;
+            }
+
+            var fullLexeme = realLexeme + (sign > 0 ? "+" : "-") + imagLexeme + "i";
+            var fullSpan = new SourceSpan(line, startColumn, fullLexeme.Length);
+            return new Token(TokenKind.Complex, fullLexeme, fullSpan,
+                (realValue, sign * imagAbs));
+        }
+
+        return null;
+    }
+
+    // Returns true when ch can appear in the interior of an identifier (letter,
+    // digit, or underscore). Used to verify the 'i' suffix terminates cleanly
+    // so that '3in' is not misread as a complex literal followed by 'n'.
+    private static bool IsIdentifierContinuation(char ch) =>
+        char.IsAsciiLetterOrDigit(ch) || ch == '_';
 
     // Scan a 0x.. / 0b.. radix-prefixed integer starting at the '0'. Advances
     // i/column past the whole literal. Throws ErrorKind.Parse for a missing or
