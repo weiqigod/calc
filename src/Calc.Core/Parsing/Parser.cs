@@ -65,6 +65,9 @@ public sealed class Parser
     // The soft keyword string for the `unit` statement (lexes as Identifier).
     private const string UnitKeyword = "unit";
 
+    // The soft keyword string for the `withUnit` special form (lexes as Identifier).
+    private const string WithUnitKeyword = "withUnit";
+
     // A statement is a 'let' binding, a 'unit' definition, or a bare expression.
     private Expr ParseStatement()
     {
@@ -141,6 +144,18 @@ public sealed class Parser
         {
             Span = SpanOf(unitToken.Span, unitExpr),
         };
+    }
+
+    // withunit_expr = 'withUnit' unit_expr expr   (spec §2158, syntactically special)
+    // arg1 parses as a UnitExpr (same parser as the RHS of '=>'); arg2 parses as an
+    // ordinary value expression at the Application floor so a trailing infix operator
+    // is NOT swallowed into the value (mirrors function-argument binding).
+    private Expr ParseWithUnit()
+    {
+        var keyword = Advance(); // consume the 'withUnit' soft keyword
+        var unit = ParseUnitExpr();                        // resolves atoms → UnknownUnit on bad unit
+        var value = ParseExpr(BindingPower.Application);   // stops before any trailing infix operator
+        return new WithUnit(unit, value) { Span = SpanOf(keyword.Span, value) };
     }
 
     // Read a literal numeric coefficient after '='. Handles Integer and Float tokens.
@@ -597,6 +612,15 @@ public sealed class Parser
                 return inner;
 
             case TokenKind.Identifier:
+                // `withUnit` is a soft keyword (lexes as Identifier). In prefix
+                // position it introduces the unit-stamping special form: arg1 is a
+                // unit expression (resolved against the registry now → UnknownUnit on
+                // a bad unit), arg2 is an ordinary value expression. Spec §1663-1671.
+                if (token.Lexeme == WithUnitKeyword)
+                {
+                    return ParseWithUnit();
+                }
+
                 Advance();
                 return new Identifier(token.Lexeme) { Span = token.Span };
 
