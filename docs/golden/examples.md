@@ -296,6 +296,23 @@ the values below.
 30 cm < 0.5 m                #=> true
 ```
 
+## Built-in unit catalog & derived-unit naming (spec §6) — P2-006
+
+The spec's `#` comments round for readability (e.g. `96.5606 km/h`,
+`6.89476 bar`); the decimal engine renders 12 significant digits and
+division promotes to float. The exact engine output is locked below.
+
+```calc
+60 mph => km/h               #=> 96.56064 km/h
+1 kWh => J                   #=> 3600000.0 J
+1 gal => L                   #=> 3.785411784 L
+1 acre => hectare             #=> 0.40468564224 hectare
+1 MB => KB                   #=> 1024.0 KB
+180 deg => rad                #=> 3.14159265359 rad
+100 psi => bar                #=> 6.89475729317 bar
+1 kg * 1 m / 1 s^2           #=> 1.0 N
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
