@@ -214,6 +214,81 @@ public class BuiltinFunctionsTests
         Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
     }
 
+    // P1-011: multi-argument math builtins
+
+    [Theory]
+    [InlineData("hypot 3 4", "5")]
+    [InlineData("hypot 5 12", "13")]
+    [InlineData("atan2 1 1", "0.785398163397")]
+    [InlineData("atan2 0 1", "0")]
+    [InlineData("clamp 15 0 10", "10")]
+    [InlineData("clamp -3 0 10", "0")]
+    [InlineData("clamp 5 0 10", "5")]
+    [InlineData("lerp 0 100 0.25", "25")]
+    [InlineData("lerp 0 10 0.5", "5")]
+    [InlineData("gcd 12 8", "4")]
+    [InlineData("gcd 0 0", "0")]
+    [InlineData("lcm 4 6", "12")]
+    [InlineData("rem 7 3", "1")]
+    [InlineData("rem -7 3", "2")]
+    [InlineData("rem 7 -3", "1")]
+    [InlineData("rem -7 -3", "2")]
+    public void Run_MultiArgBuiltins_ProducesExpected(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
+
+    // Euclidean rem stays distinct from floored % (spec §5).
+    [Theory]
+    [InlineData("rem -7 3", "2")]   // % gives 2 here too, but…
+    [InlineData("rem 7 -3", "1")]   // …% gives -2; rem must be 1 (non-negative)
+    public void Run_Rem_IsEuclidean_NotFlooredModulo(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
+
+    [Fact]
+    public void Run_RemByZero_RaisesDivisionByZero()
+    {
+        var result = Interpreter.TryRun("rem 5 0");
+        Assert.Equal(ErrorKind.DivisionByZero, result.Error!.Kind);
+    }
+
+    [Fact]
+    public void Run_ClampInvalidBounds_RaisesDomain()
+    {
+        var result = Interpreter.TryRun("clamp 5 10 0");   // lo > hi
+        Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
+    }
+
+    [Theory]
+    [InlineData("gcd 4.5 6")]   // non-integer arg
+    [InlineData("lcm 4 6.5")]
+    public void Run_GcdLcm_NonInteger_RaisesDomain(string src)
+    {
+        var result = Interpreter.TryRun(src);
+        Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
+    }
+
+    // Arity: each fixed-arity builtin rejects the wrong count.
+    [Theory]
+    [InlineData("hypot 3")]        // binary, 1 arg
+    [InlineData("hypot 3 4 5")]    // binary, 3 args
+    [InlineData("clamp 1 2")]      // ternary, 2 args
+    [InlineData("clamp 1 2 3 4")]  // ternary, 4 args
+    [InlineData("rem 7")]          // binary, 1 arg
+    public void Run_WrongArity_RaisesArity(string src)
+    {
+        var result = Interpreter.TryRun(src);
+        Assert.Equal(ErrorKind.Arity, result.Error!.Kind);
+    }
+
+    // IsBuiltin recognises the new names.
+    [Fact]
+    public void IsBuiltin_NewMultiArgNames_ReturnsTrue()
+    {
+        foreach (var name in new[] { "atan2", "hypot", "clamp", "lerp", "gcd", "lcm", "rem" })
+        {
+            Assert.True(BuiltinFunctions.IsBuiltin(name), $"Expected '{name}' to be a builtin");
+        }
+    }
+
     [Fact]
     public void Run_Round_ZeroPlaces_SameOutputAsOneArg()
     {
@@ -346,5 +421,48 @@ public class BuiltinFunctionPropertyTests
         // Both should be integers; compare numerically.
         return decimal.Parse(oneArg, System.Globalization.CultureInfo.InvariantCulture)
             == decimal.Parse(twoArg, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // P1-011: property tests for mathematical invariants
+
+    // rem result is always in [0, |b|) — the Euclidean contract.
+    [Property]
+    public bool Rem_ResultIsNonNegativeAndBelowAbsDivisor(int aSmall, int bSmall)
+    {
+        if (bSmall == 0) return true;                     // divisor 0 is a separate error path
+        var a = aSmall % 1000;                            // keep magnitudes modest
+        var b = bSmall % 1000;
+        if (b == 0) return true;
+        var r = Interpreter.Run($"rem {a} {b}");
+        var rv = decimal.Parse(r, System.Globalization.CultureInfo.InvariantCulture);
+        return rv >= 0m && rv < Math.Abs((decimal)b);
+    }
+
+    // gcd divides both operands exactly (for non-both-zero inputs).
+    [Property]
+    public bool Gcd_DividesBothOperands(int a, int b)
+    {
+        if (a == 0 && b == 0) return true;                // gcd(0,0)=0, division undefined
+        if (a == int.MinValue || b == int.MinValue) return true; // abs overflow guard
+        var g = long.Parse(Interpreter.Run($"gcd {a} {b}"));
+        return g > 0 && a % g == 0 && b % g == 0;
+    }
+
+    // hypot is symmetric: hypot a b == hypot b a.
+    [Property]
+    public bool Hypot_IsSymmetric(byte a, byte b)
+    {
+        return Interpreter.Run($"hypot {a} {b}") == Interpreter.Run($"hypot {b} {a}");
+    }
+
+    // clamp is idempotent: clamp (clamp x lo hi) lo hi == clamp x lo hi.
+    [Property]
+    public bool Clamp_IsIdempotent(int x, byte loB, byte hiSpan)
+    {
+        var lo = (int)loB;
+        var hi = lo + (int)hiSpan;                        // guarantee lo <= hi
+        var once = Interpreter.Run($"clamp {x} {lo} {hi}");
+        var twice = Interpreter.Run($"clamp {once} {lo} {hi}");
+        return once == twice;
     }
 }
