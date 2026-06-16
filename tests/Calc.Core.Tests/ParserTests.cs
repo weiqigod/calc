@@ -789,6 +789,23 @@ public class ParserTests
         Assert.False(lit.IsOverflow, "in-range float literal must have IsOverflow: false");
     }
 
+    // P1-015: NaN literal parsing and reserved-word enforcement
+
+    [Fact]
+    public void Parse_NaN_ProducesNaNLiteral()
+    {
+        var program = ParseProgram("NaN");
+        var stmt = Assert.Single(program.Statements);
+        Assert.IsType<NaNLiteral>(stmt);
+    }
+
+    [Fact]
+    public void Parse_LetNaN_ThrowsReservedWord()
+    {
+        var error = Assert.Throws<CalcError>(() => ParseProgram("let NaN = 5"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);
