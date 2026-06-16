@@ -136,4 +136,11 @@ static string HelpText() =>
     interactively. `let` bindings and `ans` persist across lines; errors are printed
     and the session continues. Press Ctrl-D (EOF) to exit. Input history is saved to
     $XDG_STATE_HOME/calc/history.
+
+    Multiline input: when a line is incomplete — an unclosed '(', a 'let name … ='
+    header, an 'if … then …' without 'else', or a trailing operator — the prompt
+    changes to '....>' and reading continues. A trailing '\' forces the next line
+    even when the line is otherwise complete. Inside an indented function body, a
+    blank line submits the block; at any other '....>' prompt a blank line cancels
+    the input and returns to the main prompt. A multiline entry is one history item.
     """;
