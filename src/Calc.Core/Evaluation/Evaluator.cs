@@ -153,9 +153,10 @@ public sealed class Evaluator
         BinaryOp b => EvaluateBinary(b, env),
         IfExpr ife => EvaluateIf(ife, env),
         UnitAttachment ua => EvaluateUnitAttachment(ua, env),
+        UnitConversion uc => EvaluateUnitConversion(uc, env),
         // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
-        // AST node that must only appear as UnitAttachment.Unit and must never be
-        // evaluated independently.
+        // AST node that must only appear as UnitAttachment.Unit or UnitConversion.TargetUnit
+        // and must never be evaluated independently.
         UnitExpr => throw new InvalidOperationException(
             "UnitExpr is an internal AST node and must only appear as UnitAttachment.Unit; it must not be evaluated directly"),
         // A LetBinding reaching Evaluate directly is a programmer bug: bindings flow
@@ -180,6 +181,84 @@ public sealed class Evaluator
         var value = Evaluate(node.Value, env);
         var dimension = BuildUnitDimension(node.Unit);   // never null: parser already resolved every atom
         return value with { Unit = dimension };
+    }
+
+    // Convert a unit-bearing value to a compatible target unit (engineering §5.5, spec §6).
+    // Steps:
+    //   1. Evaluate the source value.
+    //   2. Guard non-numeric sources (boolean, string, complex, NaN) — raise ErrorKind.Type.
+    //   3. Require the source to carry a unit; a dimensionless source → UnitMismatch.
+    //   4. Build the target dimension from the parsed UnitExpr.
+    //   5. Require equal dimension vectors — raise UnitMismatch with
+    //      "cannot convert <src-category> to <tgt-category>" otherwise.
+    //   6. magnitude × (source.Scale / target.Scale); stamp the target DisplayName.
+    // Offset/temperature blocking (degC/degF) is deferred to P2-008; this slice handles
+    // only pure multiplicative conversions.
+    private CalcValue EvaluateUnitConversion(UnitConversion node, Environment env)
+    {
+        var value = Evaluate(node.Value, env);
+
+        // Guard non-numeric source types: boolean/string/complex/NaN left of '=>' is a
+        // type error, not a unit-mismatch (the user's intent with e.g. `true => m` is
+        // unclear, and ToDecimal would produce a programmer-bug InvalidOperationException).
+        if (value is BooleanValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.TargetUnit.Span,
+                "the left side of '=>' must be a number, not a boolean",
+                hint: "use a numeric expression with a unit, e.g. '10 ft => m'");
+        }
+
+        if (value is StringValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.TargetUnit.Span,
+                "the left side of '=>' must be a number, not a string",
+                hint: "strings are display-only and cannot be converted to units");
+        }
+
+        if (value is ComplexValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.TargetUnit.Span,
+                "the left side of '=>' must be a real number, not a complex number",
+                hint: "unit conversion is defined for real scalars only");
+        }
+
+        if (value is NaNValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.TargetUnit.Span,
+                "the left side of '=>' must be a number, not NaN",
+                hint: "NaN has no unit and cannot be converted");
+        }
+
+        var target = BuildUnitDimension(node.TargetUnit);
+
+        if (value.Unit is not { } source)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                node.TargetUnit.Span,
+                $"cannot convert dimensionless [1] to {UnitNaming.CategoryName(target)}",
+                hint: "the left side of '=>' must carry a unit to convert");
+        }
+
+        if (!_units.AreDimensionsCompatible(source, target))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                node.TargetUnit.Span,
+                $"cannot convert {UnitNaming.CategoryName(source)} to {UnitNaming.CategoryName(target)}",
+                hint: "convert only between units of the same dimension");
+        }
+
+        var magnitude = ToDecimal(value) * (source.Scale / target.Scale);
+        return new ScalarValue(magnitude, IsFloat: true) { Unit = target };
     }
 
     // Fold the factor list into one dimension vector. Each atom resolves through the
