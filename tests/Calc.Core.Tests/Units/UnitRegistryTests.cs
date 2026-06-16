@@ -179,19 +179,20 @@ public class UnitRegistryTests
     // ─── P2-006: catalog-seeded units ────────────────────────────────────────
 
     [Theory]
-    [InlineData("mph",  1, -1)]      // speed: L/T
-    [InlineData("N",    1,  1)]      // force: L*M (full vector checked elsewhere)
-    [InlineData("kWh",  2,  1)]      // energy: L^2*M
-    [InlineData("psi", -1,  1)]      // pressure: L^-1*M
-    [InlineData("acre", 2,  0)]      // area (L^2, M=0)
-    [InlineData("MB",   0,  0)]      // data (Length/Mass both 0)
-    [InlineData("rad",  0,  0)]      // angle (no conventional dimension)
-    public void Resolve_CatalogUnit_HasExpectedLengthMass(string name, int length, int mass)
+    [InlineData("mph",   1,  0, -1)]      // speed: L/T (Length=1, Mass=0, Time=-1)
+    [InlineData("N",     1,  1, -2)]      // force: L*M/T^2
+    [InlineData("kWh",   2,  1, -2)]      // energy: L^2*M/T^2
+    [InlineData("psi",  -1,  1, -2)]      // pressure: M/(L*T^2)
+    [InlineData("acre",  2,  0,  0)]      // area (L^2, M=0, T=0)
+    [InlineData("MB",    0,  0,  0)]      // data (Length/Mass/Time all 0)
+    [InlineData("rad",   0,  0,  0)]      // angle (no conventional L/M/T)
+    public void Resolve_CatalogUnit_HasExpectedLengthMassTime(string name, int length, int mass, int time)
     {
         var dim = new UnitRegistry().Resolve(name);
         Assert.NotNull(dim);
         Assert.Equal(length, dim!.Value.Length);
-        Assert.Equal(mass, dim.Value.Mass);
+        Assert.Equal(mass,   dim!.Value.Mass);
+        Assert.Equal(time,   dim!.Value.Time);
     }
 
     [Fact]
