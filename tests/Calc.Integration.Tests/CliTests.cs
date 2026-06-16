@@ -1630,4 +1630,38 @@ public class CliTests
         Assert.Equal(3, r.ExitCode);
         Assert.Contains("Error[unit-in-function-body]", r.Stderr);
     }
+
+    // ─── P2-007: SI prefix auto-application (integration) ─────────────────────
+
+    /// <summary>
+    /// Exercises the real binary for prefixed-unit conversions: a prefix on a base
+    /// unit (kN, µs), a prefix on a derived unit (nOhm), an exact catalog entry that
+    /// also has a prefix match (mL), and the exact-match-wins guard (min is the time
+    /// unit, not milli-inch).
+    /// </summary>
+    [Theory]
+    [InlineData("1 kN => N", "1000.0 N")]
+    [InlineData("10 µs => s", "0.00001 s")]
+    [InlineData("1 nOhm => Ohm", "0.000000001 Ohm")]
+    [InlineData("5 mL => L", "0.005 L")]
+    [InlineData("1 min => s", "60.0 s")]
+    public void Cli_SiPrefixConversion_PrintsResultExit0(string expression, string expected)
+    {
+        var result = RunCli("-e", expression);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    /// <summary>
+    /// An unparseable prefixed name (prefix splits, base unknown) exits 3 with the
+    /// UnknownUnit error — the prefix path adds capability, never hides errors.
+    /// </summary>
+    [Fact]
+    public void Cli_UnknownPrefixedUnit_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "5 kzorp => N");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unknown-unit]", result.Stderr);
+    }
 }

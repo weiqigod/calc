@@ -352,6 +352,21 @@ unit L2 = 0.001 m^3; 5 L2 => m^3          #=> 0.005 m^3
 unit inch2 = 2.54 cm; 10 inch2 => cm      #=> 25.4 cm
 ```
 
+## SI prefix auto-application (spec §6) — P2-007
+
+SI prefixes (k, m, µ, n, da, …) are resolved automatically when a prefixed name is
+not in the catalog directly. Exact catalog entries (min, km, mL, kg) always win over
+prefix-splitting so no collision occurs. Whole-number conversion results carry `.0`
+per the float-display contract (P2-004).
+
+```calc
+1 kN => N        #=> 1000.0 N
+10 µs => s       #=> 0.00001 s
+1 nOhm => Ohm    #=> 0.000000001 Ohm
+5 mL => L        #=> 0.005 L
+1 min => s       #=> 60.0 s
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
