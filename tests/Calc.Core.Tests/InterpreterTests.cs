@@ -54,10 +54,12 @@ public class InterpreterTests
     }
 
     [Fact]
-    public void Run_OversizedLiteral_RoundTripsToSameDigits()
+    public void Run_OversizedLiteral_PrintsScientificNotation()
     {
+        // P1-016: spec §10 `auto` switches to scientific for magnitudes > 12.
+        // 99999999999999999999999999 ≈ 1e26 (magnitude 26) → scientific "1e26".
         Assert.Equal(
-            "99999999999999999999999999",
+            "1e26",
             Interpreter.Run("99999999999999999999999999"));
     }
 

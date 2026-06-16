@@ -5,12 +5,27 @@ using Calc.Core.Errors;
 namespace Calc.Core.Lexing;
 
 /// <summary>
+/// Marker payload placed in a <see cref="Token"/> of kind <see cref="TokenKind.Float"/>
+/// when the source literal is syntactically valid but exceeds decimal's representable
+/// range (e.g. <c>1e308</c>). The evaluator inspects this marker and raises
+/// <see cref="ErrorKind.Overflow"/> rather than returning a value, producing exit 3.
+/// Malformed literals (missing exponent digits, illegal radix chars) are still rejected
+/// as <see cref="ErrorKind.Parse"/> before the range check is reached.
+/// </summary>
+internal readonly record struct ScalarOverflow;
+
+/// <summary>
 /// Turns source text into a flat list of <see cref="Token"/>s in a single pass.
 /// Whitespace is skipped; an unexpected character raises a <see cref="CalcError"/>
 /// of kind <see cref="ErrorKind.Parse"/> anchored at the offending column.
 /// </summary>
 public sealed class Lexer
 {
+    // Singleton payload placed in the Token.Value of an overflow-sentinel Float token.
+    // The parser checks for this exact reference type when building a NumberLiteral so
+    // an out-of-range literal becomes NumberLiteral { IsOverflow: true }.
+    internal static readonly object OverflowSentinel = new ScalarOverflow();
+
     private readonly string _source;
 
     /// <summary>Initializes a lexer over the given source text.</summary>
@@ -551,8 +566,14 @@ public sealed class Lexer
     // Build an Integer or Float token from a decimal/scientific lexeme. When
     // couldBeFloat is false the lexeme is a plain digit run (delegates to the
     // existing ParseInteger path). When true, parse the value and emit:
-    //   whole number within long range  → TokenKind.Integer, boxed long
-    //   otherwise                        → TokenKind.Float,   boxed decimal
+    //   whole number within long range    → TokenKind.Integer, boxed long
+    //   within decimal range (not whole)  → TokenKind.Float,   boxed decimal
+    //   beyond decimal range (e.g. 1e308) → TokenKind.Float,   OverflowSentinel
+    //
+    // A syntactically malformed float (e.g. "1e" — missing exponent digits) is
+    // rejected BEFORE reaching this method by ScanExponent, which throws
+    // ErrorKind.Parse. So a decimal.TryParse failure here is always a magnitude
+    // overflow (the lexeme is valid but too large), not a syntax error.
     private static Token MakeNumberToken(string lexeme, SourceSpan span, bool couldBeFloat)
     {
         if (!couldBeFloat)
@@ -562,7 +583,11 @@ public sealed class Lexer
 
         if (!decimal.TryParse(lexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
         {
-            throw new CalcError(ErrorKind.Parse, span, "number literal is out of range");
+            // Well-formed but beyond decimal's ≈7.9e28 range (e.g. 1e308). Emit a
+            // sentinel Float token so the evaluator raises ErrorKind.Overflow (exit 3)
+            // rather than a parse error (exit 2). The OverflowSentinel value signals the
+            // parser to produce a NumberLiteral { IsOverflow: true }.
+            return new Token(TokenKind.Float, lexeme, span, OverflowSentinel);
         }
 
         var isWhole = value == decimal.Truncate(value);

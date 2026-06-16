@@ -32,10 +32,22 @@ public class ValueFormatterTests
 
     [Theory]
     // IsFloat = false: oversized integer literals and integer-arithmetic overflow
-    // results — printed bare like integers (no ".0" appended).
-    [InlineData("99999999999999999999999999", "99999999999999999999999999")]
-    [InlineData("100000000000", "100000000000")]
+    // results below the scientific threshold (magnitude ≤ 12) — printed bare like integers
+    // (no ".0" appended). Values at magnitude > 12 switch to scientific (see P1-016 tests).
+    [InlineData("100000000000", "100000000000")]   // magnitude 11, below threshold → bare
     public void Format_IntegerOriginScalar_PrintsBare(string input, string expected)
+    {
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: false);
+
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
+
+    [Theory]
+    // IsFloat = false: values at magnitude > 12 switch to scientific (spec §10 `auto`).
+    // P1-016: the old test `99999999999999999999999999 → bare` is superseded by scientific.
+    [InlineData("99999999999999999999999999", "1e26")]   // ~1e26, magnitude 26 > 12 → scientific
+    public void Format_LargeIntegerOriginScalar_AboveMaxDecimalMagnitude_UsesScientific(
+        string input, string expected)
     {
         var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: false);
 
@@ -81,6 +93,39 @@ public class ValueFormatterTests
             decimal.Parse(re, CultureInfo.InvariantCulture),
             decimal.Parse(im, CultureInfo.InvariantCulture));
         Assert.Equal(expected, ValueFormatter.Format(value));
+    }
+
+    // P1-016: scientific notation for large magnitudes (spec §10 `auto` mode).
+    // The formatter switches to scientific when magnitude > precision (default 12),
+    // i.e. when the value has more than 12 integer digits.
+
+    [Theory]
+    // Integer-overflow-origin scalars (IsFloat: false) at magnitude > precision.
+    [InlineData("9223372036854775808", "9.22337e18")] // long.MaxValue + 1 (observable)
+    [InlineData("10000000000000", "1e13")]             // magnitude 13 (boundary: switches at 13 digits)
+    [InlineData("12345678901234567", "1.23457e16")]    // mantissa rounds to 6 sig figs
+    public void Format_LargeIntegerOriginScalar_UsesScientific(string input, string expected)
+    {
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: false);
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
+
+    [Theory]
+    // IsFloat: true (division-origin) scalars switch on the same threshold.
+    [InlineData("10000000000000", "1e13")]
+    public void Format_LargeFloatScalar_UsesScientific(string input, string expected)
+    {
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: true);
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
+
+    [Theory]
+    // Below the threshold must stay fixed-point (regression guard for the locked goldens).
+    [InlineData("1000000000000")] // magnitude 12 → fixed-point, NOT scientific
+    public void Format_AtThreshold_StaysFixedPoint(string input)
+    {
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: false);
+        Assert.DoesNotContain("e", ValueFormatter.Format(value));
     }
 
     // Characterization tests for the interim (P1-001) fixed-point-only formatter.

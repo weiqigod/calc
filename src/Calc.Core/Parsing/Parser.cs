@@ -319,10 +319,14 @@ public sealed class Parser
             case TokenKind.Float:
                 Advance();
 
-                // Float tokens always carry a boxed decimal and render with a
-                // decimal point (IsFloat: true), e.g. 3.7 and 1.23e-4.
+                // Float tokens normally carry a boxed decimal and render with a decimal
+                // point (IsFloat: true), e.g. 3.7 and 1.23e-4. An OverflowSentinel
+                // payload means the lexeme was syntactically valid but beyond decimal's
+                // range (e.g. 1e308): produce an overflow-flagged literal so the evaluator
+                // raises ErrorKind.Overflow (exit 3) rather than a hard parse error.
                 return token.Value switch
                 {
+                    Lexing.ScalarOverflow => new NumberLiteral(decimal.Zero, IsInteger: false, IsFloat: true, IsOverflow: true) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
                     _ => throw new InvalidOperationException("float token without a numeric value"),
                 };

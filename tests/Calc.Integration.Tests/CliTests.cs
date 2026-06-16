@@ -70,10 +70,13 @@ public class CliTests
     [Fact]
     public void Cli_OversizedLiteral_PrintsResultExit0()
     {
+        // 99999999999999999999999999 ≈ 1e26: stored as ScalarValue(IsFloat: false) because
+        // it exceeds long range. P1-016: spec §10 `auto` switches to scientific for
+        // magnitudes > 12, so this now prints "1e26", not the bare 26-digit number.
         var result = RunCli("-e", "99999999999999999999999999");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("99999999999999999999999999", result.Stdout.Trim());
+        Assert.Equal("1e26", result.Stdout.Trim());
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
@@ -841,6 +844,44 @@ public class CliTests
         var result = RunCli("-e", "(3+0i)");
         Assert.Equal(0, result.ExitCode);
         Assert.Equal("3", result.Stdout.Trim());
+    }
+
+    // P1-016: numeric edge cases (division-by-zero, overflow, promotion)
+
+    [Fact]
+    public void Cli_IntegerOverflow_PromotesToScientificFloat_Exit0()
+    {
+        var result = RunCli("-e", "9223372036854775807 + 1");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("9.22337e18", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_FloatOverflow_WritesOverflowErrorExit3()
+    {
+        var result = RunCli("-e", "1e308 * 10");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[overflow]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ZeroPowZero_PrintsOne_Exit0()
+    {
+        var result = RunCli("-e", "0 ^ 0");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("1", result.Stdout.Trim());
+    }
+
+    [Theory]
+    [InlineData("1 / 0")]
+    [InlineData("0 / 0")]
+    public void Cli_DivisionByZero_AlwaysErrorsExit3(string expr)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
     }
 
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(

@@ -164,7 +164,11 @@ capabilities:
       - id: P1-015
         status: backlog
       - id: P1-016
-        status: backlog
+        status: done
+        planned_date: 2026-06-16
+        completed_date: 2026-06-16
+        verified_by: ai
+        branch: feature/P1-016-numeric-edge-cases
       - id: P1-017
         status: backlog
 

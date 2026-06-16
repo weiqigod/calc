@@ -94,6 +94,13 @@ public sealed class Evaluator
     /// <returns>The computed value.</returns>
     public CalcValue Evaluate(Expr expr, Environment env) => expr switch
     {
+        // Out-of-decimal-range float literal (e.g. 1e308): raise Overflow before any
+        // arithmetic so the error anchors at the literal's span and exits 3.
+        NumberLiteral { IsOverflow: true } n => throw new CalcError(
+            ErrorKind.Overflow,
+            n.Span,
+            "result exceeds representable range",
+            hint: "the decimal engine caps magnitudes near 7.9e28"),
         NumberLiteral { IsInteger: true } n => new IntegerValue((long)n.Value),
         // IsFloat: true for decimal-point literals (3.7) → ScalarValue that renders with
         // a decimal point. IsFloat: false for oversized integer literals (no decimal
@@ -489,17 +496,18 @@ public sealed class Evaluator
         // Two integers stay integer-typed unless the result overflows long.
         if (left is IntegerValue li && right is IntegerValue ri)
         {
-            return IntegerArithmetic(li.Value, ri.Value, node.Op);
+            return IntegerArithmetic(li.Value, ri.Value, node.Op, node.OperatorSpan);
         }
 
         // Any scalar operand promotes both to decimal. Booleans raise a type error here.
-        return new ScalarValue(DecimalArithmetic(
+        return new ScalarValue(DecimalArithmeticChecked(
             ToDecimalOperand(left, node.OperatorSpan),
             ToDecimalOperand(right, node.OperatorSpan),
-            node.Op));
+            node.Op,
+            node.OperatorSpan));
     }
 
-    private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op)
+    private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op, SourceSpan operatorSpan)
     {
         try
         {
@@ -514,7 +522,31 @@ public sealed class Evaluator
         }
         catch (OverflowException)
         {
-            return new ScalarValue(DecimalArithmetic(left, right, op));
+            // Integer overflowed long range: promote to decimal scalar. Two long values
+            // can produce a product beyond decimal.MaxValue (≈7.9e28) — for example
+            // long.MinValue^2 ≈ 8.5e37 — so route through DecimalArithmeticChecked so
+            // that a subsequent decimal overflow is also surfaced as a user error.
+            return new ScalarValue(DecimalArithmeticChecked(left, right, op, operatorSpan));
+        }
+    }
+
+    // Decimal +, -, * with overflow detected and modelled as a user-facing error.
+    // Exceeding decimal's range (≈ 7.9e28) is calc's float-overflow point — there
+    // is no IEEE Inf in the decimal engine (spec §1494, §1529).
+    private static decimal DecimalArithmeticChecked(
+        decimal left, decimal right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        try
+        {
+            return DecimalArithmetic(left, right, op);
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                operatorSpan,
+                "result exceeds representable range",
+                hint: "the decimal engine caps magnitudes near 7.9e28");
         }
     }
 

@@ -763,6 +763,32 @@ public class ParserTests
         Assert.IsType<ComplexLiteral>(app.Argument);
     }
 
+    // P1-016: overflow-sentinel float literal → NumberLiteral.IsOverflow
+
+    [Fact]
+    public void Parse_OutOfRangeFloatLiteral_ProducesNumberLiteralWithIsOverflowTrue()
+    {
+        // The lexer emits a Float token carrying a ScalarOverflow sentinel for literals
+        // such as 1e308 that are syntactically valid but beyond decimal's ≈7.9e28 range.
+        // The parser must propagate this sentinel by setting IsOverflow: true on the
+        // resulting NumberLiteral so the evaluator can raise ErrorKind.Overflow (exit 3)
+        // rather than a parse error (exit 2).
+        var lit = Assert.IsType<NumberLiteral>(Parse("1e308"));
+
+        Assert.True(lit.IsOverflow, "parser must set IsOverflow: true for out-of-range float literals");
+        Assert.True(lit.IsFloat, "overflow literal is a float, not an integer");
+        Assert.False(lit.IsInteger, "overflow literal must not be tagged as an integer");
+    }
+
+    [Fact]
+    public void Parse_NormalFloatLiteral_HasIsOverflowFalse()
+    {
+        // Regression guard: a perfectly valid float literal must NOT have IsOverflow set.
+        var lit = Assert.IsType<NumberLiteral>(Parse("1.5e2"));
+
+        Assert.False(lit.IsOverflow, "in-range float literal must have IsOverflow: false");
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);

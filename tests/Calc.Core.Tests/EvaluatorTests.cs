@@ -40,6 +40,31 @@ public class EvaluatorTests
         Assert.Equal((decimal)long.MaxValue + 1m, value.Value);
     }
 
+    // P1-016: out-of-decimal-range float literals raise ErrorKind.Overflow (exit 3),
+    // not ErrorKind.Parse (exit 2). The lexer emits a sentinel token; the evaluator
+    // raises the overflow when the literal is actually evaluated.
+    [Theory]
+    [InlineData("1e308")]
+    [InlineData("1e308 * 10")]
+    [InlineData("-1e308")]
+    public void Eval_OutOfRangeFloatLiteral_ThrowsOverflow(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Overflow, error.Kind);
+    }
+
+    // P1-016: decimal arithmetic overflow raises ErrorKind.Overflow (spec §1529).
+    // decimal.MaxValue ≈ 7.9e28; products that exceed this range must be caught
+    // and surfaced as a user-facing error, not an unhandled OverflowException.
+    [Theory]
+    [InlineData("1e28 * 1e28")]   // product ≈ 1e56, far past decimal max
+    [InlineData("7e28 * 7e28")]   // both operands in range, product overflows
+    public void Eval_DecimalProductOverflow_ThrowsOverflow(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Overflow, error.Kind);
+    }
+
     [Theory]
     [InlineData("5 / 0")]
     [InlineData("0 / 0")]
