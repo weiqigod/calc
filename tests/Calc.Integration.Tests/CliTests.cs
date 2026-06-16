@@ -804,6 +804,7 @@ public class CliTests
         var result = RunCli("-e", expr);
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("Error[parse]", result.Stderr);
+        Assert.Contains("col", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 

@@ -446,6 +446,7 @@ public class LexerTests
     {
         var error = Assert.Throws<CalcError>(() => new Lexer(src).Tokenize());
         Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Equal(1, error.Span.Column);
     }
 
     // P1-013: hex literals
