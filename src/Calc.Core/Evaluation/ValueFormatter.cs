@@ -28,6 +28,10 @@ public static class ValueFormatter
     /// <summary>The default number of significant digits (spec section 10).</summary>
     public const int DefaultPrecision = 12;
 
+    // Number of significant figures used in scientific notation output (D4: matches
+    // spec examples and the task observable — 9.22337e18, 1.23457e9, etc.).
+    private const int ScientificSignificantDigits = 6;
+
     /// <summary>Formats a value for display.</summary>
     /// <param name="value">The value to render.</param>
     /// <param name="precision">Significant digits for decimal scalars.</param>
@@ -82,6 +86,9 @@ public static class ValueFormatter
     // The `.0` guarantee holds at every magnitude: when magnitude ≥ precision the
     // format specifier is "F0" which produces no decimal point. We trim first and
     // then unconditionally re-add ".0" if no decimal point survives.
+    //
+    // Spec §10 `auto`: switch to scientific when magnitude > precision (D5: strict
+    // `>` keeps all fixed-point goldens at magnitude ≤ 12 and switches at magnitude 13+).
     private static string FormatFloat(decimal value, int precision)
     {
         if (value == 0m)
@@ -90,6 +97,13 @@ public static class ValueFormatter
         }
 
         var magnitude = (int)Math.Floor(Math.Log10((double)Math.Abs(value)));
+
+        // Switch to scientific notation for large magnitudes (spec §10 `auto`).
+        if (magnitude > precision)
+        {
+            return FormatScientific(value, magnitude);
+        }
+
         var places = Math.Max(0, precision - magnitude - 1);
         var text = value.ToString("F" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 
@@ -113,6 +127,9 @@ public static class ValueFormatter
     // integer-origin values that happen to be stored as decimal. They print bare
     // (no ".0"), matching the integer display contract, at precision significant
     // digits with trailing zeros trimmed.
+    //
+    // Spec §10 `auto`: switch to scientific when magnitude > precision (same threshold
+    // as FormatFloat so `long.MaxValue + 1` renders `9.22337e18`, not 19 bare digits).
     private static string FormatIntegerOriginScalar(decimal value, int precision)
     {
         if (value == 0m)
@@ -121,6 +138,13 @@ public static class ValueFormatter
         }
 
         var magnitude = (int)Math.Floor(Math.Log10((double)Math.Abs(value)));
+
+        // Switch to scientific notation for large magnitudes (spec §10 `auto`).
+        if (magnitude > precision)
+        {
+            return FormatScientific(value, magnitude);
+        }
+
         var places = Math.Max(0, precision - magnitude - 1);
         var text = value.ToString("F" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 
@@ -130,5 +154,45 @@ public static class ValueFormatter
         }
 
         return text;
+    }
+
+    // Render `value` in scientific form: one digit before the decimal point, a
+    // mantissa rounded to ScientificSignificantDigits significant figures with
+    // trailing zeros trimmed, and a bare integer exponent (e.g. 9223372036854775808
+    // → "9.22337e18"). The decimal point is dropped when the rounded mantissa is
+    // whole (1e20 → "1e20", not "1.0e20").
+    private static string FormatScientific(decimal value, int magnitude)
+    {
+        // Scale the value to [1, 10) by dividing by 10^magnitude. Using exact decimal
+        // arithmetic (not double) to avoid precision loss for values within decimal range.
+        var mantissa = value / Pow10(magnitude);
+
+        // Round to ScientificSignificantDigits significant figures: since the mantissa
+        // is in [1, 10), we need ScientificSignificantDigits - 1 decimal places.
+        var rounded = Math.Round(mantissa, ScientificSignificantDigits - 1, MidpointRounding.ToEven);
+        var text = rounded.ToString(
+            "F" + (ScientificSignificantDigits - 1).ToString(CultureInfo.InvariantCulture),
+            CultureInfo.InvariantCulture);
+
+        // Trim trailing zeros and the decimal point (so "1.00000" → "1", not "1.0e13").
+        if (text.Contains('.'))
+        {
+            text = text.TrimEnd('0').TrimEnd('.');
+        }
+
+        return $"{text}e{magnitude.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    // Compute 10^n as an exact decimal value. The `magnitude` parameter here is the
+    // floor(log10(abs(value))) of an in-range decimal, so it is always in [0, 28].
+    private static decimal Pow10(int n)
+    {
+        var result = 1m;
+        for (var i = 0; i < n; i++)
+        {
+            result *= 10m;
+        }
+
+        return result;
     }
 }

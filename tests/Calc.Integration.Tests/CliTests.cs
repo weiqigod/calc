@@ -70,10 +70,13 @@ public class CliTests
     [Fact]
     public void Cli_OversizedLiteral_PrintsResultExit0()
     {
+        // 99999999999999999999999999 ≈ 1e26: stored as ScalarValue(IsFloat: false) because
+        // it exceeds long range. P1-016: spec §10 `auto` switches to scientific for
+        // magnitudes > 12, so this now prints "1e26", not the bare 26-digit number.
         var result = RunCli("-e", "99999999999999999999999999");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal("99999999999999999999999999", result.Stdout.Trim());
+        Assert.Equal("1e26", result.Stdout.Trim());
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 

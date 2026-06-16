@@ -32,10 +32,22 @@ public class ValueFormatterTests
 
     [Theory]
     // IsFloat = false: oversized integer literals and integer-arithmetic overflow
-    // results — printed bare like integers (no ".0" appended).
-    [InlineData("99999999999999999999999999", "99999999999999999999999999")]
-    [InlineData("100000000000", "100000000000")]
+    // results below the scientific threshold (magnitude ≤ 12) — printed bare like integers
+    // (no ".0" appended). Values at magnitude > 12 switch to scientific (see P1-016 tests).
+    [InlineData("100000000000", "100000000000")]   // magnitude 11, below threshold → bare
     public void Format_IntegerOriginScalar_PrintsBare(string input, string expected)
+    {
+        var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: false);
+
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
+
+    [Theory]
+    // IsFloat = false: values at magnitude > 12 switch to scientific (spec §10 `auto`).
+    // P1-016: the old test `99999999999999999999999999 → bare` is superseded by scientific.
+    [InlineData("99999999999999999999999999", "1e26")]   // ~1e26, magnitude 26 > 12 → scientific
+    public void Format_LargeIntegerOriginScalar_AboveMaxDecimalMagnitude_UsesScientific(
+        string input, string expected)
     {
         var value = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: false);
 
