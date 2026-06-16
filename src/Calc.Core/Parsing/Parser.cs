@@ -64,15 +64,12 @@ public sealed class Parser
     {
         var letToken = Advance(); // consume 'let'
 
-        // 'NaN' is a reserved literal (spec §"Reserved Words") and cannot be a binding
-        // name. It lexes as TokenKind.NaN, so guard it explicitly here — otherwise the
-        // generic "expected a name" check below would mislabel it as a parse error.
-        if (Current.Kind == TokenKind.NaN)
+        // A reserved *keyword token* (if/then/else/true/false/NaN) appearing where a
+        // binding name is expected is a reserved-word error, NOT a generic parse error
+        // (spec §"Reserved Words"; the let-if example exits 3, not 2).
+        if (IsReservedKeywordToken(Current.Kind))
         {
-            throw new CalcError(
-                ErrorKind.ReservedWord, Current.Span,
-                "'NaN' is a reserved literal and cannot be rebound",
-                hint: "'NaN' is the not-a-number value; choose a different name");
+            throw ReservedWordError(Current.Lexeme, Current.Span);
         }
 
         if (Current.Kind != TokenKind.Identifier)
@@ -80,13 +77,24 @@ public sealed class Parser
             throw new CalcError(ErrorKind.Parse, Current.Span, "expected a name after 'let'");
         }
 
+        // Soft keywords (for/in/unit/load/ans) and a bare '_' lex as identifiers;
+        // reject them by lexeme. Embedded underscores (my_var) pass through.
         var nameToken = Advance();
+        ReservedWords.Validate(nameToken.Lexeme, nameToken.Span);
 
-        // Collect zero or more parameter names before '='.
+        // Collect zero or more parameter names before '='. Each parameter is validated
+        // the same way: a reserved keyword token or a reserved/'_' identifier is rejected.
         var parameters = ImmutableArray.CreateBuilder<string>();
-        while (Current.Kind == TokenKind.Identifier)
+        while (Current.Kind == TokenKind.Identifier || IsReservedKeywordToken(Current.Kind))
         {
-            parameters.Add(Advance().Lexeme);
+            if (IsReservedKeywordToken(Current.Kind))
+            {
+                throw ReservedWordError(Current.Lexeme, Current.Span);
+            }
+
+            var paramToken = Advance();
+            ReservedWords.Validate(paramToken.Lexeme, paramToken.Span);
+            parameters.Add(paramToken.Lexeme);
         }
 
         Expect(TokenKind.Equals, "expected '=' in let binding");
@@ -445,6 +453,22 @@ public sealed class Parser
         TokenKind.PipePipe => (BindingPower.Or.L, BindingPower.Or.R, BinaryOperator.Or),
         _ => null,
     };
+
+    // The reserved keyword *tokens* that the lexer produces (as opposed to soft
+    // keywords that lex as identifiers). Used to give a reserved-word error where a
+    // name is expected. 'let' itself is excluded: a nested 'let' starts a body
+    // statement, not a name in this position.
+    private static bool IsReservedKeywordToken(TokenKind kind) => kind switch
+    {
+        TokenKind.If or TokenKind.Then or TokenKind.Else or
+        TokenKind.True or TokenKind.False or TokenKind.NaN => true,
+        _ => false,
+    };
+
+    private static CalcError ReservedWordError(string lexeme, SourceSpan span) =>
+        new(ErrorKind.ReservedWord, span,
+            $"'{lexeme}' is a reserved keyword and cannot be used as an identifier",
+            hint: $"'{lexeme}' is a keyword; choose a different name");
 
     private Token Advance() => _tokens[_pos++];
 
