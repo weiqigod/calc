@@ -4,37 +4,55 @@
 **Reviewer:** AI
 **Date:** 2026-06-16
 **Branch:** feature/P1-026-repl-load-watch
+**Iteration:** 2 (post-improve)
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | High | Code Organization | `src/Calc.Repl/ScriptCommands.cs` | 15 | `ScriptCommands` owns an `IFileWatcher` (which is `IDisposable`) but does not implement `IDisposable` itself. `FileSystemWatcherAdapter` holds a `FileSystemWatcher` and a `Timer` that are never disposed when the REPL exits. `ReplEngine.Run()` creates `new ScriptCommands()` and lets it go out of scope without disposal. | Implement `IDisposable` on `ScriptCommands` (delegating to `_watcher.Dispose()`) and wrap the local in `ReplEngine.Run()` in a `using` block. |
-| 2 | High | Correctness | `src/Calc.Repl/ScriptCommands.cs` | 188–201 | `ReloadForWatch` is invoked on a background thread (the `FileSystemWatcherAdapter` debounce timer fires off-thread) and directly mutates `session` via `session.Clear()` and `_loader.Load(…, session)`. `Session` is not thread-safe. A concurrent REPL user evaluation and a file-change event can corrupt session state (race on `_environment`, `_undo`). | Guard `ReloadForWatch` with a lock or post the reload onto the REPL thread (e.g., a `Channel<Action>` consumed in the REPL loop). At minimum, document the limitation and add a note that watch re-runs are not safe while the user types. |
-| 3 | Medium | Correctness | `src/Calc.Repl/ScriptCommands.cs` | 108–112 | `Watch` calls `Load`, then checks `if (loadOutcome.Error.Length > 0)` to decide whether to set up the watcher. This bails out if the file has a _script_ error (partial load), meaning `:watch` will not begin watching a file that has a syntax error mid-way. The spec (§1049) says "Script errors during `:watch` are displayed inline but don't crash the REPL" — the intent is that the watcher still starts so the user can fix the file and have the watcher pick up the change. | Split the check: only bail out on `CalcError` thrown for file-not-found / unsupported-format. If `Load` returns an outcome with an error string (partial load), display it but still call `_watcher.Watch(path, …)`. |
-| 4 | Medium | Correctness | `src/Calc.IO/ScriptLoader.cs` | 57–78 | All three error paths (`CircularLoad`, `UnsupportedFormat`, `FileNotFound`) use `new Calc.Core.Ast.SourceSpan(0, 0, 0)`. `SourceSpan` is documented as 1-based; `Line == 0` is invalid. `ErrorFormatter.Format` renders this as `"at line 0, col 0"` — an incorrect, user-visible location. | Use `new SourceSpan(1, 1, 0)` as the "no specific location" convention (or add a `SourceSpan.None` sentinel and update `ErrorFormatter` to omit location when `Line == 0`). |
-| 5 | Medium | Spec Compliance | `src/Calc.Repl/ScriptCommands.cs` | 120 | Watch announcement reads `"watching {path} (type :unwatch to stop)"` but the spec (calc-unified-spec.md §1037) gives the exact phrasing as `"watching physics.calc (press :unwatch to stop)"`. "type" vs "press" is a spec divergence. | Change the string to `"watching {path} (press :unwatch to stop)"` to match the spec. |
-| 6 | Low | Code Organization | `src/Calc.Repl/ScriptCommands.cs` | 205 | `FormatLoadResult(LoadResult result, string path)` accepts a `path` parameter that is never read inside the method body. It is dead parameter noise. | Remove the unused `path` parameter and update all call sites (`Load`, `Reset`, `ReloadCore`, `ReloadForWatch`). |
-| 7 | Low | Code Organization | `tests/Calc.Repl.Tests/TestHelpers.cs` | 6–32 | `InMemoryFiles` and `FakeFileWatcher` are duplicated between `Calc.Repl.Tests/TestHelpers.cs` and `Calc.IO.Tests/InMemoryFiles.cs` + `Calc.IO.Tests/FakeFileWatcher.cs`. The `Repl.Tests` copies are stripped-down versions that lack the `IEnumerable<KeyValuePair<string,string>>` constructor of the canonical copies. This creates a drift risk between the two sets. | Move the canonical `InMemoryFiles` and `FakeFileWatcher` to a shared `Calc.Test.Helpers` project (or expose them via `InternalsVisibleTo`) so both test projects use the same implementation. As a lighter alternative, make `Calc.Repl.Tests` reference `Calc.IO.Tests` helpers directly. |
+No findings.
+
+## Iteration-1 Issue Verification
+
+Both High-severity issues flagged in iteration 1 are confirmed resolved:
+
+**Finding #1 — IDisposable resource leak:**
+- `ScriptCommands` now implements `IDisposable` (line 212: `public void Dispose() => _watcher.Dispose()`).
+- `ReplEngine.Run()` wraps the instance with `using var scripts = new ScriptCommands()` (line 47).
+- `FileSystemWatcherAdapter.Stop()` disposes both `_watcher` and `_debounce` under `_lock` (lines 48–61).
+- Confirmed: no leak path remains.
+
+**Finding #2 — Thread-safety race on Session:**
+- `_sessionLock` (private object, line 25) is declared in `ScriptCommands`.
+- `ReloadForWatch` (the background-timer callback) acquires `lock (_sessionLock)` before `session.Clear()` and `_loader.Load(…, session)` (lines 237–251).
+- `ReplEngine.Run()` wraps both command dispatch (line 76–79) and user evaluation (line 89–92) in `scripts.RunWithLock(...)`, which acquires the same lock.
+- `_lastLoadedPath` reads in `ReloadForWatch` and writes in `Load()`/`Watch()` are also serialized by the same lock (because `Load()`/`Watch()` are called from `Dispatch()` which is called inside `RunWithLock()`).
+- All three paths (user commands, user eval, watch callback) serialize on `_sessionLock`. Confirmed: race eliminated.
+
+All other iteration-1 findings are also confirmed resolved:
+- **#3** (`:watch` aborting on partial-load): `Watch()` now only aborts on thrown `CalcError`; partial loads show inline, watcher still starts. Test `Watch_PartialLoadError_StartsWatcherAndShowsErrorInline` added.
+- **#4** (`SourceSpan(0,0,0)` invalid): `SourceSpan.None` sentinel added; `ErrorFormatter.Format` omits location when `Line == 0`. All three error paths in `ScriptLoader` use `SourceSpan.None`.
+- **#5** (watch announcement wording): `"press :unwatch to stop"` (spec §1037). Confirmed.
+- **#6** (unused `path` parameter): `FormatLoadResult` takes only `LoadResult result`. Confirmed.
+- **#7** (TestHelpers duplicated): `Calc.Repl.Tests/TestHelpers.cs` synced with canonical IO.Tests copies including XML docs and `IEnumerable` constructor.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError` raised with correct `ErrorKind` for file-not-found, unsupported-format, circular-load. Script errors are returned (not thrown) via `LoadResult`. Errors are never swallowed. Minor issue: `SourceSpan(0, 0, 0)` produces invalid location strings (finding #4). |
-| Input Validation | PASS | Null/empty path for `:load` and `:watch` returns a `runtime` error without crashing. Missing files produce `file-not-found`. Unsupported extensions produce `unsupported-format`. Empty `.calc` file returns zero bindings cleanly. |
-| Naming | PASS | All types/members follow `PascalCase`/`camelCase`/`_camelCase` conventions. XML doc comments present on all public types and members. `IFileSystem`, `IFileWatcher` interfaces prefixed `I`. |
-| Code Organization | FAIL | `Calc.Core` boundary is respected (no I/O in `Session.LoadSource`). `Calc.IO` does the file reads. One-way flow `Calc.Repl → Calc.IO → Calc.Core` is maintained. However, `ScriptCommands` does not implement `IDisposable` for the `IFileWatcher` it owns (finding #1), and test helpers are duplicated across test projects (finding #7). |
-| Correctness | FAIL | Background-thread session mutation race (finding #2); `:watch` incorrectly stops setup on partial-load script errors (finding #3); `SourceSpan(0,0,0)` invalid 1-based coordinates (finding #4); watch message wording diverges from spec (finding #5). |
-| Test Quality | PASS | Error paths covered for all 7 behaviors from task YAML. `[Theory]` used where appropriate. Integration tests launch the real binary for `:load`, `:reload`, `:reset`, and file-not-found. Watch logic tested at unit level with `FakeFileWatcher` (synchronous, deterministic). Spec examples for `:load` flow have corresponding tests. |
+| Error Handling | PASS | `CalcError` raised with correct `ErrorKind` and `SourceSpan.None` for file-level errors (file-not-found, unsupported-format, circular-load). Script errors returned in `LoadResult.Error` (not thrown), enabling inline partial-load display. No swallowed exceptions. |
+| Input Validation | PASS | Empty path → `Error[runtime]`. Missing file → `file-not-found`. Non-.calc extension → `unsupported-format`. Empty/comment-only file → `loaded 0 bindings`. Partial-load (mid-file error) → error shown inline, REPL continues. |
+| Naming | PASS | `PascalCase` types/members, `_camelCase` private fields throughout. XML doc comments on all public types and members. `IFileSystem`, `IFileWatcher` interfaces properly prefixed `I`. No stuttering or redundant qualifiers. |
+| Code Organization | PASS | `Calc.Core` has zero I/O (Session.LoadSource uses in-memory lexer/parser only). One-way dependency flow `Calc.Cli → Calc.Repl → Calc.IO → Calc.Core` maintained. `IDisposable` properly implemented on `ScriptCommands`, `using` applied in `ReplEngine`. No unused fields or members. |
+| Correctness | PASS | Thread safety: all session mutations (user eval, command dispatch, watch callback) serialized under `_sessionLock`. `:watch` starts even on partial-load script errors (spec §1049). `SourceSpan.None` used for file-level errors. Watch announcement matches spec §1037 exactly. Both task observables verified live against the running binary. |
+| Test Quality | PASS | All 7 task YAML behaviors covered. Error paths (file-not-found, unsupported-format, circular-load, partial parse, partial runtime) tested. Integration tests launch real binary for `:load`, `:reload`, `:reset`, file-not-found, and help text. Watch logic tested with `FakeFileWatcher` (synchronous, deterministic). `FixturePath` resolves absolute path from repo root (no cwd flakiness). |
 
 ## Test Coverage
 
 - Coverage: 94.5% (above the 80% minimum)
-- Missing coverage: The background-thread path in `ReloadForWatch` is exercised via `FakeFileWatcher.FireChange()` (synchronous), which means the race condition in finding #2 is not tested. The `FileSystemWatcherAdapter` real-timing path is not tested in CI (acceptable per plan).
+- All 7 behaviors from the task YAML have at least one test.
+- Integration tests cover the two task observables end-to-end.
 
 ## Summary
 
-The implementation is architecturally sound: `Calc.Core` has zero I/O, `Calc.IO` owns the file reads, `Calc.Repl` owns REPL formatting — boundaries are clean. All 7 task behaviors have tests and pass. However, there are two High-severity issues that must be fixed before marking the task done: `ScriptCommands` leaks the `IFileWatcher` (no `IDisposable` implementation), and `ReloadForWatch` mutates a non-thread-safe `Session` from the debounce background thread. Three Medium issues also require attention: `:watch` incorrectly prevents watcher setup on partial-load errors, `SourceSpan(0,0,0)` produces invalid "at line 0, col 0" error messages, and the watch announcement text diverges from the spec's exact wording.
+All 7 findings from iteration 1 are confirmed resolved. The implementation is architecturally clean: `Calc.Core` has no I/O, `Calc.IO` owns file reads, `Calc.Repl` owns REPL formatting and watch orchestration. Thread safety is correctly achieved via `_sessionLock` shared between the REPL main thread and the `FileSystemWatcher` debounce timer callback. The `IDisposable` chain is correctly wired (`FileSystemWatcherAdapter → ScriptCommands → ReplEngine using`). Both task observables produce the specified output. No new findings.
