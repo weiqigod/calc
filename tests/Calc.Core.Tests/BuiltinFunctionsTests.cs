@@ -424,6 +424,20 @@ public class BuiltinFunctionsTests
         Assert.Equal(ErrorKind.Overflow, Interpreter.TryRun("nPr 30 30").Error!.Kind);
     }
 
+    [Fact]
+    public void Run_Ncr_Overflow_RaisesOverflow()
+    {
+        // nCr 10000 5000 — the incremental product overflows decimal → Overflow.
+        Assert.Equal(ErrorKind.Overflow, Interpreter.TryRun("nCr 10000 5000").Error!.Kind);
+    }
+
+    [Fact]
+    public void Run_Factorial_ArgumentTooLarge_RaisesDomain()
+    {
+        // 99999999999999999999 > long.MaxValue → ToNonNegativeInteger "argument is too large" → Domain.
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun("factorial 99999999999999999999").Error!.Kind);
+    }
+
     [Theory]
     [InlineData("nCr 10")]       // binary, 1 arg
     [InlineData("nPr 10 3 1")]   // binary, 3 args
