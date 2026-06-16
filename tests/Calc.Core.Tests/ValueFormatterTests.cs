@@ -65,6 +65,24 @@ public class ValueFormatterTests
         Assert.Equal(expected, ValueFormatter.Format(new BooleanValue(value)));
     }
 
+    // P1-014: complex number rendering
+    [Theory]
+    [InlineData("3", "4", "3+4i")]
+    [InlineData("3", "-4", "3-4i")]
+    [InlineData("0", "5", "0+5i")]    // purely imaginary keeps the 0 real part
+    [InlineData("3", "0", "3")]       // zero imaginary collapses to a real
+    [InlineData("0", "0", "0")]       // 0+0i collapses to 0
+    [InlineData("150", "3", "150+3i")]
+    [InlineData("1", "300", "1+300i")]
+    [InlineData("-5", "10", "-5+10i")]
+    public void Format_Complex_RendersAndCollapses(string re, string im, string expected)
+    {
+        var value = new ComplexValue(
+            decimal.Parse(re, CultureInfo.InvariantCulture),
+            decimal.Parse(im, CultureInfo.InvariantCulture));
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
+
     // Characterization tests for the interim (P1-001) fixed-point-only formatter.
     // The spec "auto" notation switches to scientific for magnitudes > 10^precision
     // or < 10^-4 (calc-unified-spec.md §1097). The P1-001 formatter uses fixed-point
