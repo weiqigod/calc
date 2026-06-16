@@ -1,6 +1,8 @@
 id: P2-010
 title: "Custom unit definitions (unit statement) with validation"
-status: review
+status: done
+completed_date: 2026-06-17
+verified_by: ai
 priority: 2
 created: 2026-06-16
 phase: "P2: Units and Conversion"
