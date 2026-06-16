@@ -161,12 +161,15 @@ public class BuiltinFunctionsTests
     [Theory]
     [InlineData("sin (pi / 6)", "0.5")]
     [InlineData("cos (pi / 3)", "0.5")]
-    [InlineData("tan (pi / 4)", "1.0")]   // spec §8: 1.0 (float), not 1 — see plan decision #3
+    // tan(pi/4): double is 0.9999999999999999 (NOT exactly integer) → must be float "1.0" (spec §8)
+    [InlineData("tan (pi / 4)", "1.0")]
     [InlineData("asin 0.5", "0.523598775598")]
     [InlineData("acos 0.5", "1.0471975512")]
     [InlineData("atan 1", "0.785398163397")]
     [InlineData("exp 1", "2.71828182846")]
+    // ln(exp(3)): double is exactly 3.0 → integer re-tighten is correct
     [InlineData("ln (exp 3)", "3")]
+    // log 1000: double is exactly 3.0 → integer re-tighten (task observable)
     [InlineData("log 1000", "3")]
     [InlineData("log10 100", "2")]
     [InlineData("round 3.14159", "3")]
@@ -183,10 +186,43 @@ public class BuiltinFunctionsTests
     [InlineData("ln -2")]
     [InlineData("asin 2")]
     [InlineData("acos -3")]
+    // log10 domain violations — must raise Domain (and message must say "log10", not "log")
+    [InlineData("log10 -1")]
+    [InlineData("log10 0")]
     public void Run_DomainViolation_RaisesDomain(string src)
     {
         var result = Interpreter.TryRun(src);
         Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
+    }
+
+    [Fact]
+    public void Run_Log10OfNegative_ErrorMessageContainsLog10()
+    {
+        // Finding #2: the error message must name "log10", not "log".
+        var result = Interpreter.TryRun("log10 -1");
+        Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
+        Assert.Contains("log10", result.Error.Message);
+    }
+
+    [Theory]
+    [InlineData("round 3.14 -1")]    // negative places
+    [InlineData("round 3.14 1.5")]   // non-integer places
+    [InlineData("round 3.14 29")]    // places > 28
+    public void Run_RoundInvalidPlaces_RaisesDomain(string src)
+    {
+        var result = Interpreter.TryRun(src);
+        Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
+    }
+
+    [Fact]
+    public void Run_Round_ZeroPlaces_SameOutputAsOneArg()
+    {
+        // Finding #5: round(x, 0) must produce the same formatted output as round(x).
+        // Both must print integer output (e.g. "3", not "3.0").
+        var oneArg = Interpreter.Run("round 3.7");
+        var twoArg = Interpreter.Run("round 3.7 0");
+        Assert.Equal(oneArg, twoArg);
+        Assert.Equal("4", oneArg);  // round-half-even: 3.7 rounds to 4
     }
 
     [Fact]

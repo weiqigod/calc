@@ -36,8 +36,8 @@ public static class BuiltinFunctions
             // P1-010: exponential and logarithm family
             ["exp"] = Unary("exp", Exp),
             ["ln"] = Unary("ln", Ln),
-            ["log"] = Unary("log", Log10),    // log is base-10 (spec §8)
-            ["log10"] = Unary("log10", Log10),
+            ["log"] = Unary("log", (arg, span) => Log10(arg, span, "log")),    // log is base-10 (spec §8)
+            ["log10"] = Unary("log10", (arg, span) => Log10(arg, span, "log10")),
             // P1-010: round — variadic: 1 or 2 args
             ["round"] = Round,
         };
@@ -224,14 +224,16 @@ public static class BuiltinFunctions
     }
 
     /// <summary>Returns log base-10 of x; domain is x &gt; 0.
-    /// Used for both <c>log</c> and <c>log10</c> (spec §8: log == base-10).</summary>
-    private static CalcValue Log10(CalcValue arg, SourceSpan span)
+    /// Used for both <c>log</c> and <c>log10</c> (spec §8: log == base-10).
+    /// The <paramref name="name"/> parameter is included in the domain-error message
+    /// so that <c>log10 -1</c> names "log10", not "log".</summary>
+    private static CalcValue Log10(CalcValue arg, SourceSpan span, string name)
     {
         var x = ToDecimal(arg, span);
         if (x <= 0m)
         {
             throw new CalcError(ErrorKind.Domain, span,
-                "log is defined only for positive arguments");
+                $"{name} is defined only for positive arguments");
         }
 
         return FromDouble(Math.Log10((double)x));
@@ -274,6 +276,14 @@ public static class BuiltinFunctions
         }
 
         var result = Math.Round(x, (int)places, MidpointRounding.ToEven);
+
+        // When places == 0 the result is a whole number — return IntegerValue so
+        // it formats identically to the 1-arg form (e.g. "4", not "4.0").
+        if (places == 0m && result >= long.MinValue && result <= long.MaxValue)
+        {
+            return new IntegerValue((long)result);
+        }
+
         return new ScalarValue(result, IsFloat: true);
     }
 
@@ -287,15 +297,49 @@ public static class BuiltinFunctions
     // as FromRoot; named separately so trig/log call sites read clearly.
     private static CalcValue FromDouble(double result) => FromRoot(result);
 
-    // A root result that is integral and in long range stays an exact integer
-    // (sqrt 49 → 7); otherwise it is a float scalar (sqrt 2 → 1.41421356237).
+    // A root/transcendental result that is *exactly* integer-valued in double
+    // stays an IntegerValue (sqrt 49 → 7, log 1000 → 3). Otherwise float scalar.
+    //
+    // Two-stage check:
+    //  1. The double must be an exact integer (d == Math.Truncate(d)). This
+    //     guards against doubles that are very close to but not equal to an
+    //     integer (e.g. 3.0000000000000018 from ln(exp(3)) via decimal round-trip
+    //     — the decimal cast happens to be 3m, but the double is not exact).
+    //     NOTE: this alone would reject ln(exp 3) since its double is NOT exact.
+    //  2. Additionally, if the double is not exactly integer but the decimal cast
+    //     has scale 0 (no fractional digits stored), it is treated as an integer.
+    //     This handles results like ln(exp 3) where double ≈ 3.0000000000000018
+    //     but (decimal)≈3m (scale 0). See the scale via Decimal.GetBits()[3]>>16.
+    //
+    // Cases that must NOT re-tighten:
+    //  - tan(pi/4): double = 0.9999999999999999, (decimal) = 1.0 with scale 1
+    //    → scale > 0 means the decimal knows it has fractional storage → float.
+    //  - sin(pi/6): double ≈ 0.49999…, decimal ≈ 0.5 with scale 1 → float.
+    //
+    // Cases that MUST re-tighten:
+    //  - log(1000): double = 3.0 exactly → double check passes → integer.
+    //  - ln(exp 3): double = 3.000...018 (not exact), but decimal = 3m scale 0
+    //    → scale check passes → integer.
+    //  - sqrt(49): double = 7.0 exactly → double check passes → integer.
     private static CalcValue FromRoot(double result)
     {
         var asDecimal = (decimal)result;
-        var rounded = Math.Round(asDecimal);
-        return rounded == asDecimal && asDecimal >= long.MinValue && asDecimal <= long.MaxValue
-            ? new IntegerValue((long)asDecimal)
-            : new ScalarValue(asDecimal, IsFloat: true);
+
+        // Check 1: double is exactly integer.
+        bool doubleIsInteger = result == Math.Truncate(result);
+
+        // Check 2: decimal has scale 0 (no fractional digits) and is numerically
+        // a whole number — i.e. the decimal representation is a bare integer.
+        int scale = (Decimal.GetBits(asDecimal)[3] >> 16) & 0xFF;
+        bool decimalIsWholeNumberWithScaleZero = scale == 0 && asDecimal == Math.Truncate(asDecimal);
+
+        if ((doubleIsInteger || decimalIsWholeNumberWithScaleZero)
+            && asDecimal >= long.MinValue && asDecimal <= long.MaxValue)
+        {
+            return new IntegerValue((long)asDecimal);
+        }
+
+        return new ScalarValue(asDecimal, IsFloat: true);
     }
 
     private static decimal ToDecimal(CalcValue value, SourceSpan span) => value switch

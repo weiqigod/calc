@@ -303,11 +303,13 @@ public class CliTests
     [Theory]
     [InlineData("sin (pi / 6)", "0.5")]
     [InlineData("cos (pi / 3)", "0.5")]
-    [InlineData("tan (pi / 4)", "1")]
+    // tan(pi/4): double is 0.9999999999999999 (not exact integer) → float output "1.0" per spec §8
+    [InlineData("tan (pi / 4)", "1.0")]
     [InlineData("asin 0.5", "0.523598775598")]
     [InlineData("acos 0.5", "1.0471975512")]
     [InlineData("atan 1", "0.785398163397")]
     [InlineData("exp 1", "2.71828182846")]
+    // ln(exp(3)) and log 1000: double is exactly 3.0 → integer re-tighten is correct
     [InlineData("ln (exp 3)", "3")]
     [InlineData("log 1000", "3")]
     [InlineData("log10 100", "2")]
@@ -315,6 +317,8 @@ public class CliTests
     [InlineData("round 3.14159 2", "3.14")]
     [InlineData("round 2.5", "2")]     // round-half-even
     [InlineData("round 3.5", "4")]     // round-half-even
+    // round(x, 0) must give same output as round(x) (integer, not "3.0")
+    [InlineData("round 3.7 0", "4")]
     public void Cli_TrigLogRound_PrintsResultExit0(string expr, string expected)
     {
         var result = RunCli("-e", expr);

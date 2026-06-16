@@ -11,7 +11,7 @@ observable: |
   - `dotnet run --project src/Calc.Cli -- -e "log 1000"` prints `3`.
   - `dotnet run --project src/Calc.Cli -- -e "round 3.14159 2"` prints `3.14`.
 behaviors:
-  - 'Given `sin (pi / 6)`, `cos (pi / 3)`, `tan (pi / 4)`, when evaluated in default (radian) mode, then they print `0.5`, `0.5`, `1` respectively.'
+  - 'Given `sin (pi / 6)`, `cos (pi / 3)`, `tan (pi / 4)`, when evaluated in default (radian) mode, then they print `0.5`, `0.5`, `1.0` respectively (tan result is float — spec §8).'
   - 'Given `asin 0.5`, `acos 0.5`, `atan 1`, when evaluated, then they print approximately `0.523598775598`, `1.0471975512`, `0.785398163397` (radians at precision 12).'
   - 'Given `exp 1`, `ln (exp 3)`, `log 1000`, `log10 100`, when evaluated, then they print `2.71828182846`, `3`, `3`, `2` respectively (`log` is base-10).'
   - 'Given `round 3.14159`, when evaluated, then it prints `3` (nearest integer), and `round 3.14159 2` prints `3.14` (to N decimal places).'
