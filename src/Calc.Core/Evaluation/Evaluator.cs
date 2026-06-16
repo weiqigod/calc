@@ -94,6 +94,13 @@ public sealed class Evaluator
     /// <returns>The computed value.</returns>
     public CalcValue Evaluate(Expr expr, Environment env) => expr switch
     {
+        // Out-of-decimal-range float literal (e.g. 1e308): raise Overflow before any
+        // arithmetic so the error anchors at the literal's span and exits 3.
+        NumberLiteral { IsOverflow: true } n => throw new CalcError(
+            ErrorKind.Overflow,
+            n.Span,
+            "result exceeds representable range",
+            hint: "the decimal engine caps magnitudes near 7.9e28"),
         NumberLiteral { IsInteger: true } n => new IntegerValue((long)n.Value),
         // IsFloat: true for decimal-point literals (3.7) → ScalarValue that renders with
         // a decimal point. IsFloat: false for oversized integer literals (no decimal

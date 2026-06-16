@@ -11,4 +11,10 @@ namespace Calc.Core.Ast;
 /// <param name="Value">The literal's numeric value.</param>
 /// <param name="IsInteger">Whether the literal was written without a fraction.</param>
 /// <param name="IsFloat">Whether the literal contains a decimal point.</param>
-public sealed record NumberLiteral(decimal Value, bool IsInteger, bool IsFloat = false) : Expr;
+/// <param name="IsOverflow">
+/// Whether the literal is a well-formed float that exceeds decimal's representable
+/// range (e.g. <c>1e308</c>). When set, <see cref="Value"/> is a sentinel
+/// (<c>decimal.Zero</c>). The evaluator raises <see cref="Errors.ErrorKind.Overflow"/>
+/// rather than returning a value.
+/// </param>
+public sealed record NumberLiteral(decimal Value, bool IsInteger, bool IsFloat = false, bool IsOverflow = false) : Expr;
