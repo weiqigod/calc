@@ -122,6 +122,7 @@ static string HelpText() =>
 
     Comparisons: ==  !=  <  <=  >  >=  (yield true/false; feed an 'if' condition)
     Constants:  pi  tau  e  phi
+    Special values: NaN (not-a-number; propagates through arithmetic; NaN != NaN)
     Functions:  sqrt  cbrt  abs  sign  floor  ceil
     (Function application: f x  or  f(x) — binds tighter than operators)
 

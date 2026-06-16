@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`NaN` literal with IEEE propagation and comparison semantics (P1-015).** `NaN` is a first-class keyword that evaluates to `NaNValue`. Any arithmetic involving `NaN` returns `NaN` (propagation). Equality follows IEEE rules: `NaN == NaN` is `false`, `NaN != NaN` is `true`. All ordering comparisons against `NaN` (`<`, `>`, `<=`, `>=`) return `false`. `NaN` flows through `let` bindings. Assigning `let NaN = …` raises `Error[reserved-word]`.
 - **`factorial`, `nCr`, `nPr` combinatorics builtins (P1-012).** `factorial n` computes n! exactly on `decimal` (overflow at 28!); `nCr n r` and `nPr n r` use incremental binomial arithmetic to maximize the representable range. Non-integer or negative arguments raise `Error[domain]`; results exceeding the `decimal` range raise `Error[overflow]`. `nCr`/`nPr` with `r > n` return 0 per spec convention. Results fitting `long` are returned as exact integers; larger values promote to integer-origin scalars.
 - **REPL `:load`/`:reload`/`:watch`/`:unwatch`/`:reset` for `.calc` scripts (P1-026).**
   Scripts can be loaded into the REPL session with `:load path/to/file.calc`, which

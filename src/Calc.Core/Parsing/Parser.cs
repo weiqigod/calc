@@ -64,6 +64,17 @@ public sealed class Parser
     {
         var letToken = Advance(); // consume 'let'
 
+        // 'NaN' is a reserved literal (spec §"Reserved Words") and cannot be a binding
+        // name. It lexes as TokenKind.NaN, so guard it explicitly here — otherwise the
+        // generic "expected a name" check below would mislabel it as a parse error.
+        if (Current.Kind == TokenKind.NaN)
+        {
+            throw new CalcError(
+                ErrorKind.ReservedWord, Current.Span,
+                "'NaN' is a reserved literal and cannot be rebound",
+                hint: "'NaN' is the not-a-number value; choose a different name");
+        }
+
         if (Current.Kind != TokenKind.Identifier)
         {
             throw new CalcError(ErrorKind.Parse, Current.Span, "expected a name after 'let'");
@@ -295,7 +306,7 @@ public sealed class Parser
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
             TokenKind.Identifier or TokenKind.LParen or
-            TokenKind.True or TokenKind.False or TokenKind.If,
+            TokenKind.True or TokenKind.False or TokenKind.If or TokenKind.NaN,
     };
 
     private Expr ParsePrefix()
@@ -366,6 +377,10 @@ public sealed class Parser
             case TokenKind.False:
                 Advance();
                 return new BooleanLiteral(false) { Span = token.Span };
+
+            case TokenKind.NaN:
+                Advance();
+                return new NaNLiteral { Span = token.Span };
 
             case TokenKind.If:
                 return ParseIf();

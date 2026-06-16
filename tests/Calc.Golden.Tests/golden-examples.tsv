@@ -120,3 +120,12 @@ nCr 10 3	120	docs/golden/examples.md:216
 nPr 10 3	720	docs/golden/examples.md:217
 nCr 3 5	0	docs/golden/examples.md:218
 nPr 3 5	0	docs/golden/examples.md:219
+NaN	NaN	docs/golden/examples.md:225
+NaN + 5	NaN	docs/golden/examples.md:226
+NaN * 0	NaN	docs/golden/examples.md:227
+5 - NaN	NaN	docs/golden/examples.md:228
+NaN == NaN	false	docs/golden/examples.md:229
+NaN != NaN	true	docs/golden/examples.md:230
+NaN < 5	false	docs/golden/examples.md:231
+NaN > 5	false	docs/golden/examples.md:232
+let missing = NaN; missing + 5	NaN	docs/golden/examples.md:233

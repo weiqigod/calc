@@ -830,6 +830,55 @@ public class EvaluatorTests
         Assert.Contains("ordering", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    // P1-015: NaN literal, propagation, and comparison semantics
+
+    [Fact]
+    public void Eval_NaNLiteral_ReturnsNaNValue() =>
+        Assert.IsType<NaNValue>(Evaluate("NaN"));
+
+    [Theory]
+    [InlineData("NaN + 5")]
+    [InlineData("NaN * 0")]
+    [InlineData("5 - NaN")]
+    [InlineData("NaN / 2")]
+    [InlineData("NaN / 0")]   // NaN dominates division-by-zero
+    [InlineData("NaN % 0")]   // NaN dominates modulo-by-zero
+    [InlineData("NaN ^ 2")]
+    [InlineData("2 ^ NaN")]
+    [InlineData("-NaN")]
+    public void Eval_ArithmeticWithNaN_PropagatesNaN(string src) =>
+        Assert.IsType<NaNValue>(Evaluate(src));
+
+    [Theory]
+    [InlineData("NaN == NaN", false)]
+    [InlineData("NaN != NaN", true)]
+    [InlineData("NaN < 5", false)]
+    [InlineData("NaN > 5", false)]
+    [InlineData("NaN <= 5", false)]
+    [InlineData("NaN >= 5", false)]
+    [InlineData("5 == NaN", false)]
+    [InlineData("5 != NaN", true)]
+    public void Eval_ComparisonWithNaN_FollowsIeee(string src, bool expected)
+    {
+        var value = Assert.IsType<BooleanValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Fact]
+    public void Eval_NaNFlowsThroughBinding()
+    {
+        // `let missing = NaN; missing + 5` → NaN
+        var values = EvaluateAll("let missing = NaN; missing + 5");
+        Assert.IsType<NaNValue>(Assert.Single(values));
+    }
+
+    [Fact]
+    public void Eval_LetNaN_ThrowsReservedWord()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let NaN = 5"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

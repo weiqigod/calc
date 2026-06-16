@@ -147,4 +147,10 @@ public class ValueFormatterTests
 
         Assert.Equal(expected, ValueFormatter.Format(value));
     }
+
+    // P1-015: NaN formatting
+
+    [Fact]
+    public void Format_NaNValue_PrintsNaN() =>
+        Assert.Equal("NaN", ValueFormatter.Format(new NaNValue()));
 }

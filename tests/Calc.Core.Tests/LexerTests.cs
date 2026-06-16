@@ -576,4 +576,23 @@ public class LexerTests
         var error = Assert.Throws<CalcError>(() => new Lexer("3+4ei").Tokenize());
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
+
+    // P1-015: NaN keyword lexing
+
+    [Fact]
+    public void Tokenize_NaN_ProducesNaNKeyword()
+    {
+        var tokens = new Lexer("NaN").Tokenize();
+        Assert.Equal(TokenKind.NaN, tokens[0].Kind);
+        Assert.Equal("NaN", tokens[0].Lexeme);
+    }
+
+    [Fact]
+    public void Tokenize_NaNFollowedByLetters_IsIdentifier()
+    {
+        // 'NaNny' is a normal identifier — the keyword match is exact, not a prefix.
+        var tokens = new Lexer("NaNny").Tokenize();
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
+        Assert.Equal("NaNny", tokens[0].Lexeme);
+    }
 }

@@ -8,9 +8,10 @@ namespace Calc.Core.Lexing;
 /// (<c>&amp;&amp; || !</c>), grouping parentheses, statement separators
 /// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal
 /// keywords (<c>true</c>/<c>false</c>), conditional keywords (<c>if</c>/<c>then</c>/<c>else</c>),
-/// the assignment <c>=</c>, synthetic indentation markers (<c>Indent</c>/<c>Dedent</c>),
-/// and the synthetic end-of-input marker. Single-line
-/// <c>#</c> comments are stripped by the lexer and produce no token.
+/// the <c>NaN</c> not-a-number literal keyword, the assignment <c>=</c>, synthetic
+/// indentation markers (<c>Indent</c>/<c>Dedent</c>), and the synthetic
+/// end-of-input marker. Single-line <c>#</c> comments are stripped by the lexer
+/// and produce no token.
 /// </summary>
 public enum TokenKind
 {
@@ -42,6 +43,9 @@ public enum TokenKind
 
     /// <summary>The <c>else</c> conditional keyword.</summary>
     Else,
+
+    /// <summary>The <c>NaN</c> (not-a-number) literal keyword.</summary>
+    NaN,
 
     /// <summary>The assignment <c>=</c> operator in a <c>let</c> binding.</summary>
     Equals,
