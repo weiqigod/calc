@@ -293,7 +293,7 @@ public sealed class Parser
             (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
             || callee is FunctionApplication,
         _ => Current.Kind is
-            TokenKind.Integer or TokenKind.Identifier or TokenKind.LParen or
+            TokenKind.Integer or TokenKind.Float or TokenKind.Identifier or TokenKind.LParen or
             TokenKind.True or TokenKind.False or TokenKind.If,
     };
 
@@ -305,16 +305,25 @@ public sealed class Parser
             case TokenKind.Integer:
                 Advance();
 
-                // The lexer attaches a boxed long, or a decimal for a literal too
-                // large for long (overflow integer) or containing a decimal point
-                // (float literal, e.g. 3.7). The lexeme tells us which case applies.
+                // Integer tokens carry a boxed long (fits long) or a boxed decimal
+                // (oversized integer, hex, or binary that overflows long). Both render
+                // bare: long → integer value; decimal → integer-origin scalar.
                 return token.Value switch
                 {
                     long l => new NumberLiteral(l, IsInteger: true) { Span = token.Span },
-                    decimal d when token.Lexeme.Contains('.') =>
-                        new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
+                };
+
+            case TokenKind.Float:
+                Advance();
+
+                // Float tokens always carry a boxed decimal and render with a
+                // decimal point (IsFloat: true), e.g. 3.7 and 1.23e-4.
+                return token.Value switch
+                {
+                    decimal d => new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
+                    _ => throw new InvalidOperationException("float token without a numeric value"),
                 };
 
             case TokenKind.Minus:
