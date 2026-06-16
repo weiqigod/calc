@@ -220,12 +220,12 @@ public static class UnitArithmetic
     private static string DimensionCategory(in UnitDimension dim)
     {
         // Single-base dimensions have a recognised name.
-        if (dim.Length == 1 && IsOnlyLength(dim))  { return "length"; }
-        if (dim.Mass == 1   && IsOnlyMass(dim))    { return "mass"; }
-        if (dim.Time == 1   && IsOnlyTime(dim))    { return "time"; }
+        if (dim.Length == 1 && IsOnlyLength(dim)) { return "length"; }
+        if (dim.Mass == 1 && IsOnlyMass(dim)) { return "mass"; }
+        if (dim.Time == 1 && IsOnlyTime(dim)) { return "time"; }
         if (dim.Current == 1 && IsOnlyCurrent(dim)) { return "electric current"; }
         if (dim.Temperature == 1 && IsOnlyTemperature(dim)) { return "temperature"; }
-        if (dim.Amount == 1  && IsOnlyAmount(dim))  { return "amount"; }
+        if (dim.Amount == 1 && IsOnlyAmount(dim)) { return "amount"; }
         if (dim.Luminosity == 1 && IsOnlyLuminosity(dim)) { return "luminosity"; }
 
         // Compound or uncategorised: no category name, bracket summary suffices.
