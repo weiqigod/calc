@@ -155,7 +155,9 @@ capabilities:
         verified_by: ai
         branch: feature/P1-019-indent-dedent-lexer
       - id: P1-020
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P1-020-multiline-function-bodies
 
   repl:
     description: "REPL loop, history, multiline continuation, :quit/:help/:vars/:clear/:undo/:type/:info, :load/:reload/:watch/:unwatch/:reset"
