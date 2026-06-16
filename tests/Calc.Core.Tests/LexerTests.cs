@@ -652,4 +652,22 @@ public class LexerTests
         var tokens = new Lexer(src).Tokenize();
         Assert.Equal(expected, tokens[0].Kind);
     }
+
+    // ─── P2-007: micro sign µ (U+00B5) as legal identifier character ─────────
+
+    /// <summary>
+    /// The micro sign µ (U+00B5) is a legal identifier start/continuation character
+    /// per spec §UNIT_IDENT. Prefixed unit names like µs, µm, µOhm must tokenize
+    /// as a single Identifier token, not cause an "unexpected character" parse error.
+    /// </summary>
+    [Theory]
+    [InlineData("µs")]      // micro + second
+    [InlineData("µm")]      // micro + metre
+    [InlineData("µOhm")]    // micro + multi-char base
+    public void Lex_MicroPrefixedName_IsSingleIdentifier(string src)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
+        Assert.Equal(src, tokens[0].Lexeme);
+    }
 }

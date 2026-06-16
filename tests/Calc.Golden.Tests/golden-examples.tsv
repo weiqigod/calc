@@ -182,3 +182,8 @@ unit min2 = 60 s; 90 min2 => h	1.5 h	docs/golden/examples.md:349
 unit myforce = kg*m/s^2; 10 myforce => N	10.0 N	docs/golden/examples.md:350
 unit L2 = 0.001 m^3; 5 L2 => m^3	0.005 m^3	docs/golden/examples.md:351
 unit inch2 = 2.54 cm; 10 inch2 => cm	25.4 cm	docs/golden/examples.md:352
+1 kN => N	1000.0 N	docs/golden/examples.md:363
+10 µs => s	0.00001 s	docs/golden/examples.md:364
+1 nOhm => Ohm	0.000000001 Ohm	docs/golden/examples.md:365
+5 mL => L	0.005 L	docs/golden/examples.md:366
+1 min => s	60.0 s	docs/golden/examples.md:367

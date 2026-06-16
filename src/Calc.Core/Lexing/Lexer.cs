@@ -180,15 +180,15 @@ public sealed class Lexer
                 continue;
             }
 
-            // An identifier starts with an ASCII letter or underscore and continues
-            // with letters, digits, or underscores. The keyword 'let' is recognised
-            // by lexeme; every other run is a user identifier.
-            if (char.IsAsciiLetter(c) || c == '_')
+            // An identifier starts with an ASCII letter, underscore, or the micro sign µ
+            // (U+00B5, spec §UNIT_IDENT) and continues with letters, digits, underscores,
+            // or µ. The keyword 'let' is recognised by lexeme; every other run is a user
+            // identifier or unit name.
+            if (IsIdentifierStart(c))
             {
                 var start = i;
                 var startColumn = column;
-                while (i < _source.Length &&
-                       (char.IsAsciiLetterOrDigit(_source[i]) || _source[i] == '_'))
+                while (i < _source.Length && IsIdentifierPart(_source[i]))
                 {
                     i++;
                     column++;
@@ -529,9 +529,23 @@ public sealed class Lexer
         return null;
     }
 
+    // The micro sign U+00B5 is a legal unit-identifier character per spec §UNIT_IDENT:
+    // UNIT_IDENT ← [a-zA-Z_°µ] [a-zA-Z0-9_°µ]*. Greek mu U+03BC is intentionally not
+    // accepted — single canonical micro spelling matches the spec grammar.
+    private const char MicroSign = 'µ';  // U+00B5
+
+    // Returns true when ch can start an identifier (ASCII letter, underscore, or µ).
+    private static bool IsIdentifierStart(char ch) =>
+        char.IsAsciiLetter(ch) || ch == '_' || ch == MicroSign;
+
+    // Returns true when ch can continue an identifier (letter, digit, underscore, or µ).
+    private static bool IsIdentifierPart(char ch) =>
+        char.IsAsciiLetterOrDigit(ch) || ch == '_' || ch == MicroSign;
+
     // Returns true when ch can appear in the interior of an identifier (letter,
     // digit, or underscore). Used to verify the 'i' suffix terminates cleanly
     // so that '3in' is not misread as a complex literal followed by 'n'.
+    // NOTE: intentionally ASCII-only — µ after '3i' is not a complex suffix concern.
     private static bool IsIdentifierContinuation(char ch) =>
         char.IsAsciiLetterOrDigit(ch) || ch == '_';
 

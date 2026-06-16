@@ -304,4 +304,88 @@ public class UnitRegistryTests
     [Fact]
     public void IsUserDefined_UnregisteredName_ReturnsFalse() =>
         Assert.False(new UnitRegistry().IsUserDefined("min2"));
+
+    // ─── P2-007: SI prefix auto-application ──────────────────────────────────
+
+    /// <summary>
+    /// Prefixed names not in the catalog directly are resolved via prefix-split,
+    /// yielding the correct scale (prefix-factor × base-scale). Exact catalog entries
+    /// that start with a prefix letter (km, mL, kg) keep their exact scale — exact
+    /// match always wins over prefix-splitting.
+    /// </summary>
+    [Theory]
+    [InlineData("kN", 1000)]            // k(1e3) × N(scale 1)
+    [InlineData("mL", 0.000001)]        // EXACT catalog entry, NOT m+L — scale stays 1e-6
+    [InlineData("nOhm", 0.000000001)]   // n(1e-9) × Ohm(scale 1)
+    [InlineData("µs", 0.000001)]        // µ(1e-6) × s(scale 1)
+    [InlineData("kg", 1)]               // EXACT base unit, NOT k+g
+    [InlineData("km", 1000)]            // EXACT catalog entry (scale 1000)
+    [InlineData("daN", 10)]             // da(deca, two-char prefix) × N
+    public void Resolve_PrefixedOrExact_HasExpectedScale(string name, decimal expectedScale)
+    {
+        var dim = new UnitRegistry().Resolve(name);
+        Assert.NotNull(dim);
+        Assert.Equal(expectedScale, dim!.Value.Scale);
+        Assert.Equal(name, dim!.Value.DisplayName);
+    }
+
+    /// <summary>
+    /// Prefix-splitting preserves the base unit's dimension vector.
+    /// </summary>
+    [Theory]
+    [InlineData("kN", 1, 1, -2)]   // force: same as N
+    [InlineData("µs", 0, 0, 1)]    // time: same as s
+    public void Resolve_PrefixedUnit_PreservesBaseDimension(string name, int l, int m, int t)
+    {
+        var dim = new UnitRegistry().Resolve(name)!.Value;
+        Assert.Equal(l, dim.Length);
+        Assert.Equal(m, dim.Mass);
+        Assert.Equal(t, dim.Time);
+    }
+
+    /// <summary>
+    /// "min" must resolve to the time unit (scale 60 s), NOT m(illi) + "in".
+    /// Exact catalog match takes priority over any prefix-split.
+    /// </summary>
+    [Fact]
+    public void Resolve_Min_ExactMatchWins_NotMilliInch()
+    {
+        var dim = new UnitRegistry().Resolve("min")!.Value;
+        Assert.Equal(60m, dim.Scale);
+        Assert.Equal(1, dim.Time);
+        Assert.Equal(0, dim.Length);   // would be 1 if mis-split as milli-inch
+    }
+
+    /// <summary>
+    /// Names where the prefix splits but the base is unknown return null, and
+    /// names with no recognizable prefix also return null — both surface as UnknownUnit.
+    /// </summary>
+    [Theory]
+    [InlineData("kzorp")]   // prefix k splits but base "zorp" unknown
+    [InlineData("nblah")]   // prefix n splits but base unknown
+    [InlineData("zorp")]    // no prefix, unknown
+    [InlineData("x")]       // single char, no base after any prefix
+    public void Resolve_UnparseablePrefixedOrUnknown_ReturnsNull(string name) =>
+        Assert.Null(new UnitRegistry().Resolve(name));
+
+    /// <summary>
+    /// Prefix-scaling is multiplicative only; the offset of the base unit is forced
+    /// to zero (prefix units cannot have a non-zero offset).
+    /// </summary>
+    [Fact]
+    public void Resolve_PrefixedDerivedUnit_ScalesNotOffsets()
+    {
+        var dim = new UnitRegistry().Resolve("nOhm")!.Value;
+        Assert.Equal(0m, dim.Offset);   // prefixing never introduces an offset
+    }
+
+    /// <summary>
+    /// ConversionFactor for kN → N must be exactly 1000 (prefix-factor cancels correctly).
+    /// </summary>
+    [Fact]
+    public void ConversionFactor_KnToN_Is1000()
+    {
+        var r = new UnitRegistry();
+        Assert.Equal(1000m, r.ConversionFactor(r.Resolve("kN")!.Value, r.Resolve("N")!.Value));
+    }
 }
