@@ -620,13 +620,10 @@ public sealed class Evaluator
         return new ScalarValue(asDecimal, IsFloat: true);
     }
 
-    // Snap a double-precision component to an integer decimal when within epsilon.
-    // Mirrors BuiltinFunctions.SnapToInteger — avoids a cross-type dependency.
-    private static decimal SnapToInteger(double value)
-    {
-        var rounded = Math.Round(value);
-        return Math.Abs(value - rounded) < 1e-10 ? (decimal)rounded : (decimal)value;
-    }
+    // Delegate to the shared MathHelpers.SnapToInteger (eliminates duplication
+    // with BuiltinFunctions; both are in Calc.Core so the internal helper is
+    // accessible without breaching the module boundary).
+    private static decimal SnapToInteger(double value) => MathHelpers.SnapToInteger(value);
 
     // base^exp for exp >= 0 via repeated multiplication (exact on decimal). 0^0 = 1.
     private static decimal IntegerPow(decimal baseValue, long exp)

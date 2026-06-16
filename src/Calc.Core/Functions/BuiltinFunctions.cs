@@ -513,24 +513,9 @@ public static class BuiltinFunctions
         return new ScalarValue(asDecimal, IsFloat: true);
     }
 
-    // Snap a double-backed component of a complex result to the nearest decimal integer
-    // when the double is within a small epsilon of that integer. This prevents floating-
-    // point noise (e.g. 6.1e-17 from sqrt(-1) via polar form) from appearing in the
-    // output. The epsilon is set conservatively — 1e-10 is well inside the relative
-    // error of double's trig functions (≈ 1 ULP ≈ 2.2e-16 × value) while being
-    // large enough to catch all practical arithmetic noise for reasonable magnitudes.
-    private const double SnapEpsilon = 1e-10;
-
-    private static decimal SnapToInteger(double value)
-    {
-        var rounded = Math.Round(value);
-        if (Math.Abs(value - rounded) < SnapEpsilon)
-        {
-            return (decimal)rounded;
-        }
-
-        return (decimal)value;
-    }
+    // Delegate to the shared MathHelpers.SnapToInteger so SnapToInteger is
+    // defined in exactly one place (Calc.Core.Evaluation.MathHelpers).
+    private static decimal SnapToInteger(double value) => Evaluation.MathHelpers.SnapToInteger(value);
 
     private static decimal ToDecimal(CalcValue value, SourceSpan span) => value switch
     {
