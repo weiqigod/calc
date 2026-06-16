@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Multi-argument math builtins (P1-011).** `atan2 y x` — quadrant-correct
+  arctangent in radians; `hypot x y` — overflow-safe √(x²+y²); `clamp x lo hi` —
+  bounds x to [lo, hi] (Domain error if lo > hi); `lerp a b t` — linear
+  interpolation a + t×(b−a) on decimal (exact); `gcd a b` and `lcm a b` — integer
+  GCD and LCM (Domain error on non-integer args; Overflow on lcm overflow); `rem a b`
+  — Euclidean remainder, always non-negative and distinct from `%` floored-modulo
+  (`rem -7 3 = 2`; DivisionByZero on b = 0). Binary and Ternary adapter helpers
+  added to `BuiltinFunctions` to enforce arity before dispatching.
 - **Trig, inverse-trig, exp/log/ln/log10, and round (P1-010).** `sin`, `cos`, `tan`,
   `asin`, `acos`, `atan` operate in radians; `exp`, `ln` use natural base; `log` and
   `log10` are base-10. `round x` rounds to the nearest integer with round-half-even
