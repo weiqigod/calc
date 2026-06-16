@@ -137,6 +137,10 @@ static string HelpText() =>
     and the session continues. Press Ctrl-D (EOF) to exit. Input history is saved to
     $XDG_STATE_HOME/calc/history.
 
+    REPL commands (type at the prompt): :help (list commands), :vars (list bindings),
+    :clear (remove all bindings and ans), :undo (revert the last binding or :clear),
+    :quit (exit). An unknown :command prints an error and the session continues.
+
     Multiline input: when a line is incomplete — an unclosed '(', a 'let name … ='
     header, an 'if … then …' without 'else', or a trailing operator — the prompt
     changes to '....>' and reading continues. A trailing '\' forces the next line
