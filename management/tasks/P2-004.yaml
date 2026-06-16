@@ -1,0 +1,39 @@
+id: P2-004
+title: "Conversion operator => with dimension checking"
+status: backlog
+priority: 2
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-002
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "10 ft => m"` prints `3.048 m`.
+  - `dotnet run --project src/Calc.Cli -- -e "1.8 m => ft"` prints `5.9055 ft`.
+  - `dotnet run --project src/Calc.Cli -- -e "10 m => kg"` prints `Error[unit-mismatch] cannot convert length to mass` and exits 3.
+behaviors:
+  - "Given `10 ft => m`, when evaluated, then the result is `3.048 m` (multiply by scale_src/scale_tgt)."
+  - "Given `1.8 m => ft`, when evaluated, then the result is `5.9055 ft`."
+  - "Given the `=>` operator at binding power 4 (above lambda `->` at 2, below if/then/else), when `10 ft => m` parses, then the whole left expression is the conversion source."
+  - "Given `10 m => kg`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` and message `cannot convert length to mass` is raised."
+  - "Given an unknown target unit such as `10 m => zorp`, when evaluated, then a `CalcError` with `ErrorKind.UnknownUnit` is raised on the target."
+  - "Given a dimensionless left side such as `5 => m`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised (cannot convert dimensionless to length)."
+  - "Given a compound conversion target such as `(10 m/s) => km/h`, when evaluated, then the compound target unit is resolved and converted (fully covered once km/h exists in P2-006; here exercised with seed units)."
+scope: |
+  Add the `=>` token to the lexer/`TokenKind` and a `Conversion` infix binding power (4,5) to
+  `BindingPower`, plus a `UnitConversion` AST node whose right side is parsed as a `UnitExpr` (reusing
+  P2-001's unit-expression parser, NOT a value expression). Implement `UnitConversion` evaluation per
+  engineering §5.5: resolve the target unit, require equal dimension vectors with the source (else
+  `ErrorKind.UnitMismatch` with the `cannot convert <dimA> to <dimB>` message), compute
+  `value * (source.Scale / target.Scale)`, and stamp the target's display name. Offset (temperature)
+  blocking is added in P2-008; this slice handles only pure multiplicative conversions. Add the
+  conversion-relevant unit `ft` to the seed registry if not already present.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Help text documents the `=>` conversion operator
+  - Golden tests added for the spec §6 "Unit Conversion" examples (`10 ft => m`, `1.8 m => ft`) and the `10 m => kg` error
+  - Integration test exercises the real binary (conversion + unit-mismatch error + exit 3)
+complexity: medium
+estimated_effort: "3-6 hours"

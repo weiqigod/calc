@@ -1,0 +1,41 @@
+id: P2-012
+title: "Complex numbers with units and REPL :units command"
+status: backlog
+priority: 3
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-002
+  - P2-006
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "(3+4i) Ohm"` prints `(3+4i) Ohm`.
+  - `dotnet run --project src/Calc.Cli -- -e "(3+4i) Ohm + (1+2i) Ohm"` prints `(4+6i) Ohm`.
+  - `dotnet run --project src/Calc.Cli -- -e "(3+4i) Ohm * (2 A)"` prints `(6+8i) V`.
+  - `dotnet run --project src/Calc.Cli -- -e "abs((3+4i) Ohm)"` prints `5 Ohm`.
+  - `printf ':units\n' | dotnet run --project src/Calc.Cli -- --repl` lists unit categories.
+behaviors:
+  - "Given `(3+4i) Ohm`, when evaluated, then the complex value carries the `Ohm` unit on both parts and displays `(3+4i) Ohm`."
+  - "Given `(3+4i) Ohm + (1+2i) Ohm`, when evaluated, then complex addition and unit-compatibility both apply and the result is `(4+6i) Ohm`."
+  - "Given `(3+4i) Ohm * (2 A)`, when evaluated, then the complex product multiplies and the dimensions combine (Ohm*A) and normalize to `(6+8i) V`."
+  - "Given `abs((3+4i) Ohm)`, when evaluated, then the magnitude is taken and the unit is preserved, giving `5 Ohm`."
+  - "Given `(3+4i) Ohm + (1+2i) V`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised (incompatible units, spec §493)."
+  - "Given the REPL `:units` command, when entered, then the built-in unit categories and their members are listed."
+  - "Given the REPL `:units` command after a `unit foo = 2 m` definition, when entered, then user-defined units appear in the listing alongside built-ins."
+scope: |
+  Extend the `ComplexValue` arithmetic paths (Calc.Core/Evaluation) so complex values carry a
+  `UnitDimension` (the base-class `Unit` from P2-001 already supports this) and unit attachment /
+  `+` / `-` / `*` / `/` / `abs` combine the complex and unit channels simultaneously per engineering §12
+  item 4 (mostly free once the base types are right). Add the `:units` command to `ReplCommands`
+  (Calc.Repl) that renders the registry's built-in categories plus any user-defined units, matching the
+  `:vars` rendering style. This is the last P2 slice and closes the `complex_units` capability. Update
+  `:help` to list `:units`.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` output lists the `:units` command"
+  - Golden tests added for the four spec §6 complex-with-units examples and the incompatible-unit error
+  - Integration test exercises the real binary (complex-unit arithmetic + scripted `:units` REPL transcript)
+complexity: medium
+estimated_effort: "3-6 hours"

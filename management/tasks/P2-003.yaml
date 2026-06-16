@@ -1,0 +1,35 @@
+id: P2-003
+title: "Variables with units and function-application-vs-unit precedence"
+status: backlog
+priority: 2
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-002
+observable: |
+  - `printf 'let height = 1.8 m\nlet weight = 70 kg\nweight / height^2\n' | dotnet run --project src/Calc.Cli` prints `21.6049 kg/m^2`.
+  - `printf 'let f x = x * 2\nf 5 m\n' | dotnet run --project src/Calc.Cli` prints `10 m`.
+  - `printf 'let f x = x * 2\nf (5 m)\n' | dotnet run --project src/Calc.Cli` prints `10 m`.
+behaviors:
+  - "Given `let height = 1.8 m`, when bound and recalled, then the variable carries the unit and `height` prints `1.8 m`."
+  - "Given `let weight = 70 kg` and `let height = 1.8 m`, when `weight / height^2` is evaluated, then units flow through the variables and the result is `21.6049 kg/m^2`."
+  - "Given `let f x = x * 2` and `f 5 m`, when parsed, then application (bp 30) binds tighter than unit attachment (bp 24), so it parses as `(f 5) m` and evaluates to `10 m`."
+  - "Given `let f x = x * 2` and `f (5 m)`, when evaluated, then the unit is passed as the argument and the result is `10 m`."
+  - "Given a unit attached to a multi-token application like `sqrt 4 m`, when parsed, then it is `(sqrt 4) m` = `2 m` (not `sqrt(4 m)`)."
+  - "Given a unit-bearing variable used in a dimension-mismatched sum such as `height + weight`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised."
+scope: |
+  Confirm units propagate cleanly through the `Environment` binding/lookup (Calc.Core/Evaluation) — values
+  already carry Unit from P2-001/002, so this is mostly verification plus the parser precedence case. The
+  load-bearing work is the function-application-vs-unit-attachment ambiguity (spec §1591-1601, engineering
+  §12 item 1): application binding power (30) must exceed unit attachment (24) so `f 5 m` is `(f 5) m`. Add
+  extensive parser tests for this case. No new value types; this hardens P2-001's binding-power decision
+  against real function calls and closes the `unit_attachment` capability.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden tests added for spec §6 "Variables with Units" and the §1597-1598 application-vs-unit examples
+  - Integration test exercises the real binary (piped multi-line script with unit variables)
+complexity: medium
+estimated_effort: "3-6 hours"

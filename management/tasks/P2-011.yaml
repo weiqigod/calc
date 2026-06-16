@@ -1,0 +1,39 @@
+id: P2-011
+title: "withUnit for dimensionless values"
+status: backlog
+priority: 3
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-010
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "withUnit K 20.1"` prints `20.1 K`.
+  - `dotnet run --project src/Calc.Cli -- -e "withUnit kg*m/s^2 5"` prints `5 N`.
+  - `dotnet run --project src/Calc.Cli -- -e "withUnit m (5 kg)"` prints `Error[already-has-unit] value already has unit 'kg'; cannot attach 'm'` and exits 3.
+behaviors:
+  - "Given `withUnit K 20.1`, when evaluated, then the first argument `K` is parsed as a unit expression (not an identifier lookup) and the result is `20.1 K` (spec §1671)."
+  - "Given `withUnit kg*m/s^2 5`, when evaluated, then the compound unit is attached and, after normalization, the result displays `5 N`."
+  - "Given `withUnit m (5 kg)`, when evaluated, then a `CalcError` with `ErrorKind.AlreadyHasUnit` and message `value already has unit 'kg'; cannot attach 'm'` is raised (spec §417-422)."
+  - "Given `withUnit` does not convert (spec §1670), when `withUnit K 20.1` is evaluated, then the magnitude `20.1` is unchanged (it asserts, not converts)."
+  - "Given an unknown unit in the first position such as `withUnit zorp 5`, when evaluated, then a `CalcError` with `ErrorKind.UnknownUnit` is raised."
+  - "Given a unit-shadowing pattern `let temp = withUnit K temp` where `temp` was dimensionless, when evaluated, then the rebinding carries the unit forward."
+scope: |
+  Add `withUnit` as a syntactically special form (NOT a normal BuiltinFunctions table entry, because its
+  first argument is a unit expression). Recognize `withUnit` in the parser prefix/application path
+  (Calc.Core/Parsing): parse argument 1 as a `UnitExpr` (the same parser as the right side of `=>`) and
+  argument 2 as a normal value expression, producing a `WithUnit` AST node. Evaluate by attaching the
+  resolved `UnitDimension` to the (dimensionless) value with no magnitude change; raise
+  `ErrorKind.AlreadyHasUnit` if the value already carries a unit (spec §1668), and `ErrorKind.UnknownUnit`
+  on a bad unit argument. Vector support (`withUnit kPa [101.3, 101.2]`) is deferred to P3's collections;
+  this slice ships the scalar path and the already-has-unit guard. Closes the `custom_units` capability.
+  Update help text.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Help / REPL text documents `withUnit`
+  - Golden tests added for `withUnit K 20.1`, the compound-unit case, and the already-has-unit error
+  - Integration test exercises the real binary (withUnit + already-has-unit error + exit 3)
+complexity: medium
+estimated_effort: "3-6 hours"

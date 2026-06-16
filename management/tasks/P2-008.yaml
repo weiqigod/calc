@@ -1,0 +1,41 @@
+id: P2-008
+title: "Temperature conversions (toK/toCelsius/toFahrenheit) and offset blocking in =>"
+status: backlog
+priority: 2
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-006
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "toK(20 degC)"` prints `293.15 K`.
+  - `dotnet run --project src/Calc.Cli -- -e "toCelsius(300 K)"` prints `26.85 degC`.
+  - `dotnet run --project src/Calc.Cli -- -e "toFahrenheit(20 degC)"` prints `68 degF`.
+  - `dotnet run --project src/Calc.Cli -- -e "20 degC => degF"` prints `Error[unit-mismatch] ...` and exits 3.
+behaviors:
+  - "Given `toK(20 degC)`, when evaluated, then the offset is applied and the result is `293.15 K`."
+  - "Given `toK(68 degF)`, when evaluated, then the result is `293.15 K`."
+  - "Given `toCelsius(300 K)`, when evaluated, then the result is `26.85 degC`."
+  - "Given `toCelsius(68 degF)`, when evaluated, then the result is `20 degC`."
+  - "Given `toFahrenheit(300 K)`, when evaluated, then the result is `80.33 degF`."
+  - "Given `toFahrenheit(20 degC)`, when evaluated, then the result is `68 degF`."
+  - "Given an absolute offset unit on the left of `=>` such as `20 degC => degF`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` and a hint to use toK/toCelsius/toFahrenheit is raised (offset blocking, engineering §5.5 step 3)."
+  - "Given a temperature function applied to a non-temperature value such as `toK(5 m)`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised."
+scope: |
+  Add the three temperature-conversion built-ins (`toK`, `toCelsius`, `toFahrenheit`) to
+  `BuiltinFunctions` (Calc.Core/Functions), each implementing the offset-aware formula per engineering
+  §5.6 (convert source to kelvin via its scale+offset, then to the target scale+offset). The `degC`/
+  `degF`/`K` units carry the offsets defined in the catalog (P2-006); the catalog's `degF` offset must be
+  the exact `459.67 * 5/9`, not a truncated literal. Block `=>` on any value whose unit has a non-zero
+  Offset (absolute temperature) in the `UnitConversion` evaluator (engineering §5.5 step 3) with
+  `ErrorKind.UnitMismatch` and the use-the-functions hint. Update `:help`/help text to list the three
+  functions. Temperature *arithmetic* rules and the `deltaC`/`deltaF` `=>` paths are P2-009.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Help / REPL text lists toK, toCelsius, toFahrenheit
+  - Golden tests added for all six spec §6 temperature-conversion examples and the offset-blocking error
+  - Integration test exercises the real binary (temperature functions + `=>` offset-block error + exit 3)
+complexity: medium
+estimated_effort: "3-6 hours"

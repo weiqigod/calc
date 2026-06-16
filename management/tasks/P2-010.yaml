@@ -1,0 +1,42 @@
+id: P2-010
+title: "Custom unit definitions (unit statement) with validation"
+status: backlog
+priority: 2
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-006
+observable: |
+  - `printf 'unit min2 = 60 s\n90 min2 => h\n' | dotnet run --project src/Calc.Cli` prints `1.5 h`.
+  - `printf 'unit myforce = kg*m/s^2\n10 myforce => N\n' | dotnet run --project src/Calc.Cli` prints `10 N`.
+  - `dotnet run --project src/Calc.Cli -- -e "unit m = 5 cm"` prints `Error[unit-redefinition] cannot redefine built-in unit 'm'` and exits 3.
+behaviors:
+  - "Given `unit min2 = 60 s` followed by `90 min2 => h`, when evaluated, then the user unit resolves and the result is `1.5 h`."
+  - "Given `unit myforce = kg*m/s^2`, when defined and used in `10 myforce => N`, then the dimension vector matches and the result is `10 N`."
+  - "Given `unit L2 = 0.001 m^3`, when defined, then the scale-plus-compound right-hand side is parsed and registered."
+  - "Given the `unit` statement is top-level only, when `unit` appears inside a function body, then a `CalcError` with `ErrorKind.UnitInFunctionBody` is raised at parse time (spec §1630-1632)."
+  - "Given `unit m = 5 cm` (a built-in name), when defined, then a `CalcError` with `ErrorKind.UnitRedefinition` and message 'cannot redefine built-in unit' is raised (spec §391)."
+  - "Given `unit foo = 2 m` defined twice, when the second definition runs, then a `CalcError` with `ErrorKind.UnitRedefinition` for a user unit is raised (no redefinition, spec §392)."
+  - "Given `unit foo = bar` where `bar` is unknown, when defined, then a `CalcError` with `ErrorKind.UnknownUnit` is raised on the right-hand side."
+  - "Given a `unit` name that collides with a value variable, when defined, then it is accepted (units occupy a separate namespace from values, spec §393)."
+scope: |
+  Add a `unit` keyword/`TokenKind.Unit`, a `UnitDefinition` AST node, and a `ParseStatement` branch in
+  `Parser` (Calc.Core/Parsing) that accepts `unit NAME = <UnitExpr-with-optional-leading-scalar>` only at
+  top level — reject it inside function bodies at parse time with `ErrorKind.UnitInFunctionBody`. The
+  right-hand side may carry a leading numeric/constant coefficient (`60 s`, `0.001 m^3`, `(2*pi/60) rad/s`)
+  and a compound unit expression. Evaluate via `UnitRegistry.RegisterUnit` per engineering §6.4: resolve
+  each RHS component, compute the dimension+scale, reject built-in name collisions
+  (`ErrorKind.UnitRedefinition`, 'cannot redefine built-in') and user redefinitions
+  (`ErrorKind.UnitRedefinition`). Units live in a separate registry namespace from value bindings. Add
+  `ErrorKind.UnitRedefinition` and `ErrorKind.UnitInFunctionBody`. A `unit` statement produces no printed
+  output (like `let`).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Help / REPL text documents the `unit` statement and its top-level-only rule
+  - Golden tests added for the spec §6 custom-unit examples and the redefinition + in-function-body errors
+  - Integration test exercises the real binary (define-then-use + redefinition error + exit 3)
+complexity: high
+estimated_effort: "6-12 hours"
