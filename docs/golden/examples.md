@@ -198,6 +198,16 @@ sqrt -1          #=> 0+1i
 (-1) ^ 0.5       #=> 0+1i
 ```
 
+## Numeric edge cases (spec §10, §12) — P1-016
+
+```calc
+9223372036854775807 + 1  #=> 9.22337e18
+0 ^ 0                    #=> 1
+5 / 2                    #=> 2.5
+7 / 1                    #=> 7.0
+2 + 3.0                  #=> 5
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

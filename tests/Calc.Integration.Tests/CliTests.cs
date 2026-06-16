@@ -846,6 +846,44 @@ public class CliTests
         Assert.Equal("3", result.Stdout.Trim());
     }
 
+    // P1-016: numeric edge cases (division-by-zero, overflow, promotion)
+
+    [Fact]
+    public void Cli_IntegerOverflow_PromotesToScientificFloat_Exit0()
+    {
+        var result = RunCli("-e", "9223372036854775807 + 1");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("9.22337e18", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_FloatOverflow_WritesOverflowErrorExit3()
+    {
+        var result = RunCli("-e", "1e308 * 10");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[overflow]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ZeroPowZero_PrintsOne_Exit0()
+    {
+        var result = RunCli("-e", "0 ^ 0");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("1", result.Stdout.Trim());
+    }
+
+    [Theory]
+    [InlineData("1 / 0")]
+    [InlineData("0 / 0")]
+    public void Cli_DivisionByZero_AlwaysErrorsExit3(string expr)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(
         string stdin, params string[] args)
     {

@@ -109,3 +109,8 @@ rem -7 -3	2	docs/golden/examples.md:170
 abs (3+4i)	5	docs/golden/examples.md:196
 sqrt -1	0+1i	docs/golden/examples.md:197
 (-1) ^ 0.5	0+1i	docs/golden/examples.md:198
+9223372036854775807 + 1	9.22337e18	docs/golden/examples.md:204
+0 ^ 0	1	docs/golden/examples.md:205
+5 / 2	2.5	docs/golden/examples.md:206
+7 / 1	7.0	docs/golden/examples.md:207
+2 + 3.0	5	docs/golden/examples.md:208
