@@ -19,6 +19,10 @@ public sealed class ScriptCommands : IDisposable
 {
     private readonly ScriptLoader _loader;
     private readonly IFileWatcher _watcher;
+    // Guards all mutations to the Session (both user-eval and background watch-reload
+    // paths), preventing a race between the timer thread and the REPL main thread.
+    // All callers that mutate the Session must acquire this lock.
+    private readonly object _sessionLock = new();
     private TextWriter? _output;
     private TextWriter? _error;
     private string? _lastLoadedPath;
@@ -47,6 +51,18 @@ public sealed class ScriptCommands : IDisposable
     {
         _output = output;
         _error = error;
+    }
+
+    /// <summary>
+    /// Executes <paramref name="action"/> while holding the session lock.
+    /// <see cref="ReplEngine"/> calls this for every user evaluation so that a concurrent
+    /// watch-triggered reload (which runs on the debounce timer thread) cannot corrupt the
+    /// <see cref="Session"/> state. Both code paths serialize on the same lock object.
+    /// </summary>
+    /// <param name="action">The session-mutating work to perform under the lock.</param>
+    public void RunWithLock(Action action)
+    {
+        lock (_sessionLock) { action(); }
     }
 
     // ───────────────────────────────────────────────
@@ -214,20 +230,24 @@ public sealed class ScriptCommands : IDisposable
         }
     }
 
-    // Called by the watcher callback on file change (runs on a background thread).
+    // Called by the watcher callback on file change (runs on the debounce timer thread).
+    // Acquires _sessionLock so it cannot race with the REPL main thread's user evaluation.
     private void ReloadForWatch(Session session)
     {
-        session.Clear();
-        try
+        lock (_sessionLock)
         {
-            var result = _loader.Load(_lastLoadedPath!, session);
-            var line = FormatLoadResult(result);
-            if (line.Output.Length > 0) _output?.WriteLine(line.Output);
-            if (line.Error.Length > 0) _error?.WriteLine(line.Error);
-        }
-        catch (CalcError err)
-        {
-            _error?.WriteLine(ErrorFormatter.Format(err));
+            session.Clear();
+            try
+            {
+                var result = _loader.Load(_lastLoadedPath!, session);
+                var line = FormatLoadResult(result);
+                if (line.Output.Length > 0) _output?.WriteLine(line.Output);
+                if (line.Error.Length > 0) _error?.WriteLine(line.Error);
+            }
+            catch (CalcError err)
+            {
+                _error?.WriteLine(ErrorFormatter.Format(err));
+            }
         }
     }
 
