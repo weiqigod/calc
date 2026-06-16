@@ -90,20 +90,36 @@ public static class TemperatureRules
         }
 
         // absolute ± difference → absolute. The absolute unit is kept as the result.
-        // absolute on the left:
+        // absolute on the left: the Evaluator scales right → leftover unit is left (absolute).
         if (leftIsAbsolute)
         {
             // left!: non-null because IsAbsolute(left) returned true above.
+            // Convert right (difference) into left's scale before numeric add/sub.
             var rightFactor = right.HasValue ? right.Value.Scale / left!.Value.Scale : 1m;
             return new UnitResolution(left, rightFactor);
         }
 
-        // absolute on the right: difference + absolute or difference − absolute.
-        // Result unit is the absolute one (from the right).
+        // absolute on the right: difference ± absolute.
+        // The Evaluator applies `left op (right * rightFactor)` and sets the result unit.
+        // This only works correctly when both scales are equal (rightFactor = 1) — the
+        // result is then `left_magnitude + right_magnitude` with the absolute unit.
+        // Cross-scale (e.g. deltaF + degC) would require scaling the LEFT operand, which
+        // the Evaluator's contract does not support, so we reject it explicitly.
         {
             // right!: non-null because IsAbsolute(right) returned true (rightIsAbsolute is true here).
-            var rightFactor = right!.Value.Scale / (left.HasValue ? left.Value.Scale : right.Value.Scale);
-            return new UnitResolution(right, rightFactor);
+            var absScale = right!.Value.Scale;
+            var diffScale = left.HasValue ? left.Value.Scale : absScale;
+            if (diffScale != absScale)
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    operatorSpan,
+                    "cannot mix temperature scales when adding a difference to an absolute temperature",
+                    hint: "convert the difference to the same scale first (e.g. use deltaC with degC, or deltaF with degF)");
+            }
+
+            // Same-scale: rightFactor = 1 (no rescaling needed; magnitudes add directly).
+            return new UnitResolution(right, 1m);
         }
     }
 

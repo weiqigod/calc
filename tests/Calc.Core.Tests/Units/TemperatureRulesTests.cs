@@ -219,4 +219,228 @@ public sealed class TemperatureRulesTests
         var result = TemperatureRules.RejectIfScalingAbsolute(null, null, TestSpan);
         Assert.False(result);
     }
+
+    // ─── Cross-scale operand coverage: all 4 orderings × same/cross scale ────
+    //
+    // The Evaluator contract is: numeric_result = left op (right * rightFactor), unit = addUnit.
+    // "Absolute on left" paths scale the right operand correctly for both same and cross scale.
+    // "Absolute on right" paths (difference ± absolute) are only well-defined when scales are
+    // equal; cross-scale is rejected with UnitMismatch to avoid silently wrong results.
+
+    // ── Ordering 1: absolute + difference (absolute on left, same scale) ─────
+    [Fact]
+    public void ApplyAdditive_AbsolutePlusDifference_SameScale_DegCPlusDeltaC_RightFactorOne()
+    {
+        var degC = GetUnit("degC");
+        var deltaC = GetUnit("deltaC");
+        var result = TemperatureRules.ApplyAdditive(degC, deltaC, isAdd: true, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degC", result!.Value.Unit!.Value.DisplayName);
+        Assert.Equal(1m, result.Value.RightScaleFactor); // same scale → no rescaling
+    }
+
+    [Fact]
+    public void ApplyAdditive_AbsolutePlusDifference_SameScale_DegFPlusDeltaF_RightFactorOne()
+    {
+        var degF = GetUnit("degF");
+        var deltaF = GetUnit("deltaF");
+        var result = TemperatureRules.ApplyAdditive(degF, deltaF, isAdd: true, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degF", result!.Value.Unit!.Value.DisplayName);
+        Assert.Equal(1m, result.Value.RightScaleFactor); // same scale
+    }
+
+    // ── Ordering 2: absolute - difference (absolute on left, same scale) ─────
+    [Fact]
+    public void ApplyAdditive_AbsoluteMinusDifference_SameScale_DegCMinusDeltaC_RightFactorOne()
+    {
+        var degC = GetUnit("degC");
+        var deltaC = GetUnit("deltaC");
+        var result = TemperatureRules.ApplyAdditive(degC, deltaC, isAdd: false, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degC", result!.Value.Unit!.Value.DisplayName);
+        Assert.Equal(1m, result.Value.RightScaleFactor);
+    }
+
+    [Fact]
+    public void ApplyAdditive_AbsoluteMinusDifference_SameScale_DegFMinusDeltaF_RightFactorOne()
+    {
+        var degF = GetUnit("degF");
+        var deltaF = GetUnit("deltaF");
+        var result = TemperatureRules.ApplyAdditive(degF, deltaF, isAdd: false, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degF", result!.Value.Unit!.Value.DisplayName);
+        Assert.Equal(1m, result.Value.RightScaleFactor);
+    }
+
+    // ── Ordering 1 cross-scale: absolute + difference (degC + deltaF, degF + deltaC) ─
+    // The right (difference) is rescaled into the left (absolute) scale — this is well-defined.
+    [Fact]
+    public void ApplyAdditive_AbsolutePlusDifference_CrossScale_DegCPlusDeltaF_RescalesRight()
+    {
+        var degC = GetUnit("degC");
+        var deltaF = GetUnit("deltaF"); // Scale = 5/9
+
+        // rightFactor = deltaF.Scale / degC.Scale = (5/9) / 1 = 5/9
+        // e.g. 20 degC + 9 deltaF → 20 + 9*(5/9) = 25 degC
+        var result = TemperatureRules.ApplyAdditive(degC, deltaF, isAdd: true, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degC", result!.Value.Unit!.Value.DisplayName);
+        // rightFactor converts deltaF magnitude to degC-equivalent
+        Assert.True(result.Value.RightScaleFactor > 0m && result.Value.RightScaleFactor < 1m,
+            $"Expected 0 < rightFactor < 1 (deltaF→degC scale), got {result.Value.RightScaleFactor}");
+    }
+
+    [Fact]
+    public void ApplyAdditive_AbsolutePlusDifference_CrossScale_DegFPlusDeltaC_RescalesRight()
+    {
+        var degF = GetUnit("degF"); // Scale = 5/9
+        var deltaC = GetUnit("deltaC"); // Scale = 1
+
+        // rightFactor = deltaC.Scale / degF.Scale = 1 / (5/9) = 9/5
+        // e.g. 32 degF + 5 deltaC → 32 + 5*(9/5) = 41 degF
+        var result = TemperatureRules.ApplyAdditive(degF, deltaC, isAdd: true, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degF", result!.Value.Unit!.Value.DisplayName);
+        Assert.True(result.Value.RightScaleFactor > 1m,
+            $"Expected rightFactor > 1 (deltaC→degF scale), got {result.Value.RightScaleFactor}");
+    }
+
+    // ── Ordering 2 cross-scale: absolute - difference (degC - deltaF, degF - deltaC) ─
+    [Fact]
+    public void ApplyAdditive_AbsoluteMinusDifference_CrossScale_DegCMinusDeltaF_RescalesRight()
+    {
+        var degC = GetUnit("degC");
+        var deltaF = GetUnit("deltaF");
+
+        var result = TemperatureRules.ApplyAdditive(degC, deltaF, isAdd: false, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degC", result!.Value.Unit!.Value.DisplayName);
+        Assert.True(result.Value.RightScaleFactor > 0m && result.Value.RightScaleFactor < 1m,
+            $"Expected 0 < rightFactor < 1 (deltaF→degC scale), got {result.Value.RightScaleFactor}");
+    }
+
+    [Fact]
+    public void ApplyAdditive_AbsoluteMinusDifference_CrossScale_DegFMinusDeltaC_RescalesRight()
+    {
+        var degF = GetUnit("degF");
+        var deltaC = GetUnit("deltaC");
+
+        var result = TemperatureRules.ApplyAdditive(degF, deltaC, isAdd: false, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degF", result!.Value.Unit!.Value.DisplayName);
+        Assert.True(result.Value.RightScaleFactor > 1m,
+            $"Expected rightFactor > 1 (deltaC→degF scale), got {result.Value.RightScaleFactor}");
+    }
+
+    // ── Ordering 3: difference + absolute (absolute on right, same scale) ─────
+    // Same-scale is well-defined (rightFactor = 1, magnitudes add directly).
+    [Fact]
+    public void ApplyAdditive_DifferencePlusAbsolute_SameScale_DeltaCPlusDegC_RightFactorOne()
+    {
+        var degC = GetUnit("degC");
+        var deltaC = GetUnit("deltaC");
+        var result = TemperatureRules.ApplyAdditive(deltaC, degC, isAdd: true, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degC", result!.Value.Unit!.Value.DisplayName);
+        Assert.Equal(1m, result.Value.RightScaleFactor); // same scale
+    }
+
+    [Fact]
+    public void ApplyAdditive_DifferencePlusAbsolute_SameScale_DeltaFPlusDegF_RightFactorOne()
+    {
+        var degF = GetUnit("degF");
+        var deltaF = GetUnit("deltaF");
+        var result = TemperatureRules.ApplyAdditive(deltaF, degF, isAdd: true, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degF", result!.Value.Unit!.Value.DisplayName);
+        Assert.Equal(1m, result.Value.RightScaleFactor);
+    }
+
+    // ── Ordering 4: difference - absolute (absolute on right, same scale) ─────
+    // e.g. 5 deltaC - 20 degC = -15 degC (same scale, well-defined)
+    [Fact]
+    public void ApplyAdditive_DifferenceMinusAbsolute_SameScale_DeltaCMinusDegC_YieldsDegC()
+    {
+        var degC = GetUnit("degC");
+        var deltaC = GetUnit("deltaC");
+        var result = TemperatureRules.ApplyAdditive(deltaC, degC, isAdd: false, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degC", result!.Value.Unit!.Value.DisplayName);
+        Assert.Equal(1m, result.Value.RightScaleFactor); // same scale
+    }
+
+    [Fact]
+    public void ApplyAdditive_DifferenceMinusAbsolute_SameScale_DeltaFMinusDegF_YieldsDegF()
+    {
+        var degF = GetUnit("degF");
+        var deltaF = GetUnit("deltaF");
+        var result = TemperatureRules.ApplyAdditive(deltaF, degF, isAdd: false, TestSpan, Registry);
+
+        Assert.NotNull(result);
+        Assert.Equal("degF", result!.Value.Unit!.Value.DisplayName);
+        Assert.Equal(1m, result.Value.RightScaleFactor);
+    }
+
+    // ── Ordering 3 & 4 cross-scale: difference ± absolute where scales differ → UnitMismatch ──
+    // Cross-scale "absolute on right" cannot be handled correctly by the Evaluator's
+    // "scale the right operand" contract, so it is explicitly rejected.
+    [Fact]
+    public void ApplyAdditive_DifferencePlusAbsolute_CrossScale_DeltaFPlusDegC_ThrowsUnitMismatch()
+    {
+        var degC = GetUnit("degC");
+        var deltaF = GetUnit("deltaF");
+        var ex = Assert.Throws<CalcError>(() =>
+            TemperatureRules.ApplyAdditive(deltaF, degC, isAdd: true, TestSpan, Registry));
+
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("cannot mix temperature scales", ex.Message);
+    }
+
+    [Fact]
+    public void ApplyAdditive_DifferencePlusAbsolute_CrossScale_DeltaCPlusDegF_ThrowsUnitMismatch()
+    {
+        var degF = GetUnit("degF");
+        var deltaC = GetUnit("deltaC");
+        var ex = Assert.Throws<CalcError>(() =>
+            TemperatureRules.ApplyAdditive(deltaC, degF, isAdd: true, TestSpan, Registry));
+
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("cannot mix temperature scales", ex.Message);
+    }
+
+    [Fact]
+    public void ApplyAdditive_DifferenceMinusAbsolute_CrossScale_DeltaFMinusDegC_ThrowsUnitMismatch()
+    {
+        var degC = GetUnit("degC");
+        var deltaF = GetUnit("deltaF");
+        var ex = Assert.Throws<CalcError>(() =>
+            TemperatureRules.ApplyAdditive(deltaF, degC, isAdd: false, TestSpan, Registry));
+
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("cannot mix temperature scales", ex.Message);
+    }
+
+    [Fact]
+    public void ApplyAdditive_DifferenceMinusAbsolute_CrossScale_DeltaCMinusDegF_ThrowsUnitMismatch()
+    {
+        var degF = GetUnit("degF");
+        var deltaC = GetUnit("deltaC");
+        var ex = Assert.Throws<CalcError>(() =>
+            TemperatureRules.ApplyAdditive(deltaC, degF, isAdd: false, TestSpan, Registry));
+
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("cannot mix temperature scales", ex.Message);
+    }
 }
