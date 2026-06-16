@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Numeric edge cases: division-by-zero, integer overflow promotion, float overflow, `0^0` (P1-016).**
+  `1/0` and `0/0` raise `Error[division-by-zero]` at the operator span with a hint (exit 3).
+  Integer arithmetic that overflows `long` silently promotes to `ScalarValue` (decimal) and
+  switches to scientific notation when the magnitude exceeds 12 digits (`9223372036854775807 + 1`
+  → `9.22337e18`). Float literals and arithmetic that exceed the decimal range raise
+  `Error[overflow]` (exit 3); out-of-range literals (`1e308`) are lexed as a `ScalarOverflow`
+  sentinel and faulted at evaluation time. `0^0` returns `1` (standard convention). Division
+  always produces a float that retains its decimal point (`7/1` → `7.0`, `5/2` → `2.5`).
 - **Complex number literals, complex arithmetic, and complex promotion (P1-014).**
   `3+4i` and `5i` lex as a single `Complex` token (no whitespace around `+`/`-`);
   `3 + 4i` lexes as integer + purely-imaginary and evaluates identically via
