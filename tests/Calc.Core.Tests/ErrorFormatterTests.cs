@@ -87,7 +87,8 @@ public class ErrorFormatterTests
     {
         var error = new CalcError(
             ErrorKind.DivisionByZero, new SourceSpan(2, 17, 1), "division by zero",
-            hint: "check that the divisor is non-zero") { CallSite = new CallFrame("f", 4) };
+            hint: "check that the divisor is non-zero")
+        { CallSite = new CallFrame("f", 4) };
 
         Assert.Equal(
             "Error[division-by-zero] at line 2, col 17: division by zero"
@@ -100,7 +101,7 @@ public class ErrorFormatterTests
     public void Format_WithCallSiteNoHint_RendersFrameOnly()
     {
         var error = new CalcError(ErrorKind.Undefined, new SourceSpan(2, 9, 1), "undefined name 'z'")
-            { CallSite = new CallFrame("f", 4) };
+        { CallSite = new CallFrame("f", 4) };
         Assert.Equal(
             "Error[undefined] at line 2, col 9: undefined name 'z'"
                 + Environment.NewLine + "  in function 'f', called at line 4",
