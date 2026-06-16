@@ -1,8 +1,10 @@
 id: P2-001
 title: "Unit foundation: dimension model, registry, and unit attachment parsing"
-status: review
+status: done
 priority: 1
 created: 2026-06-16
+completed_date: 2026-06-16
+verified_by: ai
 phase: "P2: Units and Conversion"
 # note: The function-application-vs-unit ambiguity (`f 5 m`) is exercised in P2-003 once unit
 # arithmetic exists; this slice only locks in the binding-power foundation (unit attachment = bp 24).
