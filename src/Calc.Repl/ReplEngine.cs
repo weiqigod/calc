@@ -98,6 +98,13 @@ public sealed class ReplEngine
             {
                 _output.WriteLine(evalResult.Output);
             }
+
+            // Non-fatal warnings (e.g. shadowing a built-in) go to stderr on
+            // success and do NOT change the exit code (spec §"Reserved Words").
+            foreach (var warning in evalResult.SafeWarnings)
+            {
+                _error.WriteLine(warning.ToString());
+            }
         }
     }
 

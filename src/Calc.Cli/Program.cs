@@ -64,6 +64,8 @@ static int EvaluateExpression(string source) => RunSource(source);
 // Run a complete source program through the shared pipeline and map the outcome
 // to an exit code: 0 success, 2 parse error, 3 any other runtime error.
 // Output (one result per line) goes to stdout; a modelled error goes to stderr.
+// Non-fatal warnings (e.g. built-in shadowing) also go to stderr without
+// affecting the exit code (spec §"Reserved Words").
 // This is the single source of truth for the 0/2/3 contract, shared by `-e`
 // and piped-stdin (`-f -` semantics, spec section 3).
 static int RunSource(string source)
@@ -73,6 +75,13 @@ static int RunSource(string source)
     {
         Console.Error.WriteLine(ErrorFormatter.Format(error));
         return error.Kind == ErrorKind.Parse ? 2 : 3;
+    }
+
+    // Non-fatal warnings (e.g. shadowing a built-in) go to stderr and do NOT
+    // change the exit code (spec §"Reserved Words").
+    foreach (var warning in result.SafeWarnings)
+    {
+        Console.Error.WriteLine(warning.ToString());
     }
 
     if (result.Output.Length > 0)
