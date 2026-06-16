@@ -1261,6 +1261,10 @@ public class CliTests
         var result = RunCli("-e", "3 m + 2 s");
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Contains("at col 5", result.Stderr);   // operator column (task behavior)
+        Assert.Contains("[L]", result.Stderr);         // left dimension summary
+        Assert.Contains("[T]", result.Stderr);         // right dimension summary
+        Assert.Contains("convert", result.Stderr);     // convert-first hint
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 

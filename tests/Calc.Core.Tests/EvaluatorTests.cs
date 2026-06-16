@@ -1101,6 +1101,43 @@ public class EvaluatorTests
         Assert.Contains("1/m", formatted);
     }
 
+    // P2-002 review finding #1: boolean operands with unit-bearing partners must produce
+    // ErrorKind.Type — never ErrorKind.UnitMismatch — regardless of operator.
+
+    [Theory]
+    [InlineData("true + 5 m")]     // boolean (dimensionless) + unit → must be Type, not UnitMismatch
+    [InlineData("false + 5 m")]
+    [InlineData("true - 5 m")]
+    [InlineData("false - 5 m")]
+    [InlineData("5 m + true")]     // unit + boolean (dimensionless) → must be Type
+    [InlineData("5 m - true")]
+    public void Eval_BooleanPlusOrMinusUnit_RaisesType_NotUnitMismatch(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Type, err.Kind);
+    }
+
+    [Theory]
+    [InlineData("true * 5 m")]     // mul: boolean × unit
+    [InlineData("5 m * true")]     // mul: unit × boolean
+    [InlineData("true / 5 m")]     // div: boolean / unit
+    [InlineData("5 m / true")]     // div: unit / boolean
+    [InlineData("true ^ 5 m")]     // pow: boolean ^ unit (exponent carries a unit)
+    public void Eval_BooleanArithmeticWithUnit_RaisesType(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Type, err.Kind);
+    }
+
+    // P2-002 review finding #2: end-to-end wiring test for unit-bearing exponent.
+    [Fact]
+    public void Eval_UnitBearingExponent_RaisesUnitMismatch()
+    {
+        // "2 ^ (3 m)": the exponent carries a unit — must raise UnitMismatch end-to-end.
+        var err = Assert.Throws<CalcError>(() => Evaluate("2 ^ (3 m)"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

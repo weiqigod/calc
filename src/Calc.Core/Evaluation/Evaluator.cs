@@ -574,6 +574,24 @@ public sealed class Evaluator
             ToDecimalOperand(right, node.OperatorSpan);
         }
 
+        // Boolean type guard: a boolean operand in arithmetic is always a type error.
+        // This MUST run before ANY unit-dimension combination logic so that e.g.
+        // `true + 5 m` raises ErrorKind.Type (not ErrorKind.UnitMismatch). Without
+        // this guard the additive unit check (`CombineAdditive(null, m, ...)`) fires
+        // first and incorrectly reports a unit mismatch instead of a type error.
+        // Mirrors the string guard above; also protects the additive (`+`/`-`), Mul,
+        // Div, Pow, and Mod paths uniformly — so a type error is NEVER masked by a
+        // unit-mismatch error regardless of which operator is in play.
+        if (left is BooleanValue)
+        {
+            ToDecimalOperand(left, node.OperatorSpan);
+        }
+
+        if (right is BooleanValue)
+        {
+            ToDecimalOperand(right, node.OperatorSpan);
+        }
+
         // NaN dominates arithmetic: any arithmetic operator with a NaN operand yields
         // NaN, regardless of the other operand. This runs BEFORE the division and modulo
         // zero-guards so `NaN / 0` → NaN (IEEE: an operand that is already not-a-number
