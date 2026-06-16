@@ -673,11 +673,15 @@ public sealed class Evaluator
         // Multiplication: unit check first, then numeric path.
         if (node.Op == BinaryOperator.Mul)
         {
-            var (mulUnit, _) = Units.UnitArithmetic.CombineMultiplicative(
+            var (mulUnit, mulFixup) = Units.UnitArithmetic.CombineMultiplicative(
                 left.Unit, right.Unit, sign: +1, node.OperatorSpan);
 
             var mulResult = IntegerOrDecimalArithmetic(left, right, node.Op, node.OperatorSpan);
-            return mulResult with { Unit = mulUnit };
+            // When full dimension cancellation occurs (mulUnit == null), the residual scale
+            // ratio is returned as mulFixup (e.g. inverted_km × m → fixup = 0.001).
+            // Apply it to the magnitude, mirroring the Div path.
+            var mulScaled = mulFixup == 1m ? mulResult : ScaleValue(mulResult, mulFixup);
+            return mulScaled with { Unit = mulUnit };
         }
 
         // Two integers stay integer-typed unless the result overflows long.

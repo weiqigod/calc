@@ -94,7 +94,8 @@ public static class UnitArithmetic
             var r = right!.Value;
             if (sign < 0)
             {
-                // null / unit → 1/unit (invert the dimension)
+                // null / unit → 1/unit (invert the dimension); display as "1/<unit>".
+                var invertedName = r.DisplayName ?? UnitNaming.DimensionSummary(r);
                 var inverted = r with
                 {
                     Length = -r.Length,
@@ -107,7 +108,7 @@ public static class UnitArithmetic
                     Angle = -r.Angle,
                     Data = -r.Data,
                     Scale = 1m / r.Scale,
-                    DisplayName = null
+                    DisplayName = UnitNaming.Divide("1", invertedName)
                 };
                 return (inverted, 1m);
             }
