@@ -1138,6 +1138,75 @@ public class CliTests
         Assert.Contains("sin", result.Stderr);
     }
 
+    // --- P1-025: :type and :info integration tests ---
+
+    [Fact]
+    public void Cli_Repl_TypeCommand_ReportsBindingType_Exit0()
+    {
+        var result = RunCliWithStdin("let x = 5\n:type x\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("x :", result.Stdout);          // a type line for x
+    }
+
+    [Fact]
+    public void Cli_Repl_TypeCommand_BooleanExpression_Exit0()
+    {
+        var result = RunCliWithStdin(":type 3 < 5\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("boolean", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_TypeCommand_StringExpression_Exit0()
+    {
+        var result = RunCliWithStdin(":type \"hi\"\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("string", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_InfoCommand_ReportsArityAndDescription_Exit0()
+    {
+        var result = RunCliWithStdin(":info atan2\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("atan2 : built-in function, arity: 2", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_InfoCommand_Sqrt_ReportsArityOne_Exit0()
+    {
+        var result = RunCliWithStdin(":info sqrt\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("arity: 1", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_InfoCommand_UnknownName_ContinuesSession_Exit0()
+    {
+        var result = RunCliWithStdin(":info notafunction\n2 + 2\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("not a built-in", result.Stdout);
+        Assert.Contains("4", result.Stdout);            // REPL continued
+    }
+
+    [Fact]
+    public void Cli_Repl_TypeCommand_UndefinedName_ContinuesSession_Exit0()
+    {
+        var result = RunCliWithStdin(":type undefinedName\n2 + 2\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+        Assert.Contains("4", result.Stdout);            // REPL continued
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsTypeAndInfo()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains(":type", result.Stdout);
+        Assert.Contains(":info", result.Stdout);
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {
