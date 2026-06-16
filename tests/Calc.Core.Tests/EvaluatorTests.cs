@@ -1087,6 +1087,20 @@ public class EvaluatorTests
         Assert.Equal("5000.0", ValueFormatter.Format(Evaluate("10 km / 2 m")));
     }
 
+    [Fact]
+    public void Eval_DimensionlessOverUnit_ProducesInverseDimension()
+    {
+        // 1 / (5 m) → 0.2 1/m (dimensionless divided by unit → inverse dimension)
+        var v = Evaluate("1 / (5 m)");
+        // The result should carry a non-null unit (the inverse dimension)
+        Assert.NotNull(v.Unit);
+        // The display name should be visible (non-null) so output includes the unit
+        Assert.NotNull(v.Unit!.Value.DisplayName);
+        // Formatted output should show the inverse unit
+        var formatted = ValueFormatter.Format(v);
+        Assert.Contains("1/m", formatted);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

@@ -97,6 +97,37 @@ public sealed class UnitArithmeticTests
         Assert.NotNull(unit);
         Assert.Equal(-1, unit!.Value.Length);
         Assert.Equal(1m, fixup);
+        // Finding #5: DisplayName must be set so the unit is visible in output
+        Assert.NotNull(unit!.Value.DisplayName);
+        Assert.Equal("1/m", unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Multiplicative_InvertedKmTimesM_CancelsWithScaleFixup()
+    {
+        // (1/km) × m → dimensionless; scale fixup should be 1/1000 = 0.001
+        // Simulate: inverted km has Length = -1, Scale = 1/1000
+        var invertedKm = Kilometer with
+        {
+            Length = -Kilometer.Length,
+            Mass = -Kilometer.Mass,
+            Time = -Kilometer.Time,
+            Current = -Kilometer.Current,
+            Temperature = -Kilometer.Temperature,
+            Amount = -Kilometer.Amount,
+            Luminosity = -Kilometer.Luminosity,
+            Angle = -Kilometer.Angle,
+            Data = -Kilometer.Data,
+            Scale = 1m / Kilometer.Scale,
+            DisplayName = "1/km"
+        };
+
+        var (unit, fixup) = UnitArithmetic.CombineMultiplicative(invertedKm, Meter, sign: +1, TestSpan);
+
+        // Dimensions cancel: Length(-1) + Length(+1) = 0
+        Assert.Null(unit);
+        // fixup = residual scale = (1/1000) × 1 = 0.001 (per Combine logic)
+        Assert.Equal(0.001m, fixup);
     }
 
     // ─── CombineAdditive ─────────────────────────────────────────────────────
