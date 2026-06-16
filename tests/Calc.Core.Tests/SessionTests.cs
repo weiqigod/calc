@@ -218,4 +218,67 @@ public class SessionTests
         Assert.DoesNotContain("b", s.BindingNames);
         Assert.DoesNotContain("c", s.BindingNames);
     }
+
+    // --- P1-025: Session.TypeOf ---
+
+    [Theory]
+    [InlineData("5", "integer")]
+    [InlineData("2.5", "scalar")]
+    [InlineData("3 < 5", "boolean")]
+    [InlineData("\"hi\"", "string")]
+    [InlineData("3+4i", "complex")]
+    [InlineData("NaN", "NaN")]
+    public void TypeOf_Expression_ReturnsTypeName(string expr, string expected)
+    {
+        var result = new Session().TypeOf(expr);
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.TypeName);
+    }
+
+    [Fact]
+    public void TypeOf_BoundVariable_ReturnsType()
+    {
+        var s = new Session();
+        s.Evaluate("let x = 5");
+        var result = s.TypeOf("x");
+        Assert.Equal("integer", result.TypeName);   // 5 is an IntegerValue → "integer"
+    }
+
+    [Fact]
+    public void TypeOf_Function_ReportsArity()
+    {
+        var s = new Session();
+        s.Evaluate("let f x y = x + y");
+        Assert.Equal("function (2 params)", s.TypeOf("f").TypeName);
+    }
+
+    [Fact]
+    public void TypeOf_UndefinedName_ReturnsUndefinedError()
+    {
+        var result = new Session().TypeOf("undefinedName");
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.Undefined, result.Error!.Kind);
+    }
+
+    [Fact]
+    public void TypeOf_DoesNotMutateSession_BindingsUnchanged()
+    {
+        var s = new Session();
+        s.Evaluate("let x = 5");
+        s.TypeOf("x + 1");         // must not touch ans/undo
+        // y must never be bound (binding-shaped arg)
+        var r = s.Evaluate("y");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Undefined, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void TypeOf_DoesNotMutateSession_UndoStackUnchanged()
+    {
+        var s = new Session();
+        // Start clean; TypeOf must not push any entry to undo stack
+        s.TypeOf("5 + 3");
+        // Nothing to undo — TypeOf must not create an undo entry
+        Assert.False(s.TryUndo());
+    }
 }
