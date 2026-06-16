@@ -82,6 +82,7 @@ public static class TemperatureRules
         // absolute − absolute → difference unit (degC→deltaC, degF→deltaF).
         if (leftIsAbsolute && rightIsAbsolute)
         {
+            // left! / right!: both non-null because IsAbsolute(x) returned true above.
             var diffUnit = ToDifferenceUnit(left!.Value, registry);
             // When scales differ (degC − degF), rescale the right to left's scale.
             var rightFactor = right!.Value.Scale / left!.Value.Scale;
@@ -92,7 +93,7 @@ public static class TemperatureRules
         // absolute on the left:
         if (leftIsAbsolute)
         {
-            // left is absolute, right is a difference (deltaC/deltaF) or dimensionless.
+            // left!: non-null because IsAbsolute(left) returned true above.
             var rightFactor = right.HasValue ? right.Value.Scale / left!.Value.Scale : 1m;
             return new UnitResolution(left, rightFactor);
         }
@@ -100,6 +101,7 @@ public static class TemperatureRules
         // absolute on the right: difference + absolute or difference − absolute.
         // Result unit is the absolute one (from the right).
         {
+            // right!: non-null because IsAbsolute(right) returned true (rightIsAbsolute is true here).
             var rightFactor = right!.Value.Scale / (left.HasValue ? left.Value.Scale : right.Value.Scale);
             return new UnitResolution(right, rightFactor);
         }
