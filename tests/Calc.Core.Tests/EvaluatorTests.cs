@@ -1213,6 +1213,37 @@ public class EvaluatorTests
         Assert.False(value.Value);
     }
 
+    // P2-008: offset preservation through atomic unit attachment.
+
+    [Fact]
+    public void Evaluate_DegCValue_CarriesKelvinOffset()
+    {
+        var value = Evaluate("20 degC");
+        Assert.Equal(273.15m, value.Unit!.Value.Offset);
+    }
+
+    [Fact]
+    public void Evaluate_DegFValue_CarriesDegFOffset()
+    {
+        var value = Evaluate("68 degF");
+        Assert.Equal(459.67m * 5m / 9m, value.Unit!.Value.Offset);
+    }
+
+    [Fact]
+    public void Evaluate_MeterValue_HasZeroOffset()
+    {
+        var value = Evaluate("5 m");
+        Assert.Equal(0m, value.Unit!.Value.Offset);
+    }
+
+    [Fact]
+    public void Evaluate_PoweredUnit_DropsOffset()
+    {
+        // degC^2 is nonsensical but must not carry an offset on a compound dimension.
+        var value = Evaluate("4 degC^2");
+        Assert.Equal(0m, value.Unit!.Value.Offset);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
