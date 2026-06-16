@@ -175,4 +175,61 @@ public class UnitRegistryTests
         Assert.Contains("cm", names);
         Assert.Contains("inch", names);
     }
+
+    // ─── P2-006: catalog-seeded units ────────────────────────────────────────
+
+    [Theory]
+    [InlineData("mph",  1, -1)]      // speed: L/T
+    [InlineData("N",    1,  1)]      // force: L*M (full vector checked elsewhere)
+    [InlineData("kWh",  2,  1)]      // energy: L^2*M
+    [InlineData("psi", -1,  1)]      // pressure: L^-1*M
+    [InlineData("acre", 2,  0)]      // area (L^2, M=0)
+    [InlineData("MB",   0,  0)]      // data (Length/Mass both 0)
+    [InlineData("rad",  0,  0)]      // angle (no conventional dimension)
+    public void Resolve_CatalogUnit_HasExpectedLengthMass(string name, int length, int mass)
+    {
+        var dim = new UnitRegistry().Resolve(name);
+        Assert.NotNull(dim);
+        Assert.Equal(length, dim!.Value.Length);
+        Assert.Equal(mass, dim.Value.Mass);
+    }
+
+    [Fact]
+    public void ConversionFactor_KWhToJ_Is3_6Million() // 1 kWh = 3 600 000 J
+    {
+        var r = new UnitRegistry();
+        Assert.Equal(3600000m, r.ConversionFactor(r.Resolve("kWh")!.Value, r.Resolve("J")!.Value));
+    }
+
+    [Fact]
+    public void ConversionFactor_MbToKb_Is1024()
+    {
+        var r = new UnitRegistry();
+        Assert.Equal(1024m, r.ConversionFactor(r.Resolve("MB")!.Value, r.Resolve("KB")!.Value));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllCatalogUnitNames))]
+    public void Resolve_AllCatalogUnits_ArePresent(string name)
+    {
+        var dim = new UnitRegistry().Resolve(name);
+        Assert.NotNull(dim);
+        Assert.Equal(name, dim!.Value.DisplayName);
+    }
+
+    public static TheoryData<string> AllCatalogUnitNames => new(
+        "mm", "cm", "m", "km", "inch", "ft", "yard", "mile",
+        "mg", "g", "kg", "tonne", "oz", "lb", "ton",
+        "ms", "s", "min", "h", "day", "week", "month", "year",
+        "K", "degC", "degF", "deltaC", "deltaF",
+        "mL", "L", "gal", "qt", "pt", "cup", "fl_oz",
+        "mph", "knot",
+        "N", "lbf", "kgf",
+        "J", "kJ", "cal", "kcal", "Wh", "kWh",
+        "W", "kW", "MW", "hp",
+        "Pa", "kPa", "bar", "psi", "atm",
+        "acre", "hectare",
+        "B", "KB", "MB", "GB", "TB",
+        "A", "V", "Ohm", "F", "H",
+        "rad", "deg", "grad");
 }
