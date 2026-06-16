@@ -36,7 +36,15 @@ public static class ValueFormatter
     /// <param name="value">The value to render.</param>
     /// <param name="precision">Significant digits for decimal scalars.</param>
     /// <returns>The display string.</returns>
-    public static string Format(CalcValue value, int precision = DefaultPrecision) => value switch
+    public static string Format(CalcValue value, int precision = DefaultPrecision)
+    {
+        var text = FormatMagnitude(value, precision);
+        return value.Unit is { DisplayName: { } unit } ? $"{text} {unit}" : text;
+    }
+
+    // The existing per-type magnitude renderer, unchanged. The unit suffix (if any)
+    // is appended by Format after this method returns.
+    private static string FormatMagnitude(CalcValue value, int precision) => value switch
     {
         IntegerValue i => i.Value.ToString(CultureInfo.InvariantCulture),
         ScalarValue { IsFloat: true } s => FormatFloat(s.Value, precision),

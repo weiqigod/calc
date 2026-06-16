@@ -243,6 +243,14 @@ let missing = NaN; missing + 5   #=> NaN
 "a" == "b"         #=> false
 ```
 
+## Unit attachment (spec §6) — P2-001
+
+```calc
+5 m            #=> 5 m
+9.8 m/s^2      #=> 9.8 m/s^2
+30 km/h        #=> 30 km/h
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

@@ -68,6 +68,16 @@ internal static class BindingPower
     public static readonly (int L, int R) Power = (22, 21);
 
     /// <summary>
+    /// Postfix unit attachment (<c>5 m</c>), spec §5 precedence level 3. Binds tighter
+    /// than power (L=22) so <c>2 m^2</c> attaches the unit <c>m^2</c>, and looser than
+    /// function application (30) so <c>f 5 m</c> is <c>(f 5) m</c> (the
+    /// application-vs-unit disambiguation itself lands in P2-003; this constant fixes
+    /// the rung). In this slice unit attachment is realised as a postfix on a number
+    /// atom in ParsePrefix, so the constant is documentary + forward-looking.
+    /// </summary>
+    public const int UnitAttachment = 24;
+
+    /// <summary>
     /// Function application (left-associative, tightest precedence). Passed as the
     /// <c>minBp</c> floor to <see cref="Parser"/> when parsing each argument in the
     /// prefix-tail loop. Because Application (30) exceeds every infix operator's

@@ -3,6 +3,7 @@ using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
+using Calc.Core.Units;
 
 namespace Calc.Core.Tests;
 
@@ -860,6 +861,149 @@ public class ParserTests
     [InlineData("let ans2 = 5")]       // 'ans' as a prefix is fine
     public void Parse_LetNonReservedName_Succeeds(string src) =>
         ParseProgram(src);   // must not throw
+
+    // P2-001: Unit attachment parsing
+
+    [Fact]
+    public void Parse_NumberWithUnit_ProducesUnitAttachment()
+    {
+        var ua = Assert.IsType<UnitAttachment>(Parse("5 m"));
+        AssertInteger(5, ua.Value);
+        Assert.Equal("m", ua.Unit.DisplayName);
+        var f = Assert.Single(ua.Unit.Factors);
+        Assert.Equal("m", f.Name);
+        Assert.Equal(1, f.Exponent);
+    }
+
+    [Fact]
+    public void Parse_CompoundUnit_DivisionAndPower()
+    {
+        var ua = Assert.IsType<UnitAttachment>(Parse("9.8 m/s^2"));
+        Assert.Equal("m/s^2", ua.Unit.DisplayName);
+        Assert.Collection(ua.Unit.Factors,
+            f =>
+            {
+                Assert.Equal("m", f.Name);
+                Assert.Equal(1, f.Exponent);
+            },
+            f =>
+            {
+                Assert.Equal("s", f.Name);
+                Assert.Equal(-2, f.Exponent);  // /s^2 → -2
+            });
+    }
+
+    [Fact]
+    public void Parse_KmPerHour() =>
+        Assert.Equal("km/h", Assert.IsType<UnitAttachment>(Parse("30 km/h")).Unit.DisplayName);
+
+    [Fact]
+    public void Parse_UnitExponentBindsToUnit_NotPower()
+    {
+        // 2 m^2 → UnitAttachment(2, m^2), NOT BinaryOp(Pow, ...).
+        var ua = Assert.IsType<UnitAttachment>(Parse("2 m^2"));
+        Assert.Equal(2, Assert.Single(ua.Unit.Factors).Exponent);
+    }
+
+    [Fact]
+    public void Parse_ParenthesizedValueThenPower_IsArithmeticPower()
+    {
+        // (5 m)^2 → BinaryOp(Pow, UnitAttachment(5, m), 2) — distinct from 5 m^2.
+        var bin = Assert.IsType<BinaryOp>(Parse("(5 m)^2"));
+        Assert.Equal(BinaryOperator.Pow, bin.Op);
+        Assert.IsType<UnitAttachment>(bin.Left);
+    }
+
+    [Fact]
+    public void Parse_DimensionlessNumber_NoUnitAttachment() =>
+        Assert.IsType<NumberLiteral>(Parse("5"));    // behavior 6
+
+    [Fact]
+    public void Parse_FloatWithUnit_ProducesUnitAttachment()
+    {
+        var ua = Assert.IsType<UnitAttachment>(Parse("9.8 m/s^2"));
+        Assert.IsType<NumberLiteral>(ua.Value);
+    }
+
+    [Fact]
+    public void Parse_UnknownUnit_RaisesUnknownUnitAtColumn()
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("5 zorp"));
+        Assert.Equal(ErrorKind.UnknownUnit, err.Kind);
+        Assert.Equal(3, err.Span.Column);   // 'zorp' starts at column 3
+    }
+
+    [Fact]
+    public void Parse_NumberPlusNumber_IsAdditionNotUnit()
+    {
+        // 5 + 3 → BinaryOp(Add, ...) not UnitAttachment
+        var bin = Assert.IsType<BinaryOp>(Parse("5 + 3"));
+        Assert.Equal(BinaryOperator.Add, bin.Op);
+    }
+
+    [Fact]
+    public void Parse_UnitAttachmentDisplayNameReconstructed()
+    {
+        // DisplayName is reconstructed from factors as "m/s^2"
+        var ua = Assert.IsType<UnitAttachment>(Parse("9.8 m/s^2"));
+        Assert.Equal("m/s^2", ua.Unit.DisplayName);
+    }
+
+    [Fact]
+    public void Parse_UnitThenArithmeticMul_IsArithmeticMul()
+    {
+        // "5 m * 3" should parse as BinaryOp(Mul, UnitAttachment(5, m), 3)
+        // NOT fail with parse error "expected a unit name" at '3'.
+        var bin = Assert.IsType<BinaryOp>(Parse("5 m * 3"));
+        Assert.Equal(BinaryOperator.Mul, bin.Op);
+        Assert.IsType<UnitAttachment>(bin.Left);
+        AssertInteger(3, bin.Right);
+    }
+
+    [Fact]
+    public void Parse_UnitThenArithmeticDiv_IsArithmeticDiv()
+    {
+        // "5 m / 2" should parse as BinaryOp(Div, UnitAttachment(5, m), 2)
+        // NOT fail with parse error.
+        var bin = Assert.IsType<BinaryOp>(Parse("5 m / 2"));
+        Assert.Equal(BinaryOperator.Div, bin.Op);
+        Assert.IsType<UnitAttachment>(bin.Left);
+        AssertInteger(2, bin.Right);
+    }
+
+    [Fact]
+    public void Parse_CompoundUnitMulFollowedByArith_ParsesCorrectly()
+    {
+        // "9.8 m/s^2 * 2" should give BinaryOp(Mul, UnitAttachment(9.8, m/s^2), 2)
+        // The m/s^2 is a compound unit; * 2 is arithmetic multiplication.
+        var bin = Assert.IsType<BinaryOp>(Parse("9.8 m/s^2 * 2"));
+        Assert.Equal(BinaryOperator.Mul, bin.Op);
+        var ua = Assert.IsType<UnitAttachment>(bin.Left);
+        Assert.Equal("m/s^2", ua.Unit.DisplayName);
+        AssertInteger(2, bin.Right);
+    }
+
+    // Finding #1: large unit exponents must raise Error[parse], not wrap or throw Error[runtime].
+    [Theory]
+    [InlineData("5 m^2147483648")]   // 2^31 — (int)e wraps to int.MinValue; sign*MinValue throws OverflowException
+    [InlineData("5 m^4294967296")]   // 2^32 — (int)e wraps to 0; dimension vector is silently wrong
+    [InlineData("5 m^0")]            // exponent zero is meaningless for a unit
+    [InlineData("5 m^21")]           // > practical ceiling of 20
+    public void Parse_UnitExponentOutOfRange_RaisesParseError(string input)
+    {
+        var err = Assert.Throws<CalcError>(() => Parse(input));
+        Assert.Equal(ErrorKind.Parse, err.Kind);
+    }
+
+    [Theory]
+    [InlineData("5 m^1", 1)]
+    [InlineData("5 m^2", 2)]
+    [InlineData("5 m^20", 20)]
+    public void Parse_UnitExponentInRange_Accepted(string input, int expectedExponent)
+    {
+        var ua = Assert.IsType<UnitAttachment>(Parse(input));
+        Assert.Equal(expectedExponent, Assert.Single(ua.Unit.Factors).Exponent);
+    }
 
     private static void AssertInteger(decimal expected, Expr expr)
     {

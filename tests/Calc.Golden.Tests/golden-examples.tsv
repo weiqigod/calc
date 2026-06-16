@@ -134,3 +134,6 @@ let missing = NaN; missing + 5	NaN	docs/golden/examples.md:233
 "a" == "a"	true	docs/golden/examples.md:241
 "a" != "b"	true	docs/golden/examples.md:242
 "a" == "b"	false	docs/golden/examples.md:243
+5 m	5 m	docs/golden/examples.md:249
+9.8 m/s^2	9.8 m/s^2	docs/golden/examples.md:250
+30 km/h	30 km/h	docs/golden/examples.md:251
