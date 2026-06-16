@@ -56,7 +56,7 @@ public sealed class ScriptLoader
         {
             throw new CalcError(
                 ErrorKind.CircularLoad,
-                new Calc.Core.Ast.SourceSpan(0, 0, 0),
+                Calc.Core.Ast.SourceSpan.None,
                 $"circular load detected: '{path}' is already being loaded");
         }
 
@@ -64,7 +64,7 @@ public sealed class ScriptLoader
         {
             throw new CalcError(
                 ErrorKind.UnsupportedFormat,
-                new Calc.Core.Ast.SourceSpan(0, 0, 0),
+                Calc.Core.Ast.SourceSpan.None,
                 $"unsupported file type '{Path.GetExtension(path)}'; only .calc files are supported",
                 hint: "CSV and JSON loading arrives in a later release");
         }
@@ -73,7 +73,7 @@ public sealed class ScriptLoader
         {
             throw new CalcError(
                 ErrorKind.FileNotFound,
-                new Calc.Core.Ast.SourceSpan(0, 0, 0),
+                Calc.Core.Ast.SourceSpan.None,
                 $"file '{path}' not found");
         }
 

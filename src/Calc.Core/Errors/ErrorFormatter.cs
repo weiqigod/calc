@@ -20,10 +20,13 @@ public static class ErrorFormatter
     public static string Format(CalcError error)
     {
         var span = error.Span;
-        var location = span.Line == 1
-            ? $"at col {span.Column}"
-            : $"at line {span.Line}, col {span.Column}";
-        var message = $"Error[{KindToken(error.Kind)}] {location}: {error.Message}";
+        // Line == 0 is the SourceSpan.None sentinel ("no specific location"); omit location text.
+        var location = span.Line == 0
+            ? string.Empty
+            : span.Line == 1
+                ? $" at col {span.Column}"
+                : $" at line {span.Line}, col {span.Column}";
+        var message = $"Error[{KindToken(error.Kind)}]{location}: {error.Message}";
 
         var builder = new StringBuilder(message);
 
