@@ -233,4 +233,40 @@ public class UnitRegistryTests
         "B", "KB", "MB", "GB", "TB",
         "A", "V", "Ohm", "F", "H",
         "rad", "deg", "grad");
+
+    // ─── P2-006: display normalization (NormalizeDisplayName) ────────────────
+
+    [Theory]
+    [InlineData( 1,  1, -2, 0, "N")]   // kg*m/s^2  → N
+    [InlineData( 2,  1, -2, 0, "J")]   // kg*m^2/s^2 → J
+    [InlineData( 2,  1, -3, 0, "W")]   // kg*m^2/s^3 → W
+    [InlineData(-1,  1, -2, 0, "Pa")]  // kg/(m*s^2) → Pa
+    public void NormalizeDisplayName_DerivedDimensionScale1_ReturnsName(
+        int l, int m, int t, int current, string expected)
+    {
+        var dim = new UnitDimension(l, m, t, current, 0, 0, 0, 0, 0, 1m, 0m, "compound");
+        Assert.Equal(expected, new UnitRegistry().NormalizeDisplayName(dim));
+    }
+
+    [Fact]
+    public void NormalizeDisplayName_LengthTimeProduct_ReturnsNull() // km*h has no named unit
+    {
+        var dim = new UnitDimension(1, 0, 1, 0, 0, 0, 0, 0, 0, 3600000m, 0m, "km*h");
+        Assert.Null(new UnitRegistry().NormalizeDisplayName(dim));
+    }
+
+    [Fact]
+    public void NormalizeDisplayName_ForceAtNonUnitScale_ReturnsNull() // exact-scale guard
+    {
+        // kg*km/s^2 vector matches N but Scale=1000 ≠ 1 → keep compound.
+        var dim = new UnitDimension(1, 1, -2, 0, 0, 0, 0, 0, 0, 1000m, 0m, "kg*km/s^2");
+        Assert.Null(new UnitRegistry().NormalizeDisplayName(dim));
+    }
+
+    [Fact]
+    public void NormalizeDisplayName_MassPerLengthSquared_ReturnsNull() // kg/m^2 not a named unit
+    {
+        var dim = new UnitDimension(-2, 1, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "kg/m^2");
+        Assert.Null(new UnitRegistry().NormalizeDisplayName(dim));
+    }
 }
