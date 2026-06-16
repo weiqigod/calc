@@ -97,6 +97,9 @@ public sealed class ScriptCommands
     /// <summary>
     /// Executes <c>:watch PATH</c>: loads the file immediately and sets up a watcher
     /// that re-runs the file on every save.
+    /// Per spec §1049, script errors (partial load) are displayed inline but do not
+    /// prevent the watcher from starting — only file-level errors (file-not-found,
+    /// unsupported-format, circular-load) abort the watch setup.
     /// </summary>
     public CommandOutcome Watch(string path, Session session)
     {
@@ -105,20 +108,33 @@ public sealed class ScriptCommands
             return CommandOutcome.Fail("Error[runtime] :watch requires a file path");
         }
 
-        // Load once immediately (same as :load)
-        var loadOutcome = Load(path, session);
-        if (loadOutcome.Error.Length > 0)
+        // Attempt the initial load. CalcError (file-not-found / unsupported / circular)
+        // aborts watch setup. A partial-load result (script error mid-file) is shown
+        // inline but the watcher still starts so the user can fix the file and have the
+        // change picked up automatically.
+        LoadResult result;
+        try
         {
-            return loadOutcome; // propagate file-not-found / unsupported errors
+            result = _loader.Load(path, session);
+            _lastLoadedPath = path;
+        }
+        catch (CalcError err)
+        {
+            // File-level error: don't start the watcher.
+            return CommandOutcome.Fail(ErrorFormatter.Format(err));
         }
 
         // Set up the file watcher; re-run clears and reloads every time.
         _watcher.Watch(path, () => ReloadForWatch(session));
 
+        var loadOutcome = FormatLoadResult(result);
         var msg = new StringBuilder(loadOutcome.Output);
         if (msg.Length > 0) msg.Append('\n');
         msg.Append($"watching {path} (press :unwatch to stop)");
-        return CommandOutcome.Ok(msg.ToString());
+
+        // If the initial load had a script error, surface it as the error channel but
+        // still return a non-exit outcome (watcher is running).
+        return new CommandOutcome(msg.ToString(), loadOutcome.Error, false);
     }
 
     // ───────────────────────────────────────────────

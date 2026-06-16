@@ -190,4 +190,37 @@ public class ScriptCommandsTests
         // Should not crash; either a "not watching" message or a quiet no-op
         Assert.NotNull(outcome.Output);
     }
+
+    // Finding #3 (review): :watch must start even if the initial load has a script error
+    // (spec §1049: "Script errors during :watch are displayed inline but don't crash the REPL")
+    [Fact]
+    public void Watch_PartialLoadError_StartsWatcherAndShowsErrorInline()
+    {
+        // File has a syntax error midway: first binding loads, second fails
+        var watcher = new FakeFileWatcher();
+        var (cmds, session) = Over("bad.calc", "let a = 1\nlet b = (2\n", watcher);
+        var outcome = cmds.Watch("bad.calc", session);
+
+        // Watcher should have started despite the script error
+        Assert.NotNull(watcher.WatchedPath);
+        // Error should be surfaced inline (not as a fatal abort)
+        Assert.False(outcome.Exit);
+        // Announcement still printed to output
+        Assert.Contains("watching bad.calc", outcome.Output);
+        // Script error surfaced in the error channel
+        Assert.NotEmpty(outcome.Error);
+    }
+
+    [Fact]
+    public void Watch_FileNotFound_DoesNotStartWatcher()
+    {
+        var watcher = new FakeFileWatcher();
+        var cmds = OverEmpty(watcher);
+        var outcome = cmds.Watch("nope.calc", new Session());
+
+        // File-level error: watcher must NOT start
+        Assert.Null(watcher.WatchedPath);
+        Assert.Contains("file-not-found", outcome.Error);
+        Assert.False(outcome.Exit);
+    }
 }
