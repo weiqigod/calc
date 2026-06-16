@@ -1178,6 +1178,41 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, error.Kind);
     }
 
+    // P2-005: unit-aware ordering comparisons (spec §1469-1470)
+
+    [Theory]
+    [InlineData("30 cm < 0.5 m", true)]    // 0.30 m < 0.5 m (spec §1469)
+    [InlineData("0.5 m < 30 cm", false)]   // 0.5 m < 0.30 m → false
+    [InlineData("100 cm > 0.5 m", true)]   // 1.0 m > 0.5 m
+    [InlineData("1 m <= 100 cm", true)]    // exactly equal after convert
+    [InlineData("1 km > 999 m", true)]
+    [InlineData("4 ft < 2 m", true)]       // 1.2192 m < 2 m
+    [InlineData("5 m < 5 m", false)]
+    public void Eval_UnitComparison_AutoConverts(string src, bool expected)
+    {
+        var value = Assert.IsType<BooleanValue>(Evaluate(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Theory]
+    [InlineData("5 m < 3 s")]        // length vs time
+    [InlineData("5 m > 3 kg")]       // length vs mass
+    [InlineData("5 m < 3")]          // unit vs dimensionless
+    [InlineData("3 < 5 m")]          // dimensionless vs unit
+    public void Eval_IncompatibleComparison_RaisesUnitMismatch(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_NaNVsUnit_StaysFalse()
+    {
+        // NaN dominance runs before unit logic; ordering against NaN is false.
+        var value = Assert.IsType<BooleanValue>(Evaluate("NaN < 5 m"));
+        Assert.False(value.Value);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
