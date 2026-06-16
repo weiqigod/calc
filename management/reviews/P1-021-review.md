@@ -4,34 +4,38 @@
 **Reviewer:** AI
 **Date:** 2026-06-16
 **Branch:** feature/P1-021-reserved-word-enforcement
-**Iteration:** 2 (post-improve)
+**Iteration:** 3 (post-improve, second iteration)
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Correctness | `src/Calc.Core/Parsing/Parser.cs` | 95–104 | `let f let = body` produces `Error[parse]` (exit 2) instead of `Error[reserved-word]` (exit 3). The `/improve` pass fixed `let let = 5` (binding-name position) by adding an explicit `TokenKind.Let` check before the parameter loop, but the parameter loop itself still does not handle `TokenKind.Let`. When the parser reaches the parameter loop with `let` as the next token, `IsReservedKeywordToken(TokenKind.Let)` returns `false` so the loop exits, and `Expect(TokenKind.Equals, …)` then fails with a parse error. The task behavior spec states "Given a reserved word used as a function parameter name… Error[reserved-word] is raised," and `let` is listed in the reserved set (scope text and behavior 2). | In the parameter loop, add an explicit check for `Current.Kind == TokenKind.Let` (mirroring the binding-name check already added at line 72) and call `ReservedWordError("let", Current.Span)`. The ParseInlineBody/ParseIndentedBody body loops that start with `while (Current.Kind == TokenKind.Let)` run after the `=` sign is consumed and are unaffected. |
-| 2 | Medium | Test Quality | `tests/Calc.Core.Tests/ParserTests.cs` | 846–853 | `Parse_LetReservedWordParameter_ThrowsReservedWord` does not include `"let f let = 5"`. Without this test the correctness bug in finding #1 is invisible to the parser-layer regression suite. | Add `[InlineData("let f let = 5")]` to `Parse_LetReservedWordParameter_ThrowsReservedWord`. The test will be RED until finding #1 is fixed. |
-| 3 | Medium | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | 1107–1118 | `Cli_LetReservedWord_WritesStderrExit3` integration theory does not include `"let f let = 5"`. Without this test the wrong exit code goes undetected end-to-end. | Add `[InlineData("let f let = 5")]` to the theory. |
+No findings.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError` with `ErrorKind.ReservedWord`, `SourceSpan`, and `Hint` used correctly throughout. `ReservedWords.Validate` single-sources the policy; `GuardName` backstop retained in `Evaluator`. Warning channel never throws and does not alter exit code. `SessionResult.SafeWarnings` safely handles the default-array case on the error path. |
-| Input Validation | PASS | Empty/whitespace input handled in both `Interpreter.TryRun` and `Session.Evaluate`. All public methods take non-nullable strings. Nullable reference types enabled project-wide. |
-| Naming | PASS | `PascalCase` types/members, `camelCase` locals, `_camelCase` private fields. No stuttering. XML doc comments on all new public types and members (`ReservedWords`, `CalcWarning`, `RunResult`, `SessionResult`, `EvaluateProgramWithWarnings`). |
-| Code Organization | PASS | Module boundary respected — `Calc.Core` has no I/O. Dependency flow is one-way. `using Calc.Core.Ast` in `ReservedWords.cs` is required for `SourceSpan` (confirmed false positive from iteration 1). Warning loop in `ReplEngine` now has a comment explaining why it is safe to run unconditionally. |
-| Correctness | FAIL | `let f let = body` produces `Error[parse]` (exit 2) instead of `Error[reserved-word]` (exit 3) — finding #1. All other reserved-word cases (if, then, else, true, false, NaN, for, in, ans, unit, load, _, and the previously-failing `let let = 5`) are correctly blocked with exit 3 and the correct error kind. Warning channel (`_warnings.Clear()` at start of `EvaluateProgramWithWarnings`) resets correctly per evaluation. The `SafeWarnings` property handles the `ImmutableArray<CalcWarning>.IsDefault` case. Exit-code mapping for `ReservedWord` is correct (`error.Kind == ErrorKind.Parse ? 2 : 3`). |
-| Test Quality | FAIL | `let f let = body` missing from `Parse_LetReservedWordParameter_ThrowsReservedWord` (finding #2) and `Cli_LetReservedWord_WritesStderrExit3` (finding #3). All other test coverage is thorough: all 13 reserved words covered in `ReservedWordsTests`, all are in the parser theory, shadow-warning tests verify both `Kind` and `Message`, and REPL/CLI/Interpreter layers all have targeted tests. |
+| Error Handling | PASS | `CalcError` with `ErrorKind.ReservedWord`, `SourceSpan`, and `Hint` used correctly throughout. `ReservedWords.Validate` single-sources the reserved-word policy. `GuardName` backstop in `Evaluator` correctly delegates to `ReservedWords.Validate`. Warning channel (`CalcWarning`) never throws, never alters exit code. `SafeWarnings` correctly returns an empty array when `Warnings.IsDefault` (the error path in both `Session.Evaluate` and `Interpreter.TryRun`). All `catch` blocks either re-surface as `CalcError` or convert `OverflowException` to a user error — none are swallowed. |
+| Input Validation | PASS | Empty/whitespace input handled in both `Interpreter.TryRun` and `Session.Evaluate`. All public methods take non-nullable strings. Nullable reference types enabled project-wide. No null-forgiving operators in new or modified code. |
+| Naming | PASS | `PascalCase` types/members, `camelCase` locals, `_camelCase` private fields. No stuttering or redundant qualifiers. XML doc comments on all new public types and members (`ReservedWords`, `CalcWarning`, `RunResult`, `SessionResult`, `EvaluateProgramWithWarnings`). |
+| Code Organization | PASS | Module boundary respected — `Calc.Core` has no I/O. Dependency flow is one-way: `Calc.Cli → Calc.Repl → Calc.IO → Calc.Core`. `using Calc.Core.Ast` in `ReservedWords.cs` is required for `SourceSpan` (confirmed). Warning loop in `ReplEngine` runs unconditionally after the if/else block and is safe because `SafeWarnings` returns an empty array when `Warnings.IsDefault`. |
+| Correctness | PASS | All 13 reserved words (`let if then else for in true false ans unit load NaN _`) are blocked at parse time with `ErrorKind.ReservedWord` (exit 3) in both binding-name and function-parameter positions. This iteration confirmed `let f let = 5` now correctly produces `Error[reserved-word]` exit 3 (the finding from iteration 2). `_warnings.Clear()` at the top of `EvaluateProgramWithWarnings` correctly resets the builder for each top-level evaluation on the shared `Session._evaluator` instance. Shadow warning fires once at bind/define time, not per call. `ans` reference (reading) is unaffected — `ReservedWords.Validate` is only called on binding/parameter names in `ParseLet`, never on identifier references in `ParsePrefix`. Valid identifiers with embedded underscores (`my_var`, `_x`, `ans2`) pass through. |
+| Test Quality | PASS | All three iteration-2 findings are resolved: `[InlineData("let f let = 5")]` is now in both `Parse_LetReservedWordParameter_ThrowsReservedWord` (ParserTests.cs:848) and `Cli_LetReservedWord_WritesStderrExit3` (CliTests.cs:1113). All task behaviors are covered: every reserved word at binding-name position (13 words), all four reserved-word parameter cases, valid-name non-regression, shadow-warning surfaced in evaluator/interpreter/CLI/REPL layers, and the observable (`let if = 5` → exit 3, `let my_var = 5; my_var` → "5" exit 0). Integration tests launch the real binary and assert on stdout/stderr/exit code. |
+
+## Verification of Key Scenarios (confirmed live)
+
+| Command | Expected | Actual |
+|---------|----------|--------|
+| `calc -e "let if = 5"` | `Error[reserved-word]` exit 3 | PASS |
+| `calc -e "let f let = 5"` | `Error[reserved-word]` exit 3 | PASS |
+| `calc -e "let my_var = 5; my_var"` | stdout `5`, no stderr, exit 0 | PASS |
+| `calc -e "let sin x = x + 1; sin 2"` | stdout `3`, `Warning[shadow]` on stderr, exit 0 | PASS |
 
 ## Test Coverage
-
 - Coverage: 94.6% (minimum 80%)
-- Missing coverage: `let f let = body` does not exercise the reserved-word code path in the parameter loop — it exits via the parse-error branch instead. Once finding #1 is fixed, findings #2 and #3 add the missing tests.
+- Missing coverage: none
 
 ## Summary
 
-The iteration 1 `/improve` pass resolved the critical `let let = 5` binding-name regression and the false-positive `using` finding, and added a clarity comment to `ReplEngine`. However, the underlying gap — `let` used as a *function parameter* name (e.g. `let f let = body`) — was not fully addressed: the fix added a `TokenKind.Let` guard only at the binding-name position, not inside the parameter loop. The result is that `let f let = body` still exits 2 (`Error[parse]`) instead of 3 (`Error[reserved-word]`), violating the task behavior spec and the `calc-unified-spec.md §"Reserved Words"` reserved set. Two test gaps allow this to go undetected. All other reserved-word and warning behaviors are correctly implemented and well-tested.
+All three findings from iteration 2 are resolved. The `let f let = body` case now correctly produces `Error[reserved-word]` (exit 3) via an explicit `TokenKind.Let` guard added inside the parameter loop in `ParseLet`. The companion parser-layer and integration-layer test cases (`[InlineData("let f let = 5")]`) are present in both `ParserTests` and `CliTests`. The full reserved-word enforcement is correct, well-tested, and spec-compliant. The warning channel for built-in shadowing is cleanly additive and never affects exit codes.
