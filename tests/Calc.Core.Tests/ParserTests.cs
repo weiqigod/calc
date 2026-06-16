@@ -1200,4 +1200,39 @@ public class ParserTests
         var tokens = new Lexer(source).Tokenize();
         return new Parser(tokens, units).ParseProgram();
     }
+
+    // P2-011: withUnit special form parsing
+
+    [Fact]
+    public void Parse_WithUnit_ScalarArgument_ProducesWithUnitNode()
+    {
+        var wu = Assert.IsType<WithUnit>(Parse("withUnit K 20.1"));
+        Assert.Equal("K", wu.Unit.DisplayName);
+        var lit = Assert.IsType<NumberLiteral>(wu.Value);
+        Assert.Equal(20.1m, lit.Value);
+    }
+
+    [Fact]
+    public void Parse_WithUnit_CompoundUnitArgument_ParsesUnitExpr()
+    {
+        var wu = Assert.IsType<WithUnit>(Parse("withUnit kg*m/s^2 5"));
+        Assert.Equal("kg*m/s^2", wu.Unit.DisplayName);
+        Assert.IsType<NumberLiteral>(wu.Value);
+    }
+
+    [Fact]
+    public void Parse_WithUnit_ParenthesisedValue_ParsesInnerExpr()
+    {
+        // withUnit m (5 kg): value is the parenthesised UnitAttachment.
+        var wu = Assert.IsType<WithUnit>(Parse("withUnit m (5 kg)"));
+        Assert.Equal("m", wu.Unit.DisplayName);
+        Assert.IsType<UnitAttachment>(wu.Value);
+    }
+
+    [Fact]
+    public void Parse_WithUnit_UnknownUnit_RaisesUnknownUnit()
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("withUnit zorp 5"));
+        Assert.Equal(ErrorKind.UnknownUnit, err.Kind);
+    }
 }
