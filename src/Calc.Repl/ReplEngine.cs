@@ -58,6 +58,9 @@ public sealed class ReplEngine
 
             _history.Append(raw);     // history stores the verbatim user input
 
+            // forEval is non-null whenever raw is non-null and non-empty:
+            // ReadUnit returns (null,null) for EOF and (Empty,Empty) for blank/cancelled,
+            // and in all other cases both raw and forEval are non-empty string values.
             var result = session.Evaluate(forEval!);
             if (result.Error is { } err)
             {

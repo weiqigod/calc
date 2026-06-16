@@ -122,6 +122,10 @@ public class ReplEngineTests
     {
         var (output, _, code, _) = Run("if true then\n1\nelse\n2\n");
         Assert.Equal(0, code);
-        Assert.Contains("1", output);
+        // Assert the continuation prompt was shown (multiline was triggered)
+        Assert.Contains(ReplEngine.ContinuationPrompt, output);
+        // Assert the evaluated result "1" appears on its own output line, not merely
+        // as a substring of the prompt ("calc(rad, p=12)>" contains "1" but not "1\n").
+        Assert.Contains("1\n", output);
     }
 }

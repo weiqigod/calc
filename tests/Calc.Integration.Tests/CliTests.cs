@@ -628,6 +628,8 @@ public class CliTests
         var result = RunCli("--help");
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("....>", result.Stdout);
+        // DoD item: "REPL help text documents continuation and cancel behavior"
+        Assert.Contains("cancel", result.Stdout);
     }
 
     // --- P1-027: piped stdin as a script (exit codes 0/2/3) ---
