@@ -103,6 +103,10 @@ public class LexerTests
         var tokens = new Lexer("1e308").Tokenize();
 
         Assert.Equal(TokenKind.Float, tokens[0].Kind);
+        // The Value must carry the ScalarOverflow sentinel — not a decimal zero —
+        // so the parser can set NumberLiteral.IsOverflow: true and the evaluator
+        // raises ErrorKind.Overflow (exit 3) rather than returning 0.
+        Assert.IsType<ScalarOverflow>(tokens[0].Value);
     }
 
     [Fact]
