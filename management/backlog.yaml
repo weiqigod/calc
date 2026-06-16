@@ -169,7 +169,7 @@ capabilities:
         verified_by: ai
         branch: feature/P1-014-complex-numbers
       - id: P1-015
-        status: planned
+        status: in_progress
         planned_date: 2026-06-16
         branch: feature/P1-015-nan-literal-propagation
       - id: P1-016
