@@ -583,6 +583,21 @@ public sealed class Parser
 
             var expToken = Advance();
             factorEnd = expToken.Span;
+
+            // Guard: unit exponents must be in [1, 20]. The upper bound is a conservative
+            // practical ceiling (SI physics uses at most 3–4); this prevents:
+            //   • silent int wrap for e > int.MaxValue (e.g. 2^31 → int.MinValue)
+            //   • silent wrong dimension for e = 2^32 (wraps to 0, produces dimensionless)
+            //   • Math.Abs(int.MinValue) OverflowException surfacing as Error[runtime]
+            // Zero is excluded because a unit raised to power 0 is dimensionless (write
+            // the number without a unit instead). Use '/' notation for reciprocal units.
+            if (e < 1 || e > 20)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse, expToken.Span,
+                    $"unit exponent must be between 1 and 20, got {e}");
+            }
+
             exponent = sign * (int)e;
             displayBuilder.Append('^');
             displayBuilder.Append(e);

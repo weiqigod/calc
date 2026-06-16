@@ -983,6 +983,28 @@ public class ParserTests
         AssertInteger(2, bin.Right);
     }
 
+    // Finding #1: large unit exponents must raise Error[parse], not wrap or throw Error[runtime].
+    [Theory]
+    [InlineData("5 m^2147483648")]   // 2^31 — (int)e wraps to int.MinValue; sign*MinValue throws OverflowException
+    [InlineData("5 m^4294967296")]   // 2^32 — (int)e wraps to 0; dimension vector is silently wrong
+    [InlineData("5 m^0")]            // exponent zero is meaningless for a unit
+    [InlineData("5 m^21")]           // > practical ceiling of 20
+    public void Parse_UnitExponentOutOfRange_RaisesParseError(string input)
+    {
+        var err = Assert.Throws<CalcError>(() => Parse(input));
+        Assert.Equal(ErrorKind.Parse, err.Kind);
+    }
+
+    [Theory]
+    [InlineData("5 m^1", 1)]
+    [InlineData("5 m^2", 2)]
+    [InlineData("5 m^20", 20)]
+    public void Parse_UnitExponentInRange_Accepted(string input, int expectedExponent)
+    {
+        var ua = Assert.IsType<UnitAttachment>(Parse(input));
+        Assert.Equal(expectedExponent, Assert.Single(ua.Unit.Factors).Exponent);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);
