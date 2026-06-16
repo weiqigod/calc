@@ -229,6 +229,8 @@ public class BuiltinFunctionsTests
     [InlineData("gcd 12 8", "4")]
     [InlineData("gcd 0 0", "0")]
     [InlineData("lcm 4 6", "12")]
+    [InlineData("lcm 4 0", "0")]
+    [InlineData("lcm 0 6", "0")]
     [InlineData("rem 7 3", "1")]
     [InlineData("rem -7 3", "2")]
     [InlineData("rem 7 -3", "1")]
@@ -255,6 +257,15 @@ public class BuiltinFunctionsTests
     {
         var result = Interpreter.TryRun("clamp 5 10 0");   // lo > hi
         Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
+    }
+
+    [Fact]
+    public void Run_Lcm_Overflow_RaisesOverflow()
+    {
+        // 4611686018427387904 (= 2^62) and 3 are coprime (gcd = 1),
+        // so lcm = 2^62 * 3 = 13835058055282163712 which exceeds long.MaxValue.
+        var result = Interpreter.TryRun("lcm 4611686018427387904 3");
+        Assert.Equal(ErrorKind.Overflow, result.Error!.Kind);
     }
 
     [Theory]
