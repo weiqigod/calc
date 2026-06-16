@@ -261,15 +261,24 @@ public class SessionTests
     }
 
     [Fact]
-    public void TypeOf_DoesNotMutateSession_BindingsUnchanged()
+    public void TypeOf_DoesNotMutateSession_BindingShapedArgLeavesNameUnbound()
     {
+        // Exercises the binding-only path: :type let y = 99 must not bind y.
         var s = new Session();
-        s.Evaluate("let x = 5");
-        s.TypeOf("x + 1");         // must not touch ans/undo
-        // y must never be bound (binding-shaped arg)
+        s.TypeOf("let y = 99");
         var r = s.Evaluate("y");
         Assert.NotNull(r.Error);
         Assert.Equal(ErrorKind.Undefined, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void TypeOf_DoesNotMutateSession_AnsUnchanged()
+    {
+        // :type on a value expression must not set ans.
+        var s = new Session();
+        s.Evaluate("10");           // sets ans = 10
+        s.TypeOf("5 + 3");         // must not overwrite ans
+        Assert.Equal("10", s.Evaluate("ans").Output);
     }
 
     [Fact]
