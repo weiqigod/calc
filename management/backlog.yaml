@@ -108,7 +108,7 @@ capabilities:
         verified_by: ai
         branch: feature/P1-007-comparison-equality-operators
       - id: P1-008
-        status: planned
+        status: in_progress
         planned_date: 2026-06-16
         branch: feature/P1-008-logical-operators
 
