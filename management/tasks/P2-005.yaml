@@ -1,6 +1,6 @@
 id: P2-005
 title: "Mixed-unit arithmetic (auto-convert to left-hand unit) and unit comparisons"
-status: in_progress
+status: review
 priority: 2
 created: 2026-06-16
 phase: "P2: Units and Conversion"
