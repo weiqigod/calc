@@ -205,7 +205,7 @@ capabilities:
         verified_by: ai
         branch: feature/P1-022-interactive-repl-loop
       - id: P1-023
-        status: in_progress
+        status: review
         planned_date: 2026-06-16
         branch: feature/P1-023-repl-multiline-continuation
       - id: P1-024
