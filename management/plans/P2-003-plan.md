@@ -297,6 +297,16 @@ folded all arguments greedily at the application floor before `ParseExpr` inspec
 postfix. After `ParseApplication` returns, any remaining trailing identifier is genuinely
 a unit (or an error), so the bare `Current.Kind == TokenKind.Identifier` check is safe.
 
+**DEVIATION (discovered during execute):** The plan assumed `ParseApplication` would
+stop before consuming unit identifiers as arguments. In practice, `CanStartArgument`
+allowed any trailing `Identifier` as an argument start, causing `sqrt 4 m` to produce
+`App(App(sqrt, 4), m)` (consuming `m` as a second argument) instead of
+`UnitAttachment(App(sqrt, 4), m)`. Fix: modified `CanStartArgument` to exclude known
+unit identifiers (`_units.Resolve(Current.Lexeme) is null` check for the Identifier
+branch). The `minBp` gate in `ParseExpr` alone is insufficient — `ParseApplication`
+must also stop at unit names. This is a correct implementation of the spec behaviour
+and does not affect any existing tests.
+
 #### Tests to Write FIRST (RED phase)
 ```csharp
 [Fact]
