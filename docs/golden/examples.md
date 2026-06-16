@@ -251,6 +251,19 @@ let missing = NaN; missing + 5   #=> NaN
 30 km/h        #=> 30 km/h
 ```
 
+## Unit arithmetic (spec §6) — P2-002
+
+```calc
+10 m + 5 m     #=> 15 m
+10 m - 3 m     #=> 7 m
+10 m * 5 s     #=> 50 m*s
+10 m / 5 s     #=> 2.0 m/s
+(5 m)^2        #=> 25 m^2
+10 m / 2 m     #=> 5.0
+5 m * 3        #=> 15 m
+1 km + 500 m   #=> 1.5 km
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
