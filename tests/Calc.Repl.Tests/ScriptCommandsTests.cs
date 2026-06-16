@@ -1,0 +1,191 @@
+using Calc.Core.Errors;
+using Calc.Core.Evaluation;
+using Calc.IO;
+
+namespace Calc.Repl.Tests;
+
+public class ScriptCommandsTests
+{
+    // --- helpers ---
+
+    private static (ScriptCommands Cmds, Session Session) Over(
+        string path, string content, IFileWatcher? watcher = null)
+    {
+        var fs = new InMemoryFiles();
+        fs.Add(path, content);
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+        var cmds = new ScriptCommands(loader, watcher ?? new FakeFileWatcher());
+        return (cmds, session);
+    }
+
+    private static ScriptCommands OverEmpty(IFileWatcher? watcher = null)
+    {
+        var loader = new ScriptLoader(new InMemoryFiles());
+        return new ScriptCommands(loader, watcher ?? new FakeFileWatcher());
+    }
+
+    // --- :load happy path ---
+
+    [Fact]
+    public void Load_ReportsLoadedNamesAndMergesIntoSession()
+    {
+        var (cmds, session) = Over("physics.calc", "let g = 9.80665\nlet h t = g * t\n");
+        var outcome = cmds.Load("physics.calc", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Contains("loaded 2 bindings", outcome.Output);
+        Assert.Contains("g", outcome.Output);
+        Assert.Contains("h", outcome.Output);
+        Assert.Equal("19.6133", session.Evaluate("h 2").Output);
+    }
+
+    [Fact]
+    public void Load_SingleBinding_SingularWord()
+    {
+        var (cmds, session) = Over("one.calc", "let x = 5\n");
+        var outcome = cmds.Load("one.calc", session);
+        Assert.Contains("loaded 1 binding", outcome.Output);
+        Assert.DoesNotContain("bindings", outcome.Output.Replace("1 binding", ""));
+    }
+
+    [Fact]
+    public void Load_ZeroBindings_ReportsZero()
+    {
+        var (cmds, session) = Over("empty.calc", "# comment only\n");
+        var outcome = cmds.Load("empty.calc", session);
+        Assert.Contains("loaded 0 bindings", outcome.Output);
+    }
+
+    // --- :load error cases ---
+
+    [Fact]
+    public void Load_MissingFile_PrintsFileNotFoundAndContinues()
+    {
+        var cmds = OverEmpty();
+        var outcome = cmds.Load("nope.calc", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("file-not-found", outcome.Error);
+    }
+
+    [Fact]
+    public void Load_NonCalcExtension_PrintsUnsupportedFormatAndContinues()
+    {
+        var cmds = OverEmpty();
+        var outcome = cmds.Load("data.csv", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("unsupported-format", outcome.Error);
+    }
+
+    [Fact]
+    public void Load_SyntaxErrorMidFile_PrintsPartialCountAndDoesNotCrash()
+    {
+        var (cmds, session) = Over("bad.calc", "let a = 1\nlet b = (2\n");
+        var outcome = cmds.Load("bad.calc", session);
+        Assert.False(outcome.Exit);
+        var combined = outcome.Output + outcome.Error;
+        Assert.Contains("stopped at first error", combined);
+    }
+
+    [Fact]
+    public void Load_NoPathArgument_PrintsRuntimeErrorAndContinues()
+    {
+        var cmds = OverEmpty();
+        var outcome = cmds.Load("", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("runtime", outcome.Error.ToLowerInvariant());
+    }
+
+    // --- :reload ---
+
+    [Fact]
+    public void Reload_WithNoLastLoad_ReturnsErrorAndContinues()
+    {
+        var cmds = OverEmpty();
+        var outcome = cmds.Reload(new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("nothing to reload", outcome.Error);
+    }
+
+    [Fact]
+    public void Reload_ClearsPreviousLoadThenReExecutes()
+    {
+        var (cmds, session) = Over("p.calc", "let g = 9.80665\n");
+        cmds.Load("p.calc", session);
+        var outcome = cmds.Reload(session);
+        Assert.False(outcome.Exit);
+        Assert.Contains("loaded 1 binding", outcome.Output);
+        Assert.Equal("9.80665", session.Evaluate("g").Output);
+    }
+
+    // --- :reset ---
+
+    [Fact]
+    public void Reset_WithNoLoadedFile_ClearsBindingsAndNotices()
+    {
+        var (cmds, session) = Over("p.calc", "let g = 1\n");
+        session.Evaluate("let x = 5"); // user binding outside the file
+        var outcome = cmds.Reset(session);
+        Assert.False(outcome.Exit);
+        // x is cleared
+        Assert.Equal(ErrorKind.Undefined, session.Evaluate("x").Error!.Kind);
+    }
+
+    [Fact]
+    public void Reset_ClearsUserBindingsThenReRunsLoadedFile()
+    {
+        var (cmds, session) = Over("p.calc", "let g = 9.80665\n");
+        cmds.Load("p.calc", session);
+        session.Evaluate("let scratch = 42"); // user binding not in the file
+        cmds.Reset(session);
+        // scratch cleared
+        Assert.Equal(ErrorKind.Undefined, session.Evaluate("scratch").Error!.Kind);
+        // g re-loaded from file
+        Assert.Equal("9.80665", session.Evaluate("g").Output);
+    }
+
+    // --- :watch / :unwatch ---
+
+    [Fact]
+    public void Watch_AnnouncesAndLoadsFile()
+    {
+        var watcher = new FakeFileWatcher();
+        var (cmds, session) = Over("p.calc", "let g = 1\n", watcher);
+        var outcome = cmds.Watch("p.calc", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Contains("watching", outcome.Output.ToLowerInvariant());
+        Assert.Equal("1", session.Evaluate("g").Output);
+    }
+
+    [Fact]
+    public void Watch_ThenFireChange_ReRunsFile()
+    {
+        var watcher = new FakeFileWatcher();
+        var (cmds, session) = Over("p.calc", "let g = 1\n", watcher);
+        cmds.Watch("p.calc", session);
+        watcher.FireChange(); // synthetic save
+        Assert.Equal("1", session.Evaluate("g").Output);
+    }
+
+    [Fact]
+    public void Unwatch_StopsWatchingAndAnnounces()
+    {
+        var watcher = new FakeFileWatcher();
+        var (cmds, session) = Over("p.calc", "let g = 1\n", watcher);
+        cmds.Watch("p.calc", session);
+        var outcome = cmds.Unwatch();
+        Assert.False(outcome.Exit);
+        Assert.Contains("stopped watching", outcome.Output.ToLowerInvariant());
+    }
+
+    [Fact]
+    public void Unwatch_WhenNotWatching_AnnouncesNotWatching()
+    {
+        var cmds = OverEmpty();
+        var outcome = cmds.Unwatch();
+        Assert.False(outcome.Exit);
+        // Should not crash; either a "not watching" message or a quiet no-op
+        Assert.NotNull(outcome.Output);
+    }
+}

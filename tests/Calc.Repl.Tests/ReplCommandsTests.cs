@@ -34,6 +34,22 @@ public class ReplCommandsTests
         Assert.Contains(":undo", outcome.Output);
         Assert.Contains(":clear", outcome.Output);
         Assert.Contains(":quit", outcome.Output);
+        // P1-026: new script commands must appear in :help
+        Assert.Contains(":load", outcome.Output);
+        Assert.Contains(":reload", outcome.Output);
+        Assert.Contains(":watch", outcome.Output);
+        Assert.Contains(":unwatch", outcome.Output);
+        Assert.Contains(":reset", outcome.Output);
+    }
+
+    [Fact]
+    public void Dispatch_Vars_WithTrailingSpaces_StillWorks()
+    {
+        // Argument-splitting must not break existing no-arg commands.
+        var s = new Session();
+        s.Evaluate("let x = 1");
+        var outcome = ReplCommands.Dispatch(":vars   ", s);
+        Assert.Contains("x = 1", outcome.Output);
     }
 
     [Fact]
