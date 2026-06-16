@@ -50,6 +50,16 @@ public class ErrorFormatterTests
     public void KindToken_NewLoadKinds_RenderKebabCase(ErrorKind kind, string expected) =>
         Assert.Equal(expected, ErrorFormatter.KindToken(kind));
 
+    // P2-010: new error kinds for custom unit definitions
+    [Theory]
+    [InlineData(ErrorKind.UnitRedefinition, "unit-redefinition")]
+    [InlineData(ErrorKind.UnitInFunctionBody, "unit-in-function-body")]
+    public void Format_NewUnitKinds_RenderKebabCase(ErrorKind kind, string expectedTag)
+    {
+        var error = new CalcError(kind, default, "msg");
+        Assert.Contains($"Error[{expectedTag}]", ErrorFormatter.Format(error));
+    }
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {
