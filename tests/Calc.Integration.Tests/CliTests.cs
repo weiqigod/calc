@@ -735,6 +735,47 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // --- P1-011: multi-argument math builtins ---
+
+    [Theory]
+    [InlineData("hypot 3 4", "5")]
+    [InlineData("atan2 1 1", "0.785398163397")]
+    [InlineData("atan2 0 1", "0")]
+    [InlineData("clamp 15 0 10", "10")]
+    [InlineData("clamp -3 0 10", "0")]
+    [InlineData("clamp 5 0 10", "5")]
+    [InlineData("lerp 0 100 0.25", "25")]
+    [InlineData("lerp 0 10 0.5", "5")]
+    [InlineData("gcd 12 8", "4")]
+    [InlineData("lcm 4 6", "12")]
+    [InlineData("rem -7 3", "2")]   // Euclidean: non-negative
+    [InlineData("rem 7 -3", "1")]   // differs from `%` (which is -2)
+    public void Cli_MultiArgBuiltins_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_RemByZero_WritesDivisionByZeroErrorExit3()
+    {
+        var result = RunCli("-e", "rem 5 0");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ClampInvalidBounds_WritesDomainErrorExit3()
+    {
+        var result = RunCli("-e", "clamp 5 10 0");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[domain]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(
         string stdin, params string[] args)
     {
