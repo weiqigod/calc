@@ -1,6 +1,6 @@
 id: P1-011
 title: "atan2, hypot, clamp, lerp, gcd, lcm, rem builtins"
-status: in_progress
+status: review
 priority: 2
 created: 2026-06-13
 phase: "P1: Core Calculator"
