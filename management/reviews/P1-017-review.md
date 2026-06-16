@@ -1,4 +1,4 @@
-# Code Review: P1-017
+# Code Review: P1-017 (Iteration 2)
 
 **Task:** String literals with equality-only semantics
 **Reviewer:** AI
@@ -11,9 +11,7 @@
 
 | # | Severity | Category | File | Line | Finding | Recommendation |
 |---|----------|----------|------|------|---------|---------------|
-| 1 | Low | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | ~1088 | `Cli_StringExpression_PrintsResultExit0` does not assert `Assert.Equal(string.Empty, result.Stderr.Trim())`. Every other success-path integration test in the file (e.g. `Cli_EvalExpression_PrintsResultExit0`) includes this assertion. The omission means a spurious stderr write would not be caught. | Add `Assert.Equal(string.Empty, result.Stderr.Trim());` after the `Stdout` assertion, matching the established pattern. |
-| 2 | Low | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | ~899 | `Evaluate_StringNonEqualityOperation_RaisesTypeError` theory covers `<`, `<=`, and `>` ordering operators but not `>=`. All four ordering operators route through `ToComparable` and must raise `Error[type]` on strings. The implementation is correct but `>=` is untested. | Add `[InlineData("\"a\" >= \"b\"")]` to the theory. |
-| 3 | Low | Naming / Docs | `src/Calc.Core/Lexing/TokenKind.cs` | 3–15 | The enum-level `<summary>` doc comment enumerates all token categories (integers, floats, operators, keywords, etc.) but does not mention the new `String` (double-quoted string literal) token kind. The individual `String` member is documented, but the summary is stale. | Add `double-quoted string literals (<c>"..."</c>)` to the comma-separated list in the summary, e.g. after `the <c>NaN</c> not-a-number literal keyword`. |
+| 1 | Critical | Correctness | `src/Calc.Core/Evaluation/Evaluator.cs` | ~450 | `"a" + NaN` returns `NaN` (exit 0) instead of `Error[type]` (exit 3). The NaN dominance check (`if (left is NaNValue || right is NaNValue) return new NaNValue()`) runs **before** any string type guard in `EvaluateBinary`. The spec (§12 "String Literals") says "Arithmetic: `Error[type]` — strings cannot participate in arithmetic" with no exception for NaN operands. Verified: `dotnet run --project src/Calc.Cli -- -e '"a" + NaN'` prints `NaN` and exits 0. Same for `NaN - "a"`, `NaN * "a"`. | Move the string operand check **before** the NaN propagation guard in `EvaluateBinary`. If either operand is a `StringValue`, call `ToDecimalOperand` (or an equivalent guard) to surface `ErrorKind.Type` before the NaN short-circuit fires. |
 
 Severity levels:
 - **Critical**: Will cause bugs, wrong answers, or crashes
@@ -25,17 +23,17 @@ Severity levels:
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | All user-facing failures raised as `CalcError` with correct `ErrorKind`. `StringValue` arms added to `ToDecimalOperand`, `ToComparable`, `ToComplex`, and unary `Negate` — preventing `InvalidOperationException` crashes. Cross-type equality and ordering all raise `ErrorKind.Type` with useful hints. Unterminated strings raise `ErrorKind.Parse` anchored at the opening quote. |
-| Input Validation | PASS | Empty string `""` handled. Unterminated string and newline-spanning strings raise parse errors. `null` not reachable (nullable reference types enabled; `string Value` in `StringValue` record is non-nullable). |
-| Naming | PASS | `StringValue`, `StringLiteral` follow `PascalCase`. Private helpers use `camelCase`. XML doc comments on both new public types. No stuttering. `String` in `TokenKind` enum is correctly named. |
-| Code Organization | PASS | `Calc.Core` has no I/O or console dependencies. Dependency flow is respected. New types are `sealed record`s — immutable. No unused usings. |
-| Correctness | PASS | String equality uses `StringComparison.Ordinal` (correct for non-locale-sensitive comparison). The string-equality arm in `EvaluateRelational` is placed before the boolean arm and the complex-equality arm, ensuring a `StringValue` operand is caught before reaching `ToComplexForEquality`. `decimal` is used throughout (no `double` leakage). `CancellationToken` not needed for this path. |
-| Test Quality | FAIL | Three Low findings above: missing `>=` ordering case in type-error theory, missing stderr assertion in integration test, and stale enum-level doc comment. |
+| Error Handling | FAIL | One Critical finding: `"a" + NaN` / `NaN * "a"` etc. bypass the string type check via the NaN dominance guard and silently return `NaN` instead of `Error[type]`. All other error paths (`ToDecimalOperand`, `ToComparable`, `ToComplex`, unary `Negate`) correctly raise `CalcError`. |
+| Input Validation | PASS | Empty string handled. Unterminated string raises `ErrorKind.Parse`. `null` not reachable. Cross-type equality, ordering, arithmetic (non-NaN operands) all raise `ErrorKind.Type` with hints. |
+| Naming | PASS | `StringValue`, `StringLiteral` follow `PascalCase`. XML doc comments on both new public types. `String` token kind is documented. All three previous iteration-1 doc/naming findings were fixed. |
+| Code Organization | PASS | `Calc.Core` has no I/O or console dependencies. Dependency flow respected. `sealed record`s, immutable collections. No unused usings or members. |
+| Correctness | FAIL | The NaN+string interaction bypasses the string type guard (see finding #1). All other correctness aspects pass: string equality uses `StringComparison.Ordinal`, string arm placed before boolean/complex arms in `EvaluateRelational`, `decimal` used throughout. |
+| Test Quality | PASS | All three iteration-1 test-quality findings resolved: `>=` ordering case added, stderr assertion added to success-path integration test. The NaN+string gap (`"a" + NaN` is not tested as a type error) is a consequence of finding #1; a test should be added when the bug is fixed. |
 
 ## Test Coverage
-- Coverage: 94.7% (well above the 80% threshold)
-- Missing coverage: `"a" >= "b"` ordering type-error path (functionally covered by the same `ToComparable` arm as `<`, `<=`, `>`, but not explicitly tested)
+- Coverage: 94.7% (above 80% threshold)
+- Missing coverage: `"a" + NaN`, `NaN * "a"` and similar NaN-plus-string arithmetic cases — currently untested because the behaviour is wrong (returns `NaN` instead of raising `ErrorKind.Type`)
 
 ## Summary
 
-The implementation is technically correct and complete: `StringValue` and `StringLiteral` are properly defined, the lexer handles unterminated strings with the right `ErrorKind`, the evaluator enforces equality-only semantics with clean `Error[type]` on all arithmetic and ordering operators, and the formatter prints strings unquoted. All six YAML behaviors are covered by tests. The three findings are all Low severity — a missing `>=` test case, a missing `stderr` assertion in one integration test, and a stale enum-level doc comment — but per the all-or-nothing rule these must be fixed before the task is marked done.
+The three Low findings from iteration 1 were fully resolved. However, a Critical correctness bug was found during this review: mixing a `StringValue` with a `NaN` operand in any arithmetic operator silently returns `NaN` instead of raising `Error[type]`. This is a spec violation (§12 says strings cannot participate in arithmetic, with no NaN exception). The fix is to add a string operand guard before the NaN propagation short-circuit in `EvaluateBinary`, plus a test covering `"a" + NaN` and symmetric cases.
