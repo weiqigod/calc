@@ -16,7 +16,7 @@ observable: |
 behaviors:
   - "Given `10 m + 5 m`, when evaluated, then the result is `15 m` (same-dimension addition keeps the unit)."
   - "Given `10 m * 5 s`, when evaluated, then dimension vectors add and the result is `50 m*s`."
-  - "Given `10 m / 5 s`, when evaluated, then dimension vectors subtract and the result is `2 m/s`."
+  - "Given `10 m / 5 s`, when evaluated, then dimension vectors subtract and the result is `2.0 m/s`."
   - "Given `(5 m)^2`, when evaluated, then the dimension exponents multiply by 2 and the result is `25 m^2`."
   - "Given `10 m / 2 m`, when evaluated, then the dimensions cancel to zero and the result is the dimensionless `5.0` (Unit is null, division always produces float)."
   - "Given `3 m + 2 s`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised at col 5 reporting left `[L]` and right `[T]` with the convert-first hint."
