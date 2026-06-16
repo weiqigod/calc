@@ -4,40 +4,44 @@
 **Reviewer:** AI
 **Date:** 2026-06-16
 **Branch:** feature/P1-020-multiline-function-bodies
+**Iteration:** 2 (re-review after `/improve`)
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Code Organization | `src/Calc.Core/Parsing/Parser.cs` | 399–403 | `Peek(int offset)` method is declared but never called anywhere in the parser — zero-coverage dead code (`line-rate=0.0`). It was superseded by `NextNonNewlineIsIndent()` but not removed. | Delete the `Peek(int offset)` private method. |
-| 2 | Medium | Code Organization | `src/Calc.Core/Evaluation/Evaluator.cs` | 67–73, 86–93 | `EvaluateStatement` still performs two inline `ans` checks instead of calling the new `GuardName` helper. The plan explicitly stated "refactor the two existing inline `ans` checks to call it." The inline checks and `GuardName` can silently drift apart (e.g. if the hint text changes, only one site gets updated). | Replace the two inline guards in `EvaluateStatement` with `GuardName(def.Name, def.Span)` and `GuardName(binding.Name, binding.Span)`, matching `EvaluateBodyStatement`. |
-| 3 | Low | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | — | No test for `let ans x = x` (top-level `FunctionDefinition` named `ans`). Lines 67–72 of `Evaluator.cs` are uncovered. The path is correct in implementation but untested. | Add `EvaluateProgram_FunctionDefNamedAns_ThrowsReservedWord`: `Assert.Throws<CalcError>(() => EvaluateAll("let ans x = x"))` and verify `error.Kind == ErrorKind.ReservedWord`. |
-| 4 | Low | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | — | No test for a nested `FunctionDefinition` named `ans` inside a multi-line body (`let f x =\n    let ans z = z\n    z + 1`). `GuardName` handles both LetBinding and FunctionDefinition cases in `EvaluateBodyStatement`, but only the LetBinding arm is tested (line 584). | Add `EvaluateProgram_NestedFunctionDefAns_ThrowsReservedWord` to exercise `GuardName` via the `FunctionDefinition` arm of `EvaluateBodyStatement`. |
+No findings.
+
+All four findings from the iteration-1 review were resolved by commit `5ec2e51`:
+
+| # | Prior Finding | Resolution Verified |
+|---|---------------|-------------------|
+| 1 | `Peek(int offset)` dead code in `Parser.cs` | Deleted; only `PeekInfix` remains. |
+| 2 | `EvaluateStatement` duplicated inline `ans` guards (DRY violation) | Both inline blocks replaced with `GuardName(def.Name, def.Span)` / `GuardName(binding.Name, binding.Span)` at lines 70 and 80. |
+| 3 | No test for top-level `FunctionDefinition` named `ans` | `EvaluateProgram_FunctionDefNamedAns_ThrowsReservedWord` added. |
+| 4 | No test for nested `FunctionDefinition` named `ans` inside body | `EvaluateProgram_NestedFunctionDefAns_ThrowsReservedWord` added. |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError` with correct `ErrorKind` throughout; call-frame stamping is innermost-wins; argument errors correctly excluded from frame. `WithCallSite` preserves kind/span/hint. |
-| Input Validation | PASS | `null`-safe (NRT enabled, no `!` suppressions); empty programs, zero divisors, undefined names all handled with correct `CalcError`. |
-| Naming | PASS | `PascalCase` types/members, `camelCase` locals, `_camelCase` private fields. No stuttering. XML doc on all public/new types and members. `CallFrame`, `FunctionBody`, `GuardName` all follow conventions. |
-| Code Organization | FAIL | `Peek(int offset)` is dead code (finding #1). `EvaluateStatement` duplicates the `ans` guard instead of calling `GuardName` (finding #2). `Calc.Core` has no I/O dependencies; dependency flow is correct. |
-| Correctness | PASS | Behaviors 1–6 all implemented correctly. Nested def scoping via immutable environment child is sound. Call-frame innermost-wins logic is correct. `FunctionBody.Statements` rename is compiler-enforced; all call sites updated. `decimal` used throughout. |
-| Test Quality | FAIL | Parser tests (3 new), evaluator tests (6 new), error-formatter tests (4 new), integration tests (4 new) all present and well-structured. Golden corpus updated. Two low-severity gaps noted (findings #3 and #4): top-level FunctionDefinition named `ans` untested; nested FunctionDefinition named `ans` in body untested. |
+| Error Handling | PASS | `CalcError` with correct `ErrorKind` throughout. Call-frame stamping is innermost-wins; argument evaluation correctly excluded from the try block. `WithCallSite` preserves kind/span/hint/suggestion. All `InvalidOperationException` throws are programmer-bug guards for impossible states only. |
+| Input Validation | PASS | NRT enabled; no `!` suppressors. Empty programs, zero divisors, undefined names, arity errors, reserved-word rebinds all handled with appropriate `CalcError`. |
+| Naming | PASS | `PascalCase` types/members, `camelCase` locals, `_camelCase` private fields throughout. No stuttering. XML doc comments on all public types and members (`CallFrame`, `FunctionBody`, `WithCallSite`, `EvaluateBodyStatement`, `GuardName`). |
+| Code Organization | PASS | `Calc.Core` has no I/O or console dependencies. Dependency flow is correct. Dead code (`Peek`) removed. `GuardName` helper now used consistently by both `EvaluateStatement` and `EvaluateBodyStatement` — single source of truth for `ans` guarding. |
+| Correctness | PASS | All 6 behaviors implemented correctly. Nested def scoping via immutable environment child is sound. Call-frame semantics (innermost wins, arguments excluded) match spec §13. `FunctionBody.Statements` rename is compiler-enforced; all call sites updated. `decimal` used throughout. |
+| Test Quality | PASS | 18 new test methods across unit, integration, and golden layers. All 6 behaviors from the task YAML are covered. Top-level and body-local `ans`-guarding paths both tested. Golden corpus updated with 2 single-line nested-def examples (lines 138–139 of `docs/golden/examples.md`). |
 
 ## Test Coverage
 
-- Overall coverage: **94.6%** (well above 80% threshold)
-- `ErrorFormatter.cs`: 100%
+- Overall: **95.4%** (well above 80% minimum)
 - `CallFrame.cs`: 100%
+- `ErrorFormatter.cs`: 100%
 - `FunctionBody.cs`: 100%
-- `GuardName` method: 100%
-- `EvaluateBodyStatement`: 81.8% — the `_ => throw InvalidOperationException` arm is intentionally unreachable (programmer-bug guard); acceptable.
-- `Parser.Peek`: 0% — dead code, should be removed (finding #1).
-- Lines 67–72 in `Evaluator.EvaluateStatement`: 0% — the top-level `FunctionDefinition` named `ans` guard (finding #3).
+- `GuardName`: 100% (exercised by both `EvaluateStatement` and `EvaluateBodyStatement` paths)
+- `EvaluateBodyStatement` `_ =>` arm: intentionally unreachable programmer-bug guard; acceptable at 0%
+- No dead code remaining
 
 ## Summary
 
-The core implementation is correct and well-engineered: nested local function definitions are scoped correctly via the immutable environment, the call-frame stamping matches the spec exactly (innermost frame wins, arguments excluded), and the `FunctionBody.Statements` rename is clean and compiler-enforced. Two medium-severity issues prevent a PASS: dead code (`Peek` in Parser) and a DRY violation (the plan's intended refactoring of inline `ans` guards to `GuardName` was not completed). Two low-severity test gaps round out the findings. No functional bugs were found.
+The implementation is correct and well-engineered. All findings from iteration 1 were cleanly resolved: the dead `Peek` method was removed, the `ans` guard was unified under `GuardName` in both statement dispatch paths, and two missing test cases were added to close the coverage gap. The core slice — nested local function definitions in bodies, call-site stamping on in-body errors, and scope isolation — is fully implemented, tested at three levels (unit, integration, golden), and compliant with all project standards.
