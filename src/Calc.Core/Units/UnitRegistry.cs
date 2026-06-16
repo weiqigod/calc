@@ -29,6 +29,10 @@ public sealed class UnitRegistry
         // kg is seeded here because P2-003's observable (weight / height^2 → kg/m^2) needs it.
         Seed("kg", new(Length: 0, Mass: 1, Time: 0, Current: 0, Temperature: 0,
             Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "kg"));
+        // ft: imperial foot (1 ft = 0.3048 m exactly), needed by the => conversion slice (P2-004).
+        // The full imperial length family (inch, yd, mile, …) lands with the catalog in P2-006.
+        Seed("ft", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
+            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 0.3048m, Offset: 0m, DisplayName: "ft"));
     }
 
     /// <summary>Resolves a unit name to its dimension, or <see langword="null"/> if unknown.</summary>

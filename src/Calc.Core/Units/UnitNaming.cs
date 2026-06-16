@@ -38,6 +38,58 @@ public static class UnitNaming
         exponent == 1 ? baseName : $"{baseName}^{exponent.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <summary>
+    /// A human-readable category name for a single-base dimension
+    /// (<c>length</c>, <c>mass</c>, <c>time</c>, <c>electric current</c>,
+    /// <c>temperature</c>, <c>amount</c>, <c>luminosity</c>), or the bracket
+    /// <see cref="DimensionSummary"/> (e.g. <c>[L/T]</c>) for a compound or
+    /// dimensionless dimension. Used in unit-mismatch and conversion messages.
+    /// </summary>
+    /// <param name="dim">The dimension to name.</param>
+    /// <returns>A human-readable category name, or a bracket dimension summary for compound/dimensionless.</returns>
+    public static string CategoryName(in UnitDimension dim)
+    {
+        if (dim.Length == 1 && IsOnlyLength(dim)) return "length";
+        if (dim.Mass == 1 && IsOnlyMass(dim)) return "mass";
+        if (dim.Time == 1 && IsOnlyTime(dim)) return "time";
+        if (dim.Current == 1 && IsOnlyCurrent(dim)) return "electric current";
+        if (dim.Temperature == 1 && IsOnlyTemperature(dim)) return "temperature";
+        if (dim.Amount == 1 && IsOnlyAmount(dim)) return "amount";
+        if (dim.Luminosity == 1 && IsOnlyLuminosity(dim)) return "luminosity";
+
+        // Compound or dimensionless: fall back to the bracket summary.
+        return DimensionSummary(dim);
+    }
+
+    // Single-base-dimension predicates: true when only the named field is non-zero.
+    private static bool IsOnlyLength(in UnitDimension d) =>
+        d.Mass == 0 && d.Time == 0 && d.Current == 0 && d.Temperature == 0 &&
+        d.Amount == 0 && d.Luminosity == 0 && d.Angle == 0 && d.Data == 0;
+
+    private static bool IsOnlyMass(in UnitDimension d) =>
+        d.Length == 0 && d.Time == 0 && d.Current == 0 && d.Temperature == 0 &&
+        d.Amount == 0 && d.Luminosity == 0 && d.Angle == 0 && d.Data == 0;
+
+    private static bool IsOnlyTime(in UnitDimension d) =>
+        d.Length == 0 && d.Mass == 0 && d.Current == 0 && d.Temperature == 0 &&
+        d.Amount == 0 && d.Luminosity == 0 && d.Angle == 0 && d.Data == 0;
+
+    private static bool IsOnlyCurrent(in UnitDimension d) =>
+        d.Length == 0 && d.Mass == 0 && d.Time == 0 && d.Temperature == 0 &&
+        d.Amount == 0 && d.Luminosity == 0 && d.Angle == 0 && d.Data == 0;
+
+    private static bool IsOnlyTemperature(in UnitDimension d) =>
+        d.Length == 0 && d.Mass == 0 && d.Time == 0 && d.Current == 0 &&
+        d.Amount == 0 && d.Luminosity == 0 && d.Angle == 0 && d.Data == 0;
+
+    private static bool IsOnlyAmount(in UnitDimension d) =>
+        d.Length == 0 && d.Mass == 0 && d.Time == 0 && d.Current == 0 &&
+        d.Temperature == 0 && d.Luminosity == 0 && d.Angle == 0 && d.Data == 0;
+
+    private static bool IsOnlyLuminosity(in UnitDimension d) =>
+        d.Length == 0 && d.Mass == 0 && d.Time == 0 && d.Current == 0 &&
+        d.Temperature == 0 && d.Amount == 0 && d.Angle == 0 && d.Data == 0;
+
+    /// <summary>
     /// A bracketed base-dimension summary like <c>[L]</c>, <c>[T]</c>, <c>[L*T]</c>,
     /// or <c>[L/T^2]</c> for use in unit-mismatch messages. Uses the SI base symbols
     /// L M T I Θ N J A D (engineering §6.2). A fully-cancelled (dimensionless)
