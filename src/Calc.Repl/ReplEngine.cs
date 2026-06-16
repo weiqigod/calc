@@ -58,6 +58,17 @@ public sealed class ReplEngine
 
             _history.Append(raw);     // history stores the verbatim user input
 
+            // Meta-commands (lines starting with ':') are handled by the dispatcher,
+            // never sent to the evaluator. :quit ends the loop with a clean exit 0.
+            if (ReplCommands.IsCommand(raw))
+            {
+                var outcome = ReplCommands.Dispatch(raw, session);
+                if (outcome.Output.Length > 0) _output.WriteLine(outcome.Output);
+                if (outcome.Error.Length > 0) _error.WriteLine(outcome.Error);
+                if (outcome.Exit) return 0;
+                continue;
+            }
+
             // forEval is non-null whenever raw is non-null and non-empty:
             // ReadUnit returns (null,null) for EOF and (Empty,Empty) for blank/cancelled,
             // and in all other cases both raw and forEval are non-empty string values.
