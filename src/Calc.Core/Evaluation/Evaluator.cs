@@ -442,6 +442,21 @@ public sealed class Evaluator
             return EvaluateRelational(node.Op, left, right, node.OperatorSpan);
         }
 
+        // String type guard: a string operand in arithmetic is always a type error
+        // (spec §12: "strings cannot participate in arithmetic"), with NO exception
+        // for NaN operands. This MUST run before the NaN dominance short-circuit
+        // below, so that `"a" + NaN` raises ErrorKind.Type rather than returning NaN.
+        // Calling ToDecimalOperand on a StringValue surfaces the CalcError immediately.
+        if (left is StringValue)
+        {
+            ToDecimalOperand(left, node.OperatorSpan);
+        }
+
+        if (right is StringValue)
+        {
+            ToDecimalOperand(right, node.OperatorSpan);
+        }
+
         // NaN dominates arithmetic: any arithmetic operator with a NaN operand yields
         // NaN, regardless of the other operand. This runs BEFORE the division and modulo
         // zero-guards so `NaN / 0` → NaN (IEEE: an operand that is already not-a-number

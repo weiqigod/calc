@@ -912,6 +912,23 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, error.Kind);
     }
 
+    // P1-017 (bug fix): string operands must raise ErrorKind.Type even when the
+    // other operand is NaN. The NaN dominance short-circuit in EvaluateBinary must
+    // NOT run before the string type guard (spec §12: strings cannot participate in
+    // arithmetic, with no exception for NaN operands).
+    [Theory]
+    [InlineData("\"a\" + NaN")]
+    [InlineData("NaN + \"a\"")]
+    [InlineData("NaN * \"a\"")]
+    [InlineData("\"a\" * NaN")]
+    [InlineData("NaN - \"a\"")]
+    [InlineData("\"a\" - NaN")]
+    public void Evaluate_StringWithNaNArithmetic_RaisesTypeError(string input)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(input));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
     [Fact]
     public void Evaluate_StringBoundWithLet_ResolvesToString()
     {
