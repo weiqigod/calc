@@ -1110,6 +1110,7 @@ public class CliTests
     [InlineData("let for = 5")]
     [InlineData("let _ = 5")]
     [InlineData("let f if = if")]
+    [InlineData("let f let = 5")]
     public void Cli_LetReservedWord_WritesStderrExit3(string expr)
     {
         var result = RunCli("-e", expr);

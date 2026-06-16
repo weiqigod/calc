@@ -91,10 +91,14 @@ public sealed class Parser
 
         // Collect zero or more parameter names before '='. Each parameter is validated
         // the same way: a reserved keyword token or a reserved/'_' identifier is rejected.
+        // 'let' is checked explicitly here (mirroring the binding-name check above) because
+        // IsReservedKeywordToken excludes it to avoid false-positives in *body* statement
+        // loops — but in parameter position, 'let' is unambiguously reserved.
         var parameters = ImmutableArray.CreateBuilder<string>();
-        while (Current.Kind == TokenKind.Identifier || IsReservedKeywordToken(Current.Kind))
+        while (Current.Kind == TokenKind.Identifier || IsReservedKeywordToken(Current.Kind)
+               || Current.Kind == TokenKind.Let)
         {
-            if (IsReservedKeywordToken(Current.Kind))
+            if (Current.Kind == TokenKind.Let || IsReservedKeywordToken(Current.Kind))
             {
                 throw ReservedWordError(Current.Lexeme, Current.Span);
             }

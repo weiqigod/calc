@@ -845,6 +845,7 @@ public class ParserTests
 
     [Theory]
     [InlineData("let f if = if")]      // reserved keyword token as a parameter
+    [InlineData("let f let = 5")]      // 'let' keyword token as a parameter
     [InlineData("let f for = for")]    // soft keyword as a parameter
     [InlineData("let f _ = 5")]        // bare placeholder as a parameter
     public void Parse_LetReservedWordParameter_ThrowsReservedWord(string src)
