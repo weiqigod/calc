@@ -1,6 +1,6 @@
 id: P1-027
 title: "CLI stdin piping as script, exit codes 0/2/3"
-status: backlog
+status: review
 priority: 1
 created: 2026-06-13
 phase: "P1: Core Calculator"
