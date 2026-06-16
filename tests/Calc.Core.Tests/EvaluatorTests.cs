@@ -1213,6 +1213,30 @@ public class EvaluatorTests
         Assert.False(value.Value);
     }
 
+    // P2-008: => offset blocking (engineering §5.5 step 3).
+
+    [Fact]
+    public void Convert_AbsoluteTemperature_IsOffsetBlocked()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("20 degC => degF"));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+        Assert.Contains("toK", error.Hint ?? string.Empty);   // steering hint names the functions
+    }
+
+    [Fact]
+    public void Convert_DegFSource_IsOffsetBlocked()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("68 degF => degC"));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    [Fact]
+    public void Convert_KelvinToKelvin_IsNotOffsetBlocked()
+    {
+        // K has Offset 0, so => is allowed. Result: 300 K.
+        Assert.Equal("300.0 K", ValueFormatter.Format(Evaluate("300 K => K")));
+    }
+
     // P2-008: offset preservation through atomic unit attachment.
 
     [Fact]
