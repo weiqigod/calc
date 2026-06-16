@@ -135,6 +135,10 @@ static string HelpText() =>
     Functions:  sqrt  cbrt  abs  sign  floor  ceil
     (Function application: f x  or  f(x) — binds tighter than operators)
 
+    Units: attach a unit to a number with a space — `<number> <unit>` (e.g. 5 m,
+    9.8 m/s^2, 30 km/h). Compound units use * / and ^. Unknown units error (exit 3).
+    Supported units (this release): m  km  s  h
+
     Piped input: when stdin is not a terminal (a pipe, '<file', or heredoc), the
     whole stream is evaluated as one script in a shared scope — e.g.
     'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.

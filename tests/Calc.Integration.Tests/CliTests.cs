@@ -1207,6 +1207,37 @@ public class CliTests
         Assert.Contains(":info", result.Stdout);
     }
 
+    // P2-001: unit attachment integration tests
+
+    [Theory]
+    [InlineData("5 m", "5 m")]
+    [InlineData("9.8 m/s^2", "9.8 m/s^2")]
+    [InlineData("30 km/h", "30 km/h")]
+    public void Cli_UnitAttachment_PrintsValueWithUnitExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_UnknownUnit_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "5 zorp");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unknown-unit]", result.Stderr);   // kebab-case of UnknownUnit
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsUnitAttachment()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("m/s^2", result.Stdout);   // DoD: help mentions unit attachment syntax
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {
