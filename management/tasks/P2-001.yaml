@@ -1,0 +1,45 @@
+id: P2-001
+title: "Unit foundation: dimension model, registry, and unit attachment parsing"
+status: backlog
+priority: 1
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+# note: The function-application-vs-unit ambiguity (`f 5 m`) is exercised in P2-003 once unit
+# arithmetic exists; this slice only locks in the binding-power foundation (unit attachment = bp 24).
+dependencies:
+  - P1-027
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "5 m"` prints `5 m`.
+  - `dotnet run --project src/Calc.Cli -- -e "9.8 m/s^2"` prints `9.8 m/s^2`.
+  - `dotnet run --project src/Calc.Cli -- -e "30 km/h"` prints `30 km/h`.
+  - `dotnet run --project src/Calc.Cli -- -e "5 zorp"` prints `Error[unknown-unit] ...` and exits 3.
+behaviors:
+  - "Given the source `5 m`, when lexed and parsed, then the number `5` carries a postfix unit-attachment node for `m` and evaluates to a value displaying `5 m`."
+  - "Given `9.8 m/s^2`, when evaluated, then the compound unit parses as `{Length:1, Time:-2}` and displays `9.8 m/s^2`."
+  - "Given `30 km/h`, when evaluated, then the compound unit with `/` parses and the value displays `30 km/h`."
+  - "Given unit attachment at binding power 24 (above power and unary), when parsed, then `2 m^2` attaches `m^2` and `(5 m)^2` is distinct from `5 m^2`."
+  - "Given an unknown unit name `5 zorp`, when resolved against the registry, then a `CalcError` with `ErrorKind.UnknownUnit` is raised at the unit's column."
+  - "Given a dimensionless scalar `5`, when evaluated, then its `Unit` is null and it displays `5` with no trailing unit."
+  - "Given the UNIT_IDENT charset, when lexing `5 m`, then the identifier and the unit are kept as separate tokens (the number-unit boundary is recognized, not merged)."
+scope: |
+  The foundational slice for Phase 2. Add the optional `UnitDimension? Unit` property to `CalcValue`
+  (Calc.Core/Types). Create a new `Calc.Core/Units` namespace containing `UnitDimension` (the readonly
+  record struct holding the SI base-dimension exponent vector — Length/Mass/Time/Current/Temperature/
+  Amount/Luminosity/Angle/Data — plus Scale, Offset, DisplayName) and a `UnitRegistry` with `Resolve`,
+  `AreDimensionsCompatible`, `ConversionFactor`, and `RegisterUnit`. Seed the registry with only the few
+  base/SI units the observables need (`m`, `km`, `s`, `h`); the full catalog is P2-006. Add the
+  `UnitAttachment` postfix binding power (24) to `BindingPower`, a `UnitAttachment` AST node, and a
+  compound `UnitExpr -> UnitAtom (('*'|'/') UnitAtom)*` / `UnitAtom -> UNIT_IDENT ('^' INTEGER)?` parser
+  per engineering §4.6/§6.3. Extend the lexer for the UNIT_IDENT charset and add `ErrorKind.UnknownUnit`.
+  Wire the `ValueFormatter` to render a trailing unit display name. No unit arithmetic yet (P2-002) and no
+  `=>` (P2-004).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Help text mentions unit attachment syntax (`<number> <unit>`)
+  - Golden test added for `5 m`, `9.8 m/s^2`, `30 km/h`
+  - Integration test exercises the real binary (unit attachment + unknown-unit error + exit 3)
+complexity: high
+estimated_effort: "6-12 hours"

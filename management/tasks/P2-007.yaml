@@ -1,0 +1,35 @@
+id: P2-007
+title: "SI prefix auto-application"
+status: backlog
+priority: 3
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-006
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "1 kN => N"` prints `1000 N`.
+  - `dotnet run --project src/Calc.Cli -- -e "5 mL => L"` prints `0.005 L`.
+  - `dotnet run --project src/Calc.Cli -- -e "10 µs => s"` prints `0.00001 s`.
+  - `dotnet run --project src/Calc.Cli -- -e "1 nOhm => Ohm"` prints `0.000000001 Ohm`.
+behaviors:
+  - "Given a prefixed unit `kN` not in the catalog directly, when resolved, then the registry splits prefix `k` (1e3) + base `N` and returns the scaled dimension (`1 kN => N` is `1000 N`)."
+  - "Given `5 mL`, when resolved, then prefix `m` (1e-3) applies to base `L` and `5 mL => L` is `0.005 L`."
+  - "Given the micro prefix `µs`, when resolved, then prefix `µ` (1e-6) applies to base `s` and `10 µs => s` is `0.00001 s`."
+  - "Given a prefixed derived unit `nOhm`, when resolved, then prefix `n` applies to base `Ohm` and `1 nOhm => Ohm` is `0.000000001 Ohm`."
+  - "Given an exact catalog match that also looks prefixable (e.g. `min` — not `m`+`in`), when resolved, then the exact match wins over prefix-splitting (resolution order: exact then prefix+base)."
+  - "Given an unparseable prefixed name such as `kzorp`, when resolved, then a `CalcError` with `ErrorKind.UnknownUnit` is raised (prefix splits but base is unknown)."
+scope: |
+  Implement SI prefix auto-application in `UnitRegistry.Resolve` (Calc.Core/Units) per engineering §2.3:
+  try an exact catalog match first, then attempt to strip a known SI prefix (T, G, M, k, h, da, d, c, m,
+  µ, n, p) and resolve the remaining base, multiplying the base scale by the prefix factor. Exact matches
+  must take priority over prefix-splitting to avoid mis-parsing names like `min`. Raise
+  `ErrorKind.UnknownUnit` when neither path resolves. This closes the `conversion` capability group.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden tests added for `kN`, `mL`, `µs`, `nOhm` and the exact-match-wins (`min`) case
+  - Integration test exercises the real binary (prefixed-unit conversions)
+complexity: medium
+estimated_effort: "3-6 hours"

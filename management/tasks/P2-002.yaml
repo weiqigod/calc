@@ -1,0 +1,43 @@
+id: P2-002
+title: "Unit arithmetic: dimensional checking for + - * / ^"
+status: backlog
+priority: 1
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-001
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "10 m + 5 m"` prints `15 m`.
+  - `dotnet run --project src/Calc.Cli -- -e "10 m * 5 s"` prints `50 m*s`.
+  - `dotnet run --project src/Calc.Cli -- -e "10 m / 5 s"` prints `2 m/s`.
+  - `dotnet run --project src/Calc.Cli -- -e "(5 m)^2"` prints `25 m^2`.
+  - `dotnet run --project src/Calc.Cli -- -e "10 m / 2 m"` prints `5`.
+  - `dotnet run --project src/Calc.Cli -- -e "3 m + 2 s"` prints `Error[unit-mismatch] ...` and exits 3.
+behaviors:
+  - "Given `10 m + 5 m`, when evaluated, then the result is `15 m` (same-dimension addition keeps the unit)."
+  - "Given `10 m * 5 s`, when evaluated, then dimension vectors add and the result is `50 m*s`."
+  - "Given `10 m / 5 s`, when evaluated, then dimension vectors subtract and the result is `2 m/s`."
+  - "Given `(5 m)^2`, when evaluated, then the dimension exponents multiply by 2 and the result is `25 m^2`."
+  - "Given `10 m / 2 m`, when evaluated, then the dimensions cancel to zero and the result is the dimensionless `5` (Unit is null)."
+  - "Given `3 m + 2 s`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised at col 5 reporting left `[L]` and right `[T]` with the convert-first hint."
+  - "Given `10 m ^ 2.5`, when evaluated, then a `CalcError` is raised because a unit-bearing base requires an integer exponent (non-integer unit powers are unrepresentable)."
+  - "Given `5 m * 3` (unit times dimensionless), when evaluated, then the result is `15 m` (the scalar scales magnitude, unit unchanged)."
+scope: |
+  Extend the `Evaluator` binary/unary operator paths (Calc.Core/Evaluation) to combine `UnitDimension`s
+  per engineering §5.3: `+`/`-` require equal dimension vectors (raise `ErrorKind.UnitMismatch` with the
+  left/right dimension summary and convert-first hint per spec §6 lines 361-365 otherwise); `*` adds
+  dimension vectors and multiplies scales; `/` subtracts dimension vectors and divides scales, collapsing
+  to a null Unit when all exponents reach zero; `^` requires an integer, dimensionless exponent and
+  multiplies the base dimension exponents. Compound-unit display naming (e.g. `m*s`, `m/s`) comes from a
+  normalization helper in Calc.Core/Units; named-derived-unit recognition (e.g. `N`) lands with the
+  catalog in P2-006, so this slice does plain compound formatting only. Reuse existing IntegerValue/
+  ScalarValue numeric paths; only the unit channel is new.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden tests added for each spec §6 "Unit Arithmetic" example
+  - Integration test exercises the real binary (arithmetic + unit-mismatch error + exit 3)
+complexity: high
+estimated_effort: "6-12 hours"

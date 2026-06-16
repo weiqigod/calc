@@ -263,3 +263,57 @@ capabilities:
         completed_date: 2026-06-16
         verified_by: ai
         branch: feature/P1-027-stdin-piping-exit-codes
+
+  unit_attachment:
+    description: "Unit attachment (5 m, 9.8 m/s^2) and unit arithmetic with dimensional checking"
+    phase: P2
+    tasks:
+      - id: P2-001
+        status: backlog
+      - id: P2-002
+        status: backlog
+      - id: P2-003
+        status: backlog
+
+  conversion:
+    description: "=> conversion operator, mixed-unit arithmetic (auto-convert to LHS), SI prefix auto-application"
+    phase: P2
+    tasks:
+      - id: P2-004
+        status: backlog
+      - id: P2-005
+        status: backlog
+      - id: P2-007
+        status: backlog
+
+  unit_catalog:
+    description: "Built-in unit categories (length, mass, time, speed, force, energy, etc.)"
+    phase: P2
+    tasks:
+      - id: P2-006
+        status: backlog
+
+  temperature:
+    description: "toK/toCelsius/toFahrenheit, deltaC/deltaF, temperature arithmetic rules"
+    phase: P2
+    tasks:
+      - id: P2-008
+        status: backlog
+      - id: P2-009
+        status: backlog
+
+  custom_units:
+    description: "unit definitions (unit N = kg*m/s^2) and withUnit for dimensionless values"
+    phase: P2
+    tasks:
+      - id: P2-010
+        status: backlog
+      - id: P2-011
+        status: backlog
+
+  complex_units:
+    description: "Complex numbers with units (e.g. (3+4i) Ohm) and :units REPL command"
+    phase: P2
+    tasks:
+      - id: P2-012
+        status: backlog

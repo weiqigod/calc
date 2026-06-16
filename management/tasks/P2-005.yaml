@@ -1,0 +1,37 @@
+id: P2-005
+title: "Mixed-unit arithmetic (auto-convert to left-hand unit) and unit comparisons"
+status: backlog
+priority: 2
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-004
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "10 m + 4 ft"` prints `11.2192 m`.
+  - `dotnet run --project src/Calc.Cli -- -e "4 ft + 10 m"` prints `36.8110 ft`.
+  - `dotnet run --project src/Calc.Cli -- -e "(4 ft + 10 m) => inch"` prints `441.732 inch`.
+  - `dotnet run --project src/Calc.Cli -- -e "30 cm < 0.5 m"` prints `true`.
+behaviors:
+  - "Given `10 m + 4 ft`, when evaluated, then the right operand is converted to meters before adding and the result is `11.2192 m` (adopts the left-hand unit)."
+  - "Given `4 ft + 10 m`, when evaluated, then the result is `36.8110 ft` (left-hand unit wins, even when it is the non-SI unit)."
+  - "Given `(4 ft + 10 m) => inch`, when evaluated, then the mixed sum (in ft) is then converted and the result is `441.732 inch`."
+  - "Given `25 m - 4 ft`, when evaluated, then the right is converted to meters and subtracted, keeping meters."
+  - "Given `30 cm < 0.5 m`, when compared, then both operands are auto-converted to a common unit before comparison and the result is `true` (spec §1469)."
+  - "Given an incompatible comparison such as `5 m < 3 s`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised (spec §1470)."
+scope: |
+  Extend the `+`/`-` evaluation path (Calc.Core/Evaluation) so that when both operands share a dimension
+  vector but differ in scale, the right operand is converted into the left operand's unit (via
+  `UnitRegistry.ConversionFactor`) and the result adopts the left-hand display name, per spec §6 "Mixed
+  Unit Arithmetic". Apply the same auto-convert-before-compare rule to the comparison operators
+  `< <= > >=` (spec §1467-1470), raising `ErrorKind.UnitMismatch` on incompatible dimensions. Reuses the
+  conversion machinery from P2-004. Needs `cm`/`inch` in the seed registry (the exact `inch` golden may
+  defer to P2-006, but keep at least `cm`, `m`, `ft`).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden tests added for the three spec §6 "Mixed Unit Arithmetic" examples and the `30 cm < 0.5 m` comparison
+  - Integration test exercises the real binary (mixed-unit add + comparison)
+complexity: medium
+estimated_effort: "3-6 hours"

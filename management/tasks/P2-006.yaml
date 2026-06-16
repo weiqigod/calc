@@ -1,0 +1,41 @@
+id: P2-006
+title: "Built-in unit catalog as a data file and compound-unit naming"
+status: backlog
+priority: 2
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-005
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "60 mph => km/h"` prints `96.5606 km/h`.
+  - `dotnet run --project src/Calc.Cli -- -e "1 kWh => J"` prints `3600000 J`.
+  - `dotnet run --project src/Calc.Cli -- -e "1 kg * 1 m / 1 s^2"` prints `1 N`.
+  - `dotnet run --project src/Calc.Cli -- -e "100 psi => bar"` prints `6.89476 bar`.
+behaviors:
+  - "Given the full catalog loaded from a data file, when `60 mph => km/h` is evaluated, then the result is `96.5606 km/h`."
+  - "Given the energy category, when `1 kWh => J` is evaluated, then the result is `3600000 J`."
+  - "Given `1 gal => L`, when evaluated, then the volume converts correctly using the catalog scale."
+  - "Given a result whose dimension vector and scale match a named derived unit (e.g. `{L:1,M:1,T:-2,Scale:1}`), when normalized for display, then it renders as `N` rather than `kg*m/s^2`."
+  - "Given `1 acre => hectare`, when evaluated, then the area category converts correctly."
+  - "Given the data category, when `1 MB => KB` is evaluated, then the result is `1024 KB`."
+  - "Given every unit name listed in spec §6 'Supported Unit Categories', when resolved against the registry, then each resolves to a non-null `UnitDimension` (no missing catalog entries)."
+  - "Given an angle conversion `180 deg => rad`, when evaluated, then the result is `3.14159 rad`."
+scope: |
+  Replace the hand-seeded registry entries with a complete built-in unit database loaded from an embedded
+  resource / data file (engineering §12 item 2, §6.1) covering every category in spec §6: length, mass,
+  time, temperature (defined here but offset behavior in P2-008), volume, speed, force, energy, power,
+  pressure, area, data, electrical, angle. Implement the unit-normalization pass (engineering §6.2) that
+  recognizes when a compound dimension vector + scale matches a named derived unit (`N`, `J`, `W`, `Pa`,
+  `V`, `Ohm`, …) and prefers that name for display, falling back to the compound `kg*m^2/s^3` form
+  otherwise. This is the breadth slice: the registry data structure (Calc.Core/Units/UnitRegistry) and the
+  parsing already exist; this fills the catalog and the display-naming table.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Unit database lives in a data file / embedded resource, not hard-coded constructors
+  - Golden tests added for at least one conversion per category and the `1 kg*m/s^2 => N` normalization
+  - Integration test exercises the real binary (multi-category conversions)
+complexity: high
+estimated_effort: "6-12 hours"

@@ -1,0 +1,39 @@
+id: P2-009
+title: "Temperature difference units (deltaC/deltaF) and temperature arithmetic rules"
+status: backlog
+priority: 2
+created: 2026-06-16
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-008
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "5 deltaC => deltaF"` prints `9 deltaF`.
+  - `dotnet run --project src/Calc.Cli -- -e "20 degC + 5 deltaC"` prints `25 degC`.
+  - `dotnet run --project src/Calc.Cli -- -e "25 degC - 20 degC"` prints `5 deltaC`.
+  - `dotnet run --project src/Calc.Cli -- -e "20 degC + 20 degC"` prints `Error[unit-mismatch] ...` and exits 3.
+behaviors:
+  - "Given `5 deltaC => deltaF`, when evaluated, then the (offset-free) difference units convert multiplicatively and the result is `9 deltaF`."
+  - "Given `10 deltaF => deltaC`, when evaluated, then the result is `5.5556 deltaC`."
+  - "Given `1 deltaC => K`, when evaluated, then the result is `1 K` (delta and kelvin share magnitude)."
+  - "Given `20 degC + 5 deltaC`, when evaluated, then absolute + difference yields the absolute result `25 degC`."
+  - "Given `25 degC - 20 degC`, when evaluated, then absolute - absolute yields the difference `5 deltaC`."
+  - "Given `20 degC + 20 degC`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` and message 'cannot add two absolute temperatures' is raised."
+  - "Given `20 degC * 2`, when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` and message 'scaling an absolute temperature is meaningless' is raised."
+  - "Given `5 deltaC * 2`, when evaluated, then scaling a difference is allowed and the result is `10 deltaC`."
+scope: |
+  Add `deltaC`/`deltaF` to the catalog as offset-free temperature units (same scale as their absolute
+  counterparts, Offset=0) so they support `=>` (the P2-004 path already handles non-offset conversion).
+  Implement the temperature arithmetic rules in the `+`/`-`/`*` evaluation paths (Calc.Core/Evaluation)
+  per spec §6 lines 466-473: absolute±difference -> absolute; absolute-absolute -> difference; reject
+  absolute+absolute and scaling-an-absolute with `ErrorKind.UnitMismatch` and the spec's messages; allow
+  scaling a difference. This requires distinguishing absolute (offset!=0) from difference (offset=0)
+  temperature units in the operator dispatch. Closes the `temperature` capability.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden tests added for every spec §6 delta-conversion and temperature-arithmetic example
+  - Integration test exercises the real binary (delta conversion + arithmetic rules + the two error cases)
+complexity: medium
+estimated_effort: "3-6 hours"
