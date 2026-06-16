@@ -1047,7 +1047,10 @@ public class EvaluatorTests
     [Fact]
     public void Eval_UnitBaseFractionalExponent_RaisesUnitMismatch()
     {
-        var err = Assert.Throws<CalcError>(() => Evaluate("10 m ^ 2.5"));
+        // "(10 m) ^ 2.5": the base carries a unit and the exponent is fractional.
+        // Must be parenthesized because "10 m ^ 2.5" would be parsed as 10*(m^2.5),
+        // a parse-time rejection of fractional unit exponents.
+        var err = Assert.Throws<CalcError>(() => Evaluate("(10 m) ^ 2.5"));
         Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
     }
 
