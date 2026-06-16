@@ -1005,6 +1005,74 @@ public class ParserTests
         Assert.Equal(expectedExponent, Assert.Single(ua.Unit.Factors).Exponent);
     }
 
+    // P2-003: Application-vs-unit precedence and variables with units
+
+    [Fact]
+    public void Parse_FunctionAppThenUnit_AppliesUnitToResult()
+    {
+        // f 5 m  →  UnitAttachment(App(f, 5), m) — (f 5) m, NOT f (5 m)
+        var program = ParseProgram("let f x = x * 2\nf 5 m");
+        var ua = Assert.IsType<UnitAttachment>(program.Statements[1]);
+        Assert.Equal("m", ua.Unit.DisplayName);
+        var app = Assert.IsType<FunctionApplication>(ua.Value);
+        Assert.IsType<Identifier>(app.Callee);
+    }
+
+    [Fact]
+    public void Parse_FunctionAppParenUnit_PassesUnitAsArgument()
+    {
+        // f (5 m)  →  App(f, UnitAttachment(5, m))
+        var program = ParseProgram("let f x = x * 2\nf (5 m)");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[1]);
+        Assert.IsType<UnitAttachment>(app.Argument);
+    }
+
+    [Fact]
+    public void Parse_BuiltinAppThenUnit_AppliesUnitToResult()
+    {
+        // sqrt 4 m  →  UnitAttachment(App(sqrt, 4), m) — (sqrt 4) m
+        var ua = Assert.IsType<UnitAttachment>(Parse("sqrt 4 m"));
+        var app = Assert.IsType<FunctionApplication>(ua.Value);
+        var callee = Assert.IsType<Identifier>(app.Callee);
+        Assert.Equal("sqrt", callee.Name);
+    }
+
+    [Fact]
+    public void Parse_MultiArgAppThenUnit_AttachesToWholeCall()
+    {
+        // f 2 3 m  →  UnitAttachment(App(App(f,2),3), m)
+        var ua = Assert.IsType<UnitAttachment>(Parse("f 2 3 m"));
+        Assert.IsType<FunctionApplication>(ua.Value);
+    }
+
+    [Fact]
+    public void Parse_VariableWithUnit_BindsUnitBearingValue()
+    {
+        // let height = 1.8 m  →  LetBinding(height, UnitAttachment(1.8, m))
+        var program = ParseProgram("let height = 1.8 m");
+        var binding = Assert.IsType<LetBinding>(program.Statements[0]);
+        Assert.IsType<UnitAttachment>(binding.Value);
+    }
+
+    // Regression guards: existing unit-attachment shapes must still hold after
+    // moving unit attachment from ParsePrefix into ParseExpr as a postfix.
+
+    [Fact]
+    public void Parse_NumberWithUnit_StillProducesUnitAttachment() =>
+        Assert.IsType<UnitAttachment>(Parse("5 m"));
+
+    [Fact]
+    public void Parse_UnitExponentStillBindsToUnit() =>
+        Assert.Equal(2, Assert.Single(Assert.IsType<UnitAttachment>(Parse("2 m^2")).Unit.Factors).Exponent);
+
+    [Fact]
+    public void Parse_UnknownUnit_StillRaisesUnknownUnit()
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("5 zorp"));
+        Assert.Equal(ErrorKind.UnknownUnit, err.Kind);
+        Assert.Equal(3, err.Span.Column);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);
