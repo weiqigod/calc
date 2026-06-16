@@ -441,7 +441,7 @@ public sealed class Lexer
                 {
                     ScanExponent(ref i, ref column, line, startColumn, imagSpan);
                 }
-                catch
+                catch (CalcError)
                 {
                     i = savedI; column = savedColumn; // backtrack the whole complex attempt
                     return null;

@@ -547,4 +547,16 @@ public class LexerTests
         Assert.Equal(TokenKind.Plus, tokens[1].Kind);
         Assert.Equal(TokenKind.Integer, tokens[2].Kind);
     }
+
+    [Fact]
+    public void Tokenize_ComplexSuffix_MalformedImaginaryExponent_Backtracks()
+    {
+        // "3+4ei" — the imaginary part has a bare 'e' with no digits after it.
+        // TryScanComplexSuffix should catch the CalcError from ScanExponent and
+        // backtrack, leaving the lexer to re-lex starting from '+'. This results
+        // in Integer(3), Plus, then a CalcError when trying to lex "4e" (missing
+        // exponent digits) — not a complex token.
+        var error = Assert.Throws<CalcError>(() => new Lexer("3+4ei").Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
 }
