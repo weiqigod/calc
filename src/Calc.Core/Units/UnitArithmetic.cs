@@ -73,14 +73,22 @@ public static class UnitArithmetic
     /// dimension with a reconstructed compound <see cref="UnitDimension.DisplayName"/>,
     /// OR (null unit, scaleFixup) when every exponent cancels to zero — in which case
     /// the residual scale ratio is returned so the caller folds it into the magnitude.
+    /// When <paramref name="registry"/> is supplied, the compound display name is
+    /// replaced by the canonical derived-unit name when vector+scale match exactly
+    /// (engineering §6.2 step 1) — e.g. kg*m/s^2 → "N".
     /// </summary>
     /// <param name="left">The left operand's unit dimension (null = dimensionless).</param>
     /// <param name="right">The right operand's unit dimension (null = dimensionless).</param>
     /// <param name="sign">+1 for multiplication, -1 for division.</param>
     /// <param name="operatorSpan">Source span of the operator (reserved for future errors).</param>
+    /// <param name="registry">
+    /// Optional unit registry used for derived-unit display normalization. Pass
+    /// <see langword="null"/> (the default) to keep the compound spelling unchanged.
+    /// </param>
     /// <returns>The result unit and any scale fixup to apply to the magnitude.</returns>
     public static (UnitDimension? Unit, decimal MagnitudeScaleFixup) CombineMultiplicative(
-        UnitDimension? left, UnitDimension? right, int sign, SourceSpan operatorSpan)
+        UnitDimension? left, UnitDimension? right, int sign, SourceSpan operatorSpan,
+        UnitRegistry? registry = null)
     {
         // Both dimensionless: nothing to combine.
         if (left is null && right is null)
@@ -135,12 +143,15 @@ public static class UnitArithmetic
         }
 
         // Reconstruct display name from operand spellings.
-        string displayName;
         var leftName = l.DisplayName ?? UnitNaming.DimensionSummary(l);
         var rightName = rv.DisplayName ?? UnitNaming.DimensionSummary(rv);
-        displayName = sign > 0
+        var compoundName = sign > 0
             ? UnitNaming.Multiply(leftName, rightName)
             : UnitNaming.Divide(leftName, rightName);
+
+        // Prefer a canonical derived-unit name when the registry provides one and the
+        // vector+scale match exactly (engineering §6.2 step 1). Fall back to compound.
+        var displayName = registry?.NormalizeDisplayName(combined) ?? compoundName;
 
         return (combined with { DisplayName = displayName }, 1m);
     }

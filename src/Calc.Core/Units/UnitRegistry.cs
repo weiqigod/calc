@@ -62,4 +62,26 @@ public sealed class UnitRegistry
 
     /// <summary>The known unit names, for did-you-mean suggestions on UnknownUnit.</summary>
     public IEnumerable<string> Names => _builtins.Keys.Concat(_userDefined.Keys);
+
+    /// <summary>
+    /// Returns the preferred display name for a compound dimension when its exponent
+    /// vector AND scale exactly match a registered named derived unit (engineering §6.2
+    /// step 1) — e.g. {L:1,M:1,T:-2,Scale:1} → "N". Returns <see langword="null"/>
+    /// when no derived unit matches, so the caller keeps the compound form.
+    /// Exact-scale match only: a km-based force (Scale 1000) keeps its compound spelling.
+    /// </summary>
+    /// <param name="dim">The dimension to look up.</param>
+    /// <returns>The canonical derived-unit name, or <see langword="null"/> if none matches.</returns>
+    public string? NormalizeDisplayName(in UnitDimension dim)
+    {
+        foreach (var (name, derived) in UnitCatalog.Derived)
+        {
+            if (AreDimensionsCompatible(dim, derived) && dim.Scale == derived.Scale)
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
 }
