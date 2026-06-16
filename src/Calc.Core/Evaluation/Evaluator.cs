@@ -108,6 +108,7 @@ public sealed class Evaluator
         NumberLiteral n => new ScalarValue(n.Value, IsFloat: n.IsFloat),
         ComplexLiteral c => new ComplexValue(c.Real, c.Imaginary),
         BooleanLiteral b => new BooleanValue(b.Value),
+        NaNLiteral => new NaNValue(),
         Identifier id => ResolveName(id, env),
         FunctionApplication app => EvaluateApplication(app, env),
         UnaryOp u => EvaluateUnary(u, env),
@@ -340,6 +341,7 @@ public sealed class Evaluator
                 IntegerValue i => NegateInteger(i.Value),
                 ScalarValue s => new ScalarValue(-s.Value, s.IsFloat),
                 ComplexValue c => new ComplexValue(-c.Real, -c.Imaginary),
+                NaNValue => new NaNValue(),          // -NaN is NaN (IEEE)
                 BooleanValue => throw new CalcError(
                     ErrorKind.Type,
                     node.OperatorSpan,
@@ -432,6 +434,16 @@ public sealed class Evaluator
             or BinaryOperator.Gt or BinaryOperator.Ge)
         {
             return EvaluateRelational(node.Op, left, right, node.OperatorSpan);
+        }
+
+        // NaN dominates arithmetic: any arithmetic operator with a NaN operand yields
+        // NaN, regardless of the other operand. This runs BEFORE the division and modulo
+        // zero-guards so `NaN / 0` → NaN (IEEE: an operand that is already not-a-number
+        // has no division to reject). Relational operators are handled above with their
+        // own IEEE rules, so they never reach here.
+        if (left is NaNValue || right is NaNValue)
+        {
+            return new NaNValue();
         }
 
         // Complex arithmetic and promotion: if either operand is complex, run the
@@ -768,6 +780,14 @@ public sealed class Evaluator
     private static CalcValue EvaluateRelational(
         BinaryOperator op, CalcValue left, CalcValue right, SourceSpan operatorSpan)
     {
+        // IEEE NaN comparison semantics (spec §"Special Values"): every comparison
+        // involving NaN is false, EXCEPT '!=' which is true. This dominates the
+        // boolean/complex/numeric branches below.
+        if (left is NaNValue || right is NaNValue)
+        {
+            return new BooleanValue(op == BinaryOperator.Ne);
+        }
+
         // Equality is the only relation defined over booleans.
         if (op is BinaryOperator.Eq or BinaryOperator.Ne)
         {
