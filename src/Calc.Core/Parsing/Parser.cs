@@ -64,9 +64,16 @@ public sealed class Parser
     {
         var letToken = Advance(); // consume 'let'
 
-        // A reserved *keyword token* (if/then/else/true/false/NaN) appearing where a
+        // A reserved *keyword token* (let/if/then/else/true/false/NaN) appearing where a
         // binding name is expected is a reserved-word error, NOT a generic parse error
-        // (spec §"Reserved Words"; the let-if example exits 3, not 2).
+        // (spec §"Reserved Words"; the let-if and let-let examples both exit 3, not 2).
+        // 'let' is checked here explicitly because IsReservedKeywordToken excludes it to
+        // avoid false-positives in the parameter loop (where 'let' starts a body statement).
+        if (Current.Kind == TokenKind.Let)
+        {
+            throw ReservedWordError(Current.Lexeme, Current.Span);
+        }
+
         if (IsReservedKeywordToken(Current.Kind))
         {
             throw ReservedWordError(Current.Lexeme, Current.Span);

@@ -824,6 +824,7 @@ public class ParserTests
     // P1-021: reserved-word enforcement in ParseLet
 
     [Theory]
+    [InlineData("let let = 5")]
     [InlineData("let if = 5")]
     [InlineData("let then = 5")]
     [InlineData("let else = 5")]

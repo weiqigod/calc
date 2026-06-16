@@ -1105,6 +1105,7 @@ public class CliTests
     // P1-021: reserved-word enforcement + built-in shadow warning
 
     [Theory]
+    [InlineData("let let = 5")]
     [InlineData("let if = 5")]
     [InlineData("let for = 5")]
     [InlineData("let _ = 5")]
