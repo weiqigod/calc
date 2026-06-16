@@ -655,8 +655,8 @@ public sealed class Evaluator
             return Modulo(left, right);
         }
 
-        // Additive and multiplicative operators for + - *:
-        // Determine unit combination first (may raise UnitMismatch before any arithmetic).
+        // Additive operators + and -: unit check first (may raise UnitMismatch),
+        // then the numeric path with the scale-adjusted right operand.
         if (node.Op is BinaryOperator.Add or BinaryOperator.Sub)
         {
             var isAdd = node.Op == BinaryOperator.Add;
@@ -665,53 +665,25 @@ public sealed class Evaluator
 
             // When scales differ, pre-scale the right operand before the numeric add/sub.
             // Same-scale (rightFactor == 1) leaves the integer path untouched.
-            CalcValue effectiveRight = rightFactor == 1m
-                ? right
-                : ScaleValue(right, rightFactor);
-
-            CalcValue addResult;
-            if (left is IntegerValue li2 && effectiveRight is IntegerValue ri2)
-            {
-                addResult = IntegerArithmetic(li2.Value, ri2.Value, node.Op, node.OperatorSpan);
-            }
-            else
-            {
-                addResult = new ScalarValue(DecimalArithmeticChecked(
-                    ToDecimalOperand(left, node.OperatorSpan),
-                    ToDecimalOperand(effectiveRight, node.OperatorSpan),
-                    node.Op,
-                    node.OperatorSpan));
-            }
-
+            var effectiveRight = rightFactor == 1m ? right : ScaleValue(right, rightFactor);
+            var addResult = IntegerOrDecimalArithmetic(left, effectiveRight, node.Op, node.OperatorSpan);
             return addResult with { Unit = addUnit };
         }
 
+        // Multiplication: unit check first, then numeric path.
         if (node.Op == BinaryOperator.Mul)
         {
             var (mulUnit, _) = Units.UnitArithmetic.CombineMultiplicative(
                 left.Unit, right.Unit, sign: +1, node.OperatorSpan);
 
-            CalcValue mulResult;
-            if (left is IntegerValue mli && right is IntegerValue mri)
-            {
-                mulResult = IntegerArithmetic(mli.Value, mri.Value, node.Op, node.OperatorSpan);
-            }
-            else
-            {
-                mulResult = new ScalarValue(DecimalArithmeticChecked(
-                    ToDecimalOperand(left, node.OperatorSpan),
-                    ToDecimalOperand(right, node.OperatorSpan),
-                    node.Op,
-                    node.OperatorSpan));
-            }
-
+            var mulResult = IntegerOrDecimalArithmetic(left, right, node.Op, node.OperatorSpan);
             return mulResult with { Unit = mulUnit };
         }
 
         // Two integers stay integer-typed unless the result overflows long.
-        if (left is IntegerValue li3 && right is IntegerValue ri3)
+        if (left is IntegerValue leftInt && right is IntegerValue rightInt)
         {
-            return IntegerArithmetic(li3.Value, ri3.Value, node.Op, node.OperatorSpan);
+            return IntegerArithmetic(leftInt.Value, rightInt.Value, node.Op, node.OperatorSpan);
         }
 
         // Any scalar operand promotes both to decimal. Booleans raise a type error here.
@@ -743,6 +715,24 @@ public sealed class Evaluator
             // that a subsequent decimal overflow is also surfaced as a user error.
             return new ScalarValue(DecimalArithmeticChecked(left, right, op, operatorSpan));
         }
+    }
+
+    // Compute integer-or-decimal arithmetic for + - * without unit attachment.
+    // Chooses the integer path when both operands are IntegerValue; otherwise falls
+    // back to decimal. Used by the unit-aware Add/Mul paths to share the numeric logic.
+    private static CalcValue IntegerOrDecimalArithmetic(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        if (left is IntegerValue li && right is IntegerValue ri)
+        {
+            return IntegerArithmetic(li.Value, ri.Value, op, operatorSpan);
+        }
+
+        return new ScalarValue(DecimalArithmeticChecked(
+            ToDecimalOperand(left, operatorSpan),
+            ToDecimalOperand(right, operatorSpan),
+            op,
+            operatorSpan));
     }
 
     // Decimal +, -, * with overflow detected and modelled as a user-facing error.
