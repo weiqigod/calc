@@ -106,4 +106,16 @@ public class UnitRegistryTests
         Assert.Contains("s", names);
         Assert.Contains("h", names);
     }
+
+    [Fact]
+    public void Resolve_Kilogram_ReturnsMassDimension()
+    {
+        var registry = new UnitRegistry();
+        var kg = registry.Resolve("kg");
+        Assert.NotNull(kg);
+        Assert.Equal(1, kg!.Value.Mass);
+        Assert.Equal(0, kg.Value.Length);
+        Assert.Equal(1m, kg.Value.Scale);
+        Assert.Equal("kg", kg.Value.DisplayName);
+    }
 }
