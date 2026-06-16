@@ -123,7 +123,8 @@ public sealed class Lexer
 
             // Two-character relational/equality operators take priority over their
             // single-char prefixes: '==' before '=' (let assignment), '<=' before
-            // '<', '>=' before '>', and '!=' (the only '!' form in this slice).
+            // '<', '>=' before '>', and '!=' takes priority over bare '!'
+            // (P1-008 added Bang as a second '!' form; '!=' still wins here).
             var next = i + 1 < _source.Length ? _source[i + 1] : '\0';
             var twoCharKind = TwoCharKind(c, next);
             if (twoCharKind is not null)
