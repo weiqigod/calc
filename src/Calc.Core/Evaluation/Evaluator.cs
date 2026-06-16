@@ -1077,9 +1077,10 @@ public sealed class Evaluator
     // Evaluate a relational operator to a BooleanValue. Equality (==/!=) is defined
     // for two numbers (compared by decimal value, so 5 == 5.0 is true) and for two
     // booleans; a number-vs-boolean equality is a type error. Ordering
-    // (< <= > >=) is numbers-only — any boolean operand is a type error, which is
-    // exactly how `(1 < 2) < 3` fails (spec §1474).
-    private static CalcValue EvaluateRelational(
+    // (< <= > >=) is unit-aware — compatible units are auto-converted to a common
+    // scale before comparing (spec §1469); incompatible dimensions raise UnitMismatch
+    // (spec §1470). Any boolean operand is a type error (spec §1474).
+    private CalcValue EvaluateRelational(
         BinaryOperator op, CalcValue left, CalcValue right, SourceSpan operatorSpan)
     {
         // IEEE NaN comparison semantics (spec §"Special Values"): every comparison
@@ -1141,11 +1142,10 @@ public sealed class Evaluator
             return new BooleanValue(op == BinaryOperator.Eq ? numericEqual : !numericEqual);
         }
 
-        // Ordering operators are numbers-only. A boolean operand here is the
+        // Ordering operators are unit-aware. A boolean operand here is the
         // chained-comparison type error (spec §1474): `(1 < 2) < 3` reaches this
         // with a boolean left operand.
-        var a = ToComparable(left, operatorSpan);
-        var b = ToComparable(right, operatorSpan);
+        var (a, b) = ReconcileForComparison(left, right, op, operatorSpan);
         var result = op switch
         {
             BinaryOperator.Lt => a < b,
@@ -1155,6 +1155,60 @@ public sealed class Evaluator
             _ => throw new InvalidOperationException($"non-relational operator {op}"),
         };
         return new BooleanValue(result);
+    }
+
+    /// <summary>
+    /// Reconcile two operands for an ordering comparison, applying unit auto-conversion
+    /// when both operands are unit-bearing and share a dimension (spec §1469), and raising
+    /// <see cref="ErrorKind.UnitMismatch"/> on incompatible or mixed unit/dimensionless
+    /// operands (spec §1470). Type errors (booleans, complex, strings) are raised inside
+    /// <see cref="ToComparable"/> before any unit logic runs.
+    /// </summary>
+    /// <param name="left">Left operand value.</param>
+    /// <param name="right">Right operand value.</param>
+    /// <param name="op">The ordering operator (for the error message only).</param>
+    /// <param name="operatorSpan">The source span of the operator (for error anchoring).</param>
+    /// <returns>A pair of magnitudes ready for decimal comparison.</returns>
+    private (decimal Left, decimal Right) ReconcileForComparison(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        var a = ToComparable(left, operatorSpan);
+        var b = ToComparable(right, operatorSpan);
+
+        var lu = left.Unit;
+        var ru = right.Unit;
+
+        if (lu is null && ru is null)
+        {
+            // Both dimensionless: compare raw magnitudes.
+            return (a, b);
+        }
+
+        if (lu is null || ru is null)
+        {
+            // Exactly one operand carries a unit — mixing with dimensionless is UnitMismatch.
+            var present = lu ?? ru!.Value;
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                $"cannot compare {UnitNaming.CategoryName(present)} and dimensionless [1]",
+                hint: "compare values of the same dimension");
+        }
+
+        var l = lu.Value;
+        var r = ru.Value;
+        if (!_units.AreDimensionsCompatible(l, r))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                $"cannot compare {UnitNaming.CategoryName(l)} and {UnitNaming.CategoryName(r)}",
+                hint: "compare values of the same dimension");
+        }
+
+        // Same dimension: scale the right magnitude into the left's unit before comparing.
+        var scaledRight = l.Scale == r.Scale ? b : b * (r.Scale / l.Scale);
+        return (a, scaledRight);
     }
 
     // Coerce a numeric operand to decimal for comparison. A boolean operand has no
