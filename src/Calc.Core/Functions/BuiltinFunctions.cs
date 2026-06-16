@@ -103,7 +103,7 @@ public static class BuiltinFunctions
     /// <param name="info">The metadata on success, or <see langword="null"/> on failure.</param>
     /// <returns><see langword="true"/> when the name is a known built-in.</returns>
     public static bool TryGetInfo(string name, out BuiltinInfo info) =>
-        Info.TryGetValue(name, out info!);
+        Info.TryGetValue(name, out info!); // ! justified: TryGetValue contract guarantees non-null on true
 
     /// <summary>The names of all built-in functions (for did-you-mean and tests).</summary>
     public static IEnumerable<string> Names => Table.Keys;
