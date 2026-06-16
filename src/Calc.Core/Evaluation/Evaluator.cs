@@ -515,11 +515,10 @@ public sealed class Evaluator
         }
         catch (OverflowException)
         {
-            // Integer overflowed long range: promote to decimal scalar. The decimal
-            // sum/product of two longs is well within decimal range (≤ ≈8.5e37 for
-            // long.MinValue * long.MinValue, which is still < decimal.MaxValue ≈7.9e28...
-            // Wait: actually long.MinValue^2 ≈ 8.5e37 > 7.9e28. Route through
-            // DecimalArithmeticChecked so an overflow there is also a user error.
+            // Integer overflowed long range: promote to decimal scalar. Two long values
+            // can produce a product beyond decimal.MaxValue (≈7.9e28) — for example
+            // long.MinValue^2 ≈ 8.5e37 — so route through DecimalArithmeticChecked so
+            // that a subsequent decimal overflow is also surfaced as a user error.
             return new ScalarValue(DecimalArithmeticChecked(left, right, op, operatorSpan));
         }
     }
