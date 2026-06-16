@@ -211,7 +211,9 @@ capabilities:
         verified_by: ai
         branch: feature/P1-023-repl-multiline-continuation
       - id: P1-024
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P1-024-repl-commands
       - id: P1-025
         status: backlog
       - id: P1-026
