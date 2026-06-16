@@ -42,6 +42,14 @@ public class ErrorFormatterTests
         Assert.Equal(token, ErrorFormatter.KindToken(kind));
     }
 
+    // P1-026: new error kinds for script loading
+    [Theory]
+    [InlineData(ErrorKind.FileNotFound, "file-not-found")]
+    [InlineData(ErrorKind.UnsupportedFormat, "unsupported-format")]
+    [InlineData(ErrorKind.CircularLoad, "circular-load")]
+    public void KindToken_NewLoadKinds_RenderKebabCase(ErrorKind kind, string expected) =>
+        Assert.Equal(expected, ErrorFormatter.KindToken(kind));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {
