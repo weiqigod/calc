@@ -4,7 +4,7 @@
 **Date:** 2026-06-16
 **Review:** management/reviews/P2-002-review.md
 
-## Resolved Findings
+## Resolved Findings (Iteration 1 — 8 findings)
 
 | # | Severity | Finding | Fix Applied | Verified |
 |---|----------|---------|------------|----------|
@@ -16,6 +16,12 @@
 | 6 | Medium | No evaluator test for `1 / (5 m)` (dimensionless divided by unit), leaving both critical correctness paths untested end-to-end | Added `Eval_DimensionlessOverUnit_ProducesInverseDimension` asserting the result carries a non-null unit with a visible `DisplayName` containing `"1/m"`. | ✓ tests pass |
 | 7 | Medium | `DimensionCategory` helpers `IsOnlyMass`, `IsOnlyCurrent`, `IsOnlyTemperature`, `IsOnlyAmount`, `IsOnlyLuminosity` had 0% branch coverage with only m/km/s/h in the seeded registry | Added five `DimensionCategory_*_MismatchMessage*` tests using hand-constructed `UnitDimension` values, triggering mismatch messages for mass, current, temperature, amount, and luminosity. `UnitArithmetic` branch coverage improved from 47.59% to 72.8%. | ✓ tests pass |
 | 8 | Medium | No FsCheck property tests for `UnitArithmetic`, violating CLAUDE.md requirement for property tests covering arithmetic identities and unit algebra | Added two `[FsCheck.Xunit.Property]` tests: `Additive_SameDimension_AlwaysReturnsFactorOne` (same-dimension + always returns scale factor 1 for arbitrary exponents) and `Multiplicative_UnitTimesNull_AlwaysReturnsSameUnit` (unit × dimensionless preserves unit unchanged). | ✓ tests pass |
+
+## Resolved Findings (Iteration 2 — 1 finding)
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Low | `behaviors[2]` description still read `` `2 m/s` `` instead of `` `2.0 m/s` `` (float-suffix form), inconsistent with the `observable` field and all test assertions (both of which already used the correct form) | Updated `behaviors[2]` text in `management/tasks/P2-002.yaml` to read `` `2.0 m/s` `` | ✓ tests pass |
 
 ## Out of Scope (Deferred)
 
@@ -30,16 +36,17 @@ No findings deferred. All findings resolved.
 | `dotnet format --verify-no-changes` | PASS |
 | Line coverage (overall) | 94.6% |
 | Branch coverage (overall) | 86.7% |
-| `UnitArithmetic` line coverage | 99.2% (up from 94.0%) |
-| `UnitArithmetic` branch coverage | 72.8% (up from 47.59%) |
+| `UnitArithmetic` line coverage | 99.2% |
+| `UnitArithmetic` branch coverage | 72.8% |
 
 ## Fix Commits
 
 | Commit | Message | Findings Resolved |
 |--------|---------|-------------------|
-| 5e7514e | fix(units): apply Mul scale fixup and restore null/unit DisplayName | #1, #2, #3 |
-| c6d38e6 | test(units): add missing tests for mul-cancel fixup, null/unit DisplayName, and inverse dimension | #4, #5, #6 |
-| 1a68a43 | test(units): add DimensionCategory coverage and FsCheck property tests | #7, #8 |
+| 5e7514e | fix(units): apply Mul scale fixup and restore null/unit DisplayName | iter1 #1, #2, #3 |
+| c6d38e6 | test(units): add missing tests for mul-cancel fixup, null/unit DisplayName, and inverse dimension | iter1 #4, #5, #6 |
+| 1a68a43 | test(units): add DimensionCategory coverage and FsCheck property tests | iter1 #7, #8 |
+| 17c848f | fix(tasks): correct behaviors[2] division result to 2.0 m/s | iter2 #1 |
 
 ## Summary
-8/8 findings resolved. 0 deferred.
+9/9 total findings resolved across 2 iterations. 0 deferred.
