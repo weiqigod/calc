@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Lexing;
@@ -37,15 +38,26 @@ public static class Interpreter
 
     /// <summary>
     /// Evaluates a source expression, capturing any <see cref="CalcError"/> in the
-    /// result rather than throwing.
+    /// result rather than throwing. Warnings (e.g. built-in shadowing) are collected
+    /// in <see cref="RunResult.SafeWarnings"/>.
     /// </summary>
     /// <param name="source">The expression to evaluate.</param>
-    /// <returns>The output and, on failure, the captured error.</returns>
+    /// <returns>The output, any captured error, and any non-fatal warnings.</returns>
     public static RunResult TryRun(string source)
     {
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return new RunResult(string.Empty, null);
+        }
+
         try
         {
-            return new RunResult(Run(source), null);
+            var tokens = new Lexer(source).Tokenize();
+            var program = new Parser(tokens).ParseProgram();
+            var evaluator = new Evaluator();
+            var (values, _, warnings) = evaluator.EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
+            var output = string.Join('\n', values.Select(v => ValueFormatter.Format(v)));
+            return new RunResult(output, null, warnings);
         }
         catch (CalcError error)
         {
@@ -57,4 +69,13 @@ public static class Interpreter
 /// <summary>The outcome of <see cref="Interpreter.TryRun"/>.</summary>
 /// <param name="Output">The formatted result, or the empty string on failure.</param>
 /// <param name="Error">The captured failure, or <see langword="null"/> on success.</param>
-public readonly record struct RunResult(string Output, CalcError? Error);
+/// <param name="Warnings">Non-fatal warnings collected during evaluation, or <see langword="default"/>.</param>
+public readonly record struct RunResult(
+    string Output,
+    CalcError? Error,
+    ImmutableArray<CalcWarning> Warnings = default)
+{
+    /// <summary>Warnings as a never-null array (treats the uninitialized default as empty).</summary>
+    public ImmutableArray<CalcWarning> SafeWarnings =>
+        Warnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : Warnings;
+}

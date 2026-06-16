@@ -949,6 +949,25 @@ public class EvaluatorTests
         Assert.Equal(new StringValue("hi"), EvaluateLast("\"hi\"\nans"));
     }
 
+    // P1-021: shadow warning via EvaluateProgramWithWarnings
+
+    [Fact]
+    public void EvaluateProgram_ShadowBuiltinFunction_RecordsShadowWarning()
+    {
+        var program = new Parser(new Lexer("let sin x = x + 1; sin 2").Tokenize()).ParseProgram();
+        var (values, _, warnings) = new Evaluator().EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
+        Assert.Equal("3", ValueFormatter.Format(Assert.Single(values)));
+        Assert.Equal("shadow", Assert.Single(warnings).Kind);
+    }
+
+    [Fact]
+    public void EvaluateProgram_NonShadowBinding_RecordsNoWarning()
+    {
+        var program = new Parser(new Lexer("let g x = x + 1; g 2").Tokenize()).ParseProgram();
+        var (_, _, warnings) = new Evaluator().EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
+        Assert.Empty(warnings);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

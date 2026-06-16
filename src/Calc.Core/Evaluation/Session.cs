@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Calc.Core.Errors;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
@@ -46,7 +47,7 @@ public sealed class Session
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens).ParseProgram();
             var before = _environment;
-            var (values, next) = _evaluator.EvaluateProgram(program, before);
+            var (values, next, warnings) = _evaluator.EvaluateProgramWithWarnings(program, before);
 
             // Push the prior environment only when the submission actually changed it,
             // so blank/no-op lines never accumulate undo entries (reference compare is
@@ -59,7 +60,8 @@ public sealed class Session
             _environment = next; // commit only on success
             return new SessionResult(
                 string.Join('\n', values.Select(v => ValueFormatter.Format(v))),
-                null);
+                null,
+                warnings);
         }
         catch (CalcError error)
         {
@@ -207,7 +209,16 @@ public sealed class Session
 /// <summary>The outcome of <see cref="Session.Evaluate"/>.</summary>
 /// <param name="Output">Formatted result, or empty for binding-only/blank input.</param>
 /// <param name="Error">The captured failure, or <see langword="null"/> on success.</param>
-public sealed record SessionResult(string Output, CalcError? Error);
+/// <param name="Warnings">Non-fatal warnings collected during evaluation, or <see langword="default"/>.</param>
+public sealed record SessionResult(
+    string Output,
+    CalcError? Error,
+    ImmutableArray<CalcWarning> Warnings = default)
+{
+    /// <summary>Warnings as a never-null array (treats the uninitialized default as empty).</summary>
+    public ImmutableArray<CalcWarning> SafeWarnings =>
+        Warnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : Warnings;
+}
 
 /// <summary>
 /// A single <c>:vars</c> row: the binding name and a short rendering of its value.

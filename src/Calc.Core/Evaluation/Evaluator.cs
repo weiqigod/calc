@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Functions;
+using Calc.Core.Parsing;
 using Calc.Core.Types;
 
 namespace Calc.Core.Evaluation;
@@ -16,18 +17,27 @@ namespace Calc.Core.Evaluation;
 /// </summary>
 public sealed class Evaluator
 {
+    // Accumulated warnings for the current EvaluateProgramWithWarnings call.
+    // Reset at the start of each top-level program evaluation; nested body
+    // evaluations share the same collector so nested shadows are captured too.
+    private readonly ImmutableArray<CalcWarning>.Builder _warnings =
+        ImmutableArray.CreateBuilder<CalcWarning>();
+
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
-    /// <paramref name="env"/>, returning one value per non-binding statement and the
-    /// final environment (so a caller can carry <c>let</c> bindings and <c>ans</c>
-    /// into the next program — the REPL session seam).
+    /// <paramref name="env"/>, returning one value per non-binding statement, the
+    /// final environment, and any warnings collected during evaluation.
     /// </summary>
     /// <param name="program">The parsed program.</param>
     /// <param name="env">The starting environment (bindings visible to this program).</param>
-    /// <returns>The values of non-binding statements and the resulting environment.</returns>
-    public (ImmutableArray<CalcValue> Values, Environment Environment) EvaluateProgram(
-        Ast.Program program, Environment env)
+    /// <returns>
+    /// The values of non-binding statements, the resulting environment, and any
+    /// <see cref="CalcWarning"/> instances collected during evaluation.
+    /// </returns>
+    public (ImmutableArray<CalcValue> Values, Environment Environment, ImmutableArray<CalcWarning> Warnings)
+        EvaluateProgramWithWarnings(Ast.Program program, Environment env)
     {
+        _warnings.Clear();
         var results = ImmutableArray.CreateBuilder<CalcValue>(program.Statements.Length);
         foreach (var statement in program.Statements)
         {
@@ -38,7 +48,23 @@ public sealed class Evaluator
             }
         }
 
-        return (results.ToImmutable(), env);
+        return (results.ToImmutable(), env, _warnings.ToImmutable());
+    }
+
+    /// <summary>
+    /// Evaluates every statement in <paramref name="program"/> starting from
+    /// <paramref name="env"/>, returning one value per non-binding statement and the
+    /// final environment (so a caller can carry <c>let</c> bindings and <c>ans</c>
+    /// into the next program — the REPL session seam). Warnings are discarded.
+    /// </summary>
+    /// <param name="program">The parsed program.</param>
+    /// <param name="env">The starting environment (bindings visible to this program).</param>
+    /// <returns>The values of non-binding statements and the resulting environment.</returns>
+    public (ImmutableArray<CalcValue> Values, Environment Environment) EvaluateProgram(
+        Ast.Program program, Environment env)
+    {
+        var (values, next, _) = EvaluateProgramWithWarnings(program, env);
+        return (values, next);
     }
 
     /// <summary>
@@ -46,7 +72,7 @@ public sealed class Evaluator
     /// evaluable statement. <c>let</c> bindings are silent — they advance the
     /// environment but produce no output. An empty program yields an empty result.
     /// Uses an empty starting environment; the final environment is discarded.
-    /// Used by the one-shot <see cref="Interpreter"/> path.
+    /// Used by the one-shot <see cref="Interpreter"/> path. Warnings are discarded.
     /// </summary>
     /// <param name="program">The parsed program.</param>
     /// <returns>The value of each non-binding statement, in source order.</returns>
@@ -66,8 +92,10 @@ public sealed class Evaluator
         {
             // Closure captures the environment *before* this name is bound, so the
             // function cannot see itself → recursion raises Undefined (spec §12).
+            var guardedName = GuardName(def.Name, def.Span);
+            WarnIfShadowsBuiltin(guardedName);
             var function = new Types.FunctionValue(def.Name, def.Parameters, def.Body, env);
-            env = env.Bind(GuardName(def.Name, def.Span), function);
+            env = env.Bind(guardedName, function);
             return null;
         }
 
@@ -76,8 +104,10 @@ public sealed class Evaluator
             // RHS is evaluated in the environment BEFORE the new binding is added,
             // so `let x = x + 1` sees the prior x (spec/task behaviour). `let` does
             // not touch `ans`.
+            var guardedName = GuardName(binding.Name, binding.Span);
+            WarnIfShadowsBuiltin(guardedName);
             var value = Evaluate(binding.Value, env);
-            env = env.Bind(GuardName(binding.Name, binding.Span), value);
+            env = env.Bind(guardedName, value);
             return null;
         }
 
@@ -261,30 +291,40 @@ public sealed class Evaluator
     // a value; a nested 'let f …' binds a FunctionValue whose closure is the current
     // body scope (so it is callable later in the body, never outside it, and — like
     // a top-level def — cannot see itself, so nested recursion is Undefined).
-    private Environment EvaluateBodyStatement(Expr statement, Environment scope) => statement switch
+    private Environment EvaluateBodyStatement(Expr statement, Environment scope)
     {
-        FunctionDefinition def => scope.Bind(
-            GuardName(def.Name, def.Span),
-            new Types.FunctionValue(def.Name, def.Parameters, def.Body, scope)),
-        LetBinding binding => scope.Bind(
-            GuardName(binding.Name, binding.Span),
-            Evaluate(binding.Value, scope)),
-        _ => throw new InvalidOperationException(
-            $"unexpected body statement node {statement.GetType().Name}"),
-    };
-
-    // Throws reserved-word if name is 'ans'; otherwise returns it unchanged.
-    private static string GuardName(string name, SourceSpan span)
-    {
-        if (name == AnsName)
+        if (statement is FunctionDefinition def)
         {
-            throw new CalcError(
-                ErrorKind.ReservedWord, span,
-                $"'{AnsName}' is a reserved name and cannot be rebound",
-                hint: $"'{AnsName}' holds the last result; choose a different name");
+            var guardedName = GuardName(def.Name, def.Span);
+            WarnIfShadowsBuiltin(guardedName);
+            return scope.Bind(guardedName, new Types.FunctionValue(def.Name, def.Parameters, def.Body, scope));
         }
 
-        return name;
+        if (statement is LetBinding binding)
+        {
+            var guardedName = GuardName(binding.Name, binding.Span);
+            WarnIfShadowsBuiltin(guardedName);
+            return scope.Bind(guardedName, Evaluate(binding.Value, scope));
+        }
+
+        throw new InvalidOperationException(
+            $"unexpected body statement node {statement.GetType().Name}");
+    }
+
+    // Defensive backstop: validates name against the full reserved set via the shared
+    // policy. The parser already rejects reserved names at parse time (P1-021), so
+    // this guard mainly protects direct callers of Evaluate() and future parse paths.
+    private static string GuardName(string name, SourceSpan span) =>
+        ReservedWords.Validate(name, span);
+
+    // Emits a shadow warning when the name being bound equals a built-in function name.
+    // Called at bind/define time, once per shadowing statement (not per call site).
+    private void WarnIfShadowsBuiltin(string name)
+    {
+        if (BuiltinFunctions.IsBuiltin(name))
+        {
+            _warnings.Add(new CalcWarning("shadow", $"'{name}' shadows a built-in function"));
+        }
     }
 
     private static CalcError ArityError(Types.FunctionValue fn, int argumentCount, SourceSpan span)

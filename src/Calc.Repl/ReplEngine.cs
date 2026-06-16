@@ -98,6 +98,16 @@ public sealed class ReplEngine
             {
                 _output.WriteLine(evalResult.Output);
             }
+
+            // Non-fatal warnings (e.g. shadowing a built-in) go to stderr and do
+            // NOT change the exit code (spec §"Reserved Words"). This loop is placed
+            // unconditionally after the if/else because SessionResult.SafeWarnings
+            // returns an empty array on the error path — Evaluate catches CalcError
+            // and sets Warnings to default — so no warnings leak through the error arm.
+            foreach (var warning in evalResult.SafeWarnings)
+            {
+                _error.WriteLine(warning.ToString());
+            }
         }
     }
 

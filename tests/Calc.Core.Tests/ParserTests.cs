@@ -821,6 +821,46 @@ public class ParserTests
         Assert.Equal(string.Empty, literal.Value);
     }
 
+    // P1-021: reserved-word enforcement in ParseLet
+
+    [Theory]
+    [InlineData("let let = 5")]
+    [InlineData("let if = 5")]
+    [InlineData("let then = 5")]
+    [InlineData("let else = 5")]
+    [InlineData("let true = 5")]
+    [InlineData("let false = 5")]
+    [InlineData("let for = 5")]
+    [InlineData("let in = 5")]
+    [InlineData("let unit = 5")]
+    [InlineData("let load = 5")]
+    [InlineData("let NaN = 5")]
+    [InlineData("let ans = 5")]
+    [InlineData("let _ = 5")]
+    public void Parse_LetReservedWordName_ThrowsReservedWord(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => ParseProgram(src));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+    }
+
+    [Theory]
+    [InlineData("let f if = if")]      // reserved keyword token as a parameter
+    [InlineData("let f let = 5")]      // 'let' keyword token as a parameter
+    [InlineData("let f for = for")]    // soft keyword as a parameter
+    [InlineData("let f _ = 5")]        // bare placeholder as a parameter
+    public void Parse_LetReservedWordParameter_ThrowsReservedWord(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => ParseProgram(src));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+    }
+
+    [Theory]
+    [InlineData("let my_var = 5")]     // embedded underscore is fine
+    [InlineData("let _x = 5")]         // leading underscore + char is fine (not a bare _)
+    [InlineData("let ans2 = 5")]       // 'ans' as a prefix is fine
+    public void Parse_LetNonReservedName_Succeeds(string src) =>
+        ParseProgram(src);   // must not throw
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);
