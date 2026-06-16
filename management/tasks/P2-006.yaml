@@ -1,8 +1,10 @@
 id: P2-006
 title: "Built-in unit catalog as a data file and compound-unit naming"
-status: planned
+status: done
 priority: 2
 created: 2026-06-16
+completed_date: 2026-06-16
+verified_by: ai
 phase: "P2: Units and Conversion"
 dependencies:
   - P2-005
