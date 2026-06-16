@@ -1009,6 +1009,81 @@ public class EvaluatorTests
         Assert.Equal(5L, iv.Value);
     }
 
+    // P2-002: unit arithmetic through the evaluator
+
+    [Theory]
+    [InlineData("10 m + 5 m", "15 m")]
+    [InlineData("10 m - 3 m", "7 m")]
+    [InlineData("10 m * 5 s", "50 m*s")]
+    [InlineData("10 m / 5 s", "2.0 m/s")]
+    [InlineData("(5 m)^2", "25 m^2")]
+    [InlineData("10 m / 2 m", "5.0")]          // dimensionless collapse (division → float)
+    [InlineData("5 m * 3", "15 m")]            // scalar scales magnitude, unit unchanged
+    [InlineData("3 * 5 m", "15 m")]            // scalar on the left
+    [InlineData("-(5 m)", "-5 m")]             // unary negation preserves unit
+    public void Eval_UnitArithmetic_FormatsWithUnit(string src, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(src)));
+
+    [Theory]
+    [InlineData("3 m + 2 s")]
+    [InlineData("3 m - 2 s")]
+    public void Eval_IncompatibleAddition_RaisesUnitMismatch(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Contains("[L]", err.Message);
+        Assert.Contains("[T]", err.Message);
+    }
+
+    [Fact]
+    public void Eval_IncompatibleAddition_SpanAnchorsAtOperator()
+    {
+        // "3 m + 2 s": operator '+' is at column 5
+        var err = Assert.Throws<CalcError>(() => Evaluate("3 m + 2 s"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Equal(5, err.Span.Column);
+    }
+
+    [Fact]
+    public void Eval_UnitBaseFractionalExponent_RaisesUnitMismatch()
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate("10 m ^ 2.5"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+    }
+
+    [Fact]
+    public void Eval_SameDimensionDifferentScale_ConvertsToLeft()
+    {
+        // 1 km + 500 m → should adopt km, converting m→km: 500/1000 = 0.5 km
+        Assert.Equal("1.5 km", ValueFormatter.Format(Evaluate("1 km + 500 m")));
+    }
+
+    [Fact]
+    public void Eval_AdditionPreservesIntegerTyping()
+    {
+        var v = Evaluate("10 m + 5 m");
+        Assert.IsType<IntegerValue>(v);
+        Assert.Equal("m", v.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Eval_DimensionCancel_ProducesFloat()
+    {
+        // 10 m / 2 m → 5.0 (division always produces float, unit cancelled)
+        var v = Evaluate("10 m / 2 m");
+        Assert.Null(v.Unit);
+        var sv = Assert.IsType<ScalarValue>(v);
+        Assert.True(sv.IsFloat);
+        Assert.Equal(5m, sv.Value);
+    }
+
+    [Fact]
+    public void Eval_KmOverM_CancelsWithCorrectMagnitude()
+    {
+        // 10 km / 2 m → 5000.0 (km/m = 1000, so 10/2 × 1000 = 5000)
+        Assert.Equal("5000.0", ValueFormatter.Format(Evaluate("10 km / 2 m")));
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
