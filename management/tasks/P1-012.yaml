@@ -1,6 +1,8 @@
 id: P1-012
 title: "factorial, nCr, nPr with domain/overflow handling"
-status: backlog
+status: done
+completed_date: 2026-06-16
+verified_by: ai
 priority: 3
 created: 2026-06-13
 phase: "P1: Core Calculator"

@@ -1014,6 +1014,42 @@ public class CliTests
         Assert.Contains("9.80665", result.Stdout);
     }
 
+    // --- P1-012: combinatorics builtins ---
+
+    [Theory]
+    [InlineData("factorial 5", "120")]
+    [InlineData("factorial 0", "1")]
+    [InlineData("nCr 10 3", "120")]
+    [InlineData("nPr 10 3", "720")]
+    [InlineData("nCr 3 5", "0")]
+    [InlineData("nPr 3 5", "0")]
+    public void Cli_Combinatorics_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_FactorialNegative_WritesDomainErrorExit3()
+    {
+        var result = RunCli("-e", "factorial -1");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[domain]", result.Stderr);
+        Assert.Contains("non-negative integer", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_FactorialTooLarge_WritesOverflowErrorExit3()
+    {
+        var result = RunCli("-e", "factorial 1000");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[overflow]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {
