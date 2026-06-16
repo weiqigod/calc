@@ -4,33 +4,42 @@
 **Reviewer:** AI
 **Date:** 2026-06-16
 **Branch:** feature/P2-002-unit-arithmetic
-**Iteration:** 6
+**Iteration:** 7
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
 | # | Severity | Category | File | Line | Finding | Recommendation |
 |---|----------|----------|------|------|---------|---------------|
-| 1 | High | Correctness | `src/Calc.Core/Evaluation/Evaluator.cs` | 660-671 | Boolean operands in additive (`+`/`-`) expressions where the other operand carries a unit surface the wrong error kind. `true + 5 m` raises `ErrorKind.UnitMismatch` ("cannot add length [L] and dimensionless [1]") instead of `ErrorKind.Type` ("arithmetic operands must be numbers, not booleans"). This occurs because `CombineAdditive(null, Meter)` throws `UnitMismatch` before `IntegerOrDecimalArithmetic` / `ToDecimalOperand` can raise the type error. The string-type guard placed earlier (lines 567-575) works correctly for strings but was not extended to booleans. The same bug affects `false - 5 m`, `5 m + true`, and `5 m - false`. Other operators (`*`, `/`, `^`) are unaffected because their code paths call `ToDecimalOperand` or `CombineMultiplicative` (which doesn't throw for dimensionless×unit) before the unit check that throws. | Add a boolean type guard before `CombineAdditive`, mirroring the existing string guard: `if (left is BooleanValue or right is BooleanValue) { ToDecimalOperand(left/right, span); }` |
-| 2 | Low | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | — | No evaluator-level test for the "unit-bearing exponent" path (`2 ^ (3 m)`). The `UnitArithmetic.Power_UnitExponent_RaisesUnitMismatch` test covers the helper in isolation, but no evaluator test verifies that the wiring from `EvaluateBinary` → `CombinePower` → error raises correctly end-to-end for this specific expression. Task behavior: "Given a unit-bearing exponent (`2 ^ (3 m)`), raises a `CalcError`." | Add `Eval_UnitBearingExponent_RaisesUnitMismatch` to `EvaluatorTests.cs` asserting `ErrorKind.UnitMismatch` for `"2 ^ (3 m)"`. |
-| 3 | Low | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | 1259-1265 | `Cli_IncompatibleUnits_WritesStderrExit3` asserts only `Contains("Error[unit-mismatch]")` and empty stdout. It does not assert: (a) the operator column in the error (`at col 5`), (b) the presence of `[L]` and `[T]` dimension summaries, or (c) the convert-first hint. The task YAML behavior explicitly requires "reporting left `[L]` and right `[T]` with the convert-first hint". These are verified by unit-level tests but not at the integration boundary. | Extend the assertion to also check `Assert.Contains("at col 5", result.Stderr)`, `Assert.Contains("[L]", result.Stderr)`, `Assert.Contains("[T]", result.Stderr)`, and `Assert.Contains("convert", result.Stderr)`. |
+
+No findings.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | FAIL | Finding #1: additive path raises wrong `ErrorKind` (UnitMismatch instead of Type) for boolean + unit-bearing operand. All other error paths use correct `CalcError` with `ErrorKind`, `SourceSpan`, and `Hint`. |
-| Input Validation | FAIL | Finding #1: boolean input is not validated before the unit check in the additive path; produces a misleading error message. |
-| Naming | PASS | PascalCase types/members, camelCase locals. All public members have XML doc comments. No stuttering. |
-| Code Organization | PASS | `Calc.Core` has no I/O dependencies. `UnitArithmetic` and `UnitNaming` are pure helpers in the right namespace. Dependency flow is correct. |
-| Correctness | FAIL | Finding #1: wrong error kind for boolean+unit additive. All other unit arithmetic paths (add-same-unit, mul, div, pow, dimensionless collapse, scale conversion) produce correct results. |
-| Test Quality | FAIL | Findings #2 and #3: missing evaluator-level test for unit-bearing exponent; integration test for unit-mismatch error is under-asserted. |
+| Error Handling | PASS | All expected failures (UnitMismatch, Type, DivisionByZero) raise `CalcError` with correct `ErrorKind`, `SourceSpan`, and `Hint`. Boolean type guard runs before unit checks; no error-kind masking. |
+| Input Validation | PASS | Boolean and string operands guarded before unit and arithmetic paths. Null (dimensionless) cases handled cleanly throughout. |
+| Naming | PASS | PascalCase types/members, camelCase locals/params, `_camelCase` private fields. All public types and members carry XML doc comments. No stuttering. |
+| Code Organization | PASS | `Calc.Core` has no I/O dependencies. `UnitArithmetic` and `UnitNaming` are pure helpers in the correct namespace. Dependency flow `Calc.Cli → Calc.Core` is preserved. |
+| Correctness | PASS | All 8 task behaviors verified against observable output. Scale conversion (`1 km + 500 m → 1.5 km`), dimensionless collapse (`10 m / 2 m → 5.0`), integer-type preservation (`10 m + 5 m` stays `IntegerValue`), and unary negation (`-(5 m) → -5 m`) are all correct. |
+| Test Quality | PASS | Unit tests for `UnitNaming` and `UnitArithmetic` cover happy paths, error paths, and edge cases. FsCheck property tests present. Evaluator tests cover all behaviors including boolean-type guarding, unit-bearing exponent end-to-end, and scale conversion. Integration test for `3 m + 2 s` asserts exit code 3, error tag, operator column, dimension summaries `[L]`/`[T]`, and convert-first hint. Golden tests added for all 6 spec §6 examples. |
 
 ## Test Coverage
 - Coverage: 94.6% (exceeds 80% minimum)
-- Missing coverage: No material gaps in UnitArithmetic or UnitNaming. The `IsOnlyAngle` and `IsOnlyData` helpers are absent (angle/data units not yet in the seeded registry for this slice — acceptable for P2-002 scope). 
+- No material gaps in `UnitArithmetic`, `UnitNaming`, or the evaluator unit-arithmetic paths.
+
+## Previous Findings Resolution
+
+All three findings from iteration 6 are resolved:
+
+1. **Finding #1 (High, Correctness — fixed):** Boolean type guard added at `Evaluator.cs` lines 577–594 runs before any unit-combination call. `true + 5 m`, `5 m - true`, `true * 5 m`, `true / 5 m`, and `true ^ 5 m` all now raise `ErrorKind.Type` as required. Regression tests added (`Eval_BooleanPlusOrMinusUnit_RaisesType_NotUnitMismatch` and `Eval_BooleanArithmeticWithUnit_RaisesType`).
+
+2. **Finding #2 (Low, Test — fixed):** `Eval_UnitBearingExponent_RaisesUnitMismatch` added at `EvaluatorTests.cs` line 1134, asserting `ErrorKind.UnitMismatch` for `"2 ^ (3 m)"` end-to-end.
+
+3. **Finding #3 (Low, Test — fixed):** `Cli_IncompatibleUnits_WritesStderrExit3` now asserts `"at col 5"`, `"[L]"`, `"[T]"`, and `"convert"` in stderr, satisfying the task behavior's full error-detail requirement.
 
 ## Summary
 
-The core unit arithmetic implementation is solid — dimension algebra, naming, golden tests, scale conversion, and dimensional collapse all work correctly. Three issues remain: a genuine correctness bug where boolean operands in additive expressions with a unit-bearing partner surface the wrong error kind (UnitMismatch instead of TypeError), and two under-specified tests (missing evaluator-level wiring test for unit-bearing exponent, and an integration test that doesn't assert the error detail required by the task behavior). The boolean/type ordering issue is the most impactful: it produces a misleading error message and violates the established error-classification contract.
+All previous findings are resolved and no new issues were introduced. The unit arithmetic implementation is correct and complete: dimensional algebra (add/sub requires equal dimensions, mul/div combine vectors, pow requires integer exponent), scale conversion, dimensionless collapse, compound display naming, and error messages all match the spec and task behaviors. The test suite is thorough, with unit tests, property tests, golden tests, and integration tests covering every required behavior.
