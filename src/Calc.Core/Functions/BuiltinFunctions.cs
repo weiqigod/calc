@@ -54,6 +54,57 @@ public static class BuiltinFunctions
             ["nPr"] = Binary("nPr", Npr),
         };
 
+    /// <summary>
+    /// Display metadata for a built-in: its arity (a string, since some
+    /// built-ins are variadic, e.g. <c>round</c>) and a one-line description.
+    /// Backs the REPL <c>:info</c> command.
+    /// </summary>
+    /// <param name="Arity">Human-facing arity, e.g. <c>"2"</c> or <c>"1 or 2"</c>.</param>
+    /// <param name="Description">A short description of the function.</param>
+    public sealed record BuiltinInfo(string Arity, string Description);
+
+    private static readonly IReadOnlyDictionary<string, BuiltinInfo> Info =
+        new Dictionary<string, BuiltinInfo>
+        {
+            ["sqrt"] = new("1", "Square root. Promotes a negative real argument to complex."),
+            ["cbrt"] = new("1", "Cube root."),
+            ["abs"] = new("1", "Absolute value (magnitude for a complex argument)."),
+            ["sign"] = new("1", "Sign of the argument: -1, 0, or 1."),
+            ["floor"] = new("1", "Largest integer not greater than the argument."),
+            ["ceil"] = new("1", "Smallest integer not less than the argument."),
+            ["sin"] = new("1", "Sine. Respects the --angle mode (radians by default)."),
+            ["cos"] = new("1", "Cosine. Respects the --angle mode (radians by default)."),
+            ["tan"] = new("1", "Tangent. Respects the --angle mode (radians by default)."),
+            ["asin"] = new("1", "Inverse sine. Domain [-1, 1]."),
+            ["acos"] = new("1", "Inverse cosine. Domain [-1, 1]."),
+            ["atan"] = new("1", "Inverse tangent."),
+            ["exp"] = new("1", "e raised to the argument."),
+            ["ln"] = new("1", "Natural logarithm. Domain x > 0."),
+            ["log"] = new("1", "Base-10 logarithm. Domain x > 0."),
+            ["log10"] = new("1", "Base-10 logarithm. Domain x > 0."),
+            ["round"] = new("1 or 2", "Round to the nearest integer, or to n decimal places (round-half-even)."),
+            ["atan2"] = new("2", "Quadrant-correct arctangent of y/x. Respects the --angle mode."),
+            ["hypot"] = new("2", "sqrt(x^2 + y^2) without intermediate overflow."),
+            ["clamp"] = new("3", "Bound x to the range [lo, hi]."),
+            ["lerp"] = new("3", "Linear interpolation a + t*(b - a)."),
+            ["gcd"] = new("2", "Greatest common divisor of two integers."),
+            ["lcm"] = new("2", "Least common multiple of two integers."),
+            ["rem"] = new("2", "Euclidean remainder (always non-negative)."),
+            ["factorial"] = new("1", "n! — the product 1·2·…·n. Domain: non-negative integers."),
+            ["nCr"] = new("2", "Combinations (n choose r)."),
+            ["nPr"] = new("2", "Permutations of n taken r at a time."),
+        };
+
+    /// <summary>
+    /// Looks up display metadata for a built-in. Returns <see langword="false"/>
+    /// when <paramref name="name"/> is not a known built-in.
+    /// </summary>
+    /// <param name="name">The built-in name to look up.</param>
+    /// <param name="info">The metadata on success, or <see langword="null"/> on failure.</param>
+    /// <returns><see langword="true"/> when the name is a known built-in.</returns>
+    public static bool TryGetInfo(string name, out BuiltinInfo info) =>
+        Info.TryGetValue(name, out info!); // ! justified: TryGetValue contract guarantees non-null on true
+
     /// <summary>The names of all built-in functions (for did-you-mean and tests).</summary>
     public static IEnumerable<string> Names => Table.Keys;
 

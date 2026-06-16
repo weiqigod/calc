@@ -148,6 +148,7 @@ static string HelpText() =>
     $XDG_STATE_HOME/calc/history.
 
     REPL commands (type at the prompt): :help (list commands), :vars (list bindings),
+    :type EXPR (show an expression's type), :info NAME (show a built-in's arity/description),
     :clear (remove all bindings and ans), :undo (revert the last binding or :clear),
     :quit (exit), :load FILE (run a .calc script into the session),
     :reload (re-run the last loaded file), :watch FILE (re-run on save),

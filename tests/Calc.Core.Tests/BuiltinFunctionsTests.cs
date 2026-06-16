@@ -639,4 +639,43 @@ public class BuiltinFunctionPropertyTests
         var rfac = long.Parse(Interpreter.Run($"factorial {r}"));
         return npr == ncr * rfac;
     }
+
+    // --- P1-025: :info metadata ---
+
+    [Fact]
+    public void TryGetInfo_KnownBuiltin_ReturnsArityAndDescription()
+    {
+        Assert.True(BuiltinFunctions.TryGetInfo("atan2", out var info));
+        Assert.Equal("2", info.Arity);
+        Assert.False(string.IsNullOrWhiteSpace(info.Description));
+    }
+
+    [Fact]
+    public void TryGetInfo_Sqrt_ReportsArityOne()
+    {
+        Assert.True(BuiltinFunctions.TryGetInfo("sqrt", out var info));
+        Assert.Equal("1", info.Arity);
+    }
+
+    [Fact]
+    public void TryGetInfo_Round_ReportsVariadicArity()
+    {
+        Assert.True(BuiltinFunctions.TryGetInfo("round", out var info));
+        Assert.Equal("1 or 2", info.Arity);
+    }
+
+    [Fact]
+    public void TryGetInfo_UnknownName_ReturnsFalse() =>
+        Assert.False(BuiltinFunctions.TryGetInfo("notafunction", out _));
+
+    // Invariant: every dispatchable built-in must carry :info metadata, so a future
+    // built-in added to Table without an Info entry fails the suite.
+    [Fact]
+    public void EveryBuiltin_HasInfoMetadata()
+    {
+        foreach (var name in BuiltinFunctions.Names)
+        {
+            Assert.True(BuiltinFunctions.TryGetInfo(name, out _), $"missing :info for '{name}'");
+        }
+    }
 }

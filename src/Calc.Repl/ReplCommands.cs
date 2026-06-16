@@ -1,5 +1,7 @@
 using System.Text;
+using Calc.Core.Errors;
 using Calc.Core.Evaluation;
+using Calc.Core.Functions;
 
 namespace Calc.Repl;
 
@@ -38,6 +40,8 @@ public static class ReplCommands
             ":vars" => CommandOutcome.Ok(RenderVars(session)),
             ":clear" => Clear(session),
             ":undo" => Undo(session),
+            ":type" => TypeOf(arg, session),
+            ":info" => Info(arg),
             ":load" when scripts is not null => scripts.Load(arg, session),
             ":reload" when scripts is not null => scripts.Reload(session),
             ":watch" when scripts is not null => scripts.Watch(arg, session),
@@ -45,6 +49,35 @@ public static class ReplCommands
             ":reset" when scripts is not null => scripts.Reset(session),
             _ => CommandOutcome.Fail($"Error[unknown-command] '{trimmed}' is not a REPL command; try :help"),
         };
+    }
+
+    private static CommandOutcome TypeOf(string arg, Session session)
+    {
+        if (arg.Length == 0)
+        {
+            return CommandOutcome.Fail("Error[usage] :type requires an expression, e.g. :type x");
+        }
+
+        var result = session.TypeOf(arg);
+        return result.Error is { } error
+            ? CommandOutcome.Fail(ErrorFormatter.Format(error))
+            : CommandOutcome.Ok($"  {arg} : {result.Name}");
+    }
+
+    private static CommandOutcome Info(string arg)
+    {
+        if (arg.Length == 0)
+        {
+            return CommandOutcome.Fail("Error[usage] :info requires a built-in name, e.g. :info sqrt");
+        }
+
+        if (!BuiltinFunctions.TryGetInfo(arg, out var info))
+        {
+            return CommandOutcome.Ok($"  '{arg}' is not a built-in");
+        }
+
+        return CommandOutcome.Ok(
+            $"  {arg} : built-in function, arity: {info.Arity}\n  {info.Description}");
     }
 
     private static CommandOutcome Clear(Session session)
@@ -79,13 +112,13 @@ public static class ReplCommands
         return sb.ToString();
     }
 
-    // The :help listing reflects the current feature surface. It grows as later slices
-    // add commands (:type, :info, …).
     private static string HelpText() =>
         """
         REPL commands:
           :help            show this help
           :vars            list bound variables and functions
+          :type EXPR       show the type of an expression or binding
+          :info NAME       show a built-in's arity and description
           :clear           remove all bindings (and ans)
           :undo            revert the last binding/clear
           :quit            exit the REPL

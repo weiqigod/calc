@@ -81,6 +81,59 @@ public sealed class Session
             .ToList();
 
     /// <summary>
+    /// Reports the runtime type name of <paramref name="expression"/> evaluated against
+    /// the current environment, WITHOUT committing any binding, <c>ans</c>, or undo
+    /// state. Backs the REPL <c>:type</c> command. A modelled failure (e.g. an
+    /// undefined name) is returned as the <c>Error</c>, not thrown.
+    /// </summary>
+    /// <param name="expression">The expression to inspect.</param>
+    /// <returns>The type name on success, or the captured <see cref="CalcError"/>.</returns>
+    public TypeResult TypeOf(string expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression))
+        {
+            return new TypeResult(null,
+                new CalcError(ErrorKind.Parse, default, "expected an expression after :type"));
+        }
+
+        try
+        {
+            var tokens = new Lexer(expression).Tokenize();
+            var program = new Parser(tokens).ParseProgram();
+
+            // Special case: a bare identifier that resolves to a FunctionValue in the
+            // current environment. The normal evaluator raises ArityError for a
+            // zero-argument application, but :type should report the function's type
+            // rather than failing with arity. We short-circuit here before evaluation.
+            if (program.Statements.Length == 1
+                && program.Statements[0] is Ast.Identifier id
+                && _environment.TryLookup(id.Name, out var lookedUp)
+                && lookedUp is Types.FunctionValue)
+            {
+                return new TypeResult(Types.TypeName.Of(lookedUp), null);
+            }
+
+            // Evaluate against a SNAPSHOT of the environment; never assign to _environment,
+            // so :type is a pure inspection (no binding, no ans, no undo entry).
+            var (values, _, _) = _evaluator.EvaluateProgramWithWarnings(program, _environment);
+            if (values.Length == 0)
+            {
+                // A binding-only fragment has no value to type (e.g. `:type let x = 1`).
+                return new TypeResult(null,
+                    new CalcError(ErrorKind.Type, default,
+                        ":type requires an expression that produces a value"));
+            }
+
+            // Last value is the expression's result (mirrors how Evaluate prints).
+            return new TypeResult(Types.TypeName.Of(values[^1]), null);
+        }
+        catch (CalcError error)
+        {
+            return new TypeResult(null, error);
+        }
+    }
+
+    /// <summary>
     /// The user binding names in this session, excluding the reserved <c>ans</c>,
     /// in name order. Used by the script loader to diff names before/after a load.
     /// </summary>
@@ -219,6 +272,13 @@ public sealed record SessionResult(
     public ImmutableArray<CalcWarning> SafeWarnings =>
         Warnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : Warnings;
 }
+
+/// <summary>
+/// The outcome of <see cref="Session.TypeOf"/>.
+/// </summary>
+/// <param name="Name">The type name on success, or <see langword="null"/> on failure.</param>
+/// <param name="Error">The captured failure, or <see langword="null"/> on success.</param>
+public sealed record TypeResult(string? Name, CalcError? Error);
 
 /// <summary>
 /// A single <c>:vars</c> row: the binding name and a short rendering of its value.
