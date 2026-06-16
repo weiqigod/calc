@@ -5,30 +5,27 @@
 **Date:** 2026-06-16
 **Branch:** feature/P1-016-numeric-edge-cases
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Test Quality | `tests/Calc.Core.Tests/LexerTests.cs` | 99–109 | `Tokenize_OutOfRangeFloatLiteral_ProducesFloatTokenNotParseError` only asserts `TokenKind.Float`; it does NOT assert that `tokens[0].Value` is a `ScalarOverflow` sentinel. A future refactor that emits a Float token with a zero decimal value (instead of the sentinel) would pass this test while breaking the parser path. | Add `Assert.IsType<Calc.Core.Lexing.ScalarOverflow>(tokens[0].Value);` to lock the sentinel type as well as the token kind. |
-| 2 | Low | Test Quality | `tests/Calc.Core.Tests/ParserTests.cs` | — | No parser unit test for the `IsOverflow: true` path. The plan (Step 3) explicitly listed `ParserTests.cs` as a file to modify. The path is covered indirectly by evaluator tests, but a direct unit test guards the Parser↔Lexer contract in isolation. | Add a test that creates a `Float` token with a `ScalarOverflow` payload, runs it through `Parser.ParseProgram()`, and asserts the resulting `NumberLiteral` has `IsOverflow: true`. |
+No findings. Code meets all standards.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | All user-facing failures use `CalcError` with `ErrorKind`, `SourceSpan`, and hints. `DecimalArithmeticChecked` wraps `OverflowException` correctly. Division-by-zero and modulo-by-zero are properly anchored at the operator span. |
-| Input Validation | PASS | Null inputs guarded by non-nullable types. Zero-division checked before arithmetic. Overflow sentinel is emitted cleanly by the lexer; malformed literals still reach `ScanExponent`/radix-digit validation first and raise `ErrorKind.Parse`. |
-| Naming | PASS | `PascalCase` types, `camelCase` locals, `_camelCase` private fields. `ScalarOverflow`, `OverflowSentinel`, `ScientificSignificantDigits`, `DecimalArithmeticChecked`, `FormatScientific`, `Pow10` all follow conventions. |
-| Code Organization | PASS | `Calc.Core` has zero I/O or console dependencies. `ScalarOverflow` is `internal` (same assembly as `Parser`). `OverflowSentinel` is `internal static readonly`. Dependency flow is one-way. All new private helpers have inline comments. Public API has XML doc comments. |
-| Correctness | PASS | Scientific-notation threshold (`magnitude > precision` = 12) correctly preserves every locked golden (`100000000000 / 1 #=> 100000000000.0`, `1000000000000.0 #=> 1000000000000.0`). Negative values handled correctly by `FormatScientific` (uses `Math.Abs` for magnitude, then divides the signed value to preserve the negative mantissa). `Pow10` is safe for the always-positive magnitudes that reach `FormatScientific`. `IntegerArithmetic` now threads `SourceSpan` so long-overflow-then-decimal-overflow is correctly anchored. All observables produce the expected output and exit codes. |
-| Test Quality | FAIL | Two gaps noted above: (1) lexer sentinel test is incomplete; (2) no parser unit test for `IsOverflow` path, despite the plan explicitly listing `ParserTests.cs` as a file to modify. |
+| Error Handling | PASS | All user-facing failures use `CalcError` with `ErrorKind`, `SourceSpan`, and hints. `DecimalArithmeticChecked` wraps `OverflowException` into `ErrorKind.Overflow`. Division-by-zero and modulo-by-zero are anchored at the operator span with the correct hint. The overflow-sentinel literal raises `ErrorKind.Overflow` with the literal's own span (not the operator span). |
+| Input Validation | PASS | Non-nullable types guard against null inputs. Zero-divisor checked before arithmetic. Malformed literals (`1e`, `0xG1`) still raise `ErrorKind.Parse` via `ScanExponent` before the range check is reached — `Cli_MalformedLiteral_WritesParseErrorExit2` regression test passes. |
+| Naming | PASS | `ScalarOverflow`, `OverflowSentinel`, `ScientificSignificantDigits`, `DecimalArithmeticChecked`, `FormatScientific`, `Pow10` all follow .NET `PascalCase`/`camelCase` conventions. No stuttering or redundant qualifiers. |
+| Code Organization | PASS | `Calc.Core` has zero I/O or console dependencies. `ScalarOverflow` is `internal` (same assembly as `Parser`). `InternalsVisibleTo("Calc.Core.Tests")` added to `Calc.Core.csproj` (same pattern as `Calc.Repl.csproj`). Dependency flow is one-way. All new private helpers have inline comments. Public API has XML doc comments. |
+| Correctness | PASS | Scientific-notation threshold (`magnitude > precision` = 12 by default) preserves every locked golden (`100000000000 / 1 #=> 100000000000.0`; `1000000000000.0` stays fixed-point). Negative-large scalars correctly render (e.g. `-(9223372036854775807 + 1)` → `-9.22337e18`). `Pow10` is safe because `FormatScientific` is only called for magnitudes > 12 (always positive). `IntegerArithmetic` threads `SourceSpan` so long-overflow-then-decimal-overflow is correctly anchored. All six task behaviors verified against real binary output. |
+| Test Quality | PASS | Previous finding (F1): lexer sentinel test now asserts `Assert.IsType<ScalarOverflow>(tokens[0].Value)` in addition to `TokenKind.Float`. Previous finding (F2): `ParserTests.cs` now has `Parse_OutOfRangeFloatLiteral_ProducesNumberLiteralWithIsOverflowTrue` and `Parse_NormalFloatLiteral_HasIsOverflowFalse`. Integration test `Cli_MalformedLiteral_WritesParseErrorExit2` guards the parse-error regression. All six task behaviors have integration coverage. Golden corpus has been regenerated and locked. |
 
 ## Test Coverage
-- Coverage: 94.6% (well above 80% minimum)
-- Missing coverage: Parser `IsOverflow` path has no dedicated unit test (covered indirectly by evaluator tests).
+- Coverage: 94.6% (well above the 80% minimum)
+- Missing coverage: none identified
 
 ## Summary
 
-The implementation is functionally correct — all six task behaviors work, all observables produce the right output and exit codes, the scientific-notation threshold is calibrated to preserve every existing locked golden, and overflow handling follows the `CalcError`/`ErrorKind` contract. Two test-quality findings exist: the lexer sentinel test does not assert the `Value` type (only the `Kind`), and the parser's `IsOverflow` arm has no direct unit test despite being called out in the implementation plan. Both are Low/Medium severity but are findings under the All-or-Nothing Rule and should be addressed before task completion.
+The implementation correctly hardens all six numeric edge cases from the task YAML: division and modulo by zero raise `ErrorKind.DivisionByZero` at exit 3; integer overflow silently promotes to `ScalarValue` and the formatter switches to scientific notation for magnitudes above 12 (`9.22337e18`); decimal arithmetic overflow raises `ErrorKind.Overflow` at exit 3; out-of-range float literals are lexed as a `ScalarOverflow` sentinel and raise `ErrorKind.Overflow` at evaluation; and `0^0` returns `1`. Both medium and low findings from the first review iteration were fully resolved: the lexer sentinel test now asserts the sentinel type, and the parser `IsOverflow` path has two dedicated unit tests. The pre-audit CI gate passes cleanly at 94.6% coverage with 862 tests.
