@@ -1060,6 +1060,8 @@ public class CliTests
     [InlineData("NaN != NaN", "true")]
     [InlineData("NaN < 5", "false")]
     [InlineData("NaN > 5", "false")]
+    [InlineData("NaN <= 5", "false")]
+    [InlineData("NaN >= 5", "false")]
     [InlineData("let missing = NaN; missing + 5", "NaN")]
     public void Cli_NaNSemantics_PrintsResultExit0(string expression, string expected)
     {
