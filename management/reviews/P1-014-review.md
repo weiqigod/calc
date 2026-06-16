@@ -11,26 +11,23 @@
 
 | # | Severity | Category | File | Line | Finding | Recommendation |
 |---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Error Handling | `src/Calc.Core/Evaluation/Evaluator.cs` | 760 | `ToComparable` is called for both `==`/`!=` and ordering operators. When a `ComplexValue` operand appears in `==` or `!=`, the user sees "complex numbers have no ordering" — which is factually wrong for an equality test (ordering and equality are distinct concepts). A user writing `(3+4i) == (3+4i)` gets a misleading error that references ordering. | Add a dedicated `ComplexValue` arm in the `Eq`/`Ne` branch of `EvaluateRelational` (before the `ToComparable` call) that raises `ErrorKind.Type` with message "complex number equality is not yet supported". Reserve the "no ordering" message for the ordering operators (`<`, `<=`, `>`, `>=`). |
-| 2 | Medium | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | — | No property tests (FsCheck) for complex arithmetic identities. CLAUDE.md mandates: "arithmetic identities, unit algebra, … property tests". Complex addition and multiplication are commutative; these are the canonical identities to check. The existing `LogicalIdentityTests.cs` and `RelationalIdentityTests.cs` demonstrate the expected pattern. | Add `ComplexArithmeticIdentityTests.cs` with `[Property]` tests for commutativity of `+` and `*` on `ComplexValue`, analogous to the existing identity test files. |
-| 3 | Low | Code Organization | `src/Calc.Core/Evaluation/Evaluator.cs` | 625–629 | `SnapToInteger` is duplicated from `BuiltinFunctions` with an inline epsilon literal `1e-10`. The comment acknowledges this ("Mirrors BuiltinFunctions.SnapToInteger — avoids a cross-type dependency") but both classes are in `Calc.Core`, so a shared `internal static class ComplexMath` or `MathHelpers` in `Calc.Core` would eliminate the duplication without breaching the module boundary. | Extract `SnapToInteger` (and optionally `ComplexPow` / `ComplexSqrt`) into a shared `internal static class ComplexMath` in `Calc.Core`. This removes the duplication and the comment explaining the workaround. |
-| 4 | Low | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | — | No test for the error behaviour of `==`/`!=` on complex operands. The misleading error message in Finding 1 is currently untested, so it could drift silently. | Add a test `Eval_ComplexEquality_ThrowsTypeError` asserting `(3+4i) == (3+4i)` raises `ErrorKind.Type` with a message that does not reference ordering. |
+| 1 | Medium | Error Handling | `src/Calc.Core/Lexing/Lexer.cs` | 444 | Bare `catch` swallows all exceptions (including non-`CalcError` programmer bugs). Inside `TryScanComplexSuffix`, the block `try { ScanExponent(...) } catch { backtrack; return null; }` is intended to catch `CalcError` when the imaginary-part exponent is malformed and backtrack cleanly. However, the bare `catch` also silently suppresses `IndexOutOfRangeException`, `NullReferenceException`, and any other exception that might escape `ScanExponent` due to a programming error. CLAUDE.md states "Never swallow an error." | Change `catch` to `catch (CalcError)` so only expected parse errors cause backtracking; all other exceptions propagate normally. |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | FAIL | Finding 1: misleading `==`/`!=` error message for complex operands says "no ordering" |
-| Input Validation | PASS | All public paths guard nulls via non-nullable types; empty/zero handled cleanly |
-| Naming | PASS | PascalCase types/members, camelCase locals, XML docs on all public symbols |
-| Code Organization | FAIL | Finding 3: `SnapToInteger` duplicated across two classes in the same project |
-| Correctness | PASS | All seven task behaviors verified correct; golden corpus and integration tests pass |
-| Test Quality | FAIL | Findings 2 and 4: missing property tests for complex arithmetic identities; no test for `==` error path |
+| Error Handling | FAIL | Finding 1: bare `catch` at Lexer.cs:444 swallows all exceptions, not just `CalcError` |
+| Input Validation | PASS | All public paths guard nulls via non-nullable types; empty/zero/malformed inputs handled cleanly |
+| Naming | PASS | `PascalCase` types/members, `camelCase` locals, XML docs on all public symbols |
+| Code Organization | PASS | `Calc.Core` has no I/O dependencies; `MathHelpers` correctly extracted as `internal`; module boundaries respected |
+| Correctness | PASS | All seven task behaviors verified correct; golden corpus covers all spec §12 examples; 94% line coverage |
+| Test Quality | PASS | Property tests (FsCheck) for complex commutativity; golden tests for all spec examples; integration tests verify real binary; all behaviors covered |
 
 ## Test Coverage
 - Coverage: 94.0% (min 80%)
-- Missing coverage areas: `ComplexValue` branch for `==`/`!=` in `EvaluateRelational`; property-based identity checks for complex arithmetic
+- Missing coverage areas: none significant; the `_` arm of `ToComplexForEquality` is a defensive fallback for impossible states
 
 ## Summary
 
-The implementation is functionally correct: all seven task behaviors pass, the golden corpus covers every spec example from §12, integration tests verify the real binary, and 94% line coverage exceeds the 80% floor. The main gaps are a misleading user-facing error message when `==` or `!=` is applied to complex operands (the message says "no ordering" where it should say "not yet supported for equality"), an absence of FsCheck property tests for complex arithmetic identities mandated by CLAUDE.md, and acknowledged-but-unnecessary duplication of `SnapToInteger` between two classes in the same project.
+All four findings from the first review iteration have been resolved: complex `==`/`!=` now uses component equality with correct messaging, FsCheck property tests cover complex arithmetic identities, `SnapToInteger` is correctly extracted into `MathHelpers`, and the `==`/`!=` error paths are tested. The implementation is functionally correct across all seven task behaviors. A single new finding remains: a bare `catch` in `TryScanComplexSuffix` at `Lexer.cs:444` that silently swallows all exceptions rather than the intended `CalcError` only, violating the project's no-swallowed-exceptions rule. This is a one-character fix.
