@@ -1,6 +1,7 @@
 using System.Globalization;
 using Calc.Core.Evaluation;
 using Calc.Core.Types;
+using Calc.Core.Units;
 
 namespace Calc.Core.Tests;
 
@@ -163,4 +164,37 @@ public class ValueFormatterTests
     {
         Assert.Equal(expected, ValueFormatter.Format(new StringValue(content)));
     }
+
+    // P2-001: unit suffix in formatting
+
+    [Fact]
+    public void Format_ValueWithUnit_AppendsDisplayName()
+    {
+        var m = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "m");
+        Assert.Equal("5 m", ValueFormatter.Format(new IntegerValue(5) { Unit = m }));
+    }
+
+    [Fact]
+    public void Format_CompoundUnit_EchoesSource()
+    {
+        var acc = new UnitDimension(1, 0, -2, 0, 0, 0, 0, 0, 0, 1m, 0m, "m/s^2");
+        Assert.Equal("9.8 m/s^2",
+            ValueFormatter.Format(new ScalarValue(9.8m, IsFloat: true) { Unit = acc }));
+    }
+
+    [Fact]
+    public void Format_KmHUnit_EchoesSource()
+    {
+        var kmh = new UnitDimension(1, 0, 1, 0, 0, 0, 0, 0, 0, 1000m, 0m, "km/h");
+        Assert.Equal("30 km/h",
+            ValueFormatter.Format(new IntegerValue(30) { Unit = kmh }));
+    }
+
+    [Fact]
+    public void Format_NoUnit_Unchanged() =>
+        Assert.Equal("5", ValueFormatter.Format(new IntegerValue(5)));
+
+    [Fact]
+    public void Format_FloatNoUnit_Unchanged() =>
+        Assert.Equal("9.8", ValueFormatter.Format(new ScalarValue(9.8m, IsFloat: true)));
 }
