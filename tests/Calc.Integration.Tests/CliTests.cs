@@ -456,6 +456,52 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
+    // --- P1-020: multi-line bodies, nested defs, call-frame errors ---
+
+    [Theory]
+    [InlineData("let classify x =\n    let t = x * 2\n    if t > 10 then 1 else 0\nclassify 6", "1")]
+    [InlineData("let f x =\n    let y = x + 1\n    y * 2\nf 4", "10")]
+    [InlineData("let f x =\n    let g y = y + 1\n    g x\nf 4", "5")]   // nested def
+    public void Cli_MultiLineBody_PrintsResultExit0(string script, string expected)
+    {
+        var result = RunCli("-e", script);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_NestedFunctionDoesNotLeak_WritesUndefinedExit3()
+    {
+        var script = "let f x =\n    let g y = y + 1\n    g x\nf 4\ng 1";
+        var result = RunCli("-e", script);
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_LocalLetInMultiLineBodyDoesNotLeak_WritesUndefinedExit3()
+    {
+        var script = "let f x =\n    let t = x * 2\n    t + 1\nf 3\nt";
+        var result = RunCli("-e", script);
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_DivisionByZeroInBody_ReportsInFunctionAndCallSiteExit3()
+    {
+        var script = "let f x =\n    let y = x / 0\n    y + 1\nf 5";
+        var result = RunCli("-e", script);
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
+        Assert.Contains("at line 2", result.Stderr);                          // in-function line
+        Assert.Contains("in function 'f', called at line 4", result.Stderr); // call site (spec §13)
+        Assert.Contains("hint: check that the divisor is non-zero", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // --- P1-022: --repl integration tests ---
 
     [Fact]
