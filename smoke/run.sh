@@ -76,6 +76,10 @@ check "complex: (-1) ^ 0.5"       "0+1i"  "$(run -e '(-1) ^ 0.5' | tr -d '[:spac
 check "complex: sqrt -1"          "0+1i"  "$(run -e 'sqrt -1' | tr -d '[:space:]')"
 check "complex: 4 ^ 0.5 fixed"    "2"     "$(run -e '4 ^ 0.5' | tr -d '[:space:]')"
 
+# P1-026: :load in the REPL
+check "repl: :load testdata/physics.calc then h 2 prints 19.6133" "true" \
+  "$(printf ':load testdata/physics.calc\nh 2\n:quit\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '19.6133' && echo 'true' || echo 'false')"
+
 if [ "${fail}" -ne 0 ]; then
   echo "smoke: FAIL"
   exit 1

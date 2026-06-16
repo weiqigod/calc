@@ -222,7 +222,11 @@ capabilities:
       - id: P1-025
         status: backlog
       - id: P1-026
-        status: backlog
+        status: done
+        planned_date: 2026-06-16
+        completed_date: 2026-06-16
+        verified_by: ai
+        branch: feature/P1-026-repl-load-watch
 
   cli_core:
     description: "-e, --repl, stdin piping (script semantics), exit codes 0/2/3, reserved-word enforcement"

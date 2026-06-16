@@ -966,6 +966,71 @@ public class CliTests
         Assert.Contains(":undo", result.Stdout);
     }
 
+    // --- P1-026: :load/:reload/:watch/:unwatch/:reset integration tests ---
+
+    [Fact]
+    public void Cli_Repl_LoadCalcScript_BindingsCallable_Exit0()
+    {
+        var fixture = FixturePath("physics.calc");
+        var result = RunCliWithStdin($":load {fixture}\nh 2\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("loaded 2 bindings", result.Stdout);
+        Assert.Contains("19.6133", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadThenReset_ReRunsFile_Exit0()
+    {
+        var fixture = FixturePath("physics.calc");
+        var result = RunCliWithStdin($":load {fixture}\n:reset\ng\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("9.80665", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadMissingFile_PrintsErrorAndContinues_Exit0()
+    {
+        var result = RunCliWithStdin(":load no_such_file.calc\n2 + 2\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("file-not-found", result.Stderr);
+        Assert.Contains("4", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsLoadAndWatch()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains(":load", result.Stdout);
+        Assert.Contains(":watch", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadThenReload_Exit0()
+    {
+        var fixture = FixturePath("physics.calc");
+        var result = RunCliWithStdin($":load {fixture}\n:reload\ng\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("9.80665", result.Stdout);
+    }
+
+    // Locate a file in the testdata/ directory at the repo root.
+    private static string FixturePath(string name)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Calc.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        if (dir is null)
+        {
+            throw new InvalidOperationException("could not locate the repo root (Calc.sln)");
+        }
+
+        return Path.Combine(dir.FullName, "testdata", name);
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(
         string stdin, params string[] args)
     {

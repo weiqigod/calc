@@ -162,4 +162,60 @@ public class SessionTests
         Assert.NotNull(result.Error);
         Assert.Equal(ErrorKind.Undefined, result.Error!.Kind);
     }
+
+    // P1-026: LoadSource and BindingNames for script loading
+
+    [Fact]
+    public void BindingNames_ReturnsUserNames_ExcludingAns()
+    {
+        var s = new Session();
+        s.Evaluate("let g = 5");
+        s.Evaluate("7");   // sets ans
+        var names = s.BindingNames;
+        Assert.Contains("g", names);
+        Assert.DoesNotContain("ans", names);
+    }
+
+    [Fact]
+    public void LoadSource_AllValid_BindsEveryNameAndReturnsNoError()
+    {
+        var s = new Session();
+        var error = s.LoadSource("let a = 1\nlet b = 2\n");
+        Assert.Null(error);
+        Assert.Contains("a", s.BindingNames);
+        Assert.Contains("b", s.BindingNames);
+    }
+
+    [Fact]
+    public void LoadSource_StopsAtFirstError_LeavesPriorBindings()
+    {
+        var s = new Session();
+        var error = s.LoadSource("let a = 1\nlet b = (2\nlet c = 3\n");
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.Parse, error!.Kind);
+        Assert.Contains("a", s.BindingNames);
+        Assert.DoesNotContain("b", s.BindingNames);
+        Assert.DoesNotContain("c", s.BindingNames);
+    }
+
+    [Fact]
+    public void LoadSource_EmptySource_ReturnsNullError()
+    {
+        var s = new Session();
+        var error = s.LoadSource("");
+        Assert.Null(error);
+        Assert.Empty(s.BindingNames);
+    }
+
+    [Fact]
+    public void LoadSource_RuntimeError_StopsExecution()
+    {
+        var s = new Session();
+        var error = s.LoadSource("let a = 1\nlet b = 1 / 0\nlet c = 3\n");
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.DivisionByZero, error!.Kind);
+        Assert.Contains("a", s.BindingNames);
+        Assert.DoesNotContain("b", s.BindingNames);
+        Assert.DoesNotContain("c", s.BindingNames);
+    }
 }

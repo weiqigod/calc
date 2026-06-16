@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **REPL `:load`/`:reload`/`:watch`/`:unwatch`/`:reset` for `.calc` scripts (P1-026).**
+  Scripts can be loaded into the REPL session with `:load path/to/file.calc`, which
+  merges all bindings and prints `loaded N bindings: name1, name2, ...`. `:reload`
+  clears the previous load's bindings and re-executes the file. `:watch` starts a
+  file-system watcher that re-runs the script on any change (press `:unwatch` to stop).
+  `:reset` clears all user bindings and re-runs the loaded/watched file for a clean
+  slate. Syntax or runtime errors mid-file are shown inline (`K of N bindings loaded
+  (stopped at first error)`) without crashing the REPL. Missing files print
+  `Error[file-not-found]`; circular loads are detected and raise `Error[circular-load]`.
+  Thread safety enforced via session lock shared between REPL main thread and the
+  file-watcher debounce callback. `IDisposable` correctly propagated through
+  `ScriptCommands → ReplEngine`.
 - **REPL commands `:quit`, `:help`, `:vars`, `:clear`, `:undo` (P1-024).**
   REPL meta-commands are now dispatched before evaluation. `:quit` exits the loop
   cleanly (exit code 0). `:help` lists available commands and the current feature

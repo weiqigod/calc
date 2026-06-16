@@ -42,6 +42,11 @@ public sealed class ReplEngine
     public int Run()
     {
         var session = new Session();
+        // ScriptCommands owns an IFileWatcher (FileSystemWatcher + debounce timer);
+        // dispose it when the REPL exits so the resources are released promptly.
+        using var scripts = new ScriptCommands();
+        scripts.SetOutput(_output, _error);
+
         while (true)
         {
             var (raw, forEval) = ReadUnit();
@@ -58,28 +63,40 @@ public sealed class ReplEngine
 
             _history.Append(raw);     // history stores the verbatim user input
 
+            // All session mutations (command dispatch and user evaluation) run under the
+            // ScriptCommands session lock. This prevents a race with the watch re-run
+            // callback, which fires on the debounce timer thread and also acquires the lock.
+            CommandOutcome? commandOutcome = null;
+            SessionResult? evalResult = null;
+
             // Meta-commands (lines starting with ':') are handled by the dispatcher,
             // never sent to the evaluator. :quit ends the loop with a clean exit 0.
             if (ReplCommands.IsCommand(raw))
             {
-                var outcome = ReplCommands.Dispatch(raw, session);
-                if (outcome.Output.Length > 0) _output.WriteLine(outcome.Output);
-                if (outcome.Error.Length > 0) _error.WriteLine(outcome.Error);
-                if (outcome.Exit) return 0;
+                scripts.RunWithLock(() =>
+                {
+                    commandOutcome = ReplCommands.Dispatch(raw, session, scripts);
+                });
+                if (commandOutcome!.Output.Length > 0) _output.WriteLine(commandOutcome.Output);
+                if (commandOutcome.Error.Length > 0) _error.WriteLine(commandOutcome.Error);
+                if (commandOutcome.Exit) return 0;
                 continue;
             }
 
             // forEval is non-null whenever raw is non-null and non-empty:
             // ReadUnit returns (null,null) for EOF and (Empty,Empty) for blank/cancelled,
             // and in all other cases both raw and forEval are non-empty string values.
-            var result = session.Evaluate(forEval!);
-            if (result.Error is { } err)
+            scripts.RunWithLock(() =>
+            {
+                evalResult = session.Evaluate(forEval!);
+            });
+            if (evalResult!.Error is { } err)
             {
                 _error.WriteLine(ErrorFormatter.Format(err));
             }
-            else if (result.Output.Length > 0)
+            else if (evalResult.Output.Length > 0)
             {
-                _output.WriteLine(result.Output);
+                _output.WriteLine(evalResult.Output);
             }
         }
     }

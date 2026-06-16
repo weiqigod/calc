@@ -41,4 +41,15 @@ public enum ErrorKind
     /// <summary>A function applied to the wrong number of arguments
     /// (over- or under-application).</summary>
     Arity,
+
+    /// <summary>A file passed to <c>load</c> / <c>:load</c> does not exist.</summary>
+    FileNotFound,
+
+    /// <summary>A file passed to <c>load</c> / <c>:load</c> has an extension that is
+    /// not supported in this release (only <c>.calc</c> is supported in Phase 1).</summary>
+    UnsupportedFormat,
+
+    /// <summary>A file attempts to load itself, directly or transitively
+    /// (cycle detected via the active load-stack).</summary>
+    CircularLoad,
 }

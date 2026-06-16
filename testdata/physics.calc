@@ -1,0 +1,2 @@
+let g = 9.80665
+let h t = g * t

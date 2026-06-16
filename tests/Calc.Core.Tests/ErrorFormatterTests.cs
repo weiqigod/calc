@@ -42,6 +42,14 @@ public class ErrorFormatterTests
         Assert.Equal(token, ErrorFormatter.KindToken(kind));
     }
 
+    // P1-026: new error kinds for script loading
+    [Theory]
+    [InlineData(ErrorKind.FileNotFound, "file-not-found")]
+    [InlineData(ErrorKind.UnsupportedFormat, "unsupported-format")]
+    [InlineData(ErrorKind.CircularLoad, "circular-load")]
+    public void KindToken_NewLoadKinds_RenderKebabCase(ErrorKind kind, string expected) =>
+        Assert.Equal(expected, ErrorFormatter.KindToken(kind));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {
@@ -78,6 +86,15 @@ public class ErrorFormatterTests
                 + Environment.NewLine
                 + "  hint: check that the divisor is non-zero",
             ErrorFormatter.Format(error));
+    }
+
+    [Fact]
+    public void Format_NoLocation_OmitsLocationClause()
+    {
+        // SourceSpan.None (Line == 0) is the "no specific location" sentinel;
+        // file-level errors such as file-not-found use it.
+        var error = new CalcError(ErrorKind.FileNotFound, SourceSpan.None, "file 'x.calc' not found");
+        Assert.Equal("Error[file-not-found]: file 'x.calc' not found", ErrorFormatter.Format(error));
     }
 
     // P1-020: call-frame rendering (spec §13)
