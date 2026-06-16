@@ -949,6 +949,40 @@ public class ParserTests
         Assert.Equal("m/s^2", ua.Unit.DisplayName);
     }
 
+    [Fact]
+    public void Parse_UnitThenArithmeticMul_IsArithmeticMul()
+    {
+        // "5 m * 3" should parse as BinaryOp(Mul, UnitAttachment(5, m), 3)
+        // NOT fail with parse error "expected a unit name" at '3'.
+        var bin = Assert.IsType<BinaryOp>(Parse("5 m * 3"));
+        Assert.Equal(BinaryOperator.Mul, bin.Op);
+        Assert.IsType<UnitAttachment>(bin.Left);
+        AssertInteger(3, bin.Right);
+    }
+
+    [Fact]
+    public void Parse_UnitThenArithmeticDiv_IsArithmeticDiv()
+    {
+        // "5 m / 2" should parse as BinaryOp(Div, UnitAttachment(5, m), 2)
+        // NOT fail with parse error.
+        var bin = Assert.IsType<BinaryOp>(Parse("5 m / 2"));
+        Assert.Equal(BinaryOperator.Div, bin.Op);
+        Assert.IsType<UnitAttachment>(bin.Left);
+        AssertInteger(2, bin.Right);
+    }
+
+    [Fact]
+    public void Parse_CompoundUnitMulFollowedByArith_ParsesCorrectly()
+    {
+        // "9.8 m/s^2 * 2" should give BinaryOp(Mul, UnitAttachment(9.8, m/s^2), 2)
+        // The m/s^2 is a compound unit; * 2 is arithmetic multiplication.
+        var bin = Assert.IsType<BinaryOp>(Parse("9.8 m/s^2 * 2"));
+        Assert.Equal(BinaryOperator.Mul, bin.Op);
+        var ua = Assert.IsType<UnitAttachment>(bin.Left);
+        Assert.Equal("m/s^2", ua.Unit.DisplayName);
+        AssertInteger(2, bin.Right);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);

@@ -514,6 +514,13 @@ public sealed class Parser
     // The verbatim unit text is reconstructed from factors for the DisplayName
     // (e.g. "m", "m/s^2", "km/h") since the lexer discards whitespace and
     // the unit expression contains no spaces.
+    //
+    // Lookahead guard: a '*' or '/' is consumed as a unit separator ONLY when the
+    // token immediately following it is an Identifier (a potential unit name). When
+    // the next token is a number, expression start, or EOF, the '*'/'/' belongs to
+    // the arithmetic infix layer and must not be consumed here. This prevents
+    // "5 m * 3" from being parsed as a unit expression and failing with
+    // "expected a unit name" at '3' (review finding #2).
     private UnitExpr ParseUnitExpr()
     {
         var factors = ImmutableArray.CreateBuilder<UnitFactor>();
@@ -521,7 +528,8 @@ public sealed class Parser
         var startSpan = Current.Span;
 
         factors.Add(ParseUnitAtom(sign: 1, displayBuilder));
-        while (Current.Kind is TokenKind.Star or TokenKind.Slash)
+        while (Current.Kind is TokenKind.Star or TokenKind.Slash
+               && NextTokenKind() == TokenKind.Identifier)
         {
             var isStar = Current.Kind == TokenKind.Star;
             displayBuilder.Append(isStar ? '*' : '/');
@@ -582,6 +590,12 @@ public sealed class Parser
 
         return new UnitFactor(name, exponent, nameToken.Span with { Length = factorEnd.Column + factorEnd.Length - nameToken.Span.Column });
     }
+
+    // Returns the kind of the token one position ahead of Current without advancing.
+    // Used for lookahead in ParseUnitExpr to distinguish unit-separator '*'/'/' from
+    // arithmetic '*'/'/' (which is followed by a number, not a unit identifier).
+    private TokenKind NextTokenKind() =>
+        _pos + 1 < _tokens.Count ? _tokens[_pos + 1].Kind : TokenKind.Eof;
 
     private Token Advance() => _tokens[_pos++];
 
