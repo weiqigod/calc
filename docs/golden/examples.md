@@ -313,6 +313,17 @@ division promotes to float. The exact engine output is locked below.
 1 kg * 1 m / 1 s^2           #=> 1.0 N
 ```
 
+## Temperature conversions (spec §6) — P2-008
+
+```calc
+toK(20 degC)          #=> 293.15 K
+toK(68 degF)          #=> 293.15 K
+toCelsius(300 K)      #=> 26.85 degC
+toCelsius(68 degF)    #=> 20 degC
+toFahrenheit(300 K)   #=> 80.33 degF
+toFahrenheit(20 degC) #=> 68 degF
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

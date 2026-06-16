@@ -145,6 +145,11 @@ static string HelpText() =>
     prints 3.048 m). Converting incompatible dimensions (e.g. 10 m => kg) is an
     error (exit 3). Example: `calc -e "10 ft => m"` prints 3.048 m.
 
+    Temperature: Celsius and Fahrenheit are offset scales, so '=>' cannot convert
+    them (20 degC => degF is an error, exit 3). Use toK, toCelsius, or toFahrenheit
+    instead (e.g. `calc -e "toK(20 degC)"` prints 293.15 K).
+    Supported: K  degC  degF  deltaC  deltaF
+
     Piped input: when stdin is not a terminal (a pipe, '<file', or heredoc), the
     whole stream is evaluated as one script in a shared scope — e.g.
     'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.
