@@ -146,7 +146,7 @@ capabilities:
         verified_by: ai
         branch: feature/P1-011-multi-arg-math-builtins
       - id: P1-012
-        status: in_progress
+        status: review
         planned_date: 2026-06-16
         branch: feature/P1-012-factorial-ncr-npr
 
