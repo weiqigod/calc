@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Complex number literals, complex arithmetic, and complex promotion (P1-014).**
+  `3+4i` and `5i` lex as a single `Complex` token (no whitespace around `+`/`-`);
+  `3 + 4i` lexes as integer + purely-imaginary and evaluates identically via
+  real→complex promotion. `ComplexValue(Real, Imaginary)` is the new runtime type.
+  Complex arithmetic (`+`, `-`, `*`, `/`) promotes real/integer operands to `a+0i`.
+  Display collapses a zero-imaginary complex to its real part (`3+0i` prints `3`;
+  `0+5i` prints `0+5i`). `abs (3+4i)` returns the magnitude `5`. `sqrt -1` and
+  `(-1) ^ 0.5` return `0+1i` (complex promotion, replacing the old domain error).
+  `4 ^ 0.5` now returns `2` (fixes silent truncation-to-integer latent bug in `Power`).
+  The `i` suffix is only consumed when not followed by an identifier character
+  (`3in` → `Integer(3)` + identifier `in`).
 - **Scientific notation + hex/binary integer literals (P1-013).** `1.23e-4` → `0.000123`; `1.5e2` → `150` (whole-valued scientific produces `IntegerValue`); `0xFF`/`0xff` (case-insensitive hex) → `255`; `0b1010` → `10`. All three forms participate in arithmetic as integers/scalars. Malformed literals (`0xG1`, `0b102`, `1e`, `1e+`) raise `Error[parse]` with column span and exit 2. Introduces `TokenKind.Float` for clean kind-driven parser dispatch; replaces fragile `Lexeme.Contains('.')` sniff.
 - **Multi-argument math builtins (P1-011).** `atan2 y x` — quadrant-correct
   arctangent in radians; `hypot x y` — overflow-safe √(x²+y²); `clamp x lo hi` —

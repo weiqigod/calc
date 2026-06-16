@@ -63,6 +63,13 @@ check "logical: !(3 > 5)"        "true"  "$(run -e '!(3 > 5)' | tr -d '[:space:]
 check "logical: short-circuit avoids 1/0" "false" \
   "$(run -e 'false && (1 / 0 == 0)' | tr -d '[:space:]')"
 
+# P1-014: complex numbers
+check "complex: 3+4i"             "3+4i"  "$(run -e '3+4i' | tr -d '[:space:]')"
+check "complex: abs (3+4i)"       "5"     "$(run -e 'abs (3+4i)' | tr -d '[:space:]')"
+check "complex: (-1) ^ 0.5"       "0+1i"  "$(run -e '(-1) ^ 0.5' | tr -d '[:space:]')"
+check "complex: sqrt -1"          "0+1i"  "$(run -e 'sqrt -1' | tr -d '[:space:]')"
+check "complex: 4 ^ 0.5 fixed"    "2"     "$(run -e '4 ^ 0.5' | tr -d '[:space:]')"
+
 if [ "${fail}" -ne 0 ]; then
   echo "smoke: FAIL"
   exit 1

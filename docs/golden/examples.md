@@ -183,6 +183,21 @@ rem -7 -3        #=> 2
 2e3 * 2        #=> 4000
 ```
 
+## Complex numbers (spec §12) — P1-014
+
+```calc
+3+4i             #=> 3+4i
+5i               #=> 0+5i
+3-4i             #=> 3-4i
+1.5e2+3i         #=> 150+3i
+1+3e2i           #=> 1+300i
+(3+4i) + (1+2i)  #=> 4+6i
+(3+4i) * (1+2i)  #=> -5+10i
+abs (3+4i)       #=> 5
+sqrt -1          #=> 0+1i
+(-1) ^ 0.5       #=> 0+1i
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
