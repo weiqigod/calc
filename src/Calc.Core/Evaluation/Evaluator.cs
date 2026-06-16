@@ -267,6 +267,19 @@ public sealed class Evaluator
     // DisplayName is taken verbatim from the UnitExpr so output echoes the source.
     private UnitDimension BuildUnitDimension(UnitExpr unitExpr)
     {
+        // Special case: a single atomic factor with exponent +1 (the only shape an
+        // offset temperature unit ever takes — degC, degF, K). Pow/Combine zero the
+        // Offset, so for any other shape the offset is correctly dropped (an offset on
+        // a compound or powered dimension is meaningless). Preserving it here is what
+        // lets '20 degC' carry its 273.15 offset into '=>' blocking and the temperature
+        // functions. For non-offset units (m, kg, etc.) the resolved record already has
+        // Offset 0, so this is a no-op for them and preserves backward compatibility.
+        if (unitExpr.Factors is [{ Exponent: 1 } only])
+        {
+            var resolved = _units.Resolve(only.Name)!.Value;
+            return resolved with { DisplayName = unitExpr.DisplayName };
+        }
+
         UnitDimension? acc = null;
         foreach (var factor in unitExpr.Factors)
         {
