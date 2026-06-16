@@ -269,7 +269,7 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-001
-        status: planned
+        status: in_progress
         planned_date: 2026-06-16
         branch: feature/P2-001-unit-foundation
       - id: P2-002
