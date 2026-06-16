@@ -367,14 +367,34 @@ public static class BuiltinFunctions
     }
 
     /// <summary>Greatest common divisor of two integer-valued inputs (spec §8).</summary>
-    private static CalcValue Gcd(CalcValue a, CalcValue b, SourceSpan span) =>
-        new IntegerValue(GcdLong(ToInteger(a, span, "gcd"), ToInteger(b, span, "gcd")));
+    private static CalcValue Gcd(CalcValue a, CalcValue b, SourceSpan span)
+    {
+        var ai = ToInteger(a, span, "gcd");
+        var bi = ToInteger(b, span, "gcd");
+        if (ai == long.MinValue || bi == long.MinValue)
+        {
+            // abs(long.MinValue) = 2^63 is not representable as a long (max is 2^63-1).
+            throw new CalcError(ErrorKind.Overflow, span,
+                "gcd operand is out of range: abs(long.MinValue) is not representable as a 64-bit integer",
+                hint: "the value -9223372036854775808 cannot be represented positively in 64 bits");
+        }
+
+        return new IntegerValue(GcdLong(ai, bi));
+    }
 
     /// <summary>Least common multiple of two integer-valued inputs (spec §8).</summary>
     private static CalcValue Lcm(CalcValue a, CalcValue b, SourceSpan span)
     {
         var ai = ToInteger(a, span, "lcm");
         var bi = ToInteger(b, span, "lcm");
+        if (ai == long.MinValue || bi == long.MinValue)
+        {
+            // abs(long.MinValue) = 2^63 is not representable as a long (max is 2^63-1).
+            throw new CalcError(ErrorKind.Overflow, span,
+                "lcm operand is out of range: abs(long.MinValue) is not representable as a 64-bit integer",
+                hint: "the value -9223372036854775808 cannot be represented positively in 64 bits");
+        }
+
         if (ai == 0 || bi == 0)
         {
             return new IntegerValue(0);
@@ -504,10 +524,11 @@ public static class BuiltinFunctions
     }
 
     // Euclid's algorithm on the absolute values; gcd(0, 0) = 0.
+    // Precondition: neither a nor b is long.MinValue (callers Gcd/Lcm guard this).
     private static long GcdLong(long a, long b)
     {
-        a = a == long.MinValue ? long.MaxValue : Math.Abs(a); // avoid Abs(long.MinValue) overflow
-        b = b == long.MinValue ? long.MaxValue : Math.Abs(b);
+        a = Math.Abs(a);
+        b = Math.Abs(b);
         while (b != 0)
         {
             (a, b) = (b, a % b);

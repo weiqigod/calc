@@ -277,6 +277,20 @@ public class BuiltinFunctionsTests
         Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
     }
 
+    [Theory]
+    [InlineData("gcd -9223372036854775808 2")]   // long.MinValue as first operand
+    [InlineData("gcd 2 -9223372036854775808")]   // long.MinValue as second operand
+    [InlineData("lcm -9223372036854775808 2")]   // long.MinValue in lcm
+    public void Run_GcdLcm_LongMinValue_RaisesOverflow(string src)
+    {
+        // abs(long.MinValue) = 2^63 is not representable as a long (max is 2^63-1).
+        // The previous GcdLong implementation silently substituted long.MaxValue (2^63-1),
+        // which is mathematically wrong (odd, not even), producing incorrect GCD results.
+        // Correct behaviour: raise ErrorKind.Overflow.
+        var result = Interpreter.TryRun(src);
+        Assert.Equal(ErrorKind.Overflow, result.Error!.Kind);
+    }
+
     // Arity: each fixed-arity builtin rejects the wrong count.
     [Theory]
     [InlineData("hypot 3")]        // binary, 1 arg
