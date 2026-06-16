@@ -367,6 +367,17 @@ per the float-display contract (P2-004).
 1 min => s       #=> 60.0 s
 ```
 
+## withUnit — attach a unit to a dimensionless value (spec §6) — P2-011
+
+`withUnit <unit> <value>` stamps a unit onto a dimensionless number without
+converting the magnitude. Compound units normalize to their named derived unit.
+
+```calc
+withUnit K 20.1        #=> 20.1 K
+withUnit kg*m/s^2 5    #=> 5 N
+withUnit m 5           #=> 5 m
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
