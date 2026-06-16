@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **REPL commands `:quit`, `:help`, `:vars`, `:clear`, `:undo` (P1-024).**
+  REPL meta-commands are now dispatched before evaluation. `:quit` exits the loop
+  cleanly (exit code 0). `:help` lists available commands and the current feature
+  surface. `:vars` lists user-defined bindings in `name = summary` format (functions
+  show `function (N param[s])`, `ans` is excluded). `:clear` removes all bindings
+  and `ans` (the operation is undoable). `:undo` reverts the last state-changing
+  submission or `:clear`, restoring the prior environment via immutable reference
+  snapshots at zero copy cost. Unknown `:command` lines print an error and the REPL
+  continues. All seven task behaviors are covered at unit, loop, and real-binary
+  integration level.
 - **REPL multiline continuation for incomplete input (P1-023).** Lines ending
   with an unclosed `(`, a `let f x =` header, `if … then` without `else`, a
   trailing operator, or an explicit `\` switch the prompt to `....>` and
