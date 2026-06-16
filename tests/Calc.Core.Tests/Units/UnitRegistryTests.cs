@@ -139,4 +139,40 @@ public class UnitRegistryTests
         var names = new UnitRegistry().Names.ToHashSet();
         Assert.Contains("ft", names);
     }
+
+    // P2-005: cm and inch seeded for mixed-unit comparison + conversion observables.
+
+    [Theory]
+    [InlineData("cm", 0.01)]
+    [InlineData("inch", 0.0254)]
+    public void Resolve_SeededLengthUnit_HasExpectedScale(string name, decimal scale)
+    {
+        var dim = new UnitRegistry().Resolve(name);
+        Assert.NotNull(dim);
+        Assert.Equal(1, dim!.Value.Length);
+        Assert.Equal(scale, dim!.Value.Scale);
+        Assert.Equal(name, dim!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void AreDimensionsCompatible_CmAndMeter_True()
+    {
+        var reg = new UnitRegistry();
+        Assert.True(reg.AreDimensionsCompatible(reg.Resolve("cm")!.Value, reg.Resolve("m")!.Value));
+    }
+
+    [Fact]
+    public void ConversionFactor_CmToMeter_IsHundredth()
+    {
+        var reg = new UnitRegistry();
+        Assert.Equal(0.01m, reg.ConversionFactor(reg.Resolve("cm")!.Value, reg.Resolve("m")!.Value));
+    }
+
+    [Fact]
+    public void Names_ContainsCmAndInch()
+    {
+        var names = new UnitRegistry().Names.ToHashSet();
+        Assert.Contains("cm", names);
+        Assert.Contains("inch", names);
+    }
 }
