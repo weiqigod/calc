@@ -1276,6 +1276,52 @@ public class CliTests
         Assert.Contains("m*s", result.Stdout);
     }
 
+    // P2-003: variables-with-units and application-vs-unit precedence integration tests
+
+    [Fact]
+    public void Cli_UnitVariablesAndBmi_ComputesKgPerM2()
+    {
+        var result = RunCliWithStdin(
+            "let height = 1.8 m\nlet weight = 70 kg\nweight / height^2\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("21.6049382716 kg/m^2", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_FunctionAppThenUnit_BindsTighterThanUnit()
+    {
+        var result = RunCliWithStdin("let f x = x * 2\nf 5 m\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("10 m", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_FunctionAppParenUnit_PassesUnitArgument()
+    {
+        var result = RunCliWithStdin("let f x = x * 2\nf (5 m)\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("10 m", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_DimensionMismatchSum_WritesUnitMismatchExit3()
+    {
+        // height + weight  →  Error[unit-mismatch] (behaviour 6)
+        var result = RunCliWithStdin("let height = 1.8 m\nlet weight = 70 kg\nheight + weight\n");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_VariableRecallCarriesUnit()
+    {
+        var result = RunCliWithStdin("let height = 1.8 m\nheight\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("1.8 m", result.Stdout.Trim());
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {
