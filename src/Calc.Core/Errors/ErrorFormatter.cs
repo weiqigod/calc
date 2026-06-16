@@ -25,10 +25,24 @@ public static class ErrorFormatter
             : $"at line {span.Line}, col {span.Column}";
         var message = $"Error[{KindToken(error.Kind)}] {location}: {error.Message}";
 
-        // A hint, when present, renders on an indented second line (spec section 13).
-        return error.Hint is { } hint
-            ? $"{message}{Environment.NewLine}  hint: {hint}"
-            : message;
+        var builder = new StringBuilder(message);
+
+        // When the error surfaced inside a user function body, the call frame renders
+        // on its own indented line between the message and the hint (spec §13):
+        //   in function 'f', called at line 4
+        if (error.CallSite is { } frame)
+        {
+            builder.Append(Environment.NewLine)
+                   .Append($"  in function '{frame.FunctionName}', called at line {frame.CallLine}");
+        }
+
+        // A hint, when present, renders on the final indented line (spec §13).
+        if (error.Hint is { } hint)
+        {
+            builder.Append(Environment.NewLine).Append($"  hint: {hint}");
+        }
+
+        return builder.ToString();
     }
 
     /// <summary>
