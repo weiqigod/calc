@@ -5,6 +5,7 @@ using Calc.Core.Errors;
 using Calc.Core.Functions;
 using Calc.Core.Parsing;
 using Calc.Core.Types;
+using Calc.Core.Units;
 
 namespace Calc.Core.Evaluation;
 
@@ -22,6 +23,12 @@ public sealed class Evaluator
     // evaluations share the same collector so nested shadows are captured too.
     private readonly ImmutableArray<CalcWarning>.Builder _warnings =
         ImmutableArray.CreateBuilder<CalcWarning>();
+
+    // Default-seeded unit registry. The parser uses the same default, so unknown units
+    // are rejected at parse time; this instance is used only for dimension assembly
+    // (BuildUnitDimension), which resolves each factor a second time — guaranteed to
+    // succeed because the parser already validated all names.
+    private readonly UnitRegistry _units = new();
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
@@ -145,6 +152,7 @@ public sealed class Evaluator
         UnaryOp u => EvaluateUnary(u, env),
         BinaryOp b => EvaluateBinary(b, env),
         IfExpr ife => EvaluateIf(ife, env),
+        UnitAttachment ua => EvaluateUnitAttachment(ua, env),
         // A LetBinding reaching Evaluate directly is a programmer bug: bindings flow
         // through EvaluateStatement, never the expression path.
         LetBinding => throw new InvalidOperationException(
@@ -159,6 +167,45 @@ public sealed class Evaluator
             "Program node must be evaluated via EvaluateProgram, not Evaluate"),
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
     };
+
+    // Attach the resolved compound dimension to the inner value. The dimension's
+    // DisplayName comes from the parsed UnitExpr so output echoes the source spelling.
+    private CalcValue EvaluateUnitAttachment(UnitAttachment node, Environment env)
+    {
+        var value = Evaluate(node.Value, env);
+        var dimension = BuildUnitDimension(node.Unit);   // never null: parser already resolved every atom
+        return value with { Unit = dimension };
+    }
+
+    // Fold the factor list into one dimension vector. Each atom resolves through the
+    // registry (guaranteed to succeed — the parser rejected unknown units), then is
+    // raised to its absolute exponent power and combined with the sign of the factor.
+    // DisplayName is taken verbatim from the UnitExpr so output echoes the source.
+    private UnitDimension BuildUnitDimension(UnitExpr unitExpr)
+    {
+        UnitDimension? acc = null;
+        foreach (var factor in unitExpr.Factors)
+        {
+            // Resolve is guaranteed to succeed: the parser rejected unknown units already.
+            var base_ = _units.Resolve(factor.Name)!.Value;
+            var raised = base_.Pow(Math.Abs(factor.Exponent));
+            var sign = factor.Exponent < 0 ? -1 : 1;
+
+            if (acc is null)
+            {
+                // First factor: if denominator, start from dimensionless (1,0,0...,Scale:1) and divide.
+                acc = sign > 0
+                    ? raised
+                    : new UnitDimension(0, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, null).Combine(raised, -1);
+            }
+            else
+            {
+                acc = acc.Value.Combine(raised, sign);
+            }
+        }
+
+        return acc!.Value with { DisplayName = unitExpr.DisplayName };
+    }
 
     // Resolve a bare name: a user binding wins, then a built-in constant, else
     // undefined. A bare FunctionValue reference is a zero-argument application and
