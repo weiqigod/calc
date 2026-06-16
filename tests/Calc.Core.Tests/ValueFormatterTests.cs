@@ -153,4 +153,14 @@ public class ValueFormatterTests
     [Fact]
     public void Format_NaNValue_PrintsNaN() =>
         Assert.Equal("NaN", ValueFormatter.Format(new NaNValue()));
+
+    // P1-017: string formatting
+    [Theory]
+    [InlineData("hello", "hello")]
+    [InlineData("Grade: A", "Grade: A")]
+    [InlineData("", "")]
+    public void Format_StringValue_PrintsContentUnquoted(string content, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(new StringValue(content)));
+    }
 }
