@@ -257,7 +257,13 @@ public sealed class Lexer
             result.Add(new Token(TokenKind.Dedent, string.Empty, span, null));
         }
 
-        if (targetDepth != indentStack.Peek() && indentStack.Peek() > 0)
+        // Any remaining mismatch (targetDepth not on the stack) is a dedent to a
+        // level that was never pushed — raise an error unconditionally.
+        // The previous guard `&& indentStack.Peek() > 0` incorrectly suppressed
+        // the error when the stack had been reduced to [0]: Peek()==0 fails the >0
+        // check, causing the orphaned line to be re-processed as an INDENT instead
+        // of receiving the precise "inconsistent indentation" error it deserves.
+        if (targetDepth != indentStack.Peek())
         {
             throw new CalcError(
                 ErrorKind.Parse,

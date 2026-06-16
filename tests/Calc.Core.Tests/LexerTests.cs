@@ -359,4 +359,17 @@ public class LexerTests
         Assert.DoesNotContain(TokenKind.Indent, kinds);
         Assert.DoesNotContain(TokenKind.Dedent, kinds);
     }
+
+    [Fact]
+    public void Tokenize_MismatchedDedentLevel_ThrowsCalcErrorParse()
+    {
+        // Finding 3: dedenting to a level that was never pushed (e.g. 2 spaces when
+        // the only pushed depth was 4) must raise ErrorKind.Parse with a precise
+        // "inconsistent indentation" message rather than suppressing the error and
+        // producing a spurious INDENT token.
+        var error = Assert.Throws<CalcError>(
+            () => new Lexer("let f x =\n    y\n  z\nf 5").Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Contains("inconsistent indentation", error.Message);
+    }
 }

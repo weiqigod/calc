@@ -432,6 +432,30 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    [Fact]
+    public void Cli_BlankLineInsideIndentedBlock_BlockContinuesExit0()
+    {
+        // Behavior 3 (end-to-end): blank line inside an indented block must NOT
+        // terminate the block — the function body continues and returns the right value.
+        var script = "let f x =\n    let y = x * 2\n\n    y + 1\nf 5";
+        var result = RunCli("-e", script);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("11", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_CommentOnlyLineBeforeIndentedBlock_BlockParsedExit0()
+    {
+        // Behavior 4 (end-to-end): a comment-only line at deeper indentation must NOT
+        // prevent the block from being recognised — the block continues correctly.
+        var script = "let f x =\n    # note\n    x + 1\nf 5";
+        var result = RunCli("-e", script);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("6", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
     // --- P1-022: --repl integration tests ---
 
     [Fact]
