@@ -155,7 +155,7 @@ capabilities:
         verified_by: ai
         branch: feature/P1-019-indent-dedent-lexer
       - id: P1-020
-        status: planned
+        status: in_progress
         planned_date: 2026-06-16
         branch: feature/P1-020-multiline-function-bodies
 
