@@ -269,4 +269,39 @@ public class UnitRegistryTests
         var dim = new UnitDimension(-2, 1, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "kg/m^2");
         Assert.Null(new UnitRegistry().NormalizeDisplayName(dim));
     }
+
+    // P2-010: IsBuiltin and IsUserDefined collision query helpers
+    [Theory]
+    [InlineData("m")]
+    [InlineData("km")]
+    [InlineData("s")]
+    [InlineData("kg")]
+    public void IsBuiltin_KnownUnit_ReturnsTrue(string name) =>
+        Assert.True(new UnitRegistry().IsBuiltin(name));
+
+    [Fact]
+    public void IsBuiltin_UnknownName_ReturnsFalse() =>
+        Assert.False(new UnitRegistry().IsBuiltin("zorp"));
+
+    [Fact]
+    public void IsBuiltin_UserDefinedName_ReturnsFalse()
+    {
+        var r = new UnitRegistry();
+        var dim = new UnitDimension(0, 0, 1, 0, 0, 0, 0, 0, 0, 60m, 0m, "min2");
+        r.RegisterUnit("min2", dim);
+        Assert.False(r.IsBuiltin("min2"));
+    }
+
+    [Fact]
+    public void IsUserDefined_AfterRegistration_ReturnsTrue()
+    {
+        var r = new UnitRegistry();
+        var dim = new UnitDimension(0, 0, 1, 0, 0, 0, 0, 0, 0, 60m, 0m, "min2");
+        r.RegisterUnit("min2", dim);
+        Assert.True(r.IsUserDefined("min2"));
+    }
+
+    [Fact]
+    public void IsUserDefined_UnregisteredName_ReturnsFalse() =>
+        Assert.False(new UnitRegistry().IsUserDefined("min2"));
 }
