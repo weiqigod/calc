@@ -235,7 +235,7 @@ capabilities:
         verified_by: ai
         branch: feature/P1-024-repl-commands
       - id: P1-025
-        status: in_progress
+        status: review
         planned_date: 2026-06-16
         branch: feature/P1-025-repl-type-info-commands
       - id: P1-026
