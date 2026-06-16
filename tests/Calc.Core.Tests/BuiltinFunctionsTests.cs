@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
@@ -10,6 +11,10 @@ namespace Calc.Core.Tests;
 
 public class BuiltinFunctionsTests
 {
+    // Helper: wrap a single value into the new list-based Apply signature.
+    private static CalcValue Apply1(string name, CalcValue arg) =>
+        BuiltinFunctions.Apply(name, ImmutableArray.Create(arg), Span());
+
     [Theory]
     [InlineData("sqrt", 49L, "7")]
     [InlineData("cbrt", 27L, "3")]
@@ -20,7 +25,7 @@ public class BuiltinFunctionsTests
     [InlineData("ceil", 4L, "4")]
     public void Apply_UnaryBuiltin_OnInteger_ReturnsExpected(string name, long input, string expected)
     {
-        var result = BuiltinFunctions.Apply(name, new IntegerValue(input), Span());
+        var result = Apply1(name, new IntegerValue(input));
         Assert.Equal(expected, ValueFormatter.Format(result));
     }
 
@@ -33,7 +38,7 @@ public class BuiltinFunctionsTests
     public void Apply_RoundingBuiltin_OnScalar_ReturnsExpected(string name, string input, string expected)
     {
         var arg = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: true);
-        var result = BuiltinFunctions.Apply(name, arg, Span());
+        var result = Apply1(name, arg);
         Assert.Equal(expected, ValueFormatter.Format(result));
     }
 
@@ -41,14 +46,14 @@ public class BuiltinFunctionsTests
     public void Apply_SqrtNegative_ThrowsDomain()
     {
         var error = Assert.Throws<CalcError>(
-            () => BuiltinFunctions.Apply("sqrt", new IntegerValue(-1), Span()));
+            () => Apply1("sqrt", new IntegerValue(-1)));
         Assert.Equal(ErrorKind.Domain, error.Kind);
     }
 
     [Fact]
     public void Apply_SqrtNonPerfectSquare_ReturnsFloatScalar()
     {
-        var result = BuiltinFunctions.Apply("sqrt", new IntegerValue(2), Span());
+        var result = Apply1("sqrt", new IntegerValue(2));
         var scalar = Assert.IsType<ScalarValue>(result);
         Assert.True(scalar.IsFloat);
         Assert.Equal("1.41421356237", ValueFormatter.Format(scalar));
@@ -59,7 +64,7 @@ public class BuiltinFunctionsTests
     {
         // cbrt(2) ≈ 1.25992104989 — not an integer, so FromRoot must return
         // a float ScalarValue, not an IntegerValue.
-        var result = BuiltinFunctions.Apply("cbrt", new IntegerValue(2), Span());
+        var result = Apply1("cbrt", new IntegerValue(2));
         var scalar = Assert.IsType<ScalarValue>(result);
         Assert.True(scalar.IsFloat);
         Assert.Equal("1.25992104989", ValueFormatter.Format(scalar));
@@ -69,13 +74,15 @@ public class BuiltinFunctionsTests
     public void Apply_UnknownFunction_ThrowsInvalidOperation()
     {
         Assert.Throws<InvalidOperationException>(
-            () => BuiltinFunctions.Apply("frobnicate", new IntegerValue(1), Span()));
+            () => BuiltinFunctions.Apply("frobnicate", ImmutableArray.Create<CalcValue>(new IntegerValue(1)), Span()));
     }
 
     [Fact]
     public void IsBuiltin_KnownNames_ReturnsTrue()
     {
-        foreach (var name in new[] { "sqrt", "cbrt", "abs", "sign", "floor", "ceil" })
+        foreach (var name in new[] { "sqrt", "cbrt", "abs", "sign", "floor", "ceil",
+                                      "sin", "cos", "tan", "asin", "acos", "atan",
+                                      "exp", "ln", "log", "log10", "round" })
         {
             Assert.True(BuiltinFunctions.IsBuiltin(name), $"Expected '{name}' to be a builtin");
         }
@@ -112,7 +119,7 @@ public class BuiltinFunctionsTests
         // positive two's-complement counterpart. Must be a CalcError(Overflow),
         // not an unhandled OverflowException.
         var error = Assert.Throws<CalcError>(
-            () => BuiltinFunctions.Apply("abs", new IntegerValue(long.MinValue), Span()));
+            () => Apply1("abs", new IntegerValue(long.MinValue)));
         Assert.Equal(ErrorKind.Overflow, error.Kind);
     }
 
@@ -126,9 +133,75 @@ public class BuiltinFunctionsTests
         // proper CalcError rather than a bare runtime crash.
         var hugeValue = new ScalarValue(decimal.MaxValue, IsFloat: true);
         var error = Assert.Throws<CalcError>(
-            () => BuiltinFunctions.Apply(name, hugeValue, Span()));
+            () => Apply1(name, hugeValue));
         Assert.Equal(ErrorKind.Overflow, error.Kind);
     }
+
+    // Step 1: arity-error tests for the new variadic dispatch.
+
+    [Fact]
+    public void Apply_UnaryBuiltin_WithTwoArgs_ThrowsArity()
+    {
+        var error = Assert.Throws<CalcError>(() =>
+            BuiltinFunctions.Apply("sqrt",
+                ImmutableArray.Create<CalcValue>(new IntegerValue(1), new IntegerValue(2)), Span()));
+        Assert.Equal(ErrorKind.Arity, error.Kind);
+    }
+
+    [Fact]
+    public void Apply_UnaryBuiltin_WithZeroArgs_ThrowsArity()
+    {
+        var error = Assert.Throws<CalcError>(() =>
+            BuiltinFunctions.Apply("abs", ImmutableArray<CalcValue>.Empty, Span()));
+        Assert.Equal(ErrorKind.Arity, error.Kind);
+    }
+
+    // Step 3: trig, log, exp, round tests via Interpreter.Run.
+
+    [Theory]
+    [InlineData("sin (pi / 6)", "0.5")]
+    [InlineData("cos (pi / 3)", "0.5")]
+    [InlineData("tan (pi / 4)", "1.0")]   // spec §8: 1.0 (float), not 1 — see plan decision #3
+    [InlineData("asin 0.5", "0.523598775598")]
+    [InlineData("acos 0.5", "1.0471975512")]
+    [InlineData("atan 1", "0.785398163397")]
+    [InlineData("exp 1", "2.71828182846")]
+    [InlineData("ln (exp 3)", "3")]
+    [InlineData("log 1000", "3")]
+    [InlineData("log10 100", "2")]
+    [InlineData("round 3.14159", "3")]
+    [InlineData("round 3.14159 2", "3.14")]
+    [InlineData("round 2.5", "2")]        // round-half-even
+    [InlineData("round 3.5", "4")]        // round-half-even
+    public void Run_TrigLogRound_ProducesExpected(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
+
+    [Theory]
+    [InlineData("log -1")]
+    [InlineData("log 0")]
+    [InlineData("ln 0")]
+    [InlineData("ln -2")]
+    [InlineData("asin 2")]
+    [InlineData("acos -3")]
+    public void Run_DomainViolation_RaisesDomain(string src)
+    {
+        var result = Interpreter.TryRun(src);
+        Assert.Equal(ErrorKind.Domain, result.Error!.Kind);
+    }
+
+    [Fact]
+    public void Run_RoundWithThreeArgs_ThrowsArity()
+    {
+        var result = Interpreter.TryRun("round 1 2 3");
+        Assert.Equal(ErrorKind.Arity, result.Error!.Kind);
+    }
+
+    [Theory]
+    [InlineData("round 3.14159 2", "3.14")]   // 2-arg form reaches the registry
+    [InlineData("round 3.14159", "3")]         // 1-arg form still works
+    [InlineData("log 1000", "3")]
+    public void Evaluate_VariadicAndNewBuiltins_ReturnExpected(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
 
     private static SourceSpan Span() => new(1, 1, 1);
 }
@@ -139,13 +212,17 @@ public class BuiltinFunctionsTests
 /// </summary>
 public class BuiltinFunctionPropertyTests
 {
+    // Helper: wrap a single value into the new list-based Apply signature.
+    private static CalcValue Apply1(string name, CalcValue arg) =>
+        BuiltinFunctions.Apply(name, ImmutableArray.Create(arg), default);
+
     // abs(abs(x)) = abs(x)  — idempotent
     [Property]
     public bool Abs_IsIdempotent(int x)
     {
         var input = new IntegerValue(x);
-        var once = BuiltinFunctions.Apply("abs", input, default);
-        var twice = BuiltinFunctions.Apply("abs", once, default);
+        var once = Apply1("abs", input);
+        var twice = Apply1("abs", once);
         return once == twice;
     }
 
@@ -156,8 +233,8 @@ public class BuiltinFunctionPropertyTests
         // Skip long.MinValue: -long.MinValue overflows.
         if (x == int.MinValue) return true;
 
-        var positive = BuiltinFunctions.Apply("abs", new IntegerValue(x), default);
-        var negated = BuiltinFunctions.Apply("abs", new IntegerValue(-x), default);
+        var positive = Apply1("abs", new IntegerValue(x));
+        var negated = Apply1("abs", new IntegerValue(-x));
         return positive == negated;
     }
 
@@ -168,12 +245,12 @@ public class BuiltinFunctionPropertyTests
         if (x == 0) return true; // 0 is a separate identity: sign(0)=0, abs(0)=0
 
         var input = new IntegerValue(x);
-        var sign = (IntegerValue)BuiltinFunctions.Apply("sign", input, default);
-        var abs = (IntegerValue)BuiltinFunctions.Apply("abs", input, default);
+        var sign = (IntegerValue)Apply1("sign", input);
+        var abs = (IntegerValue)Apply1("abs", input);
         return sign.Value * abs.Value == (long)x;
     }
 
-    // floor(x) ≤ x &lt; floor(x)+1  for a representative decimal range
+    // floor(x) ≤ x < floor(x)+1  for a representative decimal range
     [Property]
     public bool Floor_IsBetween_X_And_XPlus1(int whole, byte frac)
     {
@@ -181,7 +258,57 @@ public class BuiltinFunctionPropertyTests
         var fracPart = frac / 100m;
         var x = whole + fracPart;
         var arg = new ScalarValue(x, IsFloat: true);
-        var f = (IntegerValue)BuiltinFunctions.Apply("floor", arg, default);
+        var f = (IntegerValue)Apply1("floor", arg);
         return f.Value <= x && x < f.Value + 1;
+    }
+
+    // sin(x)^2 + cos(x)^2 ≈ 1  (Pythagorean identity, within precision 12 tolerance)
+    [Property]
+    public bool Sin_Cos_PythagoreanIdentity(int xSmall)
+    {
+        // Bound x to a safe radian range to avoid catastrophic cancellation.
+        var x = (xSmall % 1000) / 100m; // range roughly -9.99 to 9.99
+        var sinResult = Interpreter.Run($"sin {x.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        var cosResult = Interpreter.Run($"cos {x.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+        var sinVal = decimal.Parse(sinResult, System.Globalization.CultureInfo.InvariantCulture);
+        var cosVal = decimal.Parse(cosResult, System.Globalization.CultureInfo.InvariantCulture);
+        // Allow a tolerance of 1e-10 for double round-trip noise.
+        var sum = sinVal * sinVal + cosVal * cosVal;
+        return Math.Abs(sum - 1m) < 0.0000000001m;
+    }
+
+    // ln(exp(x)) ≈ x for x in a safe range
+    [Property]
+    public bool Ln_Exp_RoundTrip(int xSmall)
+    {
+        var x = (xSmall % 20) / 10m; // range -1.9 to 1.9
+        var result = Interpreter.Run($"ln (exp {x.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
+        var resultVal = decimal.Parse(result, System.Globalization.CultureInfo.InvariantCulture);
+        return Math.Abs(resultVal - x) < 0.000001m;
+    }
+
+    // log10(10^n) == n for small non-negative integer n
+    [Property]
+    public bool Log10_IntegerPower_RoundTrip(byte n)
+    {
+        if (n > 12) return true; // avoid very large values
+        var power = (long)Math.Pow(10, n);
+        var result = Interpreter.Run($"log {power}");
+        // For integer results, the formatter produces a bare integer string.
+        return result == n.ToString();
+    }
+
+    // round(x, 0) equals round(x) (1-arg ≡ 2-arg with n=0) up to value
+    [Property]
+    public bool Round_ZeroPlaces_EqualsSingleArg(int x, byte frac)
+    {
+        var fracPart = frac / 100m;
+        var val = x + fracPart;
+        var s = val.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var oneArg = Interpreter.Run($"round {s}");
+        var twoArg = Interpreter.Run($"round {s} 0");
+        // Both should be integers; compare numerically.
+        return decimal.Parse(oneArg, System.Globalization.CultureInfo.InvariantCulture)
+            == decimal.Parse(twoArg, System.Globalization.CultureInfo.InvariantCulture);
     }
 }
