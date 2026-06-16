@@ -326,7 +326,9 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-006
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P2-006-unit-catalog-data-file
 
   temperature:
     description: "toK/toCelsius/toFahrenheit, deltaC/deltaF, temperature arithmetic rules"
