@@ -489,17 +489,18 @@ public sealed class Evaluator
         // Two integers stay integer-typed unless the result overflows long.
         if (left is IntegerValue li && right is IntegerValue ri)
         {
-            return IntegerArithmetic(li.Value, ri.Value, node.Op);
+            return IntegerArithmetic(li.Value, ri.Value, node.Op, node.OperatorSpan);
         }
 
         // Any scalar operand promotes both to decimal. Booleans raise a type error here.
-        return new ScalarValue(DecimalArithmetic(
+        return new ScalarValue(DecimalArithmeticChecked(
             ToDecimalOperand(left, node.OperatorSpan),
             ToDecimalOperand(right, node.OperatorSpan),
-            node.Op));
+            node.Op,
+            node.OperatorSpan));
     }
 
-    private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op)
+    private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op, SourceSpan operatorSpan)
     {
         try
         {
@@ -514,7 +515,32 @@ public sealed class Evaluator
         }
         catch (OverflowException)
         {
-            return new ScalarValue(DecimalArithmetic(left, right, op));
+            // Integer overflowed long range: promote to decimal scalar. The decimal
+            // sum/product of two longs is well within decimal range (≤ ≈8.5e37 for
+            // long.MinValue * long.MinValue, which is still < decimal.MaxValue ≈7.9e28...
+            // Wait: actually long.MinValue^2 ≈ 8.5e37 > 7.9e28. Route through
+            // DecimalArithmeticChecked so an overflow there is also a user error.
+            return new ScalarValue(DecimalArithmeticChecked(left, right, op, operatorSpan));
+        }
+    }
+
+    // Decimal +, -, * with overflow detected and modelled as a user-facing error.
+    // Exceeding decimal's range (≈ 7.9e28) is calc's float-overflow point — there
+    // is no IEEE Inf in the decimal engine (spec §1494, §1529).
+    private static decimal DecimalArithmeticChecked(
+        decimal left, decimal right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        try
+        {
+            return DecimalArithmetic(left, right, op);
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                operatorSpan,
+                "result exceeds representable range",
+                hint: "the decimal engine caps magnitudes near 7.9e28");
         }
     }
 
