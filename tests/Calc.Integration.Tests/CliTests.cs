@@ -1050,6 +1050,34 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P1-015: NaN propagation and comparison semantics (real binary)
+
+    [Theory]
+    [InlineData("NaN + 5", "NaN")]
+    [InlineData("NaN * 0", "NaN")]
+    [InlineData("5 - NaN", "NaN")]
+    [InlineData("NaN == NaN", "false")]
+    [InlineData("NaN != NaN", "true")]
+    [InlineData("NaN < 5", "false")]
+    [InlineData("NaN > 5", "false")]
+    [InlineData("let missing = NaN; missing + 5", "NaN")]
+    public void Cli_NaNSemantics_PrintsResultExit0(string expression, string expected)
+    {
+        var result = RunCli("-e", expression);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_LetNaN_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "let NaN = 5");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[reserved-word]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {

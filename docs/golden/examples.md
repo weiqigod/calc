@@ -219,6 +219,20 @@ nCr 3 5       #=> 0
 nPr 3 5       #=> 0
 ```
 
+## NaN semantics (spec §"Special Values") — P1-015
+
+```calc
+NaN                              #=> NaN
+NaN + 5                          #=> NaN
+NaN * 0                          #=> NaN
+5 - NaN                          #=> NaN
+NaN == NaN                       #=> false
+NaN != NaN                       #=> true
+NaN < 5                          #=> false
+NaN > 5                          #=> false
+let missing = NaN; missing + 5   #=> NaN
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
