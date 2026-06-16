@@ -1,0 +1,221 @@
+using System.Text;
+using Calc.Core.Errors;
+using Calc.Core.Evaluation;
+using Calc.IO;
+
+namespace Calc.Repl;
+
+/// <summary>
+/// Stateful handler for the REPL's script-related commands:
+/// <c>:load</c>, <c>:reload</c>, <c>:watch</c>, <c>:unwatch</c>, and <c>:reset</c>.
+/// Holds the <see cref="ScriptLoader"/>, the currently active <see cref="IFileWatcher"/>,
+/// the last-loaded path, and an output writer for watch re-run output. The REPL engine
+/// owns one <see cref="ScriptCommands"/> per session and delegates the five commands to it.
+/// </summary>
+public sealed class ScriptCommands
+{
+    private readonly ScriptLoader _loader;
+    private readonly IFileWatcher _watcher;
+    private TextWriter? _output;
+    private TextWriter? _error;
+    private string? _lastLoadedPath;
+
+    /// <summary>
+    /// Creates a <see cref="ScriptCommands"/> using the given loader and file watcher.
+    /// Call <see cref="SetOutput"/> before the first command so watch re-runs can print.
+    /// </summary>
+    public ScriptCommands(ScriptLoader loader, IFileWatcher watcher)
+    {
+        _loader = loader;
+        _watcher = watcher;
+    }
+
+    /// <summary>
+    /// Creates a <see cref="ScriptCommands"/> with the real disk loader and the
+    /// production <see cref="FileSystemWatcherAdapter"/>.
+    /// </summary>
+    public ScriptCommands()
+        : this(new ScriptLoader(), new FileSystemWatcherAdapter())
+    {
+    }
+
+    /// <summary>Sets the output and error writers for watch re-run output.</summary>
+    public void SetOutput(TextWriter output, TextWriter error)
+    {
+        _output = output;
+        _error = error;
+    }
+
+    // ───────────────────────────────────────────────
+    // :load PATH
+    // ───────────────────────────────────────────────
+
+    /// <summary>
+    /// Executes <c>:load PATH</c>: loads the <c>.calc</c> file at <paramref name="path"/>
+    /// into <paramref name="session"/> and returns the formatted outcome.
+    /// </summary>
+    public CommandOutcome Load(string path, Session session)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return CommandOutcome.Fail("Error[runtime] :load requires a file path");
+        }
+
+        try
+        {
+            var result = _loader.Load(path, session);
+            _lastLoadedPath = path;
+            return FormatLoadResult(result, path);
+        }
+        catch (CalcError err)
+        {
+            return CommandOutcome.Fail(ErrorFormatter.Format(err));
+        }
+    }
+
+    // ───────────────────────────────────────────────
+    // :reload
+    // ───────────────────────────────────────────────
+
+    /// <summary>
+    /// Executes <c>:reload</c>: clears the session and re-runs the last loaded file.
+    /// </summary>
+    public CommandOutcome Reload(Session session)
+    {
+        if (_lastLoadedPath is null)
+        {
+            return CommandOutcome.Fail("Error[runtime] nothing to reload; use :load FILE first");
+        }
+
+        return ReloadCore(session);
+    }
+
+    // ───────────────────────────────────────────────
+    // :watch PATH
+    // ───────────────────────────────────────────────
+
+    /// <summary>
+    /// Executes <c>:watch PATH</c>: loads the file immediately and sets up a watcher
+    /// that re-runs the file on every save.
+    /// </summary>
+    public CommandOutcome Watch(string path, Session session)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return CommandOutcome.Fail("Error[runtime] :watch requires a file path");
+        }
+
+        // Load once immediately (same as :load)
+        var loadOutcome = Load(path, session);
+        if (loadOutcome.Error.Length > 0)
+        {
+            return loadOutcome; // propagate file-not-found / unsupported errors
+        }
+
+        // Set up the file watcher; re-run clears and reloads every time.
+        _watcher.Watch(path, () => ReloadForWatch(session));
+
+        var msg = new StringBuilder(loadOutcome.Output);
+        if (msg.Length > 0) msg.Append('\n');
+        msg.Append($"watching {path} (type :unwatch to stop)");
+        return CommandOutcome.Ok(msg.ToString());
+    }
+
+    // ───────────────────────────────────────────────
+    // :unwatch
+    // ───────────────────────────────────────────────
+
+    /// <summary>Executes <c>:unwatch</c>: stops the active file watcher.</summary>
+    public CommandOutcome Unwatch()
+    {
+        var watching = _watcher.WatchedPath;
+        _watcher.Stop();
+        return watching is not null
+            ? CommandOutcome.Ok($"stopped watching {watching}")
+            : CommandOutcome.Ok("(not currently watching any file)");
+    }
+
+    // ───────────────────────────────────────────────
+    // :reset
+    // ───────────────────────────────────────────────
+
+    /// <summary>
+    /// Executes <c>:reset</c>: clears all user bindings and re-runs the last loaded or
+    /// watched file (if any). With no loaded file, just clears.
+    /// </summary>
+    public CommandOutcome Reset(Session session)
+    {
+        session.Clear();
+
+        if (_lastLoadedPath is null)
+        {
+            return CommandOutcome.Ok("reset (no file loaded)");
+        }
+
+        try
+        {
+            var result = _loader.Load(_lastLoadedPath, session);
+            var msg = new StringBuilder("reset\n");
+            msg.Append(FormatLoadResult(result, _lastLoadedPath).Output);
+            return CommandOutcome.Ok(msg.ToString());
+        }
+        catch (CalcError err)
+        {
+            return new CommandOutcome("reset", ErrorFormatter.Format(err), false);
+        }
+    }
+
+    // ───────────────────────────────────────────────
+    // Internals
+    // ───────────────────────────────────────────────
+
+    // Reload helper: clear session then re-run the last loaded file.
+    private CommandOutcome ReloadCore(Session session)
+    {
+        session.Clear();
+        try
+        {
+            var result = _loader.Load(_lastLoadedPath!, session);
+            return FormatLoadResult(result, _lastLoadedPath!);
+        }
+        catch (CalcError err)
+        {
+            return CommandOutcome.Fail(ErrorFormatter.Format(err));
+        }
+    }
+
+    // Called by the watcher callback on file change (runs on a background thread).
+    private void ReloadForWatch(Session session)
+    {
+        session.Clear();
+        try
+        {
+            var result = _loader.Load(_lastLoadedPath!, session);
+            var line = FormatLoadResult(result, _lastLoadedPath!);
+            if (line.Output.Length > 0) _output?.WriteLine(line.Output);
+            if (line.Error.Length > 0) _error?.WriteLine(line.Error);
+        }
+        catch (CalcError err)
+        {
+            _error?.WriteLine(ErrorFormatter.Format(err));
+        }
+    }
+
+    // Format a LoadResult as a CommandOutcome for the REPL.
+    private static CommandOutcome FormatLoadResult(LoadResult result, string path)
+    {
+        var count = result.Names.Length;
+        var noun = count == 1 ? "binding" : "bindings";
+        var nameList = count > 0 ? $": {string.Join(", ", result.Names)}" : string.Empty;
+
+        if (result.Succeeded)
+        {
+            return CommandOutcome.Ok($"loaded {count} {noun}{nameList}");
+        }
+
+        // Partial load: report what loaded plus the error.
+        var ok = $"loaded {count} {noun}{nameList} (stopped at first error)";
+        var err = result.Error is { } e ? ErrorFormatter.Format(e) : string.Empty;
+        return new CommandOutcome(ok, err, false);
+    }
+}

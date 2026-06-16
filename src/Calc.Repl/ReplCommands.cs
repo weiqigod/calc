@@ -15,13 +15,22 @@ public static class ReplCommands
 
     /// <summary>
     /// Executes a meta-command against <paramref name="session"/>.
+    /// Script-related commands (<c>:load</c>, <c>:reload</c>, <c>:watch</c>,
+    /// <c>:unwatch</c>, <c>:reset</c>) are delegated to <paramref name="scripts"/>.
     /// </summary>
     /// <param name="line">The raw command line (leading/trailing whitespace tolerated).</param>
     /// <param name="session">The session whose state the command may inspect or mutate.</param>
+    /// <param name="scripts">The stateful handler for script-related commands.</param>
     /// <returns>The outcome: text for stdout, text for stderr, and the loop action.</returns>
-    public static CommandOutcome Dispatch(string line, Session session)
+    public static CommandOutcome Dispatch(string line, Session session, ScriptCommands? scripts = null)
     {
-        var name = line.Trim();
+        var trimmed = line.Trim();
+
+        // Split on first whitespace to get the command name and optional argument.
+        var spaceIdx = trimmed.IndexOf(' ');
+        var name = spaceIdx < 0 ? trimmed : trimmed[..spaceIdx];
+        var arg = spaceIdx < 0 ? string.Empty : trimmed[(spaceIdx + 1)..].TrimStart();
+
         return name switch
         {
             ":quit" => CommandOutcome.Quit(),
@@ -29,7 +38,12 @@ public static class ReplCommands
             ":vars" => CommandOutcome.Ok(RenderVars(session)),
             ":clear" => Clear(session),
             ":undo" => Undo(session),
-            _ => CommandOutcome.Fail($"Error[unknown-command] '{name}' is not a REPL command; try :help"),
+            ":load" when scripts is not null => scripts.Load(arg, session),
+            ":reload" when scripts is not null => scripts.Reload(session),
+            ":watch" when scripts is not null => scripts.Watch(arg, session),
+            ":unwatch" when scripts is not null => scripts.Unwatch(),
+            ":reset" when scripts is not null => scripts.Reset(session),
+            _ => CommandOutcome.Fail($"Error[unknown-command] '{trimmed}' is not a REPL command; try :help"),
         };
     }
 
@@ -65,17 +79,25 @@ public static class ReplCommands
         return sb.ToString();
     }
 
-    // The :help listing reflects the current feature surface (the five commands shipped
-    // in this slice). It grows as later slices add commands (:type, :info, :load, …).
+    // The :help listing reflects the current feature surface. It grows as later slices
+    // add commands (:type, :info, …).
     private static string HelpText() =>
         """
         REPL commands:
-          :help    show this help
-          :vars    list bound variables and functions
-          :clear   remove all bindings (and ans)
-          :undo    revert the last binding/clear
-          :quit    exit the REPL
+          :help            show this help
+          :vars            list bound variables and functions
+          :clear           remove all bindings (and ans)
+          :undo            revert the last binding/clear
+          :quit            exit the REPL
+          :load FILE       run a .calc script into the session
+          :reload          re-run the last loaded file (clears prior bindings first)
+          :watch FILE      load FILE and re-run it automatically on each save
+          :unwatch         stop watching the current file
+          :reset           clear all bindings and re-run the loaded/watched file
 
         Enter expressions to evaluate them; `let` bindings and `ans` persist across lines.
+
+        Multiline input: a continuation prompt (....>) appears when the input is incomplete.
+          Press Enter on a blank line to cancel a continuation, or submit an indented body.
         """;
 }

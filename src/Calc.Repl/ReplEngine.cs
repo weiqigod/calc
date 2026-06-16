@@ -42,6 +42,9 @@ public sealed class ReplEngine
     public int Run()
     {
         var session = new Session();
+        var scripts = new ScriptCommands();
+        scripts.SetOutput(_output, _error);
+
         while (true)
         {
             var (raw, forEval) = ReadUnit();
@@ -62,7 +65,7 @@ public sealed class ReplEngine
             // never sent to the evaluator. :quit ends the loop with a clean exit 0.
             if (ReplCommands.IsCommand(raw))
             {
-                var outcome = ReplCommands.Dispatch(raw, session);
+                var outcome = ReplCommands.Dispatch(raw, session, scripts);
                 if (outcome.Output.Length > 0) _output.WriteLine(outcome.Output);
                 if (outcome.Error.Length > 0) _error.WriteLine(outcome.Error);
                 if (outcome.Exit) return 0;
