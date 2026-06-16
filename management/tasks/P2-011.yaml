@@ -1,6 +1,6 @@
 id: P2-011
 title: "withUnit for dimensionless values"
-status: backlog
+status: planned
 priority: 3
 created: 2026-06-16
 phase: "P2: Units and Conversion"
