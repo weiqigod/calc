@@ -302,4 +302,89 @@ public sealed class UnitArithmeticTests
 
         Assert.Null(unit);
     }
+
+    // ─── DimensionCategory coverage (finding #7) ─────────────────────────────
+    // These tests use hand-constructed UnitDimension values to exercise the
+    // IsOnlyMass, IsOnlyCurrent, IsOnlyTemperature, IsOnlyAmount, IsOnlyLuminosity
+    // helpers that have 0% coverage with only m/km/s/h in the seeded registry.
+
+    private static UnitDimension MakeDim(
+        int length = 0, int mass = 0, int time = 0, int current = 0,
+        int temperature = 0, int amount = 0, int luminosity = 0,
+        string name = "X") =>
+        new(Length: length, Mass: mass, Time: time, Current: current,
+            Temperature: temperature, Amount: amount, Luminosity: luminosity,
+            Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: name);
+
+    [Fact]
+    public void DimensionCategory_Mass_MismatchMessageContainsMass()
+    {
+        // kg (Mass=1) vs m (Length=1) → mismatch message should say "mass"
+        var kg = MakeDim(mass: 1, name: "kg");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(kg, Meter, isAdd: true, TestSpan));
+        Assert.Contains("mass", ex.Message);
+    }
+
+    [Fact]
+    public void DimensionCategory_Current_MismatchMessageContainsCurrent()
+    {
+        var amp = MakeDim(current: 1, name: "A");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(amp, Meter, isAdd: true, TestSpan));
+        Assert.Contains("electric current", ex.Message);
+    }
+
+    [Fact]
+    public void DimensionCategory_Temperature_MismatchMessageContainsTemperature()
+    {
+        var kelvin = MakeDim(temperature: 1, name: "K");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(kelvin, Meter, isAdd: true, TestSpan));
+        Assert.Contains("temperature", ex.Message);
+    }
+
+    [Fact]
+    public void DimensionCategory_Amount_MismatchMessageContainsAmount()
+    {
+        var mol = MakeDim(amount: 1, name: "mol");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(mol, Meter, isAdd: true, TestSpan));
+        Assert.Contains("amount", ex.Message);
+    }
+
+    [Fact]
+    public void DimensionCategory_Luminosity_MismatchMessageContainsLuminosity()
+    {
+        var cd = MakeDim(luminosity: 1, name: "cd");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(cd, Meter, isAdd: true, TestSpan));
+        Assert.Contains("luminosity", ex.Message);
+    }
+
+    // ─── FsCheck property tests (finding #8) ─────────────────────────────────
+    // CLAUDE.md requires property tests for "arithmetic identities, unit algebra".
+
+    [FsCheck.Xunit.Property]
+    public bool Additive_SameDimension_AlwaysReturnsFactorOne(byte exp)
+    {
+        // For any length exponent, same-dimension + should return factor 1
+        // Use exp in [1..4] to avoid degenerate dimension
+        var n = (int)(exp % 4) + 1;
+        var dim = MakeDim(length: n, name: "m");
+        var (_, factor) = UnitArithmetic.CombineAdditive(dim, dim, isAdd: true, TestSpan);
+        return factor == 1m;
+    }
+
+    [FsCheck.Xunit.Property]
+    public bool Multiplicative_UnitTimesNull_AlwaysReturnsSameUnit(byte lengthExp)
+    {
+        // unit * dimensionless → unit unchanged, fixup = 1
+        var n = (int)(lengthExp % 5) + 1;
+        var dim = MakeDim(length: n, name: "u");
+        var (resultUnit, fixup) = UnitArithmetic.CombineMultiplicative(dim, null, sign: +1, TestSpan);
+        return resultUnit is not null
+            && resultUnit.Value.Length == n
+            && fixup == 1m;
+    }
 }
