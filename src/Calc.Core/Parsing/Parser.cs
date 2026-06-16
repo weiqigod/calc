@@ -523,21 +523,6 @@ public sealed class Parser
             $"'{lexeme}' is a reserved keyword and cannot be used as an identifier",
             hint: $"'{lexeme}' is a keyword; choose a different name");
 
-    // A number atom may be followed by a postfix unit. We only enter unit parsing when
-    // the very next token is an Identifier (a unit name must lead a UnitExpr). This keeps
-    // `5 + 3` (Plus follows) and bare numbers (`5`, behavior 6) dimensionless, and never
-    // fires for function callees (numbers are not callable). bp 24 is realised positionally.
-    private Expr TryAttachUnit(Expr value)
-    {
-        if (Current.Kind != TokenKind.Identifier)
-        {
-            return value;  // dimensionless
-        }
-
-        var unit = ParseUnitExpr();
-        return new UnitAttachment(value, unit) { Span = SpanOf(value, unit) };
-    }
-
     // UnitExpr ← UnitAtom (('*' | '/') UnitAtom)*   (engineering §6.3)
     // The verbatim unit text is reconstructed from factors for the DisplayName
     // (e.g. "m", "m/s^2", "km/h") since the lexer discards whitespace and

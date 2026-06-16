@@ -9,6 +9,7 @@ public class UnitRegistryTests
     [InlineData("km")]
     [InlineData("s")]
     [InlineData("h")]
+    [InlineData("kg")]
     public void Resolve_KnownUnit_ReturnsDimension(string name) =>
         Assert.NotNull(new UnitRegistry().Resolve(name));
 
@@ -105,6 +106,7 @@ public class UnitRegistryTests
         Assert.Contains("km", names);
         Assert.Contains("s", names);
         Assert.Contains("h", names);
+        Assert.Contains("kg", names);
     }
 
     [Fact]
