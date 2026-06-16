@@ -43,11 +43,22 @@ public class BuiltinFunctionsTests
     }
 
     [Fact]
-    public void Apply_SqrtNegative_ThrowsDomain()
+    public void Apply_SqrtNegative_ReturnsImaginaryUnit()
     {
-        var error = Assert.Throws<CalcError>(
-            () => Apply1("sqrt", new IntegerValue(-1)));
-        Assert.Equal(ErrorKind.Domain, error.Kind);
+        // P1-014: sqrt of a negative value promotes to complex (spec §12: sqrt -1 → 0+1i).
+        var result = Apply1("sqrt", new IntegerValue(-1));
+        var c = Assert.IsType<ComplexValue>(result);
+        Assert.Equal(0m, c.Real);
+        Assert.Equal(1m, c.Imaginary);
+    }
+
+    [Fact]
+    public void Apply_Abs_Complex_ReturnsMagnitude()
+    {
+        // abs (3+4i) → 5 (magnitude sqrt(9+16) = 5)
+        var result = Apply1("abs", new ComplexValue(3m, 4m));
+        var v = Assert.IsType<IntegerValue>(result);
+        Assert.Equal(5L, v.Value);
     }
 
     [Fact]

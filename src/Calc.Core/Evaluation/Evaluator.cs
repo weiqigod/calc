@@ -541,13 +541,34 @@ public sealed class Evaluator
             : new ScalarValue(result);
     }
 
-    // Exact integer-exponent power. Non-negative exponent → repeated multiplication
-    // on decimal (kept IntegerValue when it fits long, else a scalar on overflow);
-    // negative exponent → reciprocal 1 / base^|exp|, a float (spec §12: 5 ^ -1 = 0.2).
+    // Power: handles integer and fractional exponents.
+    //
+    // Fractional exponent path (expDec != truncate(expDec)):
+    //   - Positive base: Math.Pow → re-tighten to integer (so 4^0.5 → 2, not 2.0).
+    //   - Negative base: polar complex form (so (-1)^0.5 → 0+1i). This is the
+    //     domain-vs-complex branch point (spec §12); the --complex off strict-error
+    //     path is a P5 concern.
+    //
+    // Integer exponent path: unchanged exact decimal path with int overflow guard.
     private static CalcValue Power(CalcValue left, CalcValue right)
     {
         var baseDec = ToDecimal(left);
-        var exp = (long)ToDecimal(right); // exponents are always integral in this slice
+        var expDec = ToDecimal(right);
+
+        // Non-integer exponent: leave the exact-integer path.
+        if (expDec != Math.Truncate(expDec))
+        {
+            if (baseDec < 0m)
+            {
+                // Negative base, fractional exponent → complex via polar form.
+                return ComplexPow(baseDec, (double)expDec);
+            }
+
+            // Non-negative base: use Math.Pow and re-tighten (fixes latent truncation bug).
+            return FromDoublePow(Math.Pow((double)baseDec, (double)expDec));
+        }
+
+        var exp = (long)expDec; // exponent is an exact integer
 
         if (exp < 0)
         {
@@ -566,6 +587,45 @@ public sealed class Evaluator
         return magnitude >= long.MinValue && magnitude <= long.MaxValue
             ? new IntegerValue((long)magnitude)
             : new ScalarValue(magnitude);
+    }
+
+    // Complex power via polar form: base^p = r^p · (cos(pθ) + i·sin(pθ)).
+    // Used when the real base is negative and the exponent is fractional
+    // (e.g. (-1)^0.5 → 0+1i). Each component is integer-snapped to suppress noise.
+    private static CalcValue ComplexPow(decimal realBase, double exp)
+    {
+        var r = (double)Math.Abs(realBase);   // |base|
+        var theta = realBase < 0m ? Math.PI : 0.0;  // arg of negative real = π
+        var rp = Math.Pow(r, exp);
+        var re = rp * Math.Cos(exp * theta);
+        var im = rp * Math.Sin(exp * theta);
+        return new ComplexValue(SnapToInteger(re), SnapToInteger(im));
+    }
+
+    // Re-tighten a double-backed power result: exact integers become IntegerValue;
+    // fractional results become a float ScalarValue. Same idea as FromRoot in
+    // BuiltinFunctions but inlined here to avoid a cross-module dependency.
+    private static CalcValue FromDoublePow(double result)
+    {
+        var asDecimal = (decimal)result;
+        var doubleIsInteger = result == Math.Truncate(result);
+        var scale = (Decimal.GetBits(asDecimal)[3] >> 16) & 0xFF;
+        var decimalIsWholeScale0 = scale == 0 && asDecimal == Math.Truncate(asDecimal);
+        if ((doubleIsInteger || decimalIsWholeScale0)
+            && asDecimal >= long.MinValue && asDecimal <= long.MaxValue)
+        {
+            return new IntegerValue((long)asDecimal);
+        }
+
+        return new ScalarValue(asDecimal, IsFloat: true);
+    }
+
+    // Snap a double-precision component to an integer decimal when within epsilon.
+    // Mirrors BuiltinFunctions.SnapToInteger — avoids a cross-type dependency.
+    private static decimal SnapToInteger(double value)
+    {
+        var rounded = Math.Round(value);
+        return Math.Abs(value - rounded) < 1e-10 ? (decimal)rounded : (decimal)value;
     }
 
     // base^exp for exp >= 0 via repeated multiplication (exact on decimal). 0^0 = 1.

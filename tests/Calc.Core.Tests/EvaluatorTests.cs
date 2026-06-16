@@ -348,10 +348,12 @@ public class EvaluatorTests
     }
 
     [Fact]
-    public void Eval_SqrtNegative_ThrowsDomain()
+    public void Eval_SqrtNegative_PromotesToComplex()
     {
-        var error = Assert.Throws<CalcError>(() => Evaluate("sqrt -1"));
-        Assert.Equal(ErrorKind.Domain, error.Kind);
+        // P1-014: sqrt of a negative real promotes to complex (spec §12: sqrt -1 → 0+1i).
+        var v = Assert.IsType<ComplexValue>(Evaluate("sqrt -1"));
+        Assert.Equal(0m, v.Real);
+        Assert.Equal(1m, v.Imaginary);
     }
 
     [Fact]
@@ -688,6 +690,26 @@ public class EvaluatorTests
     public void Evaluate_NewLiteral_Arithmetic(string src, string expected)
     {
         Assert.Equal(expected, Interpreter.Run(src));
+    }
+
+    // P1-014: sqrt/power complex promotion
+
+    [Theory]
+    [InlineData("(-1) ^ 0.5", 0, 1)]
+    public void Eval_NegativeBaseFractionalExponent_PromotesToComplex(string src, double re, double im)
+    {
+        var v = Assert.IsType<ComplexValue>(Evaluate(src));
+        Assert.Equal((decimal)re, v.Real);
+        Assert.Equal((decimal)im, v.Imaginary);
+    }
+
+    [Theory]
+    [InlineData("4 ^ 0.5", 2L)]   // latent truncation bug fix: was returning 1
+    [InlineData("9 ^ 0.5", 3L)]
+    public void Eval_PositiveBaseFractionalExponent_ReturnsRealRoot(string src, long expected)
+    {
+        var v = Assert.IsType<IntegerValue>(Evaluate(src));
+        Assert.Equal(expected, v.Value);
     }
 
     // P1-014: complex number literals, arithmetic, and promotion

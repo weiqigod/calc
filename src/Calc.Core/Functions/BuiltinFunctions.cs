@@ -117,16 +117,38 @@ public static class BuiltinFunctions
     // sqrt/cbrt: double-backed root; re-tighten to an exact integer when integral.
     private static CalcValue Sqrt(CalcValue arg, SourceSpan span)
     {
+        // A complex argument: take the principal complex square root.
+        if (arg is Types.ComplexValue cx)
+        {
+            return ComplexSqrt(cx);
+        }
+
         var x = ToDecimal(arg, span);
         if (x < 0m)
         {
-            throw new CalcError(
-                ErrorKind.Domain, span,
-                "sqrt of a negative number is not real",
-                hint: "complex results arrive in a later release");
+            // Default mode: promote to complex (spec §12: sqrt -1 → 0+1i).
+            // The --complex off / strict domain-error path is a P5 concern.
+            return ComplexSqrt(new Types.ComplexValue(x, 0m));
         }
 
         return FromRoot(Math.Sqrt((double)x));
+    }
+
+    // Principal complex square root via polar form, with integer re-tightening of
+    // each component so floating-point noise (e.g. 6.1e-17) rounds to 0.
+    // For z = r·e^(iθ): sqrt(z) = sqrt(r) · e^(iθ/2)
+    //   re' = sqrt(r) · cos(θ/2)
+    //   im' = sqrt(r) · sin(θ/2)
+    // A component within SnapEpsilon of an integer is snapped to that integer so
+    // sqrt(-1) renders as exactly 0+1i rather than 6e-17+1i.
+    private static CalcValue ComplexSqrt(Types.ComplexValue z)
+    {
+        var r = double.Hypot((double)z.Real, (double)z.Imaginary);
+        var theta = Math.Atan2((double)z.Imaginary, (double)z.Real);
+        var sqrtR = Math.Sqrt(r);
+        var re = sqrtR * Math.Cos(theta / 2.0);
+        var im = sqrtR * Math.Sin(theta / 2.0);
+        return new Types.ComplexValue(SnapToInteger(re), SnapToInteger(im));
     }
 
     private static CalcValue Cbrt(CalcValue arg, SourceSpan span) =>
@@ -136,6 +158,9 @@ public static class BuiltinFunctions
     {
         IntegerValue i => AbsInteger(i, span),
         ScalarValue s => new ScalarValue(Math.Abs(s.Value), s.IsFloat),
+        // Complex magnitude: sqrt(re² + im²), computed via double.Hypot for overflow
+        // safety, then integer-retightened so abs(3+4i) prints 5, not 5.0.
+        Types.ComplexValue c => FromRoot(double.Hypot((double)c.Real, (double)c.Imaginary)),
         _ => throw DomainOrType(arg, span),
     };
 
@@ -486,6 +511,25 @@ public static class BuiltinFunctions
         }
 
         return new ScalarValue(asDecimal, IsFloat: true);
+    }
+
+    // Snap a double-backed component of a complex result to the nearest decimal integer
+    // when the double is within a small epsilon of that integer. This prevents floating-
+    // point noise (e.g. 6.1e-17 from sqrt(-1) via polar form) from appearing in the
+    // output. The epsilon is set conservatively — 1e-10 is well inside the relative
+    // error of double's trig functions (≈ 1 ULP ≈ 2.2e-16 × value) while being
+    // large enough to catch all practical arithmetic noise for reasonable magnitudes.
+    private const double SnapEpsilon = 1e-10;
+
+    private static decimal SnapToInteger(double value)
+    {
+        var rounded = Math.Round(value);
+        if (Math.Abs(value - rounded) < SnapEpsilon)
+        {
+            return (decimal)rounded;
+        }
+
+        return (decimal)value;
     }
 
     private static decimal ToDecimal(CalcValue value, SourceSpan span) => value switch
