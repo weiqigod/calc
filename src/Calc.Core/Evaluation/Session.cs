@@ -79,6 +79,99 @@ public sealed class Session
             .ToList();
 
     /// <summary>
+    /// The user binding names in this session, excluding the reserved <c>ans</c>,
+    /// in name order. Used by the script loader to diff names before/after a load.
+    /// </summary>
+    public IReadOnlyList<string> BindingNames =>
+        _environment.Bindings
+            .Where(b => b.Name != AnsName)
+            .Select(b => b.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// Evaluates a multi-statement source in order, committing each statement on success
+    /// and stopping at the first failure. A partial load leaves the session at the last
+    /// successfully committed statement. Used by the script loader to implement the
+    /// "K of N bindings loaded (stopped at first error)" behaviour.
+    /// </summary>
+    /// <param name="source">The script source to evaluate statement by statement.</param>
+    /// <returns>The first error encountered, or <see langword="null"/> on full success.</returns>
+    public CalcError? LoadSource(string source)
+    {
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return null;
+        }
+
+        // Parse the whole source once. If the parse itself fails we get a CalcError
+        // thrown from ParseProgram. We catch it and return it as the partial-load error,
+        // but we must first try to rescue any statements that parsed successfully before
+        // the error. Because our parser is all-or-nothing, a full parse failure means
+        // zero statements committed — but we still split on newlines and try to run each
+        // line independently so that valid statements before the bad one are committed.
+        //
+        // Strategy: split the source on newline/semicolon boundaries and try to evaluate
+        // each chunk via the existing Evaluate path. This gives statement-granularity
+        // partial loading. Multi-line let bodies (indented) are accumulated until a
+        // complete unit is detected using InputCompleteness.Classify.
+        var lines = source.Split('\n');
+        var buffer = new System.Text.StringBuilder();
+        CalcError? firstError = null;
+
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.TrimEnd('\r'); // strip Windows CR if present
+
+            if (buffer.Length == 0)
+            {
+                if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#'))
+                {
+                    continue; // skip blank/comment lines at statement start
+                }
+
+                buffer.Append(line);
+            }
+            else
+            {
+                buffer.Append('\n').Append(line);
+            }
+
+            var accumulated = buffer.ToString();
+            var completeness = InputCompleteness.Classify(accumulated);
+            if (completeness != Parsing.Completeness.Complete)
+            {
+                continue; // accumulate more lines (e.g. indented function body)
+            }
+
+            // We have a complete statement. Evaluate it via the standard path.
+            var result = Evaluate(accumulated);
+            buffer.Clear();
+            if (result.Error is { } err)
+            {
+                firstError = err;
+                break; // stop at first error — "K of N bindings loaded"
+            }
+        }
+
+        // If the buffer is non-empty after all lines, try to evaluate the remainder.
+        if (firstError is null && buffer.Length > 0)
+        {
+            var remainder = buffer.ToString();
+            if (!string.IsNullOrWhiteSpace(remainder))
+            {
+                var result = Evaluate(remainder);
+                if (result.Error is { } err)
+                {
+                    firstError = err;
+                }
+            }
+        }
+
+        return firstError;
+    }
+
+    /// <summary>
     /// Clears all user bindings and <c>ans</c> (so referencing any prior name now
     /// raises <see cref="ErrorKind.Undefined"/>). The pre-clear environment is pushed
     /// onto the undo stack, so <c>:undo</c> restores it. Backs the <c>:clear</c> command.
