@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Logical operators `&&`, `||`, `!` with short-circuit (P1-008).** `&&`
+  (logical-and) and `||` (logical-or) are infix operators that bind looser than
+  comparisons and tighter than `if/then/else`; `!` is a prefix logical-not sharing
+  the unary slot with `-`. Evaluation short-circuits: `false && (1 / 0 == 0)` →
+  `false` and `true || (1 / 0 == 0)` → `true` without ever evaluating the
+  division. Operands must be booleans — `1 && true` and `!5` raise `Error[type]`
+  (exit 3). `1 < 2 && 2 < 3` is the idiomatic replacement for the unsupported
+  comparison chain `1 < 2 < 3`.
 - **Stdin piping as script, exit codes 0/2/3 (P1-027).** When `calc` is invoked
   with no arguments and stdin is not a terminal (a pipe, `<file`, or heredoc), the
   whole stream is evaluated as one script in a single shared scope — equivalent to

@@ -57,6 +57,12 @@ check "stdin: echo sqrt(144) | calc" "12" \
 check "stdin: multi-line let then x^2" "25" \
   "$(printf 'let x = 5\nx^2\n' | dotnet run --project "${CLI_PROJECT}" --no-build | tr -d '[:space:]')"
 
+# P1-008: logical operators with short-circuit
+check "logical: true && false"   "false" "$(run -e 'true && false' | tr -d '[:space:]')"
+check "logical: !(3 > 5)"        "true"  "$(run -e '!(3 > 5)' | tr -d '[:space:]')"
+check "logical: short-circuit avoids 1/0" "false" \
+  "$(run -e 'false && (1 / 0 == 0)' | tr -d '[:space:]')"
+
 if [ "${fail}" -ne 0 ]; then
   echo "smoke: FAIL"
   exit 1
