@@ -1268,6 +1268,86 @@ public class EvaluatorTests
         Assert.Equal(0m, value.Unit!.Value.Offset);
     }
 
+    // P2-009: temperature arithmetic rules (spec §6)
+
+    [Fact]
+    public void Eval_AbsolutePlusDifference_YieldsAbsolute()
+    {
+        var v = Evaluate("20 degC + 5 deltaC");
+        Assert.Equal("25 degC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_AbsoluteMinusAbsolute_YieldsDifference()
+    {
+        var v = Evaluate("25 degC - 20 degC");
+        Assert.Equal("5 deltaC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_DegFMinusDegF_YieldsDeltaF()
+    {
+        var v = Evaluate("100 degF - 32 degF");
+        Assert.Equal("deltaF", v.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Eval_AbsolutePlusAbsolute_ThrowsUnitMismatch()
+    {
+        var ex = Assert.Throws<CalcError>(() => Evaluate("20 degC + 20 degC"));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("absolute temperatures", ex.Message);
+    }
+
+    [Fact]
+    public void Eval_ScalingAbsolute_ThrowsUnitMismatch()
+    {
+        var ex = Assert.Throws<CalcError>(() => Evaluate("20 degC * 2"));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("scaling an absolute temperature", ex.Message);
+    }
+
+    [Fact]
+    public void Eval_ScalingAbsolute_Commutative_Throws()
+    {
+        Assert.Throws<CalcError>(() => Evaluate("2 * 20 degC"));
+    }
+
+    [Fact]
+    public void Eval_ScalingDifference_IsAllowed()
+    {
+        var v = Evaluate("5 deltaC * 2");
+        Assert.Equal("10 deltaC", ValueFormatter.Format(v));
+    }
+
+    // Regression: non-temperature and difference arithmetic untouched
+    [Fact]
+    public void Eval_DeltaCPlusDeltaC_StillWorks()
+    {
+        var v = Evaluate("5 deltaC + 3 deltaC");
+        Assert.Equal("8 deltaC", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Eval_KelvinPlusKelvin_StillWorks()
+    {
+        var v = Evaluate("5 K + 3 K");  // K has Offset 0 → generic path
+        Assert.Equal("8 K", ValueFormatter.Format(v));
+    }
+
+    // Delta conversion (already works; locks behaviour at the evaluator level)
+    [Fact]
+    public void Convert_DeltaCToDeltaF_Works()
+    {
+        Assert.Equal("9.0 deltaF", ValueFormatter.Format(Evaluate("5 deltaC => deltaF")));
+    }
+
+    [Fact]
+    public void Convert_DeltaCToKelvin_Works()
+    {
+        Assert.Equal("1.0 K", ValueFormatter.Format(Evaluate("1 deltaC => K")));
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
