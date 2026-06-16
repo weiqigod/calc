@@ -43,6 +43,9 @@ public enum TokenKind
     /// <summary>The <c>else</c> conditional keyword.</summary>
     Else,
 
+    /// <summary>The <c>NaN</c> (not-a-number) literal keyword.</summary>
+    NaN,
+
     /// <summary>The assignment <c>=</c> operator in a <c>let</c> binding.</summary>
     Equals,
 
