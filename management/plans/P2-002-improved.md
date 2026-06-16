@@ -23,6 +23,13 @@
 |---|----------|---------|------------|----------|
 | 1 | Low | `behaviors[2]` description still read `` `2 m/s` `` instead of `` `2.0 m/s` `` (float-suffix form), inconsistent with the `observable` field and all test assertions (both of which already used the correct form) | Updated `behaviors[2]` text in `management/tasks/P2-002.yaml` to read `` `2.0 m/s` `` | ✓ tests pass |
 
+## Resolved Findings (Iteration 3 — 2 findings)
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Medium | `UnitNaming.Power` formatted integer exponents using ambient culture, producing U+2212 (Unicode minus) instead of U+002D (ASCII hyphen-minus) on locales such as sv-SE. Verified: `(5 m)^-1` printed `0.2 m^−1` | Changed to `exponent.ToString(System.Globalization.CultureInfo.InvariantCulture)` so exponents are always ASCII | ✓ tests pass |
+| 2 | Medium | No test for `UnitNaming.Power` with a negative exponent; `UnitArithmetic.CombinePower` with a negative integer exponent was also not tested end-to-end | Added `Power_NegativeExponent_UsesAsciiMinus` theory (covering -1, -2, -3) to `UnitNamingTests`; added `Power_UnitBaseNegativeIntegerExponent_ProducesInverseDimension` to `UnitArithmeticTests` | ✓ tests pass |
+
 ## Out of Scope (Deferred)
 
 No findings deferred. All findings resolved.
@@ -32,7 +39,7 @@ No findings deferred. All findings resolved.
 | Check | Result |
 |-------|--------|
 | `dotnet build` | PASS |
-| `dotnet test` | PASS |
+| `dotnet test` | PASS (1367 tests) |
 | `dotnet format --verify-no-changes` | PASS |
 | Line coverage (overall) | 94.6% |
 | Branch coverage (overall) | 86.7% |
@@ -47,6 +54,7 @@ No findings deferred. All findings resolved.
 | c6d38e6 | test(units): add missing tests for mul-cancel fixup, null/unit DisplayName, and inverse dimension | iter1 #4, #5, #6 |
 | 1a68a43 | test(units): add DimensionCategory coverage and FsCheck property tests | iter1 #7, #8 |
 | 17c848f | fix(tasks): correct behaviors[2] division result to 2.0 m/s | iter2 #1 |
+| a73c319 | fix(units): use invariant culture for UnitNaming.Power exponent formatting | iter3 #1, #2 |
 
 ## Summary
-9/9 total findings resolved across 2 iterations. 0 deferred.
+11/11 total findings resolved across 3 iterations. 0 deferred.
