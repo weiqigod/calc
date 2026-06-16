@@ -1466,6 +1466,41 @@ public class EvaluatorTests
         Assert.Contains("cannot mix temperature scales", ex.Message);
     }
 
+    // P2-010: custom unit evaluation
+
+    [Fact]
+    public void Evaluate_DefineThenConvert_ResolvesUserUnit()
+    {
+        Assert.Equal("1.5 h", Interpreter.Run("unit min2 = 60 s; 90 min2 => h"));
+    }
+
+    [Fact]
+    public void Evaluate_CompoundUserUnit_ConvertsToDerived()
+    {
+        Assert.Equal("10.0 N", Interpreter.Run("unit myforce = kg*m/s^2; 10 myforce => N"));
+    }
+
+    [Fact]
+    public void Evaluate_UnitDefinitionOnly_PrintsNothing()
+    {
+        Assert.Equal(string.Empty, Interpreter.Run("unit min2 = 60 s"));
+    }
+
+    [Fact]
+    public void Evaluate_UnitDefinition_DoesNotUpdateAns()
+    {
+        // 2+2 sets ans=4; the unit statement must not overwrite it.
+        Assert.Equal("4", Interpreter.Run("2 + 2; unit min2 = 60 s; ans"));
+    }
+
+    [Fact]
+    public void Evaluate_UnitNameSharesValueName_BothResolve()
+    {
+        // Value and unit namespaces are separate: 'widget' as a let-binding and 'min2'
+        // as a unit do not conflict.
+        Assert.Equal("3 min2", Interpreter.Run("let widget = 5; unit min2 = 60 s; 3 min2"));
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
