@@ -386,6 +386,68 @@ public sealed class UnitArithmeticTests
         Assert.Contains("luminosity", ex.Message);
     }
 
+    // ─── Compound/higher-power dimension mismatch message format (finding #1/#2) ──
+    // When DimensionCategory returns "" (compound or higher-power dimensions such as
+    // m/s or m^2), the mismatch message must NOT contain a double space and must
+    // still include the bracket summary.
+
+    [Fact]
+    public void Additive_Mismatch_CompoundLeftDim_NoDoubleSpace()
+    {
+        // m/s (Length=1, Time=-1) vs m (Length=1): compound dimension on the left
+        var mPerS = MakeDim(length: 1, time: -1, name: "m/s");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(mPerS, Meter, isAdd: true, TestSpan));
+        Assert.DoesNotContain("  ", ex.Message);   // no double space
+        Assert.Contains("[L/T]", ex.Message);       // bracket summary still present
+    }
+
+    [Fact]
+    public void Additive_Mismatch_HigherPowerLeftDim_NoDoubleSpace()
+    {
+        // m^2 (Length=2) vs s (Time=1): higher-power dimension on the left
+        var mSquared = MakeDim(length: 2, name: "m^2");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(mSquared, Second, isAdd: true, TestSpan));
+        Assert.DoesNotContain("  ", ex.Message);   // no double space
+        Assert.Contains("[L^2]", ex.Message);       // bracket summary still present
+    }
+
+    [Fact]
+    public void Additive_Mismatch_CompoundRightDim_NoDoubleSpace()
+    {
+        // m vs m/s: compound dimension on the right
+        var mPerS = MakeDim(length: 1, time: -1, name: "m/s");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(Meter, mPerS, isAdd: true, TestSpan));
+        Assert.DoesNotContain("  ", ex.Message);   // no double space
+        Assert.Contains("[L]", ex.Message);
+        Assert.Contains("[L/T]", ex.Message);
+    }
+
+    [Fact]
+    public void Additive_Mismatch_SimpleLeftCompoundRight_MessageWellFormed()
+    {
+        // m (Length=1) vs m/s^2 (Length=1, Time=-2): ensures both sides are correct
+        var accel = MakeDim(length: 1, time: -2, name: "m/s^2");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(Meter, accel, isAdd: true, TestSpan));
+        Assert.DoesNotContain("  ", ex.Message);   // no double space anywhere
+        Assert.Contains("[L]", ex.Message);
+        Assert.Contains("[L/T^2]", ex.Message);
+    }
+
+    [Fact]
+    public void Additive_Mismatch_UnitAndDimensionless_CompoundUnit_NoDoubleSpace()
+    {
+        // compound unit vs dimensionless (null): should not produce double space
+        var mPerS = MakeDim(length: 1, time: -1, name: "m/s");
+        var ex = Assert.Throws<CalcError>(
+            () => UnitArithmetic.CombineAdditive(mPerS, null, isAdd: true, TestSpan));
+        Assert.DoesNotContain("  ", ex.Message);   // no double space
+        Assert.Contains("[L/T]", ex.Message);
+    }
+
     // ─── FsCheck property tests (finding #8) ─────────────────────────────────
     // CLAUDE.md requires property tests for "arithmetic identities, unit algebra".
 

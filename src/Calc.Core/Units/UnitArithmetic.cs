@@ -42,7 +42,7 @@ public static class UnitArithmetic
             throw new CalcError(
                 ErrorKind.UnitMismatch,
                 operatorSpan,
-                $"cannot {verb} {DimensionCategory(hasUnit)} {summary} and dimensionless [1]",
+                $"cannot {verb} {CategoryPrefix(hasUnit)}{summary} and dimensionless [1]",
                 hint: $"convert compatible units before {(isAdd ? "adding" : "subtracting")}");
         }
 
@@ -58,7 +58,7 @@ public static class UnitArithmetic
             throw new CalcError(
                 ErrorKind.UnitMismatch,
                 operatorSpan,
-                $"cannot {verb} {DimensionCategory(l)} {leftSummary} and {DimensionCategory(r)} {rightSummary}",
+                $"cannot {verb} {CategoryPrefix(l)}{leftSummary} and {CategoryPrefix(r)}{rightSummary}",
                 hint: $"convert compatible units before {(isAdd ? "adding" : "subtracting")}");
         }
 
@@ -217,7 +217,8 @@ public static class UnitArithmetic
         a.Luminosity == b.Luminosity && a.Angle == b.Angle && a.Data == b.Data;
 
     // Human-readable category name for a dimension, used in mismatch messages.
-    // Falls back to the bracket summary for compound/uncategorised dimensions.
+    // Returns empty string for compound/uncategorised dimensions; use
+    // <see cref="CategoryPrefix"/> when embedding in a format string.
     private static string DimensionCategory(in UnitDimension dim)
     {
         // Single-base dimensions have a recognised name.
@@ -231,6 +232,15 @@ public static class UnitArithmetic
 
         // Compound or uncategorised: no category name, bracket summary suffices.
         return string.Empty;
+    }
+
+    // Returns "<category> " (with trailing space) when a category name exists,
+    // or "" when the dimension is compound/uncategorised. Use this in format
+    // strings immediately before the bracket summary to avoid double spaces.
+    private static string CategoryPrefix(in UnitDimension dim)
+    {
+        var cat = DimensionCategory(dim);
+        return cat.Length > 0 ? cat + " " : string.Empty;
     }
 
     private static bool IsOnlyLength(in UnitDimension d) =>
