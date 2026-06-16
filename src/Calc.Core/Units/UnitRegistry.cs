@@ -30,9 +30,16 @@ public sealed class UnitRegistry
         Seed("kg", new(Length: 0, Mass: 1, Time: 0, Current: 0, Temperature: 0,
             Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "kg"));
         // ft: imperial foot (1 ft = 0.3048 m exactly), needed by the => conversion slice (P2-004).
-        // The full imperial length family (inch, yd, mile, …) lands with the catalog in P2-006.
+        // The full imperial length family (yd, mile, …) lands with the catalog in P2-006.
         Seed("ft", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
             Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 0.3048m, Offset: 0m, DisplayName: "ft"));
+        // cm / inch: needed by P2-005's mixed-unit comparison + conversion observables
+        // (30 cm < 0.5 m; (4 ft + 10 m) => inch). 1 cm = 0.01 m; 1 inch = 0.0254 m (= 2.54 cm exactly).
+        // The full length family lands with the catalog in P2-006.
+        Seed("cm", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
+            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 0.01m, Offset: 0m, DisplayName: "cm"));
+        Seed("inch", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
+            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 0.0254m, Offset: 0m, DisplayName: "inch"));
     }
 
     /// <summary>Resolves a unit name to its dimension, or <see langword="null"/> if unknown.</summary>
