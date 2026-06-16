@@ -65,4 +65,63 @@ public class ReplEngineTests
         var (_, _, _, history) = Run("2 + 3\n\n   \nlet x = 1\n");
         Assert.Equal(new[] { "2 + 3", "let x = 1" }, history);
     }
+
+    // --- P1-023: multiline continuation ---
+
+    [Fact]
+    public void Run_UnclosedParen_ContinuesThenEvaluates()
+    {
+        var (output, _, code, _) = Run("(1 +\n2)\n");
+        Assert.Equal(0, code);
+        Assert.Contains(ReplEngine.ContinuationPrompt, output); // '....>' was shown
+        Assert.Contains("3", output);
+    }
+
+    [Fact]
+    public void Run_LetHeaderThenBody_BlankLineSubmits()
+    {
+        var (output, _, code, _) = Run("let f x =\n    x * 2\n\nf 5\n");
+        Assert.Equal(0, code);
+        Assert.Contains("10", output);
+    }
+
+    [Fact]
+    public void Run_TrailingOperator_Continues()
+    {
+        var (output, _, _, _) = Run("2 +\n3\n");
+        Assert.Contains("5", output);
+    }
+
+    [Fact]
+    public void Run_TrailingBackslash_ForcesContinuation()
+    {
+        var (output, _, _, _) = Run("2 + \\\n3\n");
+        Assert.Contains("5", output);
+    }
+
+    [Fact]
+    public void Run_EmptyLineAtContinuation_CancelsExpression()
+    {
+        // '(1 +' opens a continuation; the blank cancels it; '4' then evaluates alone.
+        var (output, error, code, _) = Run("(1 +\n\n4\n");
+        Assert.Equal(0, code);
+        Assert.Contains("4", output);
+        Assert.DoesNotContain("Error", error); // cancelled buffer is never evaluated
+    }
+
+    [Fact]
+    public void Run_MultilineUnit_StoredAsSingleHistoryEntry()
+    {
+        var (_, _, _, history) = Run("(1 +\n2)\n");
+        Assert.Single(history);
+        Assert.Equal("(1 +\n2)", history[0]);
+    }
+
+    [Fact]
+    public void Run_IfWithoutElse_ContinuesThenEvaluates()
+    {
+        var (output, _, code, _) = Run("if true then\n1\nelse\n2\n");
+        Assert.Equal(0, code);
+        Assert.Contains("1", output);
+    }
 }
