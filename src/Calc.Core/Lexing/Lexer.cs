@@ -365,14 +365,17 @@ public sealed class Lexer
         _ => TokenKind.Identifier,
     };
 
-    // Match two-character relational/equality operators. A bare '!' not followed by
-    // '=' returns null and falls through to SingleCharKind → "unexpected character".
+    // Match two-character relational/equality/logical operators. Two-char matches are
+    // checked before single-char so '!=' takes priority over bare '!' and '==' over '='.
+    // A bare '&' or '|' (not doubled) falls through to SingleCharKind → "unexpected character".
     private static TokenKind? TwoCharKind(char c, char next) => (c, next) switch
     {
         ('=', '=') => TokenKind.EqualEqual,
-        ('!', '=') => TokenKind.BangEqual,
+        ('!', '=') => TokenKind.BangEqual,   // keep '!=' ahead of bare '!' in SingleCharKind
         ('<', '=') => TokenKind.LessEqual,
         ('>', '=') => TokenKind.GreaterEqual,
+        ('&', '&') => TokenKind.AmpAmp,
+        ('|', '|') => TokenKind.PipePipe,
         _ => null,
     };
 
@@ -390,6 +393,7 @@ public sealed class Lexer
         '=' => TokenKind.Equals,
         '<' => TokenKind.Less,
         '>' => TokenKind.Greater,
+        '!' => TokenKind.Bang,   // prefix logical-not (P1-008); '!=' is handled in TwoCharKind
         _ => null,
     };
 }
