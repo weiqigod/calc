@@ -52,4 +52,8 @@ public enum ErrorKind
     /// <summary>A file attempts to load itself, directly or transitively
     /// (cycle detected via the active load-stack).</summary>
     CircularLoad,
+
+    /// <summary>A unit name used in a unit expression that is not registered
+    /// in the <c>UnitRegistry</c> (e.g. <c>5 zorp</c>). Renders as <c>unknown-unit</c>.</summary>
+    UnknownUnit,
 }
