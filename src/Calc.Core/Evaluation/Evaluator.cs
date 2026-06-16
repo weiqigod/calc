@@ -64,39 +64,20 @@ public sealed class Evaluator
     {
         if (statement is FunctionDefinition def)
         {
-            if (def.Name == AnsName)
-            {
-                throw new CalcError(
-                    ErrorKind.ReservedWord, def.Span,
-                    $"'{AnsName}' is a reserved name and cannot be rebound",
-                    hint: $"'{AnsName}' holds the last result; choose a different name");
-            }
-
             // Closure captures the environment *before* this name is bound, so the
             // function cannot see itself → recursion raises Undefined (spec §12).
             var function = new Types.FunctionValue(def.Name, def.Parameters, def.Body, env);
-            env = env.Bind(def.Name, function);
+            env = env.Bind(GuardName(def.Name, def.Span), function);
             return null;
         }
 
         if (statement is LetBinding binding)
         {
-            // `ans` is a reserved built-in name (last result); the user cannot rebind
-            // it. Full reserved-word enforcement for other keywords lands in P1-021.
-            if (binding.Name == AnsName)
-            {
-                throw new CalcError(
-                    ErrorKind.ReservedWord,
-                    binding.Span,
-                    $"'{AnsName}' is a reserved name and cannot be rebound",
-                    hint: $"'{AnsName}' holds the last result; choose a different name");
-            }
-
             // RHS is evaluated in the environment BEFORE the new binding is added,
             // so `let x = x + 1` sees the prior x (spec/task behaviour). `let` does
             // not touch `ans`.
             var value = Evaluate(binding.Value, env);
-            env = env.Bind(binding.Name, value);
+            env = env.Bind(GuardName(binding.Name, binding.Span), value);
             return null;
         }
 
@@ -229,8 +210,8 @@ public sealed class Evaluator
 
     // Apply a user function: arity-check, then evaluate the body in the closure
     // environment extended with the parameters bound to evaluated arguments and
-    // the local lets bound in order. The caller's env is untouched (immutable
-    // Bind), so locals never leak.
+    // the body statements bound in order. The caller's env is untouched (immutable
+    // Bind), so locals and nested functions never leak.
     private CalcValue ApplyUserFunction(
         Types.FunctionValue fn, ImmutableArray<Expr> args, SourceSpan calleeSpan, Environment callerEnv)
     {
@@ -239,8 +220,8 @@ public sealed class Evaluator
             throw ArityError(fn, args.Length, calleeSpan);
         }
 
-        // Evaluate arguments in the CALLER's environment (call-by-value), then bind
-        // them onto the function's closure environment.
+        // Arguments are evaluated in the CALLER's environment (call-by-value). An
+        // error here belongs to the caller, so it is NOT wrapped with a call frame.
         var scope = fn.Closure;
         for (var i = 0; i < fn.Parameters.Length; i++)
         {
@@ -248,14 +229,53 @@ public sealed class Evaluator
             scope = scope.Bind(fn.Parameters[i], value);
         }
 
-        // Local lets evaluate left-to-right in the growing body scope.
-        foreach (var local in fn.Body.Locals)
+        // Body statements and the return expression evaluate in the growing body
+        // scope, which is discarded afterwards — locals and nested functions never
+        // leak. An error raised here is stamped with this frame (function name + the
+        // call site's line) unless an inner frame already claimed it (spec §13).
+        try
         {
-            var value = Evaluate(local.Value, scope);
-            scope = scope.Bind(local.Name, value);
+            foreach (var statement in fn.Body.Statements)
+            {
+                scope = EvaluateBodyStatement(statement, scope);
+            }
+
+            return Evaluate(fn.Body.Return, scope);
+        }
+        catch (CalcError error)
+        {
+            throw error.WithCallSite(new CallFrame(fn.Name, calleeSpan.Line));
+        }
+    }
+
+    // Evaluate one body statement, returning the extended scope. A local 'let' binds
+    // a value; a nested 'let f …' binds a FunctionValue whose closure is the current
+    // body scope (so it is callable later in the body, never outside it, and — like
+    // a top-level def — cannot see itself, so nested recursion is Undefined).
+    private Environment EvaluateBodyStatement(Expr statement, Environment scope) => statement switch
+    {
+        FunctionDefinition def => scope.Bind(
+            GuardName(def.Name, def.Span),
+            new Types.FunctionValue(def.Name, def.Parameters, def.Body, scope)),
+        LetBinding binding => scope.Bind(
+            GuardName(binding.Name, binding.Span),
+            Evaluate(binding.Value, scope)),
+        _ => throw new InvalidOperationException(
+            $"unexpected body statement node {statement.GetType().Name}"),
+    };
+
+    // Throws reserved-word if name is 'ans'; otherwise returns it unchanged.
+    private static string GuardName(string name, SourceSpan span)
+    {
+        if (name == AnsName)
+        {
+            throw new CalcError(
+                ErrorKind.ReservedWord, span,
+                $"'{AnsName}' is a reserved name and cannot be rebound",
+                hint: $"'{AnsName}' holds the last result; choose a different name");
         }
 
-        return Evaluate(fn.Body.Return, scope);
+        return name;
     }
 
     private static CalcError ArityError(Types.FunctionValue fn, int argumentCount, SourceSpan span)

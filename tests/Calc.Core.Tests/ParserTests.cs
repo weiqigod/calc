@@ -470,7 +470,7 @@ public class ParserTests
         var def = Assert.IsType<FunctionDefinition>(Assert.Single(program.Statements));
         Assert.Equal("f", def.Name);
         Assert.Equal(new[] { "x", "y" }, def.Parameters);
-        Assert.Empty(def.Body.Locals);
+        Assert.Empty(def.Body.Statements);
         Assert.IsType<BinaryOp>(def.Body.Return);
     }
 
@@ -490,7 +490,7 @@ public class ParserTests
         var program = ParseProgram("let f x = let y = x * 2; y + 1; f 5");
         Assert.Equal(2, program.Statements.Length);
         var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
-        var local = Assert.Single(def.Body.Locals);
+        var local = Assert.IsType<LetBinding>(Assert.Single(def.Body.Statements));
         Assert.Equal("y", local.Name);
         Assert.IsType<BinaryOp>(def.Body.Return);          // y + 1
         Assert.IsType<FunctionApplication>(program.Statements[1]); // f 5
@@ -564,7 +564,7 @@ public class ParserTests
         var program = ParseProgram("let f x =\n    let y = x * 2\n    y + 1\nf 5");
         Assert.Equal(2, program.Statements.Length);
         var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
-        var local = Assert.Single(def.Body.Locals);
+        var local = Assert.IsType<LetBinding>(Assert.Single(def.Body.Statements));
         Assert.Equal("y", local.Name);
         Assert.IsType<BinaryOp>(def.Body.Return);              // y + 1
         Assert.IsType<FunctionApplication>(program.Statements[1]); // f 5
@@ -575,7 +575,7 @@ public class ParserTests
     {
         var program = ParseProgram("let f x =\n    x + 1\nf 5");
         var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
-        Assert.Empty(def.Body.Locals);
+        Assert.Empty(def.Body.Statements);
         Assert.IsType<BinaryOp>(def.Body.Return);
     }
 
@@ -594,6 +594,40 @@ public class ParserTests
         var program = ParseProgram("let classify x =\n    if x < 0 then -1 else 1\nclassify 3");
         var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
         Assert.IsType<IfExpr>(def.Body.Return);
+    }
+
+    // P1-020: nested function definitions in bodies
+
+    [Fact]
+    public void ParseStatement_InlineNestedFunctionDef_IsBodyStatement()
+    {
+        // let f x = let g y = y + 1; g x   → body has one nested def + return App(g, x)
+        var program = ParseProgram("let f x = let g y = y + 1; g x");
+        var def = Assert.IsType<FunctionDefinition>(Assert.Single(program.Statements));
+        Assert.IsType<FunctionDefinition>(Assert.Single(def.Body.Statements));
+        Assert.IsType<FunctionApplication>(def.Body.Return);
+    }
+
+    [Fact]
+    public void ParseStatement_IndentedNestedFunctionDef_IsBodyStatement()
+    {
+        // let f x =⏎    let g y = y + 1⏎    g x⏎f 4
+        var program = ParseProgram("let f x =\n    let g y = y + 1\n    g x\nf 4");
+        var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
+        var nested = Assert.IsType<FunctionDefinition>(Assert.Single(def.Body.Statements));
+        Assert.Equal("g", nested.Name);
+        Assert.IsType<FunctionApplication>(def.Body.Return);
+    }
+
+    [Fact]
+    public void ParseStatement_IndentedBodyMixedLetAndDef_PreservesOrder()
+    {
+        // local let, then nested def, then return
+        var program = ParseProgram("let f x =\n    let a = x + 1\n    let g y = y * 2\n    g a\nf 3");
+        var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
+        Assert.Equal(2, def.Body.Statements.Length);
+        Assert.IsType<LetBinding>(def.Body.Statements[0]);
+        Assert.IsType<FunctionDefinition>(def.Body.Statements[1]);
     }
 
     private static void AssertInteger(decimal expected, Expr expr)

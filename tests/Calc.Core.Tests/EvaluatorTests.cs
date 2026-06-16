@@ -533,6 +533,78 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Undefined, error.Kind);
     }
 
+    // P1-020: multi-line bodies, nested defs, call-frame errors
+
+    [Theory]
+    [InlineData("let f x =\n    let g y = y + 1\n    g x\nf 4", 5L)]          // nested def callable in body
+    [InlineData("let f x =\n    let y = x + 1\n    y * 2\nf 4", 10L)]         // observable 2
+    [InlineData("let classify x =\n    let t = x * 2\n    if t > 10 then 1 else 0\nclassify 6", 1L)] // observable 1
+    [InlineData("let f x = let g y = y + 1; g x; f 4", 5L)]                   // inline nested def
+    public void EvaluateProgram_MultiLineBody_ReturnsExpected(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(EvaluateLast(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Fact]
+    public void EvaluateProgram_NestedFunctionDoesNotLeak()
+    {
+        // `g` is local to f's body; calling it at top level is undefined.
+        var error = Assert.Throws<CalcError>(
+            () => EvaluateAll("let f x =\n    let g y = y + 1\n    g x\nf 4\ng 1"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+        Assert.Contains("g", error.Message);
+    }
+
+    [Fact]
+    public void EvaluateProgram_ErrorInBody_CarriesCallFrame()
+    {
+        var error = Assert.Throws<CalcError>(
+            () => EvaluateAll("let f x =\n    let y = x / 0\n    y + 1\nf 5"));
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
+        Assert.NotNull(error.CallSite);
+        Assert.Equal("f", error.CallSite!.Value.FunctionName);
+        Assert.Equal(4, error.CallSite!.Value.CallLine);   // `f 5` is on line 4
+        Assert.Equal(2, error.Span.Line);                  // `x / 0` is on line 2
+    }
+
+    [Fact]
+    public void EvaluateProgram_ErrorInArgument_HasNoCallFrame()
+    {
+        // The error is in the argument (caller scope), so no in-function frame.
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let f x = x + 1; f (1 / 0)"));
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
+        Assert.Null(error.CallSite);
+    }
+
+    [Fact]
+    public void EvaluateProgram_NestedLetAns_ThrowsReservedWord()
+    {
+        var error = Assert.Throws<CalcError>(
+            () => EvaluateAll("let f x =\n    let ans = x\n    ans + 1\nf 2"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+    }
+
+    // Finding #3: top-level FunctionDefinition named 'ans' must throw reserved-word.
+    [Fact]
+    public void EvaluateProgram_FunctionDefNamedAns_ThrowsReservedWord()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let ans x = x"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+        Assert.Contains("ans", error.Message);
+    }
+
+    // Finding #4: nested FunctionDefinition named 'ans' inside a body must throw reserved-word.
+    [Fact]
+    public void EvaluateProgram_NestedFunctionDefAns_ThrowsReservedWord()
+    {
+        // GuardName is exercised via the FunctionDefinition arm of EvaluateBodyStatement.
+        var error = Assert.Throws<CalcError>(
+            () => EvaluateAll("let f x =\n    let ans z = z\n    x + 1\nf 2"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+        Assert.Contains("ans", error.Message);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

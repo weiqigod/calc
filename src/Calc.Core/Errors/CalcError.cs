@@ -41,4 +41,24 @@ public sealed class CalcError : Exception
 
     /// <summary>Optional concrete replacement suggestion, or <see langword="null"/>.</summary>
     public string? Suggestion { get; }
+
+    /// <summary>
+    /// The call frame this error was raised in, when it surfaced inside a user
+    /// function body, or <see langword="null"/> for a top-level error. Set once, by
+    /// the innermost <c>ApplyUserFunction</c> frame, so the rendered message names a
+    /// single function and call line (spec §13).
+    /// </summary>
+    public CallFrame? CallSite { get; init; }
+
+    /// <summary>
+    /// Returns a copy of this error stamped with <paramref name="frame"/> when it does
+    /// not already carry one; otherwise returns this error unchanged (the innermost
+    /// frame wins). Preserves kind, span, message, hint, and suggestion.
+    /// </summary>
+    /// <param name="frame">The call frame to attach.</param>
+    /// <returns>The error with a call frame.</returns>
+    public CalcError WithCallSite(CallFrame frame) =>
+        CallSite is not null
+            ? this
+            : new CalcError(Kind, Span, Message, Hint, Suggestion) { CallSite = frame };
 }
