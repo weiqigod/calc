@@ -5,31 +5,27 @@
 **Date:** 2026-06-17
 **Branch:** feature/P2-009-temperature-difference-units
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Correctness | `src/Calc.Core/Units/TemperatureRules.cs` | 103–106 | Cross-scale "absolute on right" branch produces wrong results. `5 deltaF + 20 degC` evaluates to `41 degC` instead of the correct `22.78 degC`. Root cause: when the absolute is on the right, the code computes `rightFactor = right.Scale / left.Scale` (e.g. `degC.Scale / deltaF.Scale = 9/5`) and scales the RIGHT (absolute) operand, but the Evaluator always applies `effectiveRight = ScaleValue(right, rightFactor)`. In this case the LEFT (difference) should be scaled to the result unit's scale instead. For same-scale pairs (deltaC + degC, deltaF + degF) the scale ratio is 1 and the error cancels out, which is why same-scale spec examples all pass. | In `ApplyAdditive`, when the absolute is on the right, either: (a) compute `rightFactor` from the perspective of the Evaluator's "scale right" contract (i.e. set `rightFactor` to `right.Scale / right.Scale = 1` and separately apply left-to-result rescaling), or (b) document and test that cross-scale "difference + absolute" is explicitly unsupported (raise `ErrorKind.UnitMismatch`). A simpler fix: when the absolute is on the right, swap operands conceptually and delegate to the "absolute on left" branch. |
-| 2 | Low | Test Quality | `tests/Calc.Core.Tests/Units/TemperatureRulesTests.cs` | — | The plan explicitly committed to a test for the "difference − absolute" secondary case (e.g. `5 deltaC - 20 degC`) asserting "it does not crash and yields a degC result." No such test was written. The plan states: *"covered by a test asserting it does not crash and yields a degC result."* | Add a `[Fact]` test (in `TemperatureRulesTests` or `EvaluatorTests`) for `5 deltaC - 20 degC`, asserting exit-0, no crash, and result unit = degC. |
+No findings.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError` with `ErrorKind.UnitMismatch`, `SourceSpan`, and `hint` for both rejection paths. No bare exceptions. |
-| Input Validation | PASS | Null units handled throughout; `IsAbsolute(null)` returns false. Dimensionless operands handled correctly for same-scale cases. |
-| Naming | PASS | `PascalCase` types/members, `camelCase` locals. No stuttering. XML doc comments on all public types and members. `UnitResolution` follows project convention (consistent with `UnitArithmetic`, `UnitDimension` being public). |
-| Code Organization | PASS | `TemperatureRules` is a pure static class in `Calc.Core/Units/` with no I/O or console dependencies. Evaluator wiring is a thin call before the generic path. Module boundary preserved. |
-| Correctness | FAIL | All 8 task behaviors produce correct output. The cross-scale "absolute on right" path (Finding 1) produces wrong magnitude for `5 deltaF + 20 degC` and `5 deltaC + 20 degF` style expressions. These cases are not in the spec or task behaviors but are reachable code paths. |
-| Test Quality | FAIL | All 8 task behaviors are covered by unit, golden, and integration tests. Finding 2: the plan's promised test for the "difference − absolute" secondary case is absent. Branch coverage for `TemperatureRules` is 72% (the uncovered branches are the cross-scale paths in lines 97 and 105). |
+| Error Handling | PASS | `CalcError` with `ErrorKind.UnitMismatch`, `SourceSpan`, and descriptive `hint` for all three rejection paths (absolute+absolute, scaling-absolute, cross-scale difference±absolute). No bare exceptions. No swallowed errors. |
+| Input Validation | PASS | Null units handled correctly throughout; `IsAbsolute(null)` returns false. Dimensionless operands handled in `RejectIfScalingAbsolute`. Empty / NaN cases are upstream of the temperature branch and unchanged. |
+| Naming | PASS | `PascalCase` types/members, `camelCase` locals, `_camelCase` private fields. No stuttering. `UnitResolution` is unambiguous (not `UnitResolutionRecord`). XML doc comments (`///`) on all public types, members, and the `record struct` parameters. |
+| Code Organization | PASS | `TemperatureRules` is a pure static class in `Calc.Core/Units/` — zero I/O, console, or filesystem dependencies. Evaluator wiring is a thin pre-check before each generic path; non-temperature arithmetic is byte-for-byte unchanged. Module boundary (`Calc.Core` has no I/O) preserved. |
+| Correctness | PASS | All 8 task behaviors produce the correct output. Previously-identified cross-scale "absolute on right" bug (review iteration 1) was fixed: cross-scale `difference ± absolute` now throws `ErrorKind.UnitMismatch` instead of computing silently wrong magnitudes. Same-scale `difference ± absolute` (rightFactor = 1) is correct. `absolute − absolute` cross-scale rescales the right operand (`rightFactor = right.Scale / left.Scale`) and yields the correct deltaC/deltaF magnitude. All four observable outputs from the task YAML verified against the running binary. |
+| Test Quality | PASS | All 8 task behaviors are covered by unit tests, golden tests (6 cases), and integration tests (5 happy-path + 2 error-path). Missing "difference − absolute" test (review iteration 1 finding 2) has been added. Comprehensive coverage of all 4 operand orderings × same-scale and cross-scale in both `TemperatureRulesTests.cs` (36 facts/theories) and `EvaluatorTests.cs` (24 temperature-related facts). Cross-scale UnitMismatch cases covered at both unit and evaluator integration levels. |
 
 ## Test Coverage
-- Overall line coverage: **94.4%** (CI gate: min 80%) — PASS
-- `TemperatureRules` class line coverage: **96.7%**
-- `TemperatureRules` class branch coverage: **72%** — two branches on lines 97 and 105 (the null-right and null-left short-circuits within the cross-scale path) have no test
+- Overall line coverage: **94.4%** (CI gate: min 80%)
+- All task behaviors covered by unit tests, 6 golden examples, and 7 integration tests.
 
 ## Summary
 
-The implementation is well-structured and correctly handles all eight task behaviors and observable outputs. The `TemperatureRules` helper cleanly isolates the spec §6 logic, error handling uses `CalcError` with proper `ErrorKind` and hints, and golden + integration coverage is comprehensive. Two findings prevent a PASS: the "absolute on right" branch in `ApplyAdditive` computes an incorrect scale factor for cross-scale operands (e.g. `5 deltaF + 20 degC` → wrong magnitude), and a test promised in the plan for the "difference − absolute" secondary case was not written.
+The implementation correctly handles all eight spec §6 temperature arithmetic behaviors: delta unit conversion (multiplicative `=>` path), absolute ± difference → absolute, absolute − absolute → difference (degC→deltaC, degF→deltaF), and rejection of absolute + absolute and scaling-an-absolute with the spec's prescribed error messages. The two findings from review iteration 1 (cross-scale "absolute on right" silent wrong result; missing difference−absolute test) have both been fully resolved. The `TemperatureRules` helper is clean, pure, and well-documented. Build is clean with no warnings, all 1772 tests pass, and coverage is at 94.4%.
