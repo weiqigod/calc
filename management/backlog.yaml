@@ -128,7 +128,11 @@ capabilities:
         verified_by: ai
         branch: feature/P1-009-constants-and-builtin-functions
       - id: P1-010
-        status: backlog
+        status: done
+        planned_date: 2026-06-16
+        completed_date: 2026-06-16
+        verified_by: ai
+        branch: feature/P1-010-trig-exp-log-round
       - id: P1-011
         status: backlog
       - id: P1-012
