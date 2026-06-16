@@ -172,3 +172,9 @@ toCelsius(300 K)	26.85 degC	docs/golden/examples.md:321
 toCelsius(68 degF)	20 degC	docs/golden/examples.md:322
 toFahrenheit(300 K)	80.33 degF	docs/golden/examples.md:323
 toFahrenheit(20 degC)	68 degF	docs/golden/examples.md:324
+5 deltaC => deltaF	9.0 deltaF	docs/golden/examples.md:333
+10 deltaF => deltaC	5.55555555556 deltaC	docs/golden/examples.md:334
+1 deltaC => K	1.0 K	docs/golden/examples.md:335
+20 degC + 5 deltaC	25 degC	docs/golden/examples.md:336
+25 degC - 20 degC	5 deltaC	docs/golden/examples.md:337
+5 deltaC * 2	10 deltaC	docs/golden/examples.md:338
