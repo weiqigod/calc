@@ -276,9 +276,9 @@ public sealed record SessionResult(
 /// <summary>
 /// The outcome of <see cref="Session.TypeOf"/>.
 /// </summary>
-/// <param name="TypeName">The type name on success, or <see langword="null"/> on failure.</param>
+/// <param name="Name">The type name on success, or <see langword="null"/> on failure.</param>
 /// <param name="Error">The captured failure, or <see langword="null"/> on success.</param>
-public sealed record TypeResult(string? TypeName, CalcError? Error);
+public sealed record TypeResult(string? Name, CalcError? Error);
 
 /// <summary>
 /// A single <c>:vars</c> row: the binding name and a short rendering of its value.

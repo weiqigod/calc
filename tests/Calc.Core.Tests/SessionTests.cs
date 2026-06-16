@@ -232,7 +232,7 @@ public class SessionTests
     {
         var result = new Session().TypeOf(expr);
         Assert.Null(result.Error);
-        Assert.Equal(expected, result.TypeName);
+        Assert.Equal(expected, result.Name);
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public class SessionTests
         var s = new Session();
         s.Evaluate("let x = 5");
         var result = s.TypeOf("x");
-        Assert.Equal("integer", result.TypeName);   // 5 is an IntegerValue → "integer"
+        Assert.Equal("integer", result.Name);   // 5 is an IntegerValue → "integer"
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public class SessionTests
     {
         var s = new Session();
         s.Evaluate("let f x y = x + y");
-        Assert.Equal("function (2 params)", s.TypeOf("f").TypeName);
+        Assert.Equal("function (2 params)", s.TypeOf("f").Name);
     }
 
     [Fact]
