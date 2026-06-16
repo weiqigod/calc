@@ -33,12 +33,14 @@ week	0	0	1	0	0	0	0	0	0	604800	0
 month	0	0	1	0	0	0	0	0	0	2592000	0
 year	0	0	1	0	0	0	0	0	0	31536000	0
 
-# temperature (multiplicative scale only; offset handling → P2-008)
-# K is SI base. degC and deltaC have same scale as K (offset applied in P2-008).
-# degF and deltaF: Scale = 5/9 exactly (28-digit decimal truncation).
+# temperature. K is SI base. degC/degF are ABSOLUTE (offset) scales; their Offset
+# is the kelvin value at the scale's zero point: T_K = magnitude*Scale + Offset.
+#   degC: Offset = 273.15
+#   degF: Offset = 459.67 * 5/9 (exact 28-digit decimal). Scale = 5/9.
+# deltaC/deltaF are DIFFERENCE units (Offset = 0) and remain => convertible (P2-009).
 K	0	0	0	0	1	0	0	0	0	1	0
-degC	0	0	0	0	1	0	0	0	0	1	0
-degF	0	0	0	0	1	0	0	0	0	0.5555555555555555555555555556	0
+degC	0	0	0	0	1	0	0	0	0	1	273.15
+degF	0	0	0	0	1	0	0	0	0	0.5555555555555555555555555556	255.3722222222222222222222222222
 deltaC	0	0	0	0	1	0	0	0	0	1	0
 deltaF	0	0	0	0	1	0	0	0	0	0.5555555555555555555555555556	0
 
