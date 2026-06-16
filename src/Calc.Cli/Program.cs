@@ -12,10 +12,11 @@ static int Execute(string[] args)
         // Guard: no-args dispatch first (avoids args[0] IndexOutOfRange below).
         if (args.Length == 0)
         {
-            // Bare `calc`: open the REPL at an interactive terminal; otherwise
-            // (stdin redirected/closed in a test harness) print help.
-            // Full stdin-as-script semantics land in P1-027.
-            return Console.IsInputRedirected ? PrintHelp() : RunRepl();
+            // Bare `calc`: at an interactive terminal, open the REPL. When stdin is
+            // redirected (a pipe, `<file`, or heredoc), treat the piped input as a
+            // script — equivalent to `-f -` (spec section 3): the whole stream is one
+            // program, evaluated in a single shared scope, not line-by-line.
+            return Console.IsInputRedirected ? RunStdinScript() : RunRepl();
         }
 
         if (args[0] is "--help" or "-h")
@@ -58,7 +59,14 @@ static int RunRepl()
     return engine.Run();
 }
 
-static int EvaluateExpression(string source)
+static int EvaluateExpression(string source) => RunSource(source);
+
+// Run a complete source program through the shared pipeline and map the outcome
+// to an exit code: 0 success, 2 parse error, 3 any other runtime error.
+// Output (one result per line) goes to stdout; a modelled error goes to stderr.
+// This is the single source of truth for the 0/2/3 contract, shared by `-e`
+// and piped-stdin (`-f -` semantics, spec section 3).
+static int RunSource(string source)
 {
     var result = Interpreter.TryRun(source);
     if (result.Error is { } error)
@@ -75,6 +83,10 @@ static int EvaluateExpression(string source)
     return 0;
 }
 
+// Read all of stdin and evaluate it as a single script (the `-f -` / piped-input
+// semantics, spec section 3). Outcome maps to 0/2/3 via the shared RunSource.
+static int RunStdinScript() => RunSource(Console.In.ReadToEnd());
+
 static string HelpText() =>
     """
     calc - a command-line calculator
@@ -83,6 +95,7 @@ static string HelpText() =>
       calc -e <expression>    Evaluate <expression> and print the result
       calc --repl             Start the interactive REPL (reads expressions until EOF)
       calc                    Start the REPL at an interactive terminal
+      echo "..." | calc       Evaluate piped stdin as a script (one shared scope)
       calc --help, -h         Show this help
 
     Examples:
@@ -111,6 +124,13 @@ static string HelpText() =>
     Constants:  pi  tau  e  phi
     Functions:  sqrt  cbrt  abs  sign  floor  ceil
     (Function application: f x  or  f(x) — binds tighter than operators)
+
+    Piped input: when stdin is not a terminal (a pipe, '<file', or heredoc), the
+    whole stream is evaluated as one script in a shared scope — e.g.
+    'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.
+    Use '--repl' to force the interactive REPL even when stdin is piped.
+
+    Exit codes: 0 success, 2 parse error, 3 runtime error.
 
     REPL: run `calc --repl` (or just `calc` in a terminal) to evaluate expressions
     interactively. `let` bindings and `ans` persist across lines; errors are printed

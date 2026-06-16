@@ -89,12 +89,14 @@ public class CliTests
     }
 
     [Fact]
-    public void Cli_NoArgs_PrintsHelpExit0()
+    public void Cli_NoArgs_NonTty_PrintsNothingExit0()
     {
+        // Under dotnet test the process inherits a redirected (non-TTY) stdin.
+        // With the P1-027 change, bare calc + piped stdin = empty script = nothing printed, exit 0.
         var result = RunCli();
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("-e", result.Stdout);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
     [Fact]
@@ -536,6 +538,92 @@ public class CliTests
     {
         var result = RunCliWithStdin("", "--repl");          // immediate EOF
         Assert.Equal(0, result.ExitCode);
+    }
+
+    // --- P1-027: piped stdin as a script (exit codes 0/2/3) ---
+
+    [Fact]
+    public void Cli_PipedScript_SingleExpression_PrintsResultExit0()
+    {
+        var result = RunCliWithStdin("sqrt(144)\n");          // no args → stdin is the script
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("12", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_PipedScript_MultiLineSharedScope_PrintsResultExit0()
+    {
+        // `let x = 5` then `x^2`: one program, shared scope → 25 (NOT line-by-line).
+        var result = RunCliWithStdin("let x = 5\nx^2\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("25", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_PipedScript_LetIsSilentExpressionPrints()
+    {
+        // Behavior: bare expressions print, `let` lines are silent.
+        var result = RunCliWithStdin("let x = 5\nx + 1\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("6", result.Stdout.Trim());            // only the expression's result
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_PipedScript_MultipleExpressions_OneResultPerLineExit0()
+    {
+        var result = RunCliWithStdin("1 + 1\n2 + 2\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("2\n4", result.Stdout.Replace("\r\n", "\n").Trim());
+    }
+
+    [Fact]
+    public void Cli_PipedScript_ParseError_WritesStderrExit2()
+    {
+        var result = RunCliWithStdin("2 +\n");
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Error[parse]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_PipedScript_RuntimeError_WritesStderrExit3()
+    {
+        var result = RunCliWithStdin("1 / 0\n");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_PipedScript_EmptyStdin_PrintsNothingExit0()
+    {
+        var result = RunCliWithStdin("");                    // e.g. `calc < /dev/null`
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_Repl_ForcedOnPipedStdin_StartsAndExitsZero()
+    {
+        // `--repl` forces interactive mode even though stdin is not a TTY.
+        var result = RunCliWithStdin("", "--repl");          // immediate EOF
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("calc(rad, p=12)>", result.Stdout);  // REPL prompt was printed
+    }
+
+    // --- P1-027: help text documents stdin piping and exit codes ---
+
+    [Fact]
+    public void Cli_Help_DocumentsStdinPipingAndExitCodes()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("| calc", result.Stdout);      // stdin-piping usage line
+        Assert.Contains("Exit codes", result.Stdout);  // exit-code documentation
     }
 
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(

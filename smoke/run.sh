@@ -51,6 +51,12 @@ check "repl: piped 2+3 then ans*10 contains 50" "true" \
 check "repl: let binding persists across lines" "true" \
   "$(printf 'let x = 5\nx ^ 2\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '25' && echo 'true' || echo 'false')"
 
+# P1-027: piped stdin as a script
+check "stdin: echo sqrt(144) | calc" "12" \
+  "$(echo 'sqrt(144)' | dotnet run --project "${CLI_PROJECT}" --no-build | tr -d '[:space:]')"
+check "stdin: multi-line let then x^2" "25" \
+  "$(printf 'let x = 5\nx^2\n' | dotnet run --project "${CLI_PROJECT}" --no-build | tr -d '[:space:]')"
+
 if [ "${fail}" -ne 0 ]; then
   echo "smoke: FAIL"
   exit 1

@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Stdin piping as script, exit codes 0/2/3 (P1-027).** When `calc` is invoked
+  with no arguments and stdin is not a terminal (a pipe, `<file`, or heredoc), the
+  whole stream is evaluated as one script in a single shared scope — equivalent to
+  `-f -` semantics (spec section 3). Examples: `echo "sqrt(144)" | calc` prints `12`;
+  `printf 'let x = 5\nx^2\n' | calc` prints `25`. Exit codes: 0 success,
+  2 parse error, 3 runtime error. The `--repl` flag continues to force interactive
+  mode even when stdin is piped. Help text documents the stdin path and exit codes.
+  This closes the `cli_core` capability for Phase 1.
 - **Nested local functions and call-site error reporting in bodies (P1-020).**
   Multi-line (and inline) function bodies may now contain nested `let g y = …`
   definitions alongside local `let` bindings. A nested function is scoped to the
