@@ -1238,6 +1238,40 @@ public class CliTests
         Assert.Contains("m/s^2", result.Stdout);   // DoD: help mentions unit attachment syntax
     }
 
+    // P2-002: unit arithmetic integration tests
+
+    [Theory]
+    [InlineData("10 m + 5 m", "15 m")]
+    [InlineData("10 m * 5 s", "50 m*s")]
+    [InlineData("10 m / 5 s", "2.0 m/s")]
+    [InlineData("(5 m)^2", "25 m^2")]
+    [InlineData("10 m / 2 m", "5.0")]
+    [InlineData("5 m * 3", "15 m")]
+    public void Cli_UnitArithmetic_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_IncompatibleUnits_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "3 m + 2 s");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsUnitArithmetic()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("m*s", result.Stdout);
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {
