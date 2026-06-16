@@ -1090,6 +1090,7 @@ public class CliTests
         var result = RunCli("-e", expression);
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
     [Fact]

@@ -902,6 +902,7 @@ public class EvaluatorTests
     [InlineData("\"a\" < \"b\"")]   // ordering
     [InlineData("\"a\" <= \"b\"")]
     [InlineData("\"a\" > \"b\"")]
+    [InlineData("\"a\" >= \"b\"")]
     [InlineData("-\"a\"")]          // unary negate
     [InlineData("\"a\" == 1")]      // cross-type equality
     [InlineData("\"a\" == true")]   // cross-type equality

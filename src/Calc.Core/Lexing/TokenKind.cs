@@ -8,7 +8,8 @@ namespace Calc.Core.Lexing;
 /// (<c>&amp;&amp; || !</c>), grouping parentheses, statement separators
 /// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal
 /// keywords (<c>true</c>/<c>false</c>), conditional keywords (<c>if</c>/<c>then</c>/<c>else</c>),
-/// the <c>NaN</c> not-a-number literal keyword, the assignment <c>=</c>, synthetic
+/// the <c>NaN</c> not-a-number literal keyword, double-quoted string literals (<c>"..."</c>),
+/// the assignment <c>=</c>, synthetic
 /// indentation markers (<c>Indent</c>/<c>Dedent</c>), and the synthetic
 /// end-of-input marker. Single-line <c>#</c> comments are stripped by the lexer
 /// and produce no token.
