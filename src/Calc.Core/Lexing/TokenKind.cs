@@ -6,7 +6,8 @@ namespace Calc.Core.Lexing;
 /// (<c>== != &lt; &lt;= &gt; &gt;=</c>), grouping parentheses, statement separators
 /// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal
 /// keywords (<c>true</c>/<c>false</c>), conditional keywords (<c>if</c>/<c>then</c>/<c>else</c>),
-/// the assignment <c>=</c>, and the synthetic end-of-input marker. Single-line
+/// the assignment <c>=</c>, synthetic indentation markers (<c>Indent</c>/<c>Dedent</c>),
+/// and the synthetic end-of-input marker. Single-line
 /// <c>#</c> comments are stripped by the lexer and produce no token.
 /// </summary>
 public enum TokenKind
@@ -85,6 +86,12 @@ public enum TokenKind
 
     /// <summary>A newline acting as a statement separator.</summary>
     Newline,
+
+    /// <summary>An increase in indentation that opens a block (multi-line body).</summary>
+    Indent,
+
+    /// <summary>A decrease in indentation that closes a block (multi-line body).</summary>
+    Dedent,
 
     /// <summary>The synthetic marker for the end of input.</summary>
     Eof,

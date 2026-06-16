@@ -98,12 +98,45 @@ public sealed class Parser
         };
     }
 
-    // body = { localLet ';' } returnExpr  — parse leading 'let' statements as
-    // locals, stopping at the first non-let statement (the return expression).
-    // The trailing return is a plain expression; any following ';' belongs to the
-    // enclosing program (so `let f x = let y = x*2; y+1; f 5` ends the body at
-    // `y+1` and leaves `f 5` as a separate top-level statement).
+    // body = INDENT { localLet NEWLINE } returnExpr DEDENT   (multi-line)
+    //      | { localLet ';' } returnExpr                      (single-line)
+    // After '=', if the first non-Newline token is Indent, we enter the indented
+    // path. Multiple leading Newlines occur when a comment-only line precedes the
+    // first body line (behavior 4): the comment's Newline is in the stream between
+    // the header Newline and the Indent. NextNonNewlineIsIndent() scans past all
+    // consecutive Newlines to find the first non-Newline token and checks whether
+    // it is Indent, letting ParseIndentedBody consume them one-by-one via
+    // SkipSeparators inside the INDENT-preceded loop.
+    // Exactly one indented level is accepted in this slice (nested bodies + scope-leak
+    // rules land in P1-020).
     private FunctionBody ParseFunctionBody()
+    {
+        if (Current.Kind == TokenKind.Newline && NextNonNewlineIsIndent())
+        {
+            return ParseIndentedBody();
+        }
+
+        return ParseInlineBody();
+    }
+
+    // Scans from _pos+1 forward, skipping Newline tokens, and returns true if the
+    // first non-Newline token found is an Indent. Used to detect the indented-body
+    // form even when comment-only lines inject extra Newlines between the header
+    // Newline and the opening Indent.
+    private bool NextNonNewlineIsIndent()
+    {
+        var index = _pos + 1;
+        while (index < _tokens.Count && _tokens[index].Kind == TokenKind.Newline)
+        {
+            index++;
+        }
+
+        return index < _tokens.Count && _tokens[index].Kind == TokenKind.Indent;
+    }
+
+    // The pre-existing inline path, unchanged in behaviour: leading 'let' locals
+    // separated by ';'/newline, then a single return expression.
+    private FunctionBody ParseInlineBody()
     {
         var locals = ImmutableArray.CreateBuilder<LetBinding>();
 
@@ -125,6 +158,60 @@ public sealed class Parser
         }
 
         var returnExpr = ParseExpr(0);
+        return new FunctionBody(locals.ToImmutable(), returnExpr);
+    }
+
+    // INDENT { (localLet NEWLINE SkipSeparators) } returnExpr SkipSeparators DEDENT
+    // Consume the opening Newline+INDENT, parse zero or more local 'let' lines
+    // (each terminated by a Newline, with optional blank lines skipped between
+    // statements), then the return expression, then the closing DEDENT.
+    //
+    // SkipSeparators calls after ExpectSeparator and before Expect(Dedent) absorb
+    // any blank-line Newline tokens that land in the stream (behavior 3: blank lines
+    // inside a block do not terminate the block).
+    private FunctionBody ParseIndentedBody()
+    {
+        Advance();                          // consume the first Newline before INDENT
+        // Skip any additional Newlines between the header and INDENT: these arise
+        // when comment-only lines precede the first body line (behavior 4). Each
+        // such comment emits a Newline into the stream, so we may see:
+        //   header Newline [Newline…] Indent bodyLine …
+        SkipSeparators();
+        Expect(TokenKind.Indent, "expected an indented block");
+
+        var locals = ImmutableArray.CreateBuilder<LetBinding>();
+        while (Current.Kind == TokenKind.Let)
+        {
+            var statement = ParseLet();
+            if (statement is not LetBinding local)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse, statement.Span,
+                    "nested function definitions are not supported in a multi-line body");
+            }
+
+            locals.Add(local);
+            ExpectSeparator("expected a newline between statements in a function body");
+
+            // Skip any blank lines between statements (behavior 3).
+            SkipSeparators();
+        }
+
+        var returnExpr = ParseExpr(0);
+
+        // Skip blank lines between the return expression and the closing DEDENT
+        // (behavior 3: trailing blank lines inside a block do not close the block).
+        // The post-pass emits DEDENT *before* the NEWLINE that ends the last
+        // body line, so the stream is:
+        //   … returnExpr DEDENT NEWLINE(block-closing) <next-top-level-token> …
+        // After Expect(Dedent) the NEWLINE is left in the stream, where
+        // ParseProgram's post-statement separator check picks it up normally.
+        // When the file ends inside a block (EOF-flushed DEDENT case) there is no
+        // closing NEWLINE: SkipSeparators is a no-op and Expect(Dedent) finds the
+        // DEDENT directly.
+        SkipSeparators();
+
+        Expect(TokenKind.Dedent, "expected the function body to close (dedent)");
         return new FunctionBody(locals.ToImmutable(), returnExpr);
     }
 
@@ -317,6 +404,15 @@ public sealed class Parser
     };
 
     private Token Advance() => _tokens[_pos++];
+
+    // The token <paramref name="offset"/> positions ahead of the cursor (clamped
+    // to the last token — always Eof — at the end of the stream), for fixed-width
+    // lookahead such as distinguishing <c>=</c> followed by an indented body.
+    private Token Peek(int offset)
+    {
+        var index = _pos + offset;
+        return index < _tokens.Count ? _tokens[index] : _tokens[^1];
+    }
 
     private void Expect(TokenKind kind, string message)
     {

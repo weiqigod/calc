@@ -268,4 +268,108 @@ public class LexerTests
         var error = Assert.Throws<CalcError>(() => new Lexer("!5").Tokenize());
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
+
+    // P1-019: INDENT/DEDENT lexer tokens
+
+    // Helper to project token kinds for concise assertions.
+    private static TokenKind[] Kinds(string src) =>
+        new Lexer(src).Tokenize().Select(t => t.Kind).ToArray();
+
+    [Fact]
+    public void Tokenize_IndentedBodyLine_EmitsIndentThenDedent()
+    {
+        // "let f x =\n    y\nf 5" → header NEWLINE INDENT y NEWLINE DEDENT f 5 EOF
+        var kinds = Kinds("let f x =\n    y\nf 5");
+        Assert.Contains(TokenKind.Indent, kinds);
+        Assert.Contains(TokenKind.Dedent, kinds);
+        // INDENT precedes the body identifier; DEDENT precedes the return to col 1.
+        var indentAt = Array.IndexOf(kinds, TokenKind.Indent);
+        var dedentAt = Array.IndexOf(kinds, TokenKind.Dedent);
+        Assert.True(indentAt < dedentAt);
+    }
+
+    [Fact]
+    public void Tokenize_TwoIndentedBodyLines_EmitsSingleIndentDedentPair()
+    {
+        // Two lines at the SAME deeper level → exactly one INDENT and one DEDENT.
+        var kinds = Kinds("let f x =\n    let y = x*2\n    y + 1\nf 5");
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Indent));
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Dedent));
+    }
+
+    [Fact]
+    public void Tokenize_NestedIndentation_BalancesIndentDedent()
+    {
+        // behavior 2: a block within a block → balanced, nested INDENT/DEDENT.
+        var kinds = Kinds("let f x =\n    let g y =\n        y + 1\n    g x\nf 5");
+        Assert.Equal(2, kinds.Count(k => k == TokenKind.Indent));
+        Assert.Equal(2, kinds.Count(k => k == TokenKind.Dedent));
+    }
+
+    [Fact]
+    public void Tokenize_BlankLineInsideBlock_DoesNotEmitDedent()
+    {
+        // behavior 3: a blank line does not close the block.
+        var kinds = Kinds("let f x =\n    let y = x*2\n\n    y + 1\nf 5");
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Dedent)); // only the real block close
+    }
+
+    [Fact]
+    public void Tokenize_CommentOnlyLineAtDeeperIndent_DoesNotAlterStack()
+    {
+        // behavior 4: a comment-only deeper line is logical-blank.
+        var kinds = Kinds("let f x =\n    # note\n    y\nf 5");
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Indent));
+        Assert.Equal(1, kinds.Count(k => k == TokenKind.Dedent));
+    }
+
+    [Fact]
+    public void Tokenize_MixedTabsAndSpaces_ThrowsCalcErrorParse()
+    {
+        // behavior 5: leading run mixes a tab and a space → Error[parse].
+        var error = Assert.Throws<CalcError>(() => new Lexer("let f x =\n \ty\nf 5").Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void Tokenize_EofWithOpenBlock_FlushesAllDedents()
+    {
+        // behavior 6: EOF while indentation is open → DEDENT(s) before Eof.
+        var tokens = new Lexer("let f x =\n    y").Tokenize();
+        Assert.Equal(TokenKind.Dedent, tokens[^2].Kind); // DEDENT immediately before Eof
+        Assert.Equal(TokenKind.Eof, tokens[^1].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_NestedEof_FlushesDedentsForAllOpenLevels()
+    {
+        var tokens = new Lexer("let f x =\n    let g y =\n        y").Tokenize();
+        Assert.Equal(2, tokens.Count(t => t.Kind == TokenKind.Dedent));
+        Assert.Equal(TokenKind.Eof, tokens[^1].Kind);
+    }
+
+    [Theory]
+    [InlineData("2 + 2")]
+    [InlineData("2+2\n3+3")]                        // newline-separated, no indentation
+    [InlineData("let f x = let y = x*2; y+1; f 5")] // semicolon one-liner
+    [InlineData("# just a comment")]
+    public void Tokenize_NoDeeperIndentation_EmitsNoIndentOrDedent(string src)
+    {
+        var kinds = Kinds(src);
+        Assert.DoesNotContain(TokenKind.Indent, kinds);
+        Assert.DoesNotContain(TokenKind.Dedent, kinds);
+    }
+
+    [Fact]
+    public void Tokenize_MismatchedDedentLevel_ThrowsCalcErrorParse()
+    {
+        // Finding 3: dedenting to a level that was never pushed (e.g. 2 spaces when
+        // the only pushed depth was 4) must raise ErrorKind.Parse with a precise
+        // "inconsistent indentation" message rather than suppressing the error and
+        // producing a spurious INDENT token.
+        var error = Assert.Throws<CalcError>(
+            () => new Lexer("let f x =\n    y\n  z\nf 5").Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Contains("inconsistent indentation", error.Message);
+    }
 }

@@ -28,6 +28,9 @@ completed:
   - id: P1-018
     completed_date: 2026-06-16
     verified_by: ai
+  - id: P1-019
+    completed_date: 2026-06-16
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -147,7 +150,10 @@ capabilities:
         verified_by: ai
         branch: feature/P1-018-function-definitions-application
       - id: P1-019
-        status: backlog
+        status: done
+        completed_date: 2026-06-16
+        verified_by: ai
+        branch: feature/P1-019-indent-dedent-lexer
       - id: P1-020
         status: backlog
 

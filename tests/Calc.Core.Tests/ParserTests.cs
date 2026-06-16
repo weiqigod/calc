@@ -555,6 +555,47 @@ public class ParserTests
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
+    // P1-019: indented (multi-line) function bodies
+
+    [Fact]
+    public void ParseStatement_IndentedBody_SplitsLocalsAndReturn()
+    {
+        // let f x =⏎    let y = x * 2⏎    y + 1⏎f 5
+        var program = ParseProgram("let f x =\n    let y = x * 2\n    y + 1\nf 5");
+        Assert.Equal(2, program.Statements.Length);
+        var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
+        var local = Assert.Single(def.Body.Locals);
+        Assert.Equal("y", local.Name);
+        Assert.IsType<BinaryOp>(def.Body.Return);              // y + 1
+        Assert.IsType<FunctionApplication>(program.Statements[1]); // f 5
+    }
+
+    [Fact]
+    public void ParseStatement_IndentedBodyNoLocals_ParsesReturnOnly()
+    {
+        var program = ParseProgram("let f x =\n    x + 1\nf 5");
+        var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
+        Assert.Empty(def.Body.Locals);
+        Assert.IsType<BinaryOp>(def.Body.Return);
+    }
+
+    [Fact]
+    public void ParseStatement_IndentedBodyAtEof_ClosesViaDedentFlush()
+    {
+        // No trailing top-level statement: EOF flush closes the body via DEDENT.
+        var program = ParseProgram("let f x =\n    x + 1");
+        var def = Assert.IsType<FunctionDefinition>(Assert.Single(program.Statements));
+        Assert.IsType<BinaryOp>(def.Body.Return);
+    }
+
+    [Fact]
+    public void ParseStatement_IndentedConditionalBody_ParsesIfAsReturn()
+    {
+        var program = ParseProgram("let classify x =\n    if x < 0 then -1 else 1\nclassify 3");
+        var def = Assert.IsType<FunctionDefinition>(program.Statements[0]);
+        Assert.IsType<IfExpr>(def.Body.Return);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);
