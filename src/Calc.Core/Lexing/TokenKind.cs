@@ -121,6 +121,13 @@ public enum TokenKind
     /// </summary>
     Complex,
 
+    /// <summary>
+    /// A double-quoted string literal (spec §12 "String Literals"). The token's
+    /// <c>Lexeme</c> and <c>Value</c> both carry the content <em>without</em> the
+    /// surrounding quotes. Display-only: strings support equality only.
+    /// </summary>
+    String,
+
     /// <summary>The synthetic marker for the end of input.</summary>
     Eof,
 }

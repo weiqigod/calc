@@ -595,4 +595,43 @@ public class LexerTests
         Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
         Assert.Equal("NaNny", tokens[0].Lexeme);
     }
+
+    // P1-017: string literal lexing
+    [Fact]
+    public void Tokenize_StringLiteral_ProducesStringTokenWithUnquotedContent()
+    {
+        var tokens = new Lexer("\"hello\"").Tokenize();
+        Assert.Equal(TokenKind.String, tokens[0].Kind);
+        Assert.Equal("hello", tokens[0].Lexeme);
+        Assert.Equal("hello", tokens[0].Value);
+    }
+
+    [Fact]
+    public void Tokenize_EmptyString_ProducesEmptyStringToken()
+    {
+        var tokens = new Lexer("\"\"").Tokenize();
+        Assert.Equal(TokenKind.String, tokens[0].Kind);
+        Assert.Equal(string.Empty, tokens[0].Lexeme);
+    }
+
+    [Fact]
+    public void Tokenize_StringWithSpacesAndColon_KeepsContentVerbatim()
+    {
+        var tokens = new Lexer("\"Grade: A\"").Tokenize();
+        Assert.Equal("Grade: A", tokens[0].Lexeme);
+    }
+
+    [Fact]
+    public void Tokenize_UnterminatedString_RaisesParseError()
+    {
+        var error = Assert.Throws<CalcError>(() => new Lexer("\"hello").Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void Tokenize_StringSpanningNewline_RaisesParseError()
+    {
+        var error = Assert.Throws<CalcError>(() => new Lexer("\"a\nb\"").Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
 }
