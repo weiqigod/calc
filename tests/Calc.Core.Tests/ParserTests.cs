@@ -1172,7 +1172,7 @@ public class ParserTests
     [Fact]
     public void ParseUnitDefinition_UnknownRhsUnit_RaisesUnknownUnit()
     {
-        var ex = Assert.Throws<CalcError>(() => ParseWith("unit foo = bar", new UnitRegistry()));
+        var ex = Assert.Throws<CalcError>(() => ParseWith("unit foo = zorp", new UnitRegistry()));
         Assert.Equal(ErrorKind.UnknownUnit, ex.Kind);
     }
 

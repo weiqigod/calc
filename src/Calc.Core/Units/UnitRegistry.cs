@@ -55,10 +55,18 @@ public sealed class UnitRegistry
     /// <returns>The multiplicative conversion factor.</returns>
     public decimal ConversionFactor(UnitDimension from, UnitDimension to) => from.Scale / to.Scale;
 
-    /// <summary>Registers a user-defined unit (used by <c>unit N = …</c> in a later slice).</summary>
+    /// <summary>Registers a user-defined unit (used by <c>unit NAME = …</c>).</summary>
     /// <param name="name">The unit name.</param>
     /// <param name="dimension">The dimension definition.</param>
     public void RegisterUnit(string name, UnitDimension dimension) => _userDefined[name] = dimension;
+
+    /// <summary>True when <paramref name="name"/> is a built-in unit (cannot be redefined).</summary>
+    /// <param name="name">The unit name to check.</param>
+    public bool IsBuiltin(string name) => _builtins.ContainsKey(name);
+
+    /// <summary>True when <paramref name="name"/> is already a user-defined unit.</summary>
+    /// <param name="name">The unit name to check.</param>
+    public bool IsUserDefined(string name) => _userDefined.ContainsKey(name);
 
     /// <summary>The known unit names, for did-you-mean suggestions on UnknownUnit.</summary>
     public IEnumerable<string> Names => _builtins.Keys.Concat(_userDefined.Keys);
