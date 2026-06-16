@@ -49,6 +49,12 @@ completed:
   - id: P2-001
     completed_date: 2026-06-16
     verified_by: ai
+  - id: P2-002
+    completed_date: 2026-06-16
+    verified_by: ai
+  - id: P2-003
+    completed_date: 2026-06-16
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -284,8 +290,10 @@ capabilities:
         planned_date: 2026-06-16
         branch: feature/P2-002-unit-arithmetic
       - id: P2-003
-        status: review
+        status: done
         planned_date: 2026-06-16
+        completed_date: 2026-06-16
+        verified_by: ai
         branch: feature/P2-003-variables-with-units
 
   conversion:
