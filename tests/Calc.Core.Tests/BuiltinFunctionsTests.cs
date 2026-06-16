@@ -226,15 +226,21 @@ public class BuiltinFunctionsTests
     [InlineData("clamp 5 0 10", "5")]
     [InlineData("lerp 0 100 0.25", "25")]
     [InlineData("lerp 0 10 0.5", "5")]
+    [InlineData("lerp 0 1 0.3", "0.3")]        // Finding #2: non-integer result exercises FromDecimal ScalarValue arm
+    [InlineData("lerp 0 10 0.3", "3")]          // Finding #2: integer result via FromDecimal IntegerValue arm
     [InlineData("gcd 12 8", "4")]
     [InlineData("gcd 0 0", "0")]
     [InlineData("lcm 4 6", "12")]
     [InlineData("lcm 4 0", "0")]
     [InlineData("lcm 0 6", "0")]
+    [InlineData("lcm -4 6", "12")]              // Finding #3: negative operand exercises Math.Abs sign-correction path
+    [InlineData("lcm -4 -6", "12")]             // Finding #3: both-negative operands
     [InlineData("rem 7 3", "1")]
     [InlineData("rem -7 3", "2")]
     [InlineData("rem 7 -3", "1")]
     [InlineData("rem -7 -3", "2")]
+    [InlineData("rem 7.0 3", "1")]              // Finding #1: non-integer operand exercises Rem ScalarValue return arm
+    [InlineData("rem -7.0 3", "2")]             // Finding #1: Euclidean shift on scalar operand
     public void Run_MultiArgBuiltins_ProducesExpected(string src, string expected) =>
         Assert.Equal(expected, Interpreter.Run(src));
 
