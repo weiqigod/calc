@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Trig, inverse-trig, exp/log/ln/log10, and round (P1-010).** `sin`, `cos`, `tan`,
+  `asin`, `acos`, `atan` operate in radians; `exp`, `ln` use natural base; `log` and
+  `log10` are base-10. `round x` rounds to the nearest integer with round-half-even
+  (banker's rounding); `round x n` rounds to `n` decimal places (0 ≤ n ≤ 28).
+  Domain violations (`ln 0`, `log -1`, `asin 2`) raise `Error[domain]` (exit 3).
+  `tan(pi/4)` produces `1.0` (float per spec §8); `log 1000` and `ln(exp 3)` produce
+  `3` (integer). Variadic dispatch added to `BuiltinFunctions.Apply` to support
+  the optional second argument of `round`.
 - **Logical operators `&&`, `||`, `!` with short-circuit (P1-008).** `&&`
   (logical-and) and `||` (logical-or) are infix operators that bind looser than
   comparisons and tighter than `if/then/else`; `!` is a prefix logical-not sharing
