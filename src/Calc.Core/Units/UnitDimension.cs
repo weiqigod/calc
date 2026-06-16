@@ -52,8 +52,13 @@ public readonly record struct UnitDimension(
     /// <returns>The dimension raised to the given power.</returns>
     public UnitDimension Pow(int exponent)
     {
-        var scale = exponent == 0 ? 1m : Scale;
-        for (var i = 1; i < Math.Abs(exponent); i++)
+        // Compute Scale^exponent correctly:
+        //   exponent = 0  → 1
+        //   exponent > 0  → start at 1, multiply Scale `exponent` times
+        //   exponent < 0  → start at 1, divide by Scale `|exponent|` times
+        var scale = 1m;
+        var absExp = Math.Abs(exponent);
+        for (var i = 0; i < absExp; i++)
         {
             scale = exponent > 0 ? scale * Scale : scale / Scale;
         }
@@ -68,7 +73,7 @@ public readonly record struct UnitDimension(
             Luminosity: Luminosity * exponent,
             Angle: Angle * exponent,
             Data: Data * exponent,
-            Scale: exponent == 0 ? 1m : scale,
+            Scale: scale,
             Offset: 0m,
             DisplayName: null);
     }

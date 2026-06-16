@@ -80,4 +80,43 @@ public class UnitDimensionTests
         var u = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "km");
         Assert.Equal("km", u.DisplayName);
     }
+
+    [Fact]
+    public void Pow_NegativeExponent_InvertsScale()
+    {
+        // km has Scale=1000; km^-1 should have Scale=0.001 (i.e. 1/1000)
+        var km = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, Scale: 1000m, Offset: 0m, DisplayName: "km");
+        var kmInv = km.Pow(-1);
+        Assert.Equal(-1, kmInv.Length);
+        Assert.Equal(0.001m, kmInv.Scale);
+    }
+
+    [Fact]
+    public void Pow_NegativeExponent2_InvertsScaleSquared()
+    {
+        // h has Scale=3600; h^-2 should have Scale=1/3600^2 ≈ 7.716e-8
+        var h = new UnitDimension(0, 0, 1, 0, 0, 0, 0, 0, 0, Scale: 3600m, Offset: 0m, DisplayName: "h");
+        var hInv2 = h.Pow(-2);
+        Assert.Equal(-2, hInv2.Time);
+        Assert.Equal(1m / (3600m * 3600m), hInv2.Scale);
+    }
+
+    [Fact]
+    public void Pow_ZeroExponent_GivesDimensionlessScaleOne()
+    {
+        var km = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, Scale: 1000m, Offset: 0m, DisplayName: "km");
+        var pow0 = km.Pow(0);
+        Assert.Equal(0, pow0.Length);
+        Assert.Equal(1m, pow0.Scale);
+    }
+
+    [Fact]
+    public void Pow_PositiveExponent_MultipliesScale()
+    {
+        // km^2 should have Scale=1000^2=1000000
+        var km = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, Scale: 1000m, Offset: 0m, DisplayName: "km");
+        var km2 = km.Pow(2);
+        Assert.Equal(2, km2.Length);
+        Assert.Equal(1_000_000m, km2.Scale);
+    }
 }
