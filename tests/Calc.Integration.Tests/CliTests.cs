@@ -1450,6 +1450,46 @@ public class CliTests
         Assert.Contains("toFahrenheit", result.Stdout);
     }
 
+    // ─── P2-009: temperature differences and arithmetic rules ─────────────────
+
+    /// <summary>
+    /// Exercises the real binary for delta-unit conversion and temperature arithmetic
+    /// (spec §6 observable cases for P2-009).
+    /// </summary>
+    [Theory]
+    [InlineData("5 deltaC => deltaF", "9.0 deltaF")]
+    [InlineData("1 deltaC => K", "1.0 K")]
+    [InlineData("20 degC + 5 deltaC", "25 degC")]
+    [InlineData("25 degC - 20 degC", "5 deltaC")]
+    [InlineData("5 deltaC * 2", "10 deltaC")]
+    public void Cli_TemperatureArithmetic_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_AddTwoAbsoluteTemperatures_IsRejectedExit3()
+    {
+        var result = RunCli("-e", "20 degC + 20 degC");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Contains("absolute temperatures", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ScaleAbsoluteTemperature_IsRejectedExit3()
+    {
+        var result = RunCli("-e", "20 degC * 2");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Contains("scaling an absolute temperature", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {
