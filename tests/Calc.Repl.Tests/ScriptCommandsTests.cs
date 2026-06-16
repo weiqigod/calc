@@ -154,7 +154,9 @@ public class ScriptCommandsTests
         var outcome = cmds.Watch("p.calc", session);
 
         Assert.False(outcome.Exit);
+        // Spec §1037: exact wording uses "press :unwatch to stop"
         Assert.Contains("watching", outcome.Output.ToLowerInvariant());
+        Assert.Contains("press :unwatch to stop", outcome.Output);
         Assert.Equal("1", session.Evaluate("g").Output);
     }
 

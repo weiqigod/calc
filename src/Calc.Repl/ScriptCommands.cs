@@ -117,7 +117,7 @@ public sealed class ScriptCommands
 
         var msg = new StringBuilder(loadOutcome.Output);
         if (msg.Length > 0) msg.Append('\n');
-        msg.Append($"watching {path} (type :unwatch to stop)");
+        msg.Append($"watching {path} (press :unwatch to stop)");
         return CommandOutcome.Ok(msg.ToString());
     }
 
