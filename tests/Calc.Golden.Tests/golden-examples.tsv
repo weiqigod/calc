@@ -129,3 +129,8 @@ NaN != NaN	true	docs/golden/examples.md:230
 NaN < 5	false	docs/golden/examples.md:231
 NaN > 5	false	docs/golden/examples.md:232
 let missing = NaN; missing + 5	NaN	docs/golden/examples.md:233
+"hello"	hello	docs/golden/examples.md:239
+"Grade: A"	Grade: A	docs/golden/examples.md:240
+"a" == "a"	true	docs/golden/examples.md:241
+"a" != "b"	true	docs/golden/examples.md:242
+"a" == "b"	false	docs/golden/examples.md:243
