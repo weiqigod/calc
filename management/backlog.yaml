@@ -373,9 +373,10 @@ capabilities:
         verified_by: ai
         branch: feature/P2-010-custom-unit-definitions
       - id: P2-011
-        status: review
+        status: done
         planned_date: 2026-06-17
         completed_date: 2026-06-17
+        verified_by: ai
         branch: feature/P2-011-withunit-dimensionless
 
   complex_units:
