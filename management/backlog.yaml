@@ -337,7 +337,9 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-008
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P2-008-temperature-conversions
       - id: P2-009
         status: backlog
 
