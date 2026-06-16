@@ -646,7 +646,7 @@ public class LexerTests
     [Theory]
     [InlineData("=>", TokenKind.FatArrow)]
     [InlineData("==", TokenKind.EqualEqual)]   // regression: '==' still wins
-    [InlineData("=",  TokenKind.Equals)]       // regression: bare '=' unaffected
+    [InlineData("=", TokenKind.Equals)]       // regression: bare '=' unaffected
     public void Tokenize_EqualsFamily_DisambiguatesCorrectly(string src, TokenKind expected)
     {
         var tokens = new Lexer(src).Tokenize();
