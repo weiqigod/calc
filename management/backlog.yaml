@@ -325,7 +325,9 @@ capabilities:
         verified_by: ai
         branch: feature/P2-005-mixed-unit-arithmetic-comparisons
       - id: P2-007
-        status: backlog
+        status: planned
+        planned_date: 2026-06-17
+        branch: feature/P2-007-si-prefix-auto-application
 
   unit_catalog:
     description: "Built-in unit categories (length, mass, time, speed, force, energy, etc.)"
