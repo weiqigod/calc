@@ -107,4 +107,24 @@ public class InterpreterTests
         Assert.Equal(ErrorKind.ReservedWord, result.Error.Kind);
         Assert.Equal(string.Empty, result.Output);
     }
+
+    // P1-021: warning channel for built-in shadowing
+
+    [Fact]
+    public void TryRun_ShadowBuiltin_ReturnsWarningExitClean()
+    {
+        var result = Interpreter.TryRun("let sin x = x + 1; sin 2");
+        Assert.Null(result.Error);
+        Assert.Equal("3", result.Output);
+        var warning = Assert.Single(result.SafeWarnings);
+        Assert.Equal("shadow", warning.Kind);
+        Assert.Contains("sin", warning.Message);
+    }
+
+    [Fact]
+    public void TryRun_NoShadow_HasNoWarnings()
+    {
+        var result = Interpreter.TryRun("let f x = x + 1; f 2");
+        Assert.Empty(result.SafeWarnings);
+    }
 }
