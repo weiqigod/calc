@@ -1,8 +1,10 @@
 id: P2-009
 title: "Temperature difference units (deltaC/deltaF) and temperature arithmetic rules"
-status: review
+status: done
 priority: 2
 created: 2026-06-16
+completed_date: 2026-06-17
+verified_by: ai
 phase: "P2: Units and Conversion"
 dependencies:
   - P2-008

@@ -61,6 +61,9 @@ completed:
   - id: P2-005
     completed_date: 2026-06-16
     verified_by: ai
+  - id: P2-009
+    completed_date: 2026-06-17
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -343,8 +346,10 @@ capabilities:
         verified_by: ai
         branch: feature/P2-008-temperature-conversions
       - id: P2-009
-        status: review
+        status: done
         planned_date: 2026-06-16
+        completed_date: 2026-06-17
+        verified_by: ai
         branch: feature/P2-009-temperature-difference-units
 
   custom_units:
