@@ -700,7 +700,7 @@ public sealed class Evaluator
         {
             // Unit check FIRST: incompatible dimensions raise before we inspect divisor.
             var (divUnit, divFixup) = Units.UnitArithmetic.CombineMultiplicative(
-                left.Unit, right.Unit, sign: -1, node.OperatorSpan);
+                left.Unit, right.Unit, sign: -1, node.OperatorSpan, _units);
 
             var divisor = ToDecimalOperand(right, node.OperatorSpan);
             if (divisor == 0m)
@@ -771,7 +771,7 @@ public sealed class Evaluator
         if (node.Op == BinaryOperator.Mul)
         {
             var (mulUnit, mulFixup) = Units.UnitArithmetic.CombineMultiplicative(
-                left.Unit, right.Unit, sign: +1, node.OperatorSpan);
+                left.Unit, right.Unit, sign: +1, node.OperatorSpan, _units);
 
             var mulResult = IntegerOrDecimalArithmetic(left, right, node.Op, node.OperatorSpan);
             // When full dimension cancellation occurs (mulUnit == null), the residual scale

@@ -1,0 +1,108 @@
+# units.tsv — built-in unit catalog for calc (spec §6, engineering §6.1 §12 item 2)
+# Columns: name<TAB>L<TAB>M<TAB>T<TAB>I<TAB>Th<TAB>N<TAB>J<TAB>A<TAB>D<TAB>Scale<TAB>Offset<TAB>derived
+# L=Length, M=Mass, T=Time, I=Current, Th=Temperature, N=Amount, J=Luminosity, A=Angle, D=Data
+# Scale = multiplier to SI base for the dimension. Offset = 0 for all units in this slice.
+# derived = 1 for named derived units eligible for display normalization; empty otherwise.
+
+# length (SI base: m)
+mm	1	0	0	0	0	0	0	0	0	0.001	0
+cm	1	0	0	0	0	0	0	0	0	0.01	0
+m	1	0	0	0	0	0	0	0	0	1	0
+km	1	0	0	0	0	0	0	0	0	1000	0
+inch	1	0	0	0	0	0	0	0	0	0.0254	0
+ft	1	0	0	0	0	0	0	0	0	0.3048	0
+yard	1	0	0	0	0	0	0	0	0	0.9144	0
+mile	1	0	0	0	0	0	0	0	0	1609.344	0
+
+# mass (SI base: kg)
+mg	0	1	0	0	0	0	0	0	0	0.000001	0
+g	0	1	0	0	0	0	0	0	0	0.001	0
+kg	0	1	0	0	0	0	0	0	0	1	0
+tonne	0	1	0	0	0	0	0	0	0	1000	0
+oz	0	1	0	0	0	0	0	0	0	0.028349523125	0
+lb	0	1	0	0	0	0	0	0	0	0.45359237	0
+ton	0	1	0	0	0	0	0	0	0	907.18474	0
+
+# time (SI base: s)
+ms	0	0	1	0	0	0	0	0	0	0.001	0
+s	0	0	1	0	0	0	0	0	0	1	0
+min	0	0	1	0	0	0	0	0	0	60	0
+h	0	0	1	0	0	0	0	0	0	3600	0
+day	0	0	1	0	0	0	0	0	0	86400	0
+week	0	0	1	0	0	0	0	0	0	604800	0
+month	0	0	1	0	0	0	0	0	0	2592000	0
+year	0	0	1	0	0	0	0	0	0	31536000	0
+
+# temperature (multiplicative scale only; offset handling → P2-008)
+# K is SI base. degC and deltaC have same scale as K (offset applied in P2-008).
+# degF and deltaF: Scale = 5/9 exactly (28-digit decimal truncation).
+K	0	0	0	0	1	0	0	0	0	1	0
+degC	0	0	0	0	1	0	0	0	0	1	0
+degF	0	0	0	0	1	0	0	0	0	0.5555555555555555555555555556	0
+deltaC	0	0	0	0	1	0	0	0	0	1	0
+deltaF	0	0	0	0	1	0	0	0	0	0.5555555555555555555555555556	0
+
+# volume (SI base: m^3; L = 0.001 m^3)
+mL	3	0	0	0	0	0	0	0	0	0.000001	0
+L	3	0	0	0	0	0	0	0	0	0.001	0
+gal	3	0	0	0	0	0	0	0	0	0.003785411784	0
+qt	3	0	0	0	0	0	0	0	0	0.000946352946	0
+pt	3	0	0	0	0	0	0	0	0	0.000473176473	0
+cup	3	0	0	0	0	0	0	0	0	0.0002365882365	0
+fl_oz	3	0	0	0	0	0	0	0	0	0.0000295735295625	0
+
+# speed (atomic; m/s, km/h are compound expressions over base units)
+# mph: 1 mile/h = 1609.344/3600 m/s = 0.44704 m/s (exact)
+# knot: 1 knot = 1852/3600 m/s (28-digit decimal truncation)
+mph	1	0	-1	0	0	0	0	0	0	0.44704	0
+knot	1	0	-1	0	0	0	0	0	0	0.5144444444444444444444444444	0
+
+# force (derived: kg*m/s^2). N is the SI base; derived=1 enables display normalization.
+N	1	1	-2	0	0	0	0	0	0	1	0	1
+lbf	1	1	-2	0	0	0	0	0	0	4.4482216152605	0
+kgf	1	1	-2	0	0	0	0	0	0	9.80665	0
+
+# energy (derived: kg*m^2/s^2). J is SI base.
+J	2	1	-2	0	0	0	0	0	0	1	0	1
+kJ	2	1	-2	0	0	0	0	0	0	1000	0
+cal	2	1	-2	0	0	0	0	0	0	4.184	0
+kcal	2	1	-2	0	0	0	0	0	0	4184	0
+Wh	2	1	-2	0	0	0	0	0	0	3600	0
+kWh	2	1	-2	0	0	0	0	0	0	3600000	0
+
+# power (derived: kg*m^2/s^3). W is SI base.
+W	2	1	-3	0	0	0	0	0	0	1	0	1
+kW	2	1	-3	0	0	0	0	0	0	1000	0
+MW	2	1	-3	0	0	0	0	0	0	1000000	0
+hp	2	1	-3	0	0	0	0	0	0	745.6998715822702	0
+
+# pressure (derived: kg/(m*s^2)). Pa is SI base.
+Pa	-1	1	-2	0	0	0	0	0	0	1	0	1
+kPa	-1	1	-2	0	0	0	0	0	0	1000	0
+bar	-1	1	-2	0	0	0	0	0	0	100000	0
+psi	-1	1	-2	0	0	0	0	0	0	6894.757293168361	0
+atm	-1	1	-2	0	0	0	0	0	0	101325	0
+
+# area (atomic for acre/hectare; m^2 and ft^2 are compound expressions)
+acre	2	0	0	0	0	0	0	0	0	4046.8564224	0
+hectare	2	0	0	0	0	0	0	0	0	10000	0
+
+# data (pseudo-dimension D; SI-ish base: B = 1 byte)
+B	0	0	0	0	0	0	0	0	1	1	0
+KB	0	0	0	0	0	0	0	0	1	1024	0
+MB	0	0	0	0	0	0	0	0	1	1048576	0
+GB	0	0	0	0	0	0	0	0	1	1073741824	0
+TB	0	0	0	0	0	0	0	0	1	1099511627776	0
+
+# electrical. A is the SI base (ampere). V, Ohm, F, H are derived; derived=1.
+A	0	0	0	1	0	0	0	0	0	1	0
+V	2	1	-3	-1	0	0	0	0	0	1	0	1
+Ohm	2	1	-3	-2	0	0	0	0	0	1	0	1
+F	-2	-1	4	2	0	0	0	0	0	1	0	1
+H	2	1	-2	-2	0	0	0	0	0	1	0	1
+
+# angle (pseudo-dimension A; rad is SI base)
+# deg scale = π/180; grad scale = π/200 (28-digit decimal truncations)
+rad	0	0	0	0	0	0	0	1	0	1	0
+deg	0	0	0	0	0	0	0	1	0	0.0174532925199432957692369077	0
+grad	0	0	0	0	0	0	0	1	0	0.0157079632679489661923132169	0

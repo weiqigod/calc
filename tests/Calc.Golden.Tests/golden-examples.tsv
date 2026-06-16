@@ -158,3 +158,11 @@ sqrt 4 m	2 m	docs/golden/examples.md:274
 (4 ft + 10 m) => inch	441.700787402 inch	docs/golden/examples.md:294
 25 m - 4 ft	23.7808 m	docs/golden/examples.md:295
 30 cm < 0.5 m	true	docs/golden/examples.md:296
+60 mph => km/h	96.56064 km/h	docs/golden/examples.md:306
+1 kWh => J	3600000.0 J	docs/golden/examples.md:307
+1 gal => L	3.785411784 L	docs/golden/examples.md:308
+1 acre => hectare	0.40468564224 hectare	docs/golden/examples.md:309
+1 MB => KB	1024.0 KB	docs/golden/examples.md:310
+180 deg => rad	3.14159265359 rad	docs/golden/examples.md:311
+100 psi => bar	6.89475729317 bar	docs/golden/examples.md:312
+1 kg * 1 m / 1 s^2	1.0 N	docs/golden/examples.md:313

@@ -175,4 +175,98 @@ public class UnitRegistryTests
         Assert.Contains("cm", names);
         Assert.Contains("inch", names);
     }
+
+    // ─── P2-006: catalog-seeded units ────────────────────────────────────────
+
+    [Theory]
+    [InlineData("mph", 1, 0, -1)]      // speed: L/T (Length=1, Mass=0, Time=-1)
+    [InlineData("N", 1, 1, -2)]      // force: L*M/T^2
+    [InlineData("kWh", 2, 1, -2)]      // energy: L^2*M/T^2
+    [InlineData("psi", -1, 1, -2)]      // pressure: M/(L*T^2)
+    [InlineData("acre", 2, 0, 0)]      // area (L^2, M=0, T=0)
+    [InlineData("MB", 0, 0, 0)]      // data (Length/Mass/Time all 0)
+    [InlineData("rad", 0, 0, 0)]      // angle (no conventional L/M/T)
+    public void Resolve_CatalogUnit_HasExpectedLengthMassTime(string name, int length, int mass, int time)
+    {
+        var dim = new UnitRegistry().Resolve(name);
+        Assert.NotNull(dim);
+        Assert.Equal(length, dim!.Value.Length);
+        Assert.Equal(mass, dim!.Value.Mass);
+        Assert.Equal(time, dim!.Value.Time);
+    }
+
+    [Fact]
+    public void ConversionFactor_KWhToJ_Is3_6Million() // 1 kWh = 3 600 000 J
+    {
+        var r = new UnitRegistry();
+        Assert.Equal(3600000m, r.ConversionFactor(r.Resolve("kWh")!.Value, r.Resolve("J")!.Value));
+    }
+
+    [Fact]
+    public void ConversionFactor_MbToKb_Is1024()
+    {
+        var r = new UnitRegistry();
+        Assert.Equal(1024m, r.ConversionFactor(r.Resolve("MB")!.Value, r.Resolve("KB")!.Value));
+    }
+
+    [Theory]
+    [MemberData(nameof(AllCatalogUnitNames))]
+    public void Resolve_AllCatalogUnits_ArePresent(string name)
+    {
+        var dim = new UnitRegistry().Resolve(name);
+        Assert.NotNull(dim);
+        Assert.Equal(name, dim!.Value.DisplayName);
+    }
+
+    public static TheoryData<string> AllCatalogUnitNames => new(
+        "mm", "cm", "m", "km", "inch", "ft", "yard", "mile",
+        "mg", "g", "kg", "tonne", "oz", "lb", "ton",
+        "ms", "s", "min", "h", "day", "week", "month", "year",
+        "K", "degC", "degF", "deltaC", "deltaF",
+        "mL", "L", "gal", "qt", "pt", "cup", "fl_oz",
+        "mph", "knot",
+        "N", "lbf", "kgf",
+        "J", "kJ", "cal", "kcal", "Wh", "kWh",
+        "W", "kW", "MW", "hp",
+        "Pa", "kPa", "bar", "psi", "atm",
+        "acre", "hectare",
+        "B", "KB", "MB", "GB", "TB",
+        "A", "V", "Ohm", "F", "H",
+        "rad", "deg", "grad");
+
+    // ─── P2-006: display normalization (NormalizeDisplayName) ────────────────
+
+    [Theory]
+    [InlineData(1, 1, -2, 0, "N")]   // kg*m/s^2  → N
+    [InlineData(2, 1, -2, 0, "J")]   // kg*m^2/s^2 → J
+    [InlineData(2, 1, -3, 0, "W")]   // kg*m^2/s^3 → W
+    [InlineData(-1, 1, -2, 0, "Pa")]  // kg/(m*s^2) → Pa
+    public void NormalizeDisplayName_DerivedDimensionScale1_ReturnsName(
+        int l, int m, int t, int current, string expected)
+    {
+        var dim = new UnitDimension(l, m, t, current, 0, 0, 0, 0, 0, 1m, 0m, "compound");
+        Assert.Equal(expected, new UnitRegistry().NormalizeDisplayName(dim));
+    }
+
+    [Fact]
+    public void NormalizeDisplayName_LengthTimeProduct_ReturnsNull() // km*h has no named unit
+    {
+        var dim = new UnitDimension(1, 0, 1, 0, 0, 0, 0, 0, 0, 3600000m, 0m, "km*h");
+        Assert.Null(new UnitRegistry().NormalizeDisplayName(dim));
+    }
+
+    [Fact]
+    public void NormalizeDisplayName_ForceAtNonUnitScale_ReturnsNull() // exact-scale guard
+    {
+        // kg*km/s^2 vector matches N but Scale=1000 ≠ 1 → keep compound.
+        var dim = new UnitDimension(1, 1, -2, 0, 0, 0, 0, 0, 0, 1000m, 0m, "kg*km/s^2");
+        Assert.Null(new UnitRegistry().NormalizeDisplayName(dim));
+    }
+
+    [Fact]
+    public void NormalizeDisplayName_MassPerLengthSquared_ReturnsNull() // kg/m^2 not a named unit
+    {
+        var dim = new UnitDimension(-2, 1, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "kg/m^2");
+        Assert.Null(new UnitRegistry().NormalizeDisplayName(dim));
+    }
 }

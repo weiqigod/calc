@@ -4,42 +4,23 @@ namespace Calc.Core.Units;
 
 /// <summary>
 /// Resolves unit names to <see cref="UnitDimension"/> and answers compatibility /
-/// conversion questions (engineering §2.3). Seeded with the minimal m/km/s/h/kg set the
-/// Phase-2 foundation needs; the full catalog and SI-prefix decomposition land in P2-006.
-/// Pure (no I/O) — lives in Calc.Core.
+/// conversion questions (engineering §2.3). Seeded with the complete built-in catalog
+/// from <see cref="UnitCatalog"/> (all spec §6 categories: length, mass, time,
+/// temperature, volume, speed, force, energy, power, pressure, area, data,
+/// electrical, angle). Pure (no I/O) — lives in Calc.Core.
 /// </summary>
 public sealed class UnitRegistry
 {
     private readonly Dictionary<string, UnitDimension> _builtins = new(StringComparer.Ordinal);
     private readonly Dictionary<string, UnitDimension> _userDefined = new(StringComparer.Ordinal);
 
-    /// <summary>Creates a registry seeded with the base/SI units this slice needs.</summary>
+    /// <summary>Creates a registry seeded with the full built-in unit catalog (engineering §6.1).</summary>
     public UnitRegistry()
     {
-        Seed("m", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "m"));
-        Seed("km", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1000m, Offset: 0m, DisplayName: "km"));
-        Seed("s", new(Length: 0, Mass: 0, Time: 1, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "s"));
-        Seed("h", new(Length: 0, Mass: 0, Time: 1, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 3600m, Offset: 0m, DisplayName: "h"));
-        // kg: SI base unit of mass (Scale 1 — the unprefixed mass base in this engine).
-        // The full mass family (g, mg, t, …) and SI-prefix decomposition land in P2-006;
-        // kg is seeded here because P2-003's observable (weight / height^2 → kg/m^2) needs it.
-        Seed("kg", new(Length: 0, Mass: 1, Time: 0, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "kg"));
-        // ft: imperial foot (1 ft = 0.3048 m exactly), needed by the => conversion slice (P2-004).
-        // The full imperial length family (yd, mile, …) lands with the catalog in P2-006.
-        Seed("ft", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 0.3048m, Offset: 0m, DisplayName: "ft"));
-        // cm / inch: needed by P2-005's mixed-unit comparison + conversion observables
-        // (30 cm < 0.5 m; (4 ft + 10 m) => inch). 1 cm = 0.01 m; 1 inch = 0.0254 m (= 2.54 cm exactly).
-        // The full length family lands with the catalog in P2-006.
-        Seed("cm", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 0.01m, Offset: 0m, DisplayName: "cm"));
-        Seed("inch", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 0.0254m, Offset: 0m, DisplayName: "inch"));
+        foreach (var (name, dim) in UnitCatalog.Units)
+        {
+            _builtins[name] = dim;
+        }
     }
 
     /// <summary>Resolves a unit name to its dimension, or <see langword="null"/> if unknown.</summary>
@@ -82,5 +63,25 @@ public sealed class UnitRegistry
     /// <summary>The known unit names, for did-you-mean suggestions on UnknownUnit.</summary>
     public IEnumerable<string> Names => _builtins.Keys.Concat(_userDefined.Keys);
 
-    private void Seed(string name, UnitDimension dim) => _builtins[name] = dim;
+    /// <summary>
+    /// Returns the preferred display name for a compound dimension when its exponent
+    /// vector AND scale exactly match a registered named derived unit (engineering §6.2
+    /// step 1) — e.g. {L:1,M:1,T:-2,Scale:1} → "N". Returns <see langword="null"/>
+    /// when no derived unit matches, so the caller keeps the compound form.
+    /// Exact-scale match only: a km-based force (Scale 1000) keeps its compound spelling.
+    /// </summary>
+    /// <param name="dim">The dimension to look up.</param>
+    /// <returns>The canonical derived-unit name, or <see langword="null"/> if none matches.</returns>
+    public string? NormalizeDisplayName(in UnitDimension dim)
+    {
+        foreach (var (name, derived) in UnitCatalog.Derived)
+        {
+            if (AreDimensionsCompatible(dim, derived) && dim.Scale == derived.Scale)
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
 }
