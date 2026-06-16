@@ -1,6 +1,6 @@
 id: P2-002
 title: "Unit arithmetic: dimensional checking for + - * / ^"
-status: backlog
+status: in_progress
 priority: 1
 created: 2026-06-16
 phase: "P2: Units and Conversion"

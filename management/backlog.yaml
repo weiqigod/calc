@@ -278,7 +278,7 @@ capabilities:
         verified_by: ai
         branch: feature/P2-001-unit-foundation
       - id: P2-002
-        status: planned
+        status: in_progress
         planned_date: 2026-06-16
         branch: feature/P2-002-unit-arithmetic
       - id: P2-003
