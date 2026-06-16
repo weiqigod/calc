@@ -1,10 +1,11 @@
 namespace Calc.Core.Lexing;
 
 /// <summary>
-/// The lexical categories produced by the <see cref="Lexer"/>: integer literals,
-/// the six arithmetic operators (<c>+ - * / ^ %</c>), six relational operators
-/// (<c>== != &lt; &lt;= &gt; &gt;=</c>), logical operators (<c>&amp;&amp; || !</c>),
-/// grouping parentheses, statement separators
+/// The lexical categories produced by the <see cref="Lexer"/>: integer and
+/// float literals (including hex/binary/<c>0x</c>/<c>0b</c> prefixes and scientific
+/// notation), the six arithmetic operators (<c>+ - * / ^ %</c>), six relational
+/// operators (<c>== != &lt; &lt;= &gt; &gt;=</c>), logical operators
+/// (<c>&amp;&amp; || !</c>), grouping parentheses, statement separators
 /// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal
 /// keywords (<c>true</c>/<c>false</c>), conditional keywords (<c>if</c>/<c>then</c>/<c>else</c>),
 /// the assignment <c>=</c>, synthetic indentation markers (<c>Indent</c>/<c>Dedent</c>),
@@ -13,8 +14,13 @@ namespace Calc.Core.Lexing;
 /// </summary>
 public enum TokenKind
 {
-    /// <summary>A run of decimal digits, e.g. <c>42</c>.</summary>
+    /// <summary>A run of decimal digits, e.g. <c>42</c>, or a hex/binary integer
+    /// literal (<c>0xFF</c>, <c>0b1010</c>).</summary>
     Integer,
+
+    /// <summary>A floating-point literal: a decimal-point form (<c>3.7</c>) or
+    /// scientific notation (<c>1.23e-4</c>) whose value is not a whole number.</summary>
+    Float,
 
     /// <summary>An identifier (variable/function/unit name), e.g. <c>x</c>.</summary>
     Identifier,

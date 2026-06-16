@@ -170,6 +170,19 @@ rem 7 -3         #=> 1
 rem -7 -3        #=> 2
 ```
 
+## Scientific notation + hex/binary literals — P1-013
+
+```calc
+0xFF           #=> 255
+0xff           #=> 255
+0b1010         #=> 10
+1.23e-4        #=> 0.000123
+1.5e2          #=> 150
+2e3            #=> 2000
+0xFF + 1       #=> 256
+2e3 * 2        #=> 4000
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

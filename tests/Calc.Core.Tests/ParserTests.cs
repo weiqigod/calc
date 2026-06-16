@@ -1,3 +1,4 @@
+using Calc.Core;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Lexing;
@@ -718,6 +719,19 @@ public class ParserTests
     {
         var un = Assert.IsType<UnaryOp>(Parse("!true"));
         Assert.Equal(1, un.OperatorSpan.Column);
+    }
+
+    // P1-013: parse-level evaluation of new literal forms
+
+    [Theory]
+    [InlineData("0xFF", "255")]
+    [InlineData("0b1010", "10")]
+    [InlineData("1.5e2", "150")]
+    [InlineData("2e3", "2000")]
+    [InlineData("1.23e-4", "0.000123")]
+    public void Parse_NewLiteral_EvaluatesToExpected(string src, string expected)
+    {
+        Assert.Equal(expected, Interpreter.Run(src));
     }
 
     private static void AssertInteger(decimal expected, Expr expr)

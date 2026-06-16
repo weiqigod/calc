@@ -404,4 +404,98 @@ public class LexerTests
         Assert.Equal(ErrorKind.Parse, error.Kind);
         Assert.Contains("inconsistent indentation", error.Message);
     }
+
+    // P1-013: scientific notation literals
+
+    [Theory]
+    [InlineData("1.5e2", 150L)]   // value 150 → whole → Integer token
+    [InlineData("2e3", 2000L)]    // value 2000 → whole → Integer token
+    public void Tokenize_WholeValuedScientific_ProducesIntegerToken(string src, long expected)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(src, tokens[0].Lexeme);
+        Assert.Equal(expected, Assert.IsType<long>(tokens[0].Value));
+    }
+
+    [Theory]
+    [InlineData("1.23e-4", 0.000123)]    // 0.000123 → Float token
+    [InlineData("1.5e-1", 0.15)]         // 0.15     → Float token
+    public void Tokenize_FractionalScientific_ProducesFloatToken(string src, double expectedDouble)
+    {
+        var expected = (decimal)expectedDouble;
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(TokenKind.Float, tokens[0].Kind);
+        Assert.Equal(expected, Assert.IsType<decimal>(tokens[0].Value));
+    }
+
+    [Fact]
+    public void Tokenize_DecimalPointLiteral_ProducesFloatToken()
+    {
+        // Migration: 3.7 now lexes as Float (was Integer w/ boxed decimal).
+        var tokens = new Lexer("3.7").Tokenize();
+        Assert.Equal(TokenKind.Float, tokens[0].Kind);
+        Assert.Equal(3.7m, Assert.IsType<decimal>(tokens[0].Value));
+    }
+
+    [Theory]
+    [InlineData("1e")]         // no exponent digits
+    [InlineData("1e+")]        // sign but no digits
+    [InlineData("2.5e")]
+    public void Tokenize_ScientificMissingExponentDigits_ThrowsParse(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => new Lexer(src).Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Equal(1, error.Span.Column);
+    }
+
+    // P1-013: hex literals
+
+    [Theory]
+    [InlineData("0xFF", 255L)]
+    [InlineData("0xff", 255L)]   // case-insensitive digits
+    [InlineData("0x0", 0L)]
+    [InlineData("0x10", 16L)]
+    public void Tokenize_HexLiteral_ProducesIntegerValue(string src, long expected)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(expected, Assert.IsType<long>(tokens[0].Value));
+    }
+
+    // P1-013: binary literals
+
+    [Theory]
+    [InlineData("0b1010", 10L)]
+    [InlineData("0b0", 0L)]
+    [InlineData("0b1", 1L)]
+    public void Tokenize_BinaryLiteral_ProducesIntegerValue(string src, long expected)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(expected, Assert.IsType<long>(tokens[0].Value));
+    }
+
+    // P1-013: malformed radix literals
+
+    [Theory]
+    [InlineData("0xG1")]   // illegal hex digit
+    [InlineData("0b102")]  // illegal binary digit
+    [InlineData("0x")]     // no digits after prefix
+    [InlineData("0b")]
+    public void Tokenize_MalformedRadixLiteral_ThrowsParse(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => new Lexer(src).Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Equal(1, error.Span.Column);
+    }
+
+    [Fact]
+    public void Tokenize_HexLiteralOverflowingLong_CarriesDecimal()
+    {
+        // 0xFFFFFFFFFFFFFFFF = 18446744073709551615 > long.MaxValue → decimal payload.
+        var tokens = new Lexer("0xFFFFFFFFFFFFFFFF").Tokenize();
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.IsType<decimal>(tokens[0].Value);
+    }
 }

@@ -70,34 +70,52 @@ public sealed class Lexer
             {
                 var start = i;
                 var startColumn = column;
+
+                // Radix-prefixed integer literals: 0x.. (hex) and 0b.. (binary).
+                // The prefix is recognised only when '0' is immediately followed by
+                // 'x'/'b'; otherwise '0' begins an ordinary decimal run.
+                if (c == '0' && i + 1 < _source.Length
+                    && (_source[i + 1] == 'x' || _source[i + 1] == 'b'))
+                {
+                    var radixToken = ScanRadixInteger(ref i, ref column, line, start, startColumn);
+                    tokens.Add(radixToken);
+                    continue;
+                }
+
                 while (i < _source.Length && char.IsAsciiDigit(_source[i]))
                 {
                     i++;
                     column++;
                 }
 
-                // Optional fractional part: digits '.' digits makes a decimal literal.
-                var hasDecimalPoint = i < _source.Length && _source[i] == '.'
+                // Optional fractional part: digits '.' digits.
+                var hasFraction = i < _source.Length && _source[i] == '.'
                     && i + 1 < _source.Length && char.IsAsciiDigit(_source[i + 1]);
-                if (hasDecimalPoint)
+                if (hasFraction)
                 {
-                    i++; // consume '.'
-                    column++;
+                    i++; column++;                       // consume '.'
                     while (i < _source.Length && char.IsAsciiDigit(_source[i]))
                     {
-                        i++;
-                        column++;
+                        i++; column++;
                     }
+                }
 
-                    var decimalLexeme = _source[start..i];
-                    var decimalSpan = new SourceSpan(line, startColumn, decimalLexeme.Length);
-                    tokens.Add(new Token(TokenKind.Integer, decimalLexeme, decimalSpan, ParseDecimalLiteral(decimalLexeme, decimalSpan)));
-                    continue;
+                // Optional exponent: e/E, optional sign, mandatory digits.
+                var hasExponent = i < _source.Length && (_source[i] == 'e' || _source[i] == 'E');
+                if (hasExponent)
+                {
+                    var literalSpan = new SourceSpan(line, startColumn, i - start + 1);
+                    ScanExponent(ref i, ref column, line, startColumn, literalSpan);
                 }
 
                 var lexeme = _source[start..i];
                 var span = new SourceSpan(line, startColumn, lexeme.Length);
-                tokens.Add(new Token(TokenKind.Integer, lexeme, span, ParseInteger(lexeme, span)));
+
+                // A literal is FLOAT-valued only when its decimal value is not a whole
+                // number representable as a long. Both '.' and 'e' forms are routed
+                // through the same value-based decision so 1.5e2 → 150 (Integer) and
+                // 1.23e-4 → 0.000123 (Float).
+                tokens.Add(MakeNumberToken(lexeme, span, hasFraction || hasExponent));
                 continue;
             }
 
@@ -322,16 +340,147 @@ public sealed class Lexer
         return i;
     }
 
-    // Pre-parse a decimal literal (digit '.' digit form). Always stored as decimal
-    // so the parser can detect the '.' in the lexeme and mark it IsFloat.
-    private static object ParseDecimalLiteral(string lexeme, SourceSpan span)
+    // Scan a 0x.. / 0b.. radix-prefixed integer starting at the '0'. Advances
+    // i/column past the whole literal. Throws ErrorKind.Parse for a missing or
+    // illegal digit after the prefix.
+    private Token ScanRadixInteger(ref int i, ref int column, int line, int start, int startColumn)
     {
-        if (decimal.TryParse(lexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+        var isHex = _source[i + 1] == 'x';
+        var radix = isHex ? 16 : 2;
+
+        // Consume the '0' and the 'x'/'b' prefix.
+        i += 2;
+        column += 2;
+
+        // Collect the run of valid radix digits (and any contiguous alphanumeric
+        // chars so that "0xG1" is reported as a single malformed literal rather
+        // than silently lexing "0x" then "G1").
+        var digitStart = i;
+        while (i < _source.Length && (char.IsAsciiLetterOrDigit(_source[i]) || _source[i] == '_'))
         {
-            return value;
+            i++;
+            column++;
         }
 
-        throw new CalcError(ErrorKind.Parse, span, "decimal literal is out of range");
+        var digitSpan = _source.AsSpan(digitStart, i - digitStart);
+        var literalSpan = new SourceSpan(line, startColumn, i - start);
+
+        if (digitSpan.IsEmpty)
+        {
+            var prefix = isHex ? "0x" : "0b";
+            throw new CalcError(ErrorKind.Parse, literalSpan,
+                $"expected digit after '{prefix}' prefix");
+        }
+
+        var value = ParseRadixDigits(digitSpan, radix, literalSpan);
+        return new Token(TokenKind.Integer, _source[start..i], literalSpan, value);
+    }
+
+    // Scan an exponent suffix (e/E [sign] digits) starting at the 'e'/'E'. Advances
+    // i/column. Throws ErrorKind.Parse at the literal start span when no digit
+    // follows e/E (with optional sign).
+    private void ScanExponent(ref int i, ref int column, int line, int startColumn, SourceSpan literalSpan)
+    {
+        i++; column++;      // consume 'e'/'E'
+        if (i < _source.Length && (_source[i] == '+' || _source[i] == '-'))
+        {
+            i++; column++;  // consume optional sign
+        }
+
+        if (i >= _source.Length || !char.IsAsciiDigit(_source[i]))
+        {
+            throw new CalcError(ErrorKind.Parse, literalSpan,
+                "expected digits after exponent marker in numeric literal");
+        }
+
+        while (i < _source.Length && char.IsAsciiDigit(_source[i]))
+        {
+            i++; column++;
+        }
+    }
+
+    // Build an Integer or Float token from a decimal/scientific lexeme. When
+    // couldBeFloat is false the lexeme is a plain digit run (delegates to the
+    // existing ParseInteger path). When true, parse the value and emit:
+    //   whole number within long range  → TokenKind.Integer, boxed long
+    //   otherwise                        → TokenKind.Float,   boxed decimal
+    private static Token MakeNumberToken(string lexeme, SourceSpan span, bool couldBeFloat)
+    {
+        if (!couldBeFloat)
+        {
+            return new Token(TokenKind.Integer, lexeme, span, ParseInteger(lexeme, span));
+        }
+
+        if (!decimal.TryParse(lexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+        {
+            throw new CalcError(ErrorKind.Parse, span, "number literal is out of range");
+        }
+
+        var isWhole = value == decimal.Truncate(value);
+        if (isWhole && value >= long.MinValue && value <= long.MaxValue)
+        {
+            return new Token(TokenKind.Integer, lexeme, span, (long)value);
+        }
+
+        return new Token(TokenKind.Float, lexeme, span, value);
+    }
+
+    // Parse the digit portion of a 0x/0b literal to a boxed long (or decimal if
+    // the value overflows long but fits decimal). Throws ErrorKind.Parse if any
+    // digit is invalid for the given radix or the value exceeds decimal range.
+    private static object ParseRadixDigits(ReadOnlySpan<char> digits, int radix, SourceSpan span)
+    {
+        // Validate every digit first so the error message is maximally clear.
+        foreach (var ch in digits)
+        {
+            var valid = radix == 16
+                ? char.IsAsciiHexDigit(ch)
+                : ch == '0' || ch == '1';
+            if (!valid)
+            {
+                var kind = radix == 16 ? "hexadecimal" : "binary";
+                throw new CalcError(ErrorKind.Parse, span,
+                    $"'{ch}' is not a valid {kind} digit");
+            }
+        }
+
+        // Try to fit in long first (fast path, covers the typical case).
+        try
+        {
+            long result = 0;
+            foreach (var ch in digits)
+            {
+                var digit = ch >= '0' && ch <= '9' ? ch - '0'
+                    : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+                    : ch - 'A' + 10;
+                checked { result = result * radix + digit; }
+            }
+
+            return result;
+        }
+        catch (OverflowException)
+        {
+            // Falls through to decimal path below.
+        }
+
+        // Overflow of long: try decimal (mirrors ParseInteger's overflow path).
+        try
+        {
+            decimal result = 0;
+            foreach (var ch in digits)
+            {
+                var digit = ch >= '0' && ch <= '9' ? ch - '0'
+                    : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+                    : ch - 'A' + 10;
+                checked { result = result * radix + digit; }
+            }
+
+            return result;
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(ErrorKind.Parse, span, "integer literal is too large");
+        }
     }
 
     // Pre-parse a digit run. It stays a long when it fits; otherwise it falls back

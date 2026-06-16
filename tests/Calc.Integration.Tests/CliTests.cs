@@ -776,6 +776,38 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // --- P1-013: scientific notation + hex/binary literals ---
+
+    [Theory]
+    [InlineData("1.23e-4", "0.000123")]
+    [InlineData("1.5e2", "150")]
+    [InlineData("2e3", "2000")]
+    [InlineData("0xFF", "255")]
+    [InlineData("0xff", "255")]
+    [InlineData("0b1010", "10")]
+    [InlineData("0xFF + 1", "256")]
+    [InlineData("2e3 * 2", "4000")]
+    public void Cli_NumericLiterals_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Theory]
+    [InlineData("0xG1")]
+    [InlineData("0b102")]
+    [InlineData("1e")]
+    public void Cli_MalformedLiteral_WritesParseErrorExit2(string expr)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Error[parse]", result.Stderr);
+        Assert.Contains("col", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(
         string stdin, params string[] args)
     {

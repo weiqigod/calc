@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Scientific notation + hex/binary integer literals (P1-013).** `1.23e-4` → `0.000123`; `1.5e2` → `150` (whole-valued scientific produces `IntegerValue`); `0xFF`/`0xff` (case-insensitive hex) → `255`; `0b1010` → `10`. All three forms participate in arithmetic as integers/scalars. Malformed literals (`0xG1`, `0b102`, `1e`, `1e+`) raise `Error[parse]` with column span and exit 2. Introduces `TokenKind.Float` for clean kind-driven parser dispatch; replaces fragile `Lexeme.Contains('.')` sniff.
 - **Multi-argument math builtins (P1-011).** `atan2 y x` — quadrant-correct
   arctangent in radians; `hypot x y` — overflow-safe √(x²+y²); `clamp x lo hi` —
   bounds x to [lo, hi] (Domain error if lo > hi); `lerp a b t` — linear

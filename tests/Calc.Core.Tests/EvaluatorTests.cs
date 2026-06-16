@@ -677,6 +677,19 @@ public class EvaluatorTests
         Assert.True(value.Value);
     }
 
+    // P1-013: arithmetic with new literal forms
+
+    [Theory]
+    [InlineData("0xFF + 1", "256")]     // hex participates as integer
+    [InlineData("2e3 * 2", "4000")]     // scientific whole-valued stays integer
+    [InlineData("0b1010 * 2", "20")]
+    [InlineData("1.23e-4", "0.000123")]
+    [InlineData("1.5e2", "150")]
+    public void Evaluate_NewLiteral_Arithmetic(string src, string expected)
+    {
+        Assert.Equal(expected, Interpreter.Run(src));
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
