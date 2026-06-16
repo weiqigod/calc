@@ -11,4 +11,10 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- Embed the built-in unit catalog so UnitCatalog can load it via
+       Assembly.GetManifestResourceStream (in-memory, no filesystem access). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Units\units.tsv" />
+  </ItemGroup>
+
 </Project>

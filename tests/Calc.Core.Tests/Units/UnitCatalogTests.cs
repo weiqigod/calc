@@ -9,14 +9,15 @@ namespace Calc.Core.Tests.Units;
 public sealed class UnitCatalogTests
 {
     [Theory]
-    [InlineData("mile", 1609.344)]
-    [InlineData("lb", 0.45359237)]
-    [InlineData("kWh", 3600000)]
-    [InlineData("psi", 6894.757293168361)]
-    [InlineData("acre", 4046.8564224)]
-    [InlineData("MB", 1048576)]
-    public void Units_KnownEntry_HasExpectedScale(string name, decimal scale)
+    [InlineData("mile", "1609.344")]
+    [InlineData("lb", "0.45359237")]
+    [InlineData("kWh", "3600000")]
+    [InlineData("psi", "6894.757293168361")]
+    [InlineData("acre", "4046.8564224")]
+    [InlineData("MB", "1048576")]
+    public void Units_KnownEntry_HasExpectedScale(string name, string scaleStr)
     {
+        var scale = decimal.Parse(scaleStr, System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(UnitCatalog.Units.TryGetValue(name, out var dim));
         Assert.Equal(scale, dim.Scale);
         Assert.Equal(name, dim.DisplayName);
