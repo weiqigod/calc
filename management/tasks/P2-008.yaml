@@ -1,6 +1,6 @@
 id: P2-008
 title: "Temperature conversions (toK/toCelsius/toFahrenheit) and offset blocking in =>"
-status: review
+status: done
 priority: 2
 created: 2026-06-16
 phase: "P2: Units and Conversion"
@@ -39,3 +39,5 @@ definition_of_done:
   - Integration test exercises the real binary (temperature functions + `=>` offset-block error + exit 3)
 complexity: medium
 estimated_effort: "3-6 hours"
+completed_date: 2026-06-16
+verified_by: ai
