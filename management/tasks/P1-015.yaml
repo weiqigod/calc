@@ -1,6 +1,6 @@
 id: P1-015
 title: "NaN literal, propagation through arithmetic, comparison semantics"
-status: backlog
+status: planned
 priority: 3
 created: 2026-06-13
 phase: "P1: Core Calculator"
