@@ -34,6 +34,9 @@ completed:
   - id: P1-020
     completed_date: 2026-06-16
     verified_by: ai
+  - id: P1-008
+    completed_date: 2026-06-16
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -108,8 +111,10 @@ capabilities:
         verified_by: ai
         branch: feature/P1-007-comparison-equality-operators
       - id: P1-008
-        status: review
+        status: done
         planned_date: 2026-06-16
+        completed_date: 2026-06-16
+        verified_by: ai
         branch: feature/P1-008-logical-operators
 
   math_functions:
