@@ -306,7 +306,8 @@ public sealed class Parser
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
             TokenKind.Identifier or TokenKind.LParen or
-            TokenKind.True or TokenKind.False or TokenKind.If or TokenKind.NaN,
+            TokenKind.True or TokenKind.False or TokenKind.If or TokenKind.NaN or
+            TokenKind.String,
     };
 
     private Expr ParsePrefix()
@@ -381,6 +382,10 @@ public sealed class Parser
             case TokenKind.NaN:
                 Advance();
                 return new NaNLiteral { Span = token.Span };
+
+            case TokenKind.String:
+                Advance();
+                return new StringLiteral(token.Lexeme) { Span = token.Span };
 
             case TokenKind.If:
                 return ParseIf();

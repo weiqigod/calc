@@ -233,6 +233,16 @@ NaN > 5                          #=> false
 let missing = NaN; missing + 5   #=> NaN
 ```
 
+## String literals (spec §12) — P1-017
+
+```calc
+"hello"            #=> hello
+"Grade: A"         #=> Grade: A
+"a" == "a"         #=> true
+"a" != "b"         #=> true
+"a" == "b"         #=> false
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

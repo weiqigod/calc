@@ -1080,6 +1080,28 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P1-017: string literals
+    [Theory]
+    [InlineData("\"hello\"", "hello")]
+    [InlineData("\"a\" == \"a\"", "true")]
+    [InlineData("\"a\" != \"b\"", "true")]
+    public void Cli_StringExpression_PrintsResultExit0(string expression, string expected)
+    {
+        var result = RunCli("-e", expression);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_StringArithmetic_WritesTypeErrorExit3()
+    {
+        var result = RunCli("-e", "\"a\" + \"b\"");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {

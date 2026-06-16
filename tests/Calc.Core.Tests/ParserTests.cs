@@ -806,6 +806,21 @@ public class ParserTests
         Assert.Equal(ErrorKind.ReservedWord, error.Kind);
     }
 
+    // P1-017: string literal parsing
+    [Fact]
+    public void Parse_StringLiteral_ProducesStringLiteralNode()
+    {
+        var literal = Assert.IsType<StringLiteral>(Parse("\"hello\""));
+        Assert.Equal("hello", literal.Value);
+    }
+
+    [Fact]
+    public void Parse_EmptyString_ProducesEmptyStringLiteral()
+    {
+        var literal = Assert.IsType<StringLiteral>(Parse("\"\""));
+        Assert.Equal(string.Empty, literal.Value);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);

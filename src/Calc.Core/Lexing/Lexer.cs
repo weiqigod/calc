@@ -81,6 +81,37 @@ public sealed class Lexer
                 continue;
             }
 
+            // A '"' opens a double-quoted string literal. Scan to the closing quote;
+            // the content carries no surrounding quotes. A string may not span a
+            // newline and must be closed before end-of-input — either is an
+            // unterminated-string parse error anchored at the opening quote. No escape
+            // sequences in this slice (spec §12): every interior char is literal.
+            if (c == '"')
+            {
+                var startColumn = column;
+                i++; column++;                    // consume the opening '"'
+                var contentStart = i;
+                while (i < _source.Length && _source[i] != '"' && _source[i] != '\n')
+                {
+                    i++; column++;
+                }
+
+                if (i >= _source.Length || _source[i] == '\n')
+                {
+                    throw new CalcError(
+                        ErrorKind.Parse,
+                        new SourceSpan(line, startColumn, 1),
+                        "unterminated string literal",
+                        hint: "add a closing '\"'");
+                }
+
+                var content = _source[contentStart..i];
+                i++; column++;                    // consume the closing '"'
+                var span = new SourceSpan(line, startColumn, content.Length + 2);
+                tokens.Add(new Token(TokenKind.String, content, span, content));
+                continue;
+            }
+
             if (char.IsAsciiDigit(c))
             {
                 var start = i;
