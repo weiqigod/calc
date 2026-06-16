@@ -24,11 +24,18 @@ public sealed class Evaluator
     private readonly ImmutableArray<CalcWarning>.Builder _warnings =
         ImmutableArray.CreateBuilder<CalcWarning>();
 
-    // Default-seeded unit registry. The parser uses the same default, so unknown units
-    // are rejected at parse time; this instance is used only for dimension assembly
-    // (BuildUnitDimension), which resolves each factor a second time — guaranteed to
-    // succeed because the parser already validated all names.
-    private readonly UnitRegistry _units = new();
+    // Shared unit registry: the parser registers user-defined units into the SAME
+    // instance during parsing, so the evaluator's dimension assembly resolves them.
+    // The parameterless constructor creates a fresh registry (built-ins only);
+    // the overload accepts a caller-owned registry that carries user-defined units.
+    private readonly UnitRegistry _units;
+
+    /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
+    public Evaluator() : this(new UnitRegistry()) { }
+
+    /// <summary>Creates an evaluator over a shared unit registry (carries user units).</summary>
+    /// <param name="units">The registry shared with the parser for this pipeline.</param>
+    public Evaluator(UnitRegistry units) => _units = units;
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from

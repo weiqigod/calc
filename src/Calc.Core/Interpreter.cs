@@ -3,6 +3,7 @@ using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
+using Calc.Core.Units;
 
 namespace Calc.Core;
 
@@ -26,9 +27,10 @@ public static class Interpreter
             return string.Empty;
         }
 
+        var units = new UnitRegistry();
         var tokens = new Lexer(source).Tokenize();
-        var program = new Parser(tokens).ParseProgram();
-        var values = new Evaluator().EvaluateProgram(program);
+        var program = new Parser(tokens, units).ParseProgram();
+        var values = new Evaluator(units).EvaluateProgram(program);
 
         // One formatted result per statement, one per line. A program with no
         // evaluable statements (only comments/separators) yields the empty string,
@@ -52,9 +54,10 @@ public static class Interpreter
 
         try
         {
+            var units = new UnitRegistry();
             var tokens = new Lexer(source).Tokenize();
-            var program = new Parser(tokens).ParseProgram();
-            var evaluator = new Evaluator();
+            var program = new Parser(tokens, units).ParseProgram();
+            var evaluator = new Evaluator(units);
             var (values, _, warnings) = evaluator.EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
             var output = string.Join('\n', values.Select(v => ValueFormatter.Format(v)));
             return new RunResult(output, null, warnings);
