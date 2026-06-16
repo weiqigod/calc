@@ -73,6 +73,34 @@ public sealed class UnitCatalogTests
         Assert.Equal(0.44704m, dim.Scale);
     }
 
+    // P2-008: temperature offset catalog assertions.
+
+    [Fact]
+    public void Catalog_DegC_HasKelvinOffset()
+    {
+        var registry = new UnitRegistry();
+        var degC = registry.Resolve("degC")!.Value;
+        Assert.Equal(273.15m, degC.Offset);
+    }
+
+    [Fact]
+    public void Catalog_DegF_OffsetIsExact459_67TimesFiveNinths()
+    {
+        var registry = new UnitRegistry();
+        var degF = registry.Resolve("degF")!.Value;
+        Assert.Equal(459.67m * 5m / 9m, degF.Offset);   // exact, not a truncated literal
+    }
+
+    [Theory]
+    [InlineData("K")]
+    [InlineData("deltaC")]
+    [InlineData("deltaF")]
+    public void Catalog_NonOffsetTemperatureUnits_HaveZeroOffset(string name)
+    {
+        var registry = new UnitRegistry();
+        Assert.Equal(0m, registry.Resolve(name)!.Value.Offset);
+    }
+
     public static TheoryData<string> AllSpecUnitNames => new(
         // length, mass, time, temperature, volume, speed, force, energy, power,
         // pressure, area, data, electrical, angle — atomic names from spec §6.
