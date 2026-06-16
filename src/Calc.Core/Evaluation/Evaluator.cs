@@ -168,17 +168,16 @@ public sealed class Evaluator
 
         if (BuiltinFunctions.IsBuiltin(callee.Name))
         {
-            // Builtins are unary in this slice. Over-application (e.g. `sqrt 1 2`)
-            // is an arity error against arity 1.
-            if (args.Length != 1)
+            // Built-in arity is owned by the registry (a builtin may accept a fixed
+            // count or a small set, e.g. round takes 1 or 2). Evaluate every argument
+            // in the caller's environment and let the registry validate the count.
+            var builder = ImmutableArray.CreateBuilder<CalcValue>(args.Length);
+            foreach (var argExpr in args)
             {
-                throw new CalcError(
-                    ErrorKind.Arity, app.CalleeSpan,
-                    $"'{callee.Name}' requires 1 argument, got {args.Length}");
+                builder.Add(Evaluate(argExpr, env));
             }
 
-            var argument = Evaluate(args[0], env);
-            return BuiltinFunctions.Apply(callee.Name, argument, app.CalleeSpan);
+            return BuiltinFunctions.Apply(callee.Name, builder.MoveToImmutable(), app.CalleeSpan);
         }
 
         // Bound non-function value used as a function → type error.

@@ -298,6 +298,59 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P1-010: trig, exp/log, round integration tests
+
+    [Theory]
+    [InlineData("sin (pi / 6)", "0.5")]
+    [InlineData("cos (pi / 3)", "0.5")]
+    [InlineData("tan (pi / 4)", "1")]
+    [InlineData("asin 0.5", "0.523598775598")]
+    [InlineData("acos 0.5", "1.0471975512")]
+    [InlineData("atan 1", "0.785398163397")]
+    [InlineData("exp 1", "2.71828182846")]
+    [InlineData("ln (exp 3)", "3")]
+    [InlineData("log 1000", "3")]
+    [InlineData("log10 100", "2")]
+    [InlineData("round 3.14159", "3")]
+    [InlineData("round 3.14159 2", "3.14")]
+    [InlineData("round 2.5", "2")]     // round-half-even
+    [InlineData("round 3.5", "4")]     // round-half-even
+    public void Cli_TrigLogRound_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_LogOfNegative_WritesDomainErrorExit3()
+    {
+        var result = RunCli("-e", "log -1");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[domain]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_LnOfZero_WritesDomainErrorExit3()
+    {
+        var result = RunCli("-e", "ln 0");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[domain]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_RoundTwoArgs_PrintsResultExit0()
+    {
+        // Validates the variadic dispatch in the real binary (2-arg round).
+        var result = RunCli("-e", "round 3.14159 2");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("3.14", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
     // P1-006: if/then/else integration tests
 
     [Theory]
