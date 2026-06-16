@@ -915,6 +915,57 @@ public class CliTests
         Assert.Contains("Error[division-by-zero]", result.Stderr);
     }
 
+    // --- P1-024: REPL commands ---
+
+    [Fact]
+    public void Cli_Repl_VarsCommand_ListsBinding_Exit0()
+    {
+        var result = RunCliWithStdin("let g = 5\n:vars\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("g = 5", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_ClearCommand_ThenUndefined_Exit0()
+    {
+        var result = RunCliWithStdin("let x = 1\n:clear\nx\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_Repl_UndoCommand_RestoresShadowedValue_Exit0()
+    {
+        var result = RunCliWithStdin("let x = 1\nlet x = 2\n:undo\nx\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("1", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_QuitCommand_ExitsZero()
+    {
+        var result = RunCliWithStdin(":quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    [Fact]
+    public void Cli_Repl_UnknownCommand_PrintsErrorAndContinues_Exit0()
+    {
+        var result = RunCliWithStdin(":bogus\n2 + 2\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("unknown-command", result.Stderr);
+        Assert.Contains("4", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsReplCommands()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains(":vars", result.Stdout);
+        Assert.Contains(":undo", result.Stdout);
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(
         string stdin, params string[] args)
     {

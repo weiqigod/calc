@@ -5,6 +5,98 @@ namespace Calc.Core.Tests;
 
 public class SessionTests
 {
+    // --- P1-024: undo / clear / Bindings API ---
+
+    [Fact]
+    public void Undo_RestoresShadowedValue_AfterRebind()
+    {
+        var s = new Session();
+        s.Evaluate("let x = 1");
+        s.Evaluate("let x = 2");
+        Assert.True(s.TryUndo());
+        Assert.Equal("1", s.Evaluate("x").Output);   // shadowed value restored
+    }
+
+    [Fact]
+    public void Undo_UnbindsName_AfterSingleBinding()
+    {
+        var s = new Session();
+        s.Evaluate("let y = 9");
+        Assert.True(s.TryUndo());
+        var r = s.Evaluate("y");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Undefined, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Undo_WithNothingToUndo_ReturnsFalse()
+    {
+        Assert.False(new Session().TryUndo());
+    }
+
+    [Fact]
+    public void Undo_IgnoresNoOpSubmissions()
+    {
+        var s = new Session();
+        s.Evaluate("let z = 1");
+        s.Evaluate("");          // blank → no env change → not pushed
+        s.Evaluate("   ");       // whitespace → not pushed
+        Assert.True(s.TryUndo()); // undoes the let, not a phantom blank
+        var r = s.Evaluate("z");
+        Assert.Equal(ErrorKind.Undefined, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Clear_RemovesBindingsAndAns()
+    {
+        var s = new Session();
+        s.Evaluate("let x = 1");
+        s.Evaluate("2 + 3");      // sets ans = 5
+        s.Clear();
+        Assert.Equal(ErrorKind.Undefined, s.Evaluate("x").Error!.Kind);
+        Assert.Equal(ErrorKind.Undefined, s.Evaluate("ans").Error!.Kind);
+    }
+
+    [Fact]
+    public void Clear_IsUndoable_RestoresBindings()
+    {
+        var s = new Session();
+        s.Evaluate("let x = 1");
+        s.Clear();
+        Assert.True(s.TryUndo());
+        Assert.Equal("1", s.Evaluate("x").Output);
+    }
+
+    [Fact]
+    public void Bindings_ListsUserNames_ExcludingAns()
+    {
+        var s = new Session();
+        s.Evaluate("let g = 5");
+        s.Evaluate("7");                         // sets ans
+        var rows = s.Bindings;
+        Assert.Contains(rows, b => b.Name == "g" && b.Summary == "5");
+        Assert.DoesNotContain(rows, b => b.Name == "ans");
+    }
+
+    [Fact]
+    public void Bindings_RendersFunctionArity()
+    {
+        var s = new Session();
+        s.Evaluate("let h x = x + 1");
+        var row = Assert.Single(s.Bindings, b => b.Name == "h");
+        Assert.Equal("function (1 param)", row.Summary);
+    }
+
+    [Fact]
+    public void Bindings_RendersMultiParamFunctionPlural()
+    {
+        var s = new Session();
+        s.Evaluate("let add x y = x + y");
+        var row = Assert.Single(s.Bindings, b => b.Name == "add");
+        Assert.Equal("function (2 params)", row.Summary);
+    }
+
+
     [Fact]
     public void Evaluate_AnsPersistsAcrossLines_ReturnsUpdatedResult()
     {

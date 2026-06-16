@@ -33,6 +33,10 @@ public sealed record Environment
     /// <summary>The names currently bound in this environment (for did-you-mean).</summary>
     public IEnumerable<string> BoundNames => _bindings.Keys;
 
+    /// <summary>The (name, value) pairs currently bound, for listing (e.g. <c>:vars</c>).</summary>
+    public IEnumerable<(string Name, CalcValue Value)> Bindings =>
+        _bindings.Select(kv => (kv.Key, kv.Value));
+
     /// <summary>
     /// Tries to resolve a name without throwing. Returns <see langword="true"/> and
     /// sets <paramref name="value"/> when the name is bound; otherwise returns

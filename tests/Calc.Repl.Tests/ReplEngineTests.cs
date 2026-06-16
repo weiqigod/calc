@@ -128,4 +128,75 @@ public class ReplEngineTests
         // as a substring of the prompt ("calc(rad, p=12)>" contains "1" but not "1\n").
         Assert.Contains("1\n", output);
     }
+
+    // --- P1-024: REPL commands ---
+
+    [Fact]
+    public void Run_QuitCommand_ExitsZero()
+    {
+        var (_, _, code, _) = Run(":quit\n");
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public void Run_QuitCommand_StopsReadingFurtherInput()
+    {
+        // The line after :quit must NOT be evaluated (the loop ended).
+        var (output, _, code, _) = Run(":quit\n999 + 1\n");
+        Assert.Equal(0, code);
+        Assert.DoesNotContain("1000", output);
+    }
+
+    [Fact]
+    public void Run_VarsCommand_ListsBindings()
+    {
+        var (output, _, code, _) = Run("let g = 5\n:vars\n");
+        Assert.Equal(0, code);
+        Assert.Contains("g = 5", output);
+    }
+
+    [Fact]
+    public void Run_VarsCommand_RendersFunctionArity()
+    {
+        var (output, _, _, _) = Run("let h x = x + 1\n:vars\n");
+        Assert.Contains("h = function (1 param)", output);
+    }
+
+    [Fact]
+    public void Run_ClearCommand_ThenReferenceIsUndefined()
+    {
+        var (_, error, code, _) = Run("let x = 1\n:clear\nx\n");
+        Assert.Equal(0, code);
+        Assert.Contains("Error[undefined]", error);   // x is gone after :clear
+    }
+
+    [Fact]
+    public void Run_UndoCommand_RestoresShadowedValue()
+    {
+        var (output, _, _, _) = Run("let x = 1\nlet x = 2\n:undo\nx\n");
+        Assert.Contains("1", output);
+    }
+
+    [Fact]
+    public void Run_UndoCommand_UnbindsSingleBinding()
+    {
+        var (_, error, _, _) = Run("let y = 9\n:undo\ny\n");
+        Assert.Contains("Error[undefined]", error);
+    }
+
+    [Fact]
+    public void Run_UnknownCommand_PrintsErrorAndContinues()
+    {
+        var (output, error, code, _) = Run(":bogus\n2 + 2\n");
+        Assert.Equal(0, code);
+        Assert.Contains("unknown-command", error);
+        Assert.Contains("4", output);                 // loop continued past the bad command
+    }
+
+    [Fact]
+    public void Run_CommandsAreStoredInHistory()
+    {
+        var (_, _, _, history) = Run("let g = 5\n:vars\n");
+        Assert.Contains(":vars", history);            // commands are still history items
+    }
 }
