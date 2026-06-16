@@ -293,12 +293,29 @@ public sealed class Parser
             left = new UnitAttachment(left, unit) { Span = SpanOf(left, unit) };
         }
 
-        while (PeekInfix() is { } infix && infix.L >= minBp)
+        while (true)
         {
-            var operatorSpan = Current.Span; // capture before Advance moves past the operator
-            Advance(); // consume the operator
-            var right = ParseExpr(infix.R);
-            left = new BinaryOp(left, infix.Op, right, operatorSpan) { Span = SpanOf(left, right) };
+            // Conversion '=>': infix at Conversion.L, but its right operand is a UNIT
+            // expression, not a value expression. Handled separately because PeekInfix
+            // only models value-producing binary operators.
+            if (Current.Kind == TokenKind.FatArrow && BindingPower.Conversion.L >= minBp)
+            {
+                Advance(); // consume '=>'
+                var target = ParseUnitExpr(); // reuse the P2-001 unit parser
+                left = new UnitConversion(left, target) { Span = SpanOf(left, target) };
+                continue;
+            }
+
+            if (PeekInfix() is { } infix && infix.L >= minBp)
+            {
+                var operatorSpan = Current.Span; // capture before Advance moves past the operator
+                Advance(); // consume the operator
+                var right = ParseExpr(infix.R);
+                left = new BinaryOp(left, infix.Op, right, operatorSpan) { Span = SpanOf(left, right) };
+                continue;
+            }
+
+            break;
         }
 
         return left;
