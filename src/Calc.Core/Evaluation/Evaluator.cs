@@ -99,6 +99,7 @@ public sealed class Evaluator
         // a decimal point. IsFloat: false for oversized integer literals (no decimal
         // point) → prints bare like a regular integer (existing path).
         NumberLiteral n => new ScalarValue(n.Value, IsFloat: n.IsFloat),
+        ComplexLiteral c => new ComplexValue(c.Real, c.Imaginary),
         BooleanLiteral b => new BooleanValue(b.Value),
         Identifier id => ResolveName(id, env),
         FunctionApplication app => EvaluateApplication(app, env),
@@ -331,6 +332,7 @@ public sealed class Evaluator
             {
                 IntegerValue i => NegateInteger(i.Value),
                 ScalarValue s => new ScalarValue(-s.Value, s.IsFloat),
+                ComplexValue c => new ComplexValue(-c.Real, -c.Imaginary),
                 BooleanValue => throw new CalcError(
                     ErrorKind.Type,
                     node.OperatorSpan,
@@ -423,6 +425,20 @@ public sealed class Evaluator
             or BinaryOperator.Gt or BinaryOperator.Ge)
         {
             return EvaluateRelational(node.Op, left, right, node.OperatorSpan);
+        }
+
+        // Complex arithmetic and promotion: if either operand is complex, run the
+        // operation in the complex domain (the real operand is promoted to a+0i).
+        // This must be hoisted ABOVE the Div/Mod/Pow guards so that a complex
+        // operand does not reach ToDecimalOperand (which would throw a programmer-bug
+        // InvalidOperationException on an unhandled ComplexValue). Covers + - * /
+        // for ComplexValue (spec §12). Mod and Pow on complex raise ErrorKind.Domain.
+        if (left is ComplexValue || right is ComplexValue)
+        {
+            return ComplexArithmetic(
+                ToComplex(left, node.OperatorSpan),
+                ToComplex(right, node.OperatorSpan),
+                node.Op, node.OperatorSpan);
         }
 
         // Division is never integer division: it always yields a decimal scalar.
@@ -564,6 +580,75 @@ public sealed class Evaluator
         return result;
     }
 
+    // Promote any numeric value to a ComplexValue (a+0i) for complex arithmetic.
+    // A boolean or other non-numeric type raises a type error anchored at the operator.
+    private static ComplexValue ToComplex(CalcValue value, SourceSpan operatorSpan) => value switch
+    {
+        ComplexValue c => c,
+        IntegerValue i => new ComplexValue(i.Value, 0m),
+        ScalarValue s => new ComplexValue(s.Value, 0m),
+        BooleanValue => throw new CalcError(
+            ErrorKind.Type, operatorSpan,
+            "arithmetic operands must be numbers, not booleans"),
+        _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
+    };
+
+    // Complex +, -, *, /. Returns a ComplexValue; the formatter collapses zero-imaginary
+    // results to a real on display. Mod (%) and Pow (^) on complex are out of scope
+    // for this slice and raise ErrorKind.Domain.
+    private static CalcValue ComplexArithmetic(
+        ComplexValue a, ComplexValue b, BinaryOperator op, SourceSpan operatorSpan) => op switch
+    {
+        BinaryOperator.Add => new ComplexValue(a.Real + b.Real, a.Imaginary + b.Imaginary),
+        BinaryOperator.Sub => new ComplexValue(a.Real - b.Real, a.Imaginary - b.Imaginary),
+        BinaryOperator.Mul => new ComplexValue(
+            a.Real * b.Real - a.Imaginary * b.Imaginary,
+            a.Real * b.Imaginary + a.Imaginary * b.Real),
+        BinaryOperator.Div => ComplexDivide(a, b, operatorSpan),
+        _ => throw new CalcError(
+            ErrorKind.Domain, operatorSpan,
+            $"operator '{OperatorText(op)}' is not defined on complex numbers",
+            hint: "complex numbers support + - * / in this release"),
+    };
+
+    // Complex division using the conjugate: (a · conj(b)) / |b|².
+    // Raises ErrorKind.DivisionByZero when the denominator is 0+0i.
+    private static CalcValue ComplexDivide(ComplexValue a, ComplexValue b, SourceSpan operatorSpan)
+    {
+        var denom = b.Real * b.Real + b.Imaginary * b.Imaginary;
+        if (denom == 0m)
+        {
+            throw new CalcError(
+                ErrorKind.DivisionByZero, operatorSpan,
+                "complex division by zero",
+                hint: "check that the divisor is not 0+0i");
+        }
+
+        return new ComplexValue(
+            (a.Real * b.Real + a.Imaginary * b.Imaginary) / denom,
+            (a.Imaginary * b.Real - a.Real * b.Imaginary) / denom);
+    }
+
+    // Map a BinaryOperator to its display text for error messages.
+    private static string OperatorText(BinaryOperator op) => op switch
+    {
+        BinaryOperator.Add => "+",
+        BinaryOperator.Sub => "-",
+        BinaryOperator.Mul => "*",
+        BinaryOperator.Div => "/",
+        BinaryOperator.Mod => "%",
+        BinaryOperator.Pow => "^",
+        BinaryOperator.Eq => "==",
+        BinaryOperator.Ne => "!=",
+        BinaryOperator.Lt => "<",
+        BinaryOperator.Le => "<=",
+        BinaryOperator.Gt => ">",
+        BinaryOperator.Ge => ">=",
+        BinaryOperator.And => "&&",
+        BinaryOperator.Or => "||",
+        _ => op.ToString(),
+    };
+
     private static decimal ToDecimal(CalcValue value) => value switch
     {
         IntegerValue i => i.Value,
@@ -645,6 +730,11 @@ public sealed class Evaluator
             operatorSpan,
             "a boolean has no ordering",
             hint: "comparison chaining is unsupported; use `a < b && b < c` instead"),
+        ComplexValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "complex numbers have no ordering",
+            hint: "use abs() to compare magnitudes, or compare real/imaginary parts separately"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 }

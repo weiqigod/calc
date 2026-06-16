@@ -690,6 +690,60 @@ public class EvaluatorTests
         Assert.Equal(expected, Interpreter.Run(src));
     }
 
+    // P1-014: complex number literals, arithmetic, and promotion
+
+    [Theory]
+    [InlineData("(3+4i) + (1+2i)", 4, 6)]
+    [InlineData("(3+4i) * (1+2i)", -5, 10)]
+    [InlineData("(3+4i) - (1+2i)", 2, 2)]
+    [InlineData("5 + 2i", 5, 2)]            // real promoted to complex
+    [InlineData("2i * 2i", -4, 0)]          // i² = -1 → -4+0i
+    public void Eval_ComplexArithmetic_ReturnsComplexValue(string src, double re, double im)
+    {
+        var value = Assert.IsType<ComplexValue>(Evaluate(src));
+        Assert.Equal((decimal)re, value.Real);
+        Assert.Equal((decimal)im, value.Imaginary);
+    }
+
+    [Fact]
+    public void Eval_ComplexDivision_ReturnsComplexValue()
+    {
+        // (3+4i) / (1+2i) = (3+4i)(1-2i) / (1+4) = (3-6i+4i-8i²) / 5
+        //                  = (3-2i+8) / 5 = (11-2i) / 5 = 2.2 - 0.4i
+        var value = Assert.IsType<ComplexValue>(Evaluate("(3+4i) / (1+2i)"));
+        Assert.Equal(2.2m, value.Real);
+        Assert.Equal(-0.4m, value.Imaginary);
+    }
+
+    [Fact]
+    public void Eval_ComplexDivisionByZero_Throws()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("(1+1i) / (0+0i)"));
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_ComplexNegation_NegatesBothComponents()
+    {
+        var value = Assert.IsType<ComplexValue>(Evaluate("-(3+4i)"));
+        Assert.Equal(-3m, value.Real);
+        Assert.Equal(-4m, value.Imaginary);
+    }
+
+    [Fact]
+    public void Eval_ComplexZeroImaginary_CollapsesToReal()
+    {
+        // (3+0i) → displays as 3 (collapses on format, not evaluation)
+        Assert.Equal("3", Interpreter.Run("(3+0i)"));
+    }
+
+    [Fact]
+    public void Eval_ComplexModulo_ThrowsDomain()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("3+4i % 2"));
+        Assert.Equal(ErrorKind.Domain, error.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
