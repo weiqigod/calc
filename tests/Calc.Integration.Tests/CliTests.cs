@@ -626,6 +626,58 @@ public class CliTests
         Assert.Contains("Exit codes", result.Stdout);  // exit-code documentation
     }
 
+    // --- P1-008: logical operators with short-circuit ---
+
+    [Theory]
+    [InlineData("true && false", "false")]
+    [InlineData("true || false", "true")]
+    [InlineData("!(3 > 5)", "true")]
+    [InlineData("1 < 2 && 2 < 3", "true")]
+    [InlineData("true || false && false", "true")]
+    public void Cli_Logical_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_AndShortCircuits_AvoidsDivisionByZero_Exit0()
+    {
+        // DoD: integration test that exercises short-circuit avoiding division by zero.
+        var result = RunCli("-e", "false && (1 / 0 == 0)");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("false", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_OrShortCircuits_AvoidsDivisionByZero_Exit0()
+    {
+        var result = RunCli("-e", "true || (1 / 0 == 0)");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("true", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_LogicalOnNonBoolean_WritesTypeErrorExit3()
+    {
+        var result = RunCli("-e", "1 && true");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_NotOnNonBoolean_WritesTypeErrorExit3()
+    {
+        var result = RunCli("-e", "!5");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     private static (string Stdout, string Stderr, int ExitCode) RunCliWithStdin(
         string stdin, params string[] args)
     {
