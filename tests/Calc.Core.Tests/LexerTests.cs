@@ -92,6 +92,19 @@ public class LexerTests
         Assert.Equal(1, error.Span.Column);
     }
 
+    // P1-016: out-of-decimal-range FLOAT literals (with e-notation) emit an overflow
+    // sentinel Float token instead of a parse error, so the evaluator can raise
+    // ErrorKind.Overflow (exit 3) rather than ErrorKind.Parse (exit 2).
+    [Fact]
+    public void Tokenize_OutOfRangeFloatLiteral_ProducesFloatTokenNotParseError()
+    {
+        // 1e308 is well-formed but beyond decimal's ≈7.9e28 range.
+        // The lexer must emit a Float token (not throw) so the evaluator handles it.
+        var tokens = new Lexer("1e308").Tokenize();
+
+        Assert.Equal(TokenKind.Float, tokens[0].Kind);
+    }
+
     [Fact]
     public void Tokenize_Semicolon_ProducesSemicolonToken()
     {
