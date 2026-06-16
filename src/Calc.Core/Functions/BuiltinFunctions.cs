@@ -40,6 +40,14 @@ public static class BuiltinFunctions
             ["log10"] = Unary("log10", (arg, span) => Log10(arg, span, "log10")),
             // P1-010: round — variadic: 1 or 2 args
             ["round"] = Round,
+            // P1-011: multi-argument math builtins
+            ["atan2"] = Binary("atan2", Atan2),
+            ["hypot"] = Binary("hypot", Hypot),
+            ["clamp"] = Ternary("clamp", Clamp),
+            ["lerp"] = Ternary("lerp", Lerp),
+            ["gcd"] = Binary("gcd", Gcd),
+            ["lcm"] = Binary("lcm", Lcm),
+            ["rem"] = Binary("rem", Rem),
         };
 
     /// <summary>The names of all built-in functions (for did-you-mean and tests).</summary>
@@ -71,6 +79,32 @@ public static class BuiltinFunctions
             }
 
             return fn(args[0], span);
+        };
+
+    // Adapt a 2-arg implementation into the variadic table shape, enforcing arity 2.
+    private static Func<ImmutableArray<CalcValue>, SourceSpan, CalcValue> Binary(
+        string name, Func<CalcValue, CalcValue, SourceSpan, CalcValue> fn) =>
+        (args, span) =>
+        {
+            if (args.Length != 2)
+            {
+                throw ArityError(name, expected: "2 arguments", got: args.Length, span);
+            }
+
+            return fn(args[0], args[1], span);
+        };
+
+    // Adapt a 3-arg implementation into the variadic table shape, enforcing arity 3.
+    private static Func<ImmutableArray<CalcValue>, SourceSpan, CalcValue> Ternary(
+        string name, Func<CalcValue, CalcValue, CalcValue, SourceSpan, CalcValue> fn) =>
+        (args, span) =>
+        {
+            if (args.Length != 3)
+            {
+                throw ArityError(name, expected: "3 arguments", got: args.Length, span);
+            }
+
+            return fn(args[0], args[1], args[2], span);
         };
 
     private static CalcError ArityError(string name, string expected, int got, SourceSpan span) =>
@@ -288,6 +322,118 @@ public static class BuiltinFunctions
     }
 
     // -------------------------------------------------------------------------
+    // P1-011: multi-argument math builtins
+    // -------------------------------------------------------------------------
+
+    /// <summary>Quadrant-correct arctangent of y/x, in radians (spec §8).</summary>
+    private static CalcValue Atan2(CalcValue y, CalcValue x, SourceSpan span) =>
+        FromDouble(Math.Atan2((double)ToDecimal(y, span), (double)ToDecimal(x, span)));
+
+    /// <summary>sqrt(x² + y²) computed without intermediate overflow (spec §8).</summary>
+    private static CalcValue Hypot(CalcValue x, CalcValue y, SourceSpan span)
+    {
+        var dx = (double)ToDecimal(x, span);
+        var dy = (double)ToDecimal(y, span);
+        return FromDouble(double.Hypot(dx, dy)); // .NET 10: overflow-safe implementation
+    }
+
+    /// <summary>Linear interpolation a + t*(b - a) (spec §8). Computed on decimal
+    /// for exactness, then integer-retightened so <c>lerp 0 100 0.25</c> prints <c>25</c>.</summary>
+    private static CalcValue Lerp(CalcValue a, CalcValue b, CalcValue t, SourceSpan span)
+    {
+        var da = ToDecimal(a, span);
+        var db = ToDecimal(b, span);
+        var dt = ToDecimal(t, span);
+        return FromDecimal(da + dt * (db - da));
+    }
+
+    /// <summary>Bounds x to [lo, hi], returning the surviving operand unchanged.
+    /// Invalid bounds (lo &gt; hi) raise <see cref="ErrorKind.Domain"/>.</summary>
+    private static CalcValue Clamp(CalcValue x, CalcValue lo, CalcValue hi, SourceSpan span)
+    {
+        var lov = ToDecimal(lo, span);
+        var hiv = ToDecimal(hi, span);
+        if (lov > hiv)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                "clamp requires lo <= hi",
+                hint: "the lower bound must not exceed the upper bound");
+        }
+
+        var xv = ToDecimal(x, span);
+        if (xv < lov) return lo;   // return the ORIGINAL operand value, preserving its type
+        if (xv > hiv) return hi;
+        return x;
+    }
+
+    /// <summary>Greatest common divisor of two integer-valued inputs (spec §8).</summary>
+    private static CalcValue Gcd(CalcValue a, CalcValue b, SourceSpan span)
+    {
+        var ai = ToInteger(a, span, "gcd");
+        var bi = ToInteger(b, span, "gcd");
+        if (ai == long.MinValue || bi == long.MinValue)
+        {
+            // abs(long.MinValue) = 2^63 is not representable as a long (max is 2^63-1).
+            throw new CalcError(ErrorKind.Overflow, span,
+                "gcd operand is out of range: abs(long.MinValue) is not representable as a 64-bit integer",
+                hint: "the value -9223372036854775808 cannot be represented positively in 64 bits");
+        }
+
+        return new IntegerValue(GcdLong(ai, bi));
+    }
+
+    /// <summary>Least common multiple of two integer-valued inputs (spec §8).</summary>
+    private static CalcValue Lcm(CalcValue a, CalcValue b, SourceSpan span)
+    {
+        var ai = ToInteger(a, span, "lcm");
+        var bi = ToInteger(b, span, "lcm");
+        if (ai == long.MinValue || bi == long.MinValue)
+        {
+            // abs(long.MinValue) = 2^63 is not representable as a long (max is 2^63-1).
+            throw new CalcError(ErrorKind.Overflow, span,
+                "lcm operand is out of range: abs(long.MinValue) is not representable as a 64-bit integer",
+                hint: "the value -9223372036854775808 cannot be represented positively in 64 bits");
+        }
+
+        if (ai == 0 || bi == 0)
+        {
+            return new IntegerValue(0);
+        }
+
+        var g = GcdLong(ai, bi);
+        try
+        {
+            // Divide before multiply to limit overflow; abs for the non-negative convention.
+            return new IntegerValue(checked(Math.Abs(ai / g * bi)));
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(ErrorKind.Overflow, span,
+                "lcm result is too large to represent as a 64-bit integer");
+        }
+    }
+
+    /// <summary>Euclidean remainder — always non-negative (spec §5, §8). Distinct
+    /// from the floored-modulo <c>%</c> operator. <c>rem _ 0</c> is division-by-zero.</summary>
+    private static CalcValue Rem(CalcValue a, CalcValue b, SourceSpan span)
+    {
+        var av = ToDecimal(a, span);
+        var bv = ToDecimal(b, span);
+        if (bv == 0m)
+        {
+            throw new CalcError(ErrorKind.DivisionByZero, span,
+                "remainder by zero",
+                hint: "check that the divisor is non-zero");
+        }
+
+        var m = av % bv;                          // C# decimal % is truncated (sign of dividend)
+        var r = m < 0m ? m + Math.Abs(bv) : m;   // shift into [0, |b|)
+        return a is IntegerValue && b is IntegerValue
+            ? new IntegerValue((long)r)
+            : new ScalarValue(r, IsFloat: false);
+    }
+
+    // -------------------------------------------------------------------------
     // Shared helpers
     // -------------------------------------------------------------------------
 
@@ -353,4 +499,41 @@ public static class BuiltinFunctions
     private static CalcError DomainOrType(CalcValue value, SourceSpan span) => new(
         ErrorKind.Type, span,
         $"this function expects a number, not a {value.GetType().Name}");
+
+    // A decimal result that is exactly integer-valued in long range becomes an
+    // IntegerValue (lerp 0 100 0.25 → 25); otherwise a float ScalarValue so that
+    // fractional decimal results print with a decimal point.
+    private static CalcValue FromDecimal(decimal result) =>
+        result == Math.Truncate(result) && result >= long.MinValue && result <= long.MaxValue
+            ? new IntegerValue((long)result)
+            : new ScalarValue(result, IsFloat: true);
+
+    // Coerce an argument to a long for integer-only functions (gcd/lcm). Accepts an
+    // IntegerValue or an exactly-integral ScalarValue; a fractional scalar or a value
+    // outside long range raises ErrorKind.Domain naming the function.
+    private static long ToInteger(CalcValue value, SourceSpan span, string name)
+    {
+        var d = ToDecimal(value, span);
+        if (d != Math.Truncate(d) || d < long.MinValue || d > long.MaxValue)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"{name} requires integer arguments");
+        }
+
+        return (long)d;
+    }
+
+    // Euclid's algorithm on the absolute values; gcd(0, 0) = 0.
+    // Precondition: neither a nor b is long.MinValue (callers Gcd/Lcm guard this).
+    private static long GcdLong(long a, long b)
+    {
+        a = Math.Abs(a);
+        b = Math.Abs(b);
+        while (b != 0)
+        {
+            (a, b) = (b, a % b);
+        }
+
+        return a;
+    }
 }

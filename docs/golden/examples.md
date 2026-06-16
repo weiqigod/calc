@@ -152,6 +152,24 @@ false && true          #=> false
 true || false && false  #=> true
 ```
 
+## Multi-argument math builtins (spec §5, §8) — P1-011
+
+```calc
+hypot 3 4        #=> 5
+atan2 1 1        #=> 0.785398163397
+atan2 0 1        #=> 0
+clamp 15 0 10    #=> 10
+clamp -3 0 10    #=> 0
+clamp 5 0 10     #=> 5
+lerp 0 100 0.25  #=> 25
+gcd 12 8         #=> 4
+lcm 4 6          #=> 12
+rem 7 3          #=> 1
+rem -7 3         #=> 2
+rem 7 -3         #=> 1
+rem -7 -3        #=> 2
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

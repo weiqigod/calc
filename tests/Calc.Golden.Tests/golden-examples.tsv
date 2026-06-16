@@ -78,3 +78,16 @@ true || false	true	docs/golden/examples.md:146
 !(3 > 5)	true	docs/golden/examples.md:150
 false && true	false	docs/golden/examples.md:151
 true || false && false	true	docs/golden/examples.md:152
+hypot 3 4	5	docs/golden/examples.md:158
+atan2 1 1	0.785398163397	docs/golden/examples.md:159
+atan2 0 1	0	docs/golden/examples.md:160
+clamp 15 0 10	10	docs/golden/examples.md:161
+clamp -3 0 10	0	docs/golden/examples.md:162
+clamp 5 0 10	5	docs/golden/examples.md:163
+lerp 0 100 0.25	25	docs/golden/examples.md:164
+gcd 12 8	4	docs/golden/examples.md:165
+lcm 4 6	12	docs/golden/examples.md:166
+rem 7 3	1	docs/golden/examples.md:167
+rem -7 3	2	docs/golden/examples.md:168
+rem 7 -3	1	docs/golden/examples.md:169
+rem -7 -3	2	docs/golden/examples.md:170
