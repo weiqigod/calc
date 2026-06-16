@@ -429,24 +429,7 @@ public sealed class Evaluator
         var operand = Evaluate(node.Operand, env);
         return node.Op switch
         {
-            UnaryOperator.Negate => operand switch
-            {
-                IntegerValue i => NegateInteger(i.Value),
-                ScalarValue s => new ScalarValue(-s.Value, s.IsFloat),
-                ComplexValue c => new ComplexValue(-c.Real, -c.Imaginary),
-                NaNValue => new NaNValue(),          // -NaN is NaN (IEEE)
-                BooleanValue => throw new CalcError(
-                    ErrorKind.Type,
-                    node.OperatorSpan,
-                    "cannot negate a boolean",
-                    hint: "negation applies to numbers, not booleans"),
-                StringValue => throw new CalcError(
-                    ErrorKind.Type,
-                    node.OperatorSpan,
-                    "cannot negate a string",
-                    hint: "negation applies to numbers, not strings"),
-                _ => throw new InvalidOperationException($"non-numeric operand {operand.GetType().Name}"),
-            },
+            UnaryOperator.Negate => NegatePreservingUnit(operand, node.OperatorSpan),
             UnaryOperator.Not => operand switch
             {
                 BooleanValue b => new BooleanValue(!b.Value),
@@ -458,6 +441,48 @@ public sealed class Evaluator
             },
             _ => throw new InvalidOperationException($"unhandled unary operator {node.Op}"),
         };
+    }
+
+    // Negate the magnitude and preserve the unit dimension (D7: -(5 m) → -5 m).
+    private static CalcValue NegatePreservingUnit(CalcValue operand, SourceSpan operatorSpan)
+    {
+        var negated = operand switch
+        {
+            IntegerValue i => NegateInteger(i.Value),
+            ScalarValue s => (CalcValue)new ScalarValue(-s.Value, s.IsFloat),
+            ComplexValue c => new ComplexValue(-c.Real, -c.Imaginary),
+            NaNValue => new NaNValue(),          // -NaN is NaN (IEEE)
+            BooleanValue => throw new CalcError(
+                ErrorKind.Type,
+                operatorSpan,
+                "cannot negate a boolean",
+                hint: "negation applies to numbers, not booleans"),
+            StringValue => throw new CalcError(
+                ErrorKind.Type,
+                operatorSpan,
+                "cannot negate a string",
+                hint: "negation applies to numbers, not strings"),
+            _ => throw new InvalidOperationException($"non-numeric operand {operand.GetType().Name}"),
+        };
+
+        // Preserve the unit dimension on the negated result (D7).
+        return operand.Unit is not null ? negated with { Unit = operand.Unit } : negated;
+    }
+
+    // Scale a numeric value by a decimal factor (used for unit-scale conversion in
+    // additive arithmetic, e.g. converting m to km before addition). Returns a
+    // ScalarValue when the result is non-integer, otherwise preserves IntegerValue.
+    private static CalcValue ScaleValue(CalcValue value, decimal factor)
+    {
+        var magnitude = ToDecimal(value) * factor;
+        // Preserve integer typing only when the factor is exactly 1 (no-op).
+        // Any other factor produces a decimal, so treat as scalar.
+        if (factor == 1m && value is IntegerValue)
+        {
+            return value;
+        }
+
+        return new ScalarValue(magnitude);
     }
 
     // Negation overflows only at long.MinValue (no positive counterpart); promote it
@@ -549,6 +574,24 @@ public sealed class Evaluator
             ToDecimalOperand(right, node.OperatorSpan);
         }
 
+        // Boolean type guard: a boolean operand in arithmetic is always a type error.
+        // This MUST run before ANY unit-dimension combination logic so that e.g.
+        // `true + 5 m` raises ErrorKind.Type (not ErrorKind.UnitMismatch). Without
+        // this guard the additive unit check (`CombineAdditive(null, m, ...)`) fires
+        // first and incorrectly reports a unit mismatch instead of a type error.
+        // Mirrors the string guard above; also protects the additive (`+`/`-`), Mul,
+        // Div, Pow, and Mod paths uniformly — so a type error is NEVER masked by a
+        // unit-mismatch error regardless of which operator is in play.
+        if (left is BooleanValue)
+        {
+            ToDecimalOperand(left, node.OperatorSpan);
+        }
+
+        if (right is BooleanValue)
+        {
+            ToDecimalOperand(right, node.OperatorSpan);
+        }
+
         // NaN dominates arithmetic: any arithmetic operator with a NaN operand yields
         // NaN, regardless of the other operand. This runs BEFORE the division and modulo
         // zero-guards so `NaN / 0` → NaN (IEEE: an operand that is already not-a-number
@@ -576,6 +619,10 @@ public sealed class Evaluator
         // Division is never integer division: it always yields a decimal scalar.
         if (node.Op == BinaryOperator.Div)
         {
+            // Unit check FIRST: incompatible dimensions raise before we inspect divisor.
+            var (divUnit, divFixup) = Units.UnitArithmetic.CombineMultiplicative(
+                left.Unit, right.Unit, sign: -1, node.OperatorSpan);
+
             var divisor = ToDecimalOperand(right, node.OperatorSpan);
             if (divisor == 0m)
             {
@@ -586,7 +633,9 @@ public sealed class Evaluator
                     hint: "check that the divisor is non-zero");
             }
 
-            return new ScalarValue(ToDecimalOperand(left, node.OperatorSpan) / divisor, IsFloat: true);
+            var divResult = new ScalarValue(
+                ToDecimalOperand(left, node.OperatorSpan) / divisor * divFixup, IsFloat: true);
+            return divResult with { Unit = divUnit };
         }
 
         // Modulo by zero is a division-by-zero error, anchored at the operator.
@@ -600,13 +649,19 @@ public sealed class Evaluator
         }
 
         // Power: a negative exponent yields a float; otherwise an exact integer
-        // (promoted to a scalar on long overflow).
+        // (promoted to a scalar on long overflow). Unit check runs before numeric dispatch.
         if (node.Op == BinaryOperator.Pow)
         {
             // Validate operand types before delegating (booleans must not reach Power).
             ToDecimalOperand(left, node.OperatorSpan);
-            ToDecimalOperand(right, node.OperatorSpan);
-            return Power(left, right);
+            var expValue = ToDecimalOperand(right, node.OperatorSpan);
+
+            // Unit-dimension check: raises UnitMismatch for non-integer or unit-bearing exponent.
+            var powUnit = Units.UnitArithmetic.CombinePower(
+                left.Unit, right.Unit, expValue, node.OperatorSpan);
+
+            var powResult = Power(left, right);
+            return powResult with { Unit = powUnit };
         }
 
         // Floored modulo: result takes the sign of the divisor (spec §5).
@@ -618,10 +673,39 @@ public sealed class Evaluator
             return Modulo(left, right);
         }
 
-        // Two integers stay integer-typed unless the result overflows long.
-        if (left is IntegerValue li && right is IntegerValue ri)
+        // Additive operators + and -: unit check first (may raise UnitMismatch),
+        // then the numeric path with the scale-adjusted right operand.
+        if (node.Op is BinaryOperator.Add or BinaryOperator.Sub)
         {
-            return IntegerArithmetic(li.Value, ri.Value, node.Op, node.OperatorSpan);
+            var isAdd = node.Op == BinaryOperator.Add;
+            var (addUnit, rightFactor) = Units.UnitArithmetic.CombineAdditive(
+                left.Unit, right.Unit, isAdd, node.OperatorSpan);
+
+            // When scales differ, pre-scale the right operand before the numeric add/sub.
+            // Same-scale (rightFactor == 1) leaves the integer path untouched.
+            var effectiveRight = rightFactor == 1m ? right : ScaleValue(right, rightFactor);
+            var addResult = IntegerOrDecimalArithmetic(left, effectiveRight, node.Op, node.OperatorSpan);
+            return addResult with { Unit = addUnit };
+        }
+
+        // Multiplication: unit check first, then numeric path.
+        if (node.Op == BinaryOperator.Mul)
+        {
+            var (mulUnit, mulFixup) = Units.UnitArithmetic.CombineMultiplicative(
+                left.Unit, right.Unit, sign: +1, node.OperatorSpan);
+
+            var mulResult = IntegerOrDecimalArithmetic(left, right, node.Op, node.OperatorSpan);
+            // When full dimension cancellation occurs (mulUnit == null), the residual scale
+            // ratio is returned as mulFixup (e.g. inverted_km × m → fixup = 0.001).
+            // Apply it to the magnitude, mirroring the Div path.
+            var mulScaled = mulFixup == 1m ? mulResult : ScaleValue(mulResult, mulFixup);
+            return mulScaled with { Unit = mulUnit };
+        }
+
+        // Two integers stay integer-typed unless the result overflows long.
+        if (left is IntegerValue leftInt && right is IntegerValue rightInt)
+        {
+            return IntegerArithmetic(leftInt.Value, rightInt.Value, node.Op, node.OperatorSpan);
         }
 
         // Any scalar operand promotes both to decimal. Booleans raise a type error here.
@@ -653,6 +737,24 @@ public sealed class Evaluator
             // that a subsequent decimal overflow is also surfaced as a user error.
             return new ScalarValue(DecimalArithmeticChecked(left, right, op, operatorSpan));
         }
+    }
+
+    // Compute integer-or-decimal arithmetic for + - * without unit attachment.
+    // Chooses the integer path when both operands are IntegerValue; otherwise falls
+    // back to decimal. Used by the unit-aware Add/Mul paths to share the numeric logic.
+    private static CalcValue IntegerOrDecimalArithmetic(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        if (left is IntegerValue li && right is IntegerValue ri)
+        {
+            return IntegerArithmetic(li.Value, ri.Value, op, operatorSpan);
+        }
+
+        return new ScalarValue(DecimalArithmeticChecked(
+            ToDecimalOperand(left, operatorSpan),
+            ToDecimalOperand(right, operatorSpan),
+            op,
+            operatorSpan));
     }
 
     // Decimal +, -, * with overflow detected and modelled as a user-facing error.

@@ -137,3 +137,11 @@ let missing = NaN; missing + 5	NaN	docs/golden/examples.md:233
 5 m	5 m	docs/golden/examples.md:249
 9.8 m/s^2	9.8 m/s^2	docs/golden/examples.md:250
 30 km/h	30 km/h	docs/golden/examples.md:251
+10 m + 5 m	15 m	docs/golden/examples.md:257
+10 m - 3 m	7 m	docs/golden/examples.md:258
+10 m * 5 s	50 m*s	docs/golden/examples.md:259
+10 m / 5 s	2.0 m/s	docs/golden/examples.md:260
+(5 m)^2	25 m^2	docs/golden/examples.md:261
+10 m / 2 m	5.0	docs/golden/examples.md:262
+5 m * 3	15 m	docs/golden/examples.md:263
+1 km + 500 m	1.5 km	docs/golden/examples.md:264

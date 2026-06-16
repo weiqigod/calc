@@ -1009,6 +1009,135 @@ public class EvaluatorTests
         Assert.Equal(5L, iv.Value);
     }
 
+    // P2-002: unit arithmetic through the evaluator
+
+    [Theory]
+    [InlineData("10 m + 5 m", "15 m")]
+    [InlineData("10 m - 3 m", "7 m")]
+    [InlineData("10 m * 5 s", "50 m*s")]
+    [InlineData("10 m / 5 s", "2.0 m/s")]
+    [InlineData("(5 m)^2", "25 m^2")]
+    [InlineData("10 m / 2 m", "5.0")]          // dimensionless collapse (division → float)
+    [InlineData("5 m * 3", "15 m")]            // scalar scales magnitude, unit unchanged
+    [InlineData("3 * 5 m", "15 m")]            // scalar on the left
+    [InlineData("-(5 m)", "-5 m")]             // unary negation preserves unit
+    public void Eval_UnitArithmetic_FormatsWithUnit(string src, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(src)));
+
+    [Theory]
+    [InlineData("3 m + 2 s")]
+    [InlineData("3 m - 2 s")]
+    public void Eval_IncompatibleAddition_RaisesUnitMismatch(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Contains("[L]", err.Message);
+        Assert.Contains("[T]", err.Message);
+    }
+
+    [Fact]
+    public void Eval_IncompatibleAddition_SpanAnchorsAtOperator()
+    {
+        // "3 m + 2 s": operator '+' is at column 5
+        var err = Assert.Throws<CalcError>(() => Evaluate("3 m + 2 s"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Equal(5, err.Span.Column);
+    }
+
+    [Fact]
+    public void Eval_UnitBaseFractionalExponent_RaisesUnitMismatch()
+    {
+        // "(10 m) ^ 2.5": the base carries a unit and the exponent is fractional.
+        // Must be parenthesized because "10 m ^ 2.5" would be parsed as 10*(m^2.5),
+        // a parse-time rejection of fractional unit exponents.
+        var err = Assert.Throws<CalcError>(() => Evaluate("(10 m) ^ 2.5"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+    }
+
+    [Fact]
+    public void Eval_SameDimensionDifferentScale_ConvertsToLeft()
+    {
+        // 1 km + 500 m → should adopt km, converting m→km: 500/1000 = 0.5 km
+        Assert.Equal("1.5 km", ValueFormatter.Format(Evaluate("1 km + 500 m")));
+    }
+
+    [Fact]
+    public void Eval_AdditionPreservesIntegerTyping()
+    {
+        var v = Evaluate("10 m + 5 m");
+        Assert.IsType<IntegerValue>(v);
+        Assert.Equal("m", v.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Eval_DimensionCancel_ProducesFloat()
+    {
+        // 10 m / 2 m → 5.0 (division always produces float, unit cancelled)
+        var v = Evaluate("10 m / 2 m");
+        Assert.Null(v.Unit);
+        var sv = Assert.IsType<ScalarValue>(v);
+        Assert.True(sv.IsFloat);
+        Assert.Equal(5m, sv.Value);
+    }
+
+    [Fact]
+    public void Eval_KmOverM_CancelsWithCorrectMagnitude()
+    {
+        // 10 km / 2 m → 5000.0 (km/m = 1000, so 10/2 × 1000 = 5000)
+        Assert.Equal("5000.0", ValueFormatter.Format(Evaluate("10 km / 2 m")));
+    }
+
+    [Fact]
+    public void Eval_DimensionlessOverUnit_ProducesInverseDimension()
+    {
+        // 1 / (5 m) → 0.2 1/m (dimensionless divided by unit → inverse dimension)
+        var v = Evaluate("1 / (5 m)");
+        // The result should carry a non-null unit (the inverse dimension)
+        Assert.NotNull(v.Unit);
+        // The display name should be visible (non-null) so output includes the unit
+        Assert.NotNull(v.Unit!.Value.DisplayName);
+        // Formatted output should show the inverse unit
+        var formatted = ValueFormatter.Format(v);
+        Assert.Contains("1/m", formatted);
+    }
+
+    // P2-002 review finding #1: boolean operands with unit-bearing partners must produce
+    // ErrorKind.Type — never ErrorKind.UnitMismatch — regardless of operator.
+
+    [Theory]
+    [InlineData("true + 5 m")]     // boolean (dimensionless) + unit → must be Type, not UnitMismatch
+    [InlineData("false + 5 m")]
+    [InlineData("true - 5 m")]
+    [InlineData("false - 5 m")]
+    [InlineData("5 m + true")]     // unit + boolean (dimensionless) → must be Type
+    [InlineData("5 m - true")]
+    public void Eval_BooleanPlusOrMinusUnit_RaisesType_NotUnitMismatch(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Type, err.Kind);
+    }
+
+    [Theory]
+    [InlineData("true * 5 m")]     // mul: boolean × unit
+    [InlineData("5 m * true")]     // mul: unit × boolean
+    [InlineData("true / 5 m")]     // div: boolean / unit
+    [InlineData("5 m / true")]     // div: unit / boolean
+    [InlineData("true ^ 5 m")]     // pow: boolean ^ unit (exponent carries a unit)
+    public void Eval_BooleanArithmeticWithUnit_RaisesType(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.Type, err.Kind);
+    }
+
+    // P2-002 review finding #2: end-to-end wiring test for unit-bearing exponent.
+    [Fact]
+    public void Eval_UnitBearingExponent_RaisesUnitMismatch()
+    {
+        // "2 ^ (3 m)": the exponent carries a unit — must raise UnitMismatch end-to-end.
+        var err = Assert.Throws<CalcError>(() => Evaluate("2 ^ (3 m)"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
