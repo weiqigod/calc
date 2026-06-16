@@ -16,13 +16,13 @@ public sealed class UnitRegistry
     /// <summary>Creates a registry seeded with the base/SI units this slice needs.</summary>
     public UnitRegistry()
     {
-        Seed("m",  new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m,    Offset: 0m, DisplayName: "m"));
+        Seed("m", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
+            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "m"));
         Seed("km", new(Length: 1, Mass: 0, Time: 0, Current: 0, Temperature: 0,
             Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1000m, Offset: 0m, DisplayName: "km"));
-        Seed("s",  new(Length: 0, Mass: 0, Time: 1, Current: 0, Temperature: 0,
-            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m,    Offset: 0m, DisplayName: "s"));
-        Seed("h",  new(Length: 0, Mass: 0, Time: 1, Current: 0, Temperature: 0,
+        Seed("s", new(Length: 0, Mass: 0, Time: 1, Current: 0, Temperature: 0,
+            Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 1m, Offset: 0m, DisplayName: "s"));
+        Seed("h", new(Length: 0, Mass: 0, Time: 1, Current: 0, Temperature: 0,
             Amount: 0, Luminosity: 0, Angle: 0, Data: 0, Scale: 3600m, Offset: 0m, DisplayName: "h"));
     }
 
