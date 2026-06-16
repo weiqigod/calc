@@ -178,3 +178,7 @@ toFahrenheit(20 degC)	68 degF	docs/golden/examples.md:324
 20 degC + 5 deltaC	25 degC	docs/golden/examples.md:336
 25 degC - 20 degC	5 deltaC	docs/golden/examples.md:337
 5 deltaC * 2	10 deltaC	docs/golden/examples.md:338
+unit min2 = 60 s; 90 min2 => h	1.5 h	docs/golden/examples.md:349
+unit myforce = kg*m/s^2; 10 myforce => N	10.0 N	docs/golden/examples.md:350
+unit L2 = 0.001 m^3; 5 L2 => m^3	0.005 m^3	docs/golden/examples.md:351
+unit inch2 = 2.54 cm; 10 inch2 => cm	25.4 cm	docs/golden/examples.md:352

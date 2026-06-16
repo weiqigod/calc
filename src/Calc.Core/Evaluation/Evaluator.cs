@@ -24,11 +24,18 @@ public sealed class Evaluator
     private readonly ImmutableArray<CalcWarning>.Builder _warnings =
         ImmutableArray.CreateBuilder<CalcWarning>();
 
-    // Default-seeded unit registry. The parser uses the same default, so unknown units
-    // are rejected at parse time; this instance is used only for dimension assembly
-    // (BuildUnitDimension), which resolves each factor a second time — guaranteed to
-    // succeed because the parser already validated all names.
-    private readonly UnitRegistry _units = new();
+    // Shared unit registry: the parser registers user-defined units into the SAME
+    // instance during parsing, so the evaluator's dimension assembly resolves them.
+    // The parameterless constructor creates a fresh registry (built-ins only);
+    // the overload accepts a caller-owned registry that carries user-defined units.
+    private readonly UnitRegistry _units;
+
+    /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
+    public Evaluator() : this(new UnitRegistry()) { }
+
+    /// <summary>Creates an evaluator over a shared unit registry (carries user units).</summary>
+    /// <param name="units">The registry shared with the parser for this pipeline.</param>
+    public Evaluator(UnitRegistry units) => _units = units;
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
@@ -95,6 +102,17 @@ public sealed class Evaluator
     // expression returns its value and is recorded as the new `ans` (spec §12).
     private CalcValue? EvaluateStatement(Expr statement, ref Environment env)
     {
+        // A `unit` definition is silent (no value, no `ans` update) and advances the
+        // shared unit registry, not the value environment. Registration here is
+        // idempotent when the registry is shared with the parser, and is the sole
+        // registration when an Evaluator owns its registry (standalone unit tests or
+        // the one-shot Interpreter path where both parser and evaluator share a registry).
+        if (statement is UnitDefinition unitDef)
+        {
+            RegisterUserUnit(unitDef);
+            return null;
+        }
+
         if (statement is FunctionDefinition def)
         {
             // Closure captures the environment *before* this name is bound, so the
@@ -159,6 +177,10 @@ public sealed class Evaluator
         // and must never be evaluated independently.
         UnitExpr => throw new InvalidOperationException(
             "UnitExpr is an internal AST node and must only appear as UnitAttachment.Unit; it must not be evaluated directly"),
+        // A UnitDefinition reaching Evaluate directly is a programmer bug: definitions
+        // flow through EvaluateStatement, never the expression path.
+        UnitDefinition => throw new InvalidOperationException(
+            "UnitDefinition must be evaluated via EvaluateStatement, not Evaluate"),
         // A LetBinding reaching Evaluate directly is a programmer bug: bindings flow
         // through EvaluateStatement, never the expression path.
         LetBinding => throw new InvalidOperationException(
@@ -317,6 +339,50 @@ public sealed class Evaluator
         }
 
         return acc!.Value with { DisplayName = unitExpr.DisplayName };
+    }
+
+    // Register a user-defined unit into the evaluator's shared registry. The parser
+    // already registered it during parse (so parse-time resolution works), but when
+    // an Evaluator owns its own registry (standalone tests, or when evaluating
+    // statement-by-statement in Session via LoadSource), this re-registers so later
+    // statements in the same EvaluateProgram call resolve the new unit. Re-registration
+    // into a shared registry is idempotent (same name, same dimension).
+    private void RegisterUserUnit(UnitDefinition unitDef)
+    {
+        // Fold the definition's UnitExpr into a single dimension, applying the
+        // leading coefficient as an extra scale multiplier. Mirrors the parser's
+        // ComputeUnitDefinitionDimension but uses the evaluator's (shared) registry
+        // so resolution picks up any units already registered in this session.
+        UnitDimension? acc = null;
+        foreach (var factor in unitDef.Definition.Factors)
+        {
+            // ! justified: the parser already validated all names against the registry.
+            var base_ = _units.Resolve(factor.Name)!.Value;
+            var raised = base_.Pow(Math.Abs(factor.Exponent));
+            var sign = factor.Exponent < 0 ? -1 : 1;
+
+            if (acc is null)
+            {
+                acc = sign > 0
+                    ? raised
+                    : new UnitDimension(0, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, null).Combine(raised, -1);
+            }
+            else
+            {
+                acc = acc.Value.Combine(raised, sign);
+            }
+        }
+
+        // ! justified: unitDef.Definition.Factors is non-empty (the parser requires at least one unit atom).
+        var dim = acc!.Value;
+        var registered = dim with
+        {
+            Scale = dim.Scale * unitDef.Coefficient,
+            DisplayName = unitDef.Name,
+            Offset = 0m,
+        };
+
+        _units.RegisterUnit(unitDef.Name, registered);
     }
 
     // Resolve a bare name: a user binding wins, then a built-in constant, else

@@ -3,6 +3,7 @@ using Calc.Core.Errors;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
 using Calc.Core.Types;
+using Calc.Core.Units;
 
 namespace Calc.Core.Evaluation;
 
@@ -17,8 +18,16 @@ public sealed class Session
     /// <summary>The reserved last-result name, hidden from <c>:vars</c> listings.</summary>
     private const string AnsName = "ans";
 
-    private readonly Evaluator _evaluator = new();
+    // One shared unit registry lives for the lifetime of the session so that
+    // user-defined units (registered by the parser) are visible to the evaluator's
+    // BuildUnitDimension on the very same call and on subsequent REPL lines.
+    private readonly UnitRegistry _units = new();
+    private readonly Evaluator _evaluator;
     private Environment _environment = Environment.Empty;
+
+    /// <summary>Creates a session with a persistent value environment AND unit registry,
+    /// so both <c>let</c> bindings and <c>unit</c> definitions survive across lines.</summary>
+    public Session() => _evaluator = new Evaluator(_units);
 
     // Undo history: each entry is the environment that existed *before* a committed,
     // state-changing submission (or a :clear). :undo pops the most recent. Immutable
@@ -45,7 +54,7 @@ public sealed class Session
         try
         {
             var tokens = new Lexer(source).Tokenize();
-            var program = new Parser(tokens).ParseProgram();
+            var program = new Parser(tokens, _units).ParseProgram();
             var before = _environment;
             var (values, next, warnings) = _evaluator.EvaluateProgramWithWarnings(program, before);
 
@@ -99,7 +108,7 @@ public sealed class Session
         try
         {
             var tokens = new Lexer(expression).Tokenize();
-            var program = new Parser(tokens).ParseProgram();
+            var program = new Parser(tokens, _units).ParseProgram();
 
             // Special case: a bare identifier that resolves to a FunctionValue in the
             // current environment. The normal evaluator raises ArityError for a

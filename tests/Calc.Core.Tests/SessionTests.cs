@@ -290,4 +290,15 @@ public class SessionTests
         // Nothing to undo — TypeOf must not create an undo entry
         Assert.False(s.TryUndo());
     }
+
+    // P2-010: unit registry persists across Session.Evaluate calls
+    [Fact]
+    public void Evaluate_UnitDefinedThenUsedAcrossCalls_Resolves()
+    {
+        var session = new Session();
+        Assert.Null(session.Evaluate("unit min2 = 60 s").Error);
+        var result = session.Evaluate("90 min2 => h");
+        Assert.Null(result.Error);
+        Assert.Equal("1.5 h", result.Output);
+    }
 }

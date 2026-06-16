@@ -338,6 +338,20 @@ formatting (trailing `.0` for whole numbers), matching the conversion contract.
 5 deltaC * 2          #=> 10 deltaC
 ```
 
+## Custom unit definitions (P2-010)
+
+Users can define their own units with `unit NAME = [coefficient] <unit-expr>` at the
+top level. Defined units resolve in arithmetic and `=>` conversions. The `=>` conversion
+of a user compound unit (`myforce`) to a derived SI unit (`N`) produces a float suffix
+formatting (trailing `.0` for whole numbers), matching the conversion contract.
+
+```calc
+unit min2 = 60 s; 90 min2 => h            #=> 1.5 h
+unit myforce = kg*m/s^2; 10 myforce => N  #=> 10.0 N
+unit L2 = 0.001 m^3; 5 L2 => m^3          #=> 0.005 m^3
+unit inch2 = 2.54 cm; 10 inch2 => cm      #=> 25.4 cm
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

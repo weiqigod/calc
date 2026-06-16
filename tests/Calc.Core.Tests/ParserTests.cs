@@ -1124,4 +1124,80 @@ public class ParserTests
         Assert.IsType<UnitConversion>(outer.Value);
         Assert.Equal("km", outer.TargetUnit.Factors[0].Name);
     }
+
+    // P2-010: `unit` statement parsing
+
+    // Happy path: scalar-times-unit coefficient produces a UnitDefinition node
+    // and immediately registers the name in the shared registry.
+    [Fact]
+    public void ParseUnitDefinition_ScalarTimesUnit_ProducesNode()
+    {
+        var units = new UnitRegistry();
+        var program = ParseWith("unit min2 = 60 s", units);
+        var def = Assert.IsType<UnitDefinition>(Assert.Single(program.Statements));
+        Assert.Equal("min2", def.Name);
+        Assert.Equal(60m, def.Coefficient);
+        Assert.NotNull(units.Resolve("min2"));   // registered during parse
+    }
+
+    [Theory]
+    [InlineData("unit myforce = kg*m/s^2", "myforce")]   // compound, no coefficient
+    [InlineData("unit L2 = 0.001 m^3", "L2")]            // float coefficient + power
+    public void ParseUnitDefinition_Variants_RegistersName(string src, string name)
+    {
+        var units = new UnitRegistry();
+        ParseWith(src, units);
+        Assert.NotNull(units.Resolve(name));
+    }
+
+    // Built-in collision → UnitRedefinition, message "cannot redefine built-in".
+    [Fact]
+    public void ParseUnitDefinition_BuiltinName_RaisesUnitRedefinition()
+    {
+        var ex = Assert.Throws<CalcError>(() => ParseWith("unit m = 5 cm", new UnitRegistry()));
+        Assert.Equal(ErrorKind.UnitRedefinition, ex.Kind);
+        Assert.Contains("cannot redefine built-in unit", ex.Message);
+    }
+
+    // User redefinition → UnitRedefinition (second definition in one program).
+    [Fact]
+    public void ParseUnitDefinition_UserRedefinition_RaisesUnitRedefinition()
+    {
+        var ex = Assert.Throws<CalcError>(() =>
+            ParseWith("unit foo = 2 m; unit foo = 3 m", new UnitRegistry()));
+        Assert.Equal(ErrorKind.UnitRedefinition, ex.Kind);
+    }
+
+    // Unknown RHS unit → UnknownUnit on the right-hand side.
+    [Fact]
+    public void ParseUnitDefinition_UnknownRhsUnit_RaisesUnknownUnit()
+    {
+        var ex = Assert.Throws<CalcError>(() => ParseWith("unit foo = zorp", new UnitRegistry()));
+        Assert.Equal(ErrorKind.UnknownUnit, ex.Kind);
+    }
+
+    // `unit` inside a function body → UnitInFunctionBody at parse time.
+    [Theory]
+    [InlineData("let f x = unit y = 2 m; x")]
+    public void ParseUnitDefinition_InFunctionBody_RaisesUnitInFunctionBody(string src)
+    {
+        var ex = Assert.Throws<CalcError>(() => ParseWith(src, new UnitRegistry()));
+        Assert.Equal(ErrorKind.UnitInFunctionBody, ex.Kind);
+    }
+
+    // Value/unit namespaces are separate: a unit name that matches a value name is accepted.
+    [Fact]
+    public void ParseUnitDefinition_NameDoesNotCollideWithValueNamespace_IsAccepted()
+    {
+        var units = new UnitRegistry();
+        ParseWith("unit widget = 2 m", units);
+        Assert.NotNull(units.Resolve("widget"));
+    }
+
+    // ParseWith is a test helper: lex, then parse with the given registry.
+    private static Ast.Program ParseWith(string source, UnitRegistry units)
+    {
+        var tokens = new Lexer(source).Tokenize();
+        return new Parser(tokens, units).ParseProgram();
+    }
 }

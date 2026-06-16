@@ -62,10 +62,142 @@ public sealed class Parser
         return new Ast.Program(statements.ToImmutable());
     }
 
-    // A statement is either a 'let' binding or a bare expression. Other statement
-    // forms — function defs, REPL commands, unit/load — arrive in later slices.
-    private Expr ParseStatement() =>
-        Current.Kind == TokenKind.Let ? ParseLet() : ParseExpr(0);
+    // The soft keyword string for the `unit` statement (lexes as Identifier).
+    private const string UnitKeyword = "unit";
+
+    // A statement is a 'let' binding, a 'unit' definition, or a bare expression.
+    private Expr ParseStatement()
+    {
+        if (Current.Kind == TokenKind.Let)
+        {
+            return ParseLet();
+        }
+
+        // `unit` is a soft keyword (lexes as Identifier). At top-level statement
+        // position it introduces a custom-unit definition (spec §6).
+        if (Current.Kind == TokenKind.Identifier && Current.Lexeme == UnitKeyword)
+        {
+            return ParseUnitDefinition();
+        }
+
+        return ParseExpr(0);
+    }
+
+    // unitdef = 'unit' NAME '=' [ NUMBER ] UnitExpr      (top-level only, spec §6)
+    // The new NAME is validated, checked for built-in/user collision, and then the
+    // RHS dimension is computed and registered IMMEDIATELY so subsequent statements
+    // in the same program can use the new unit name.
+    private Expr ParseUnitDefinition()
+    {
+        var unitToken = Advance(); // consume the `unit` soft keyword
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            throw new CalcError(ErrorKind.Parse, Current.Span, "expected a unit name after 'unit'");
+        }
+
+        var nameToken = Advance();
+        var name = nameToken.Lexeme;
+
+        // The new name must not itself be a reserved word.
+        ReservedWords.Validate(name, nameToken.Span);
+
+        // Collision checks (spec §391-392).
+        if (_units.IsBuiltin(name))
+        {
+            throw new CalcError(
+                ErrorKind.UnitRedefinition, nameToken.Span,
+                $"cannot redefine built-in unit '{name}'",
+                hint: "choose a new name; built-in units are immutable");
+        }
+
+        if (_units.IsUserDefined(name))
+        {
+            throw new CalcError(
+                ErrorKind.UnitRedefinition, nameToken.Span,
+                $"unit '{name}' is already defined",
+                hint: "a user unit cannot be redefined");
+        }
+
+        Expect(TokenKind.Equals, "expected '=' in unit definition");
+
+        // Optional leading numeric coefficient (60 s, 0.001 m^3, 2.54 cm).
+        var coefficient = 1m;
+        if (Current.Kind is TokenKind.Integer or TokenKind.Float)
+        {
+            coefficient = ReadNumericCoefficient();
+        }
+
+        // RHS unit expression: resolves every atom against the registry immediately,
+        // so an unknown RHS unit fails here with ErrorKind.UnknownUnit.
+        var unitExpr = ParseUnitExpr();
+
+        // Compute the dimension from the RHS, fold in the coefficient as extra scale,
+        // and register so subsequent statements resolve `name`.
+        var dimension = ComputeUnitDefinitionDimension(unitExpr, coefficient, name);
+        _units.RegisterUnit(name, dimension);
+
+        return new UnitDefinition(name, coefficient, unitExpr)
+        {
+            Span = SpanOf(unitToken.Span, unitExpr),
+        };
+    }
+
+    // Read a literal numeric coefficient after '='. Handles Integer and Float tokens.
+    // Rejects the ScalarOverflow sentinel (out-of-range float literal) with an error.
+    private decimal ReadNumericCoefficient()
+    {
+        var token = Current;
+        Advance();
+        return token.Value switch
+        {
+            long l => (decimal)l,
+            decimal d => d,
+            Lexing.ScalarOverflow => throw new CalcError(
+                ErrorKind.Overflow, token.Span,
+                "unit coefficient exceeds representable range",
+                hint: "use a smaller numeric coefficient"),
+            _ => throw new InvalidOperationException(
+                $"unexpected numeric token value type {token.Value?.GetType().Name ?? "null"}"),
+        };
+    }
+
+    // Fold a UnitExpr into a single UnitDimension for registration. Mirrors the
+    // evaluator's BuildUnitDimension fold (which resolves at eval time from the same
+    // registry); we duplicate the fold here so the parser can register the unit name
+    // immediately and allow subsequent statements to resolve it. The coefficient is
+    // multiplied into the accumulated Scale, and DisplayName is set to `name` so that
+    // values bearing the new unit display it by its defined name.
+    private UnitDimension ComputeUnitDefinitionDimension(UnitExpr unitExpr, decimal coefficient, string name)
+    {
+        UnitDimension? acc = null;
+        foreach (var factor in unitExpr.Factors)
+        {
+            // ! justified: ParseUnitAtom already validated all names against the registry.
+            var base_ = _units.Resolve(factor.Name)!.Value;
+            // Drop the offset for compound/powered units; preserve it only for a
+            // single-factor, exponent-+1 unit (analogous to BuildUnitDimension).
+            var raised = base_.Pow(Math.Abs(factor.Exponent));
+            var sign = factor.Exponent < 0 ? -1 : 1;
+
+            if (acc is null)
+            {
+                acc = sign > 0
+                    ? raised
+                    : new UnitDimension(0, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, null).Combine(raised, -1);
+            }
+            else
+            {
+                acc = acc.Value.Combine(raised, sign);
+            }
+        }
+
+        // Fold in the leading coefficient as an extra scale multiplier.
+        // Set DisplayName to `name` so values display the user-defined unit name.
+        // ! justified: unitExpr.Factors is non-empty (ParseUnitExpr requires at least one).
+        var dim = acc!.Value;
+        return dim with { Scale = dim.Scale * coefficient, DisplayName = name, Offset = 0m };
+    }
 
     // letbind   = 'let' ident { ident } '=' body
     // body      = { localLet ';' } returnExpr
@@ -176,6 +308,19 @@ public sealed class Parser
         return index < _tokens.Count && _tokens[index].Kind == TokenKind.Indent;
     }
 
+    // Raises UnitInFunctionBody when a `unit` soft keyword appears at statement
+    // position inside a function body. Called at body-statement boundaries.
+    private void RejectUnitInBody()
+    {
+        if (Current.Kind == TokenKind.Identifier && Current.Lexeme == UnitKeyword)
+        {
+            throw new CalcError(
+                ErrorKind.UnitInFunctionBody, Current.Span,
+                "'unit' definitions are not allowed inside a function body",
+                hint: "define units at the top level; they are global (spec §6)");
+        }
+    }
+
     // The pre-existing inline path: leading body statements (local 'let' bindings
     // and nested function definitions, both produced by ParseLet) separated by
     // ';'/newline, then a single return expression (spec §8).
@@ -191,6 +336,9 @@ public sealed class Parser
             statements.Add(ParseLet());
             ExpectSeparator("expected ';' between statements in a function body");
         }
+
+        // Reject `unit` at the return-expression position (top-level only, spec §6).
+        RejectUnitInBody();
 
         var returnExpr = ParseExpr(0);
         return new FunctionBody(statements.ToImmutable(), returnExpr);
@@ -226,6 +374,9 @@ public sealed class Parser
             // Skip any blank lines between statements (behavior 3).
             SkipSeparators();
         }
+
+        // Reject `unit` at the return-expression position (top-level only, spec §6).
+        RejectUnitInBody();
 
         var returnExpr = ParseExpr(0);
 
