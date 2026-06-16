@@ -11,8 +11,11 @@ namespace Calc.Repl;
 /// Holds the <see cref="ScriptLoader"/>, the currently active <see cref="IFileWatcher"/>,
 /// the last-loaded path, and an output writer for watch re-run output. The REPL engine
 /// owns one <see cref="ScriptCommands"/> per session and delegates the five commands to it.
+/// Implements <see cref="IDisposable"/> to release the underlying <see cref="IFileWatcher"/>
+/// (which holds a <see cref="System.IO.FileSystemWatcher"/> and a debounce timer) when the
+/// REPL exits.
 /// </summary>
-public sealed class ScriptCommands
+public sealed class ScriptCommands : IDisposable
 {
     private readonly ScriptLoader _loader;
     private readonly IFileWatcher _watcher;
@@ -180,6 +183,17 @@ public sealed class ScriptCommands
             return new CommandOutcome("reset", ErrorFormatter.Format(err), false);
         }
     }
+
+    // ───────────────────────────────────────────────
+    // IDisposable
+    // ───────────────────────────────────────────────
+
+    /// <summary>
+    /// Releases the underlying <see cref="IFileWatcher"/> (stops the
+    /// <see cref="System.IO.FileSystemWatcher"/> and debounce timer).
+    /// Called by <see cref="ReplEngine"/> when the REPL exits.
+    /// </summary>
+    public void Dispose() => _watcher.Dispose();
 
     // ───────────────────────────────────────────────
     // Internals

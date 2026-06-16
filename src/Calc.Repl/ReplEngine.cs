@@ -42,7 +42,9 @@ public sealed class ReplEngine
     public int Run()
     {
         var session = new Session();
-        var scripts = new ScriptCommands();
+        // ScriptCommands owns an IFileWatcher (FileSystemWatcher + debounce timer);
+        // dispose it when the REPL exits so the resources are released promptly.
+        using var scripts = new ScriptCommands();
         scripts.SetOutput(_output, _error);
 
         while (true)
