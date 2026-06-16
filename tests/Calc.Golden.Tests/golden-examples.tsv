@@ -114,3 +114,9 @@ sqrt -1	0+1i	docs/golden/examples.md:197
 5 / 2	2.5	docs/golden/examples.md:206
 7 / 1	7.0	docs/golden/examples.md:207
 2 + 3.0	5	docs/golden/examples.md:208
+factorial 5	120	docs/golden/examples.md:214
+factorial 0	1	docs/golden/examples.md:215
+nCr 10 3	120	docs/golden/examples.md:216
+nPr 10 3	720	docs/golden/examples.md:217
+nCr 3 5	0	docs/golden/examples.md:218
+nPr 3 5	0	docs/golden/examples.md:219

@@ -208,6 +208,17 @@ sqrt -1          #=> 0+1i
 2 + 3.0                  #=> 5
 ```
 
+## Combinatorics (spec §8) — P1-012
+
+```calc
+factorial 5   #=> 120
+factorial 0   #=> 1
+nCr 10 3      #=> 120
+nPr 10 3      #=> 720
+nCr 3 5       #=> 0
+nPr 3 5       #=> 0
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
