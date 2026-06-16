@@ -37,6 +37,13 @@
 | 1 | Medium | `UnitArithmetic.CombinePower` at line 189 embedded `decimal exponentValue` via plain interpolation, producing `"(2,5)"` on sv-SE locales | Changed to `exponentValue.ToString(System.Globalization.CultureInfo.InvariantCulture)` so the decimal separator is always a period | ✓ tests pass |
 | 2 | Medium | `Power_UnitBaseFractionalExponent_RaisesUnitMismatch` only checked `ErrorKind` but not message content, leaving the locale bug undetectable | Added `Power_FractionalExponent_MessageUsesInvariantDecimal` asserting `Assert.Contains("2.5", ex.Message)` and `Assert.DoesNotContain("2,5", ex.Message)` | ✓ tests pass |
 
+## Resolved Findings (Iteration 5 — 2 findings)
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Medium | Double-space in mismatch messages for compound/higher-power dimensions (`DimensionCategory` returns `""` for e.g. `m/s`, `m^2`; format strings produced `"cannot add  [L/T] and length [L]"` with two consecutive spaces). Both call-sites in `CombineAdditive` (lines 45 and 61) were affected. | Introduced `CategoryPrefix(dim)` private helper that appends `"<category> "` (with trailing space) only when a category name is non-empty, returning `""` for compound/uncategorised dimensions. Replaced both mismatch format-string call-sites to use `{CategoryPrefix(x)}{summary}` — producing e.g. `"cannot add [L/T] and length [L]"` (single space) for all dimension shapes. | ✓ tests pass |
+| 2 | Medium | No test asserted mismatch message content for compound or higher-power dimension operands; the double-space defect was not caught by the existing test suite which only exercised simple single-base units (`m`, `s`). | Added five targeted tests in `UnitArithmeticTests.cs` covering compound left (`m/s + m`), higher-power left (`m^2 + s`), compound right (`m + m/s`), compound right acceleration (`m + m/s^2`), and compound unit vs dimensionless (`m/s + null`). Each asserts `DoesNotContain("  ", ex.Message)` and `Contains` the correct bracket summary. | ✓ tests pass |
+
 ## Out of Scope (Deferred)
 
 No findings deferred. All findings resolved.
@@ -46,9 +53,9 @@ No findings deferred. All findings resolved.
 | Check | Result |
 |-------|--------|
 | `dotnet build` | PASS |
-| `dotnet test` | PASS (1368 tests) |
+| `dotnet test` | PASS (1373 tests: 916 core, 144 golden, 234 integration, 70 REPL, 9 IO) |
 | `dotnet format --verify-no-changes` | PASS |
-| Coverage | 94.6% |
+| Coverage (Core) | 94.6% |
 
 ## Fix Commits
 
@@ -60,6 +67,7 @@ No findings deferred. All findings resolved.
 | 17c848f | fix(tasks): correct behaviors[2] division result to 2.0 m/s | iter2 #1 |
 | a73c319 | fix(units): use invariant culture for UnitNaming.Power exponent formatting | iter3 #1, #2 |
 | bfd167c | fix(units): use InvariantCulture for decimal exponent in CombinePower error message | iter4 #1, #2 |
+| fcb71c6 | fix(units): eliminate double-space in mismatch messages for compound/higher-power dimensions | iter5 #1, #2 |
 
 ## Summary
-13/13 total findings resolved across 4 iterations. 0 deferred.
+15/15 total findings resolved across 5 iterations. 0 deferred.
