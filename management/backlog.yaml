@@ -153,7 +153,9 @@ capabilities:
         verified_by: ai
         branch: feature/P1-013-scientific-hex-binary-literals
       - id: P1-014
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P1-014-complex-numbers
       - id: P1-015
         status: backlog
       - id: P1-016
