@@ -343,7 +343,9 @@ capabilities:
         verified_by: ai
         branch: feature/P2-008-temperature-conversions
       - id: P2-009
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P2-009-temperature-difference-units
 
   custom_units:
     description: "unit definitions (unit N = kg*m/s^2) and withUnit for dimensionless values"
