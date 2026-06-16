@@ -40,6 +40,13 @@ public sealed class UnitNamingTests
     public void Power_Exponent1_ReturnsBaseName() =>
         Assert.Equal("m", UnitNaming.Power("m", 1));
 
+    [Theory]
+    [InlineData("m", -1, "m^-1")]
+    [InlineData("m", -2, "m^-2")]
+    [InlineData("kg", -3, "kg^-3")]
+    public void Power_NegativeExponent_UsesAsciiMinus(string baseName, int exponent, string expected) =>
+        Assert.Equal(expected, UnitNaming.Power(baseName, exponent));
+
     // --- DimensionSummary ---
 
     [Fact]

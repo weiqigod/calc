@@ -35,7 +35,7 @@ public static class UnitNaming
     /// <param name="exponent">The integer exponent.</param>
     /// <returns>The compound display name.</returns>
     public static string Power(string baseName, int exponent) =>
-        exponent == 1 ? baseName : $"{baseName}^{exponent}";
+        exponent == 1 ? baseName : $"{baseName}^{exponent.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// A bracketed base-dimension summary like <c>[L]</c>, <c>[T]</c>, <c>[L*T]</c>,

@@ -303,6 +303,17 @@ public sealed class UnitArithmeticTests
         Assert.Null(unit);
     }
 
+    [Fact]
+    public void Power_UnitBaseNegativeIntegerExponent_ProducesInverseDimension()
+    {
+        // m^-2 → Length = -2, DisplayName = "m^-2" (ASCII hyphen-minus)
+        var unit = UnitArithmetic.CombinePower(Meter, null, exponentValue: -2m, TestSpan);
+
+        Assert.NotNull(unit);
+        Assert.Equal(-2, unit!.Value.Length);
+        Assert.Equal("m^-2", unit!.Value.DisplayName);
+    }
+
     // ─── DimensionCategory coverage (finding #7) ─────────────────────────────
     // These tests use hand-constructed UnitDimension values to exercise the
     // IsOnlyMass, IsOnlyCurrent, IsOnlyTemperature, IsOnlyAmount, IsOnlyLuminosity
