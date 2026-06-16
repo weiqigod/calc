@@ -64,39 +64,20 @@ public sealed class Evaluator
     {
         if (statement is FunctionDefinition def)
         {
-            if (def.Name == AnsName)
-            {
-                throw new CalcError(
-                    ErrorKind.ReservedWord, def.Span,
-                    $"'{AnsName}' is a reserved name and cannot be rebound",
-                    hint: $"'{AnsName}' holds the last result; choose a different name");
-            }
-
             // Closure captures the environment *before* this name is bound, so the
             // function cannot see itself → recursion raises Undefined (spec §12).
             var function = new Types.FunctionValue(def.Name, def.Parameters, def.Body, env);
-            env = env.Bind(def.Name, function);
+            env = env.Bind(GuardName(def.Name, def.Span), function);
             return null;
         }
 
         if (statement is LetBinding binding)
         {
-            // `ans` is a reserved built-in name (last result); the user cannot rebind
-            // it. Full reserved-word enforcement for other keywords lands in P1-021.
-            if (binding.Name == AnsName)
-            {
-                throw new CalcError(
-                    ErrorKind.ReservedWord,
-                    binding.Span,
-                    $"'{AnsName}' is a reserved name and cannot be rebound",
-                    hint: $"'{AnsName}' holds the last result; choose a different name");
-            }
-
             // RHS is evaluated in the environment BEFORE the new binding is added,
             // so `let x = x + 1` sees the prior x (spec/task behaviour). `let` does
             // not touch `ans`.
             var value = Evaluate(binding.Value, env);
-            env = env.Bind(binding.Name, value);
+            env = env.Bind(GuardName(binding.Name, binding.Span), value);
             return null;
         }
 

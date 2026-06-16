@@ -393,15 +393,6 @@ public sealed class Parser
 
     private Token Advance() => _tokens[_pos++];
 
-    // The token <paramref name="offset"/> positions ahead of the cursor (clamped
-    // to the last token — always Eof — at the end of the stream), for fixed-width
-    // lookahead such as distinguishing <c>=</c> followed by an indented body.
-    private Token Peek(int offset)
-    {
-        var index = _pos + offset;
-        return index < _tokens.Count ? _tokens[index] : _tokens[^1];
-    }
-
     private void Expect(TokenKind kind, string message)
     {
         if (Current.Kind != kind)

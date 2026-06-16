@@ -585,6 +585,26 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.ReservedWord, error.Kind);
     }
 
+    // Finding #3: top-level FunctionDefinition named 'ans' must throw reserved-word.
+    [Fact]
+    public void EvaluateProgram_FunctionDefNamedAns_ThrowsReservedWord()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let ans x = x"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+        Assert.Contains("ans", error.Message);
+    }
+
+    // Finding #4: nested FunctionDefinition named 'ans' inside a body must throw reserved-word.
+    [Fact]
+    public void EvaluateProgram_NestedFunctionDefAns_ThrowsReservedWord()
+    {
+        // GuardName is exercised via the FunctionDefinition arm of EvaluateBodyStatement.
+        var error = Assert.Throws<CalcError>(
+            () => EvaluateAll("let f x =\n    let ans z = z\n    x + 1\nf 2"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+        Assert.Contains("ans", error.Message);
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
