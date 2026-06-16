@@ -91,3 +91,11 @@ rem 7 3	1	docs/golden/examples.md:167
 rem -7 3	2	docs/golden/examples.md:168
 rem 7 -3	1	docs/golden/examples.md:169
 rem -7 -3	2	docs/golden/examples.md:170
+0xFF	255	docs/golden/examples.md:176
+0xff	255	docs/golden/examples.md:177
+0b1010	10	docs/golden/examples.md:178
+1.23e-4	0.000123	docs/golden/examples.md:179
+1.5e2	150	docs/golden/examples.md:180
+2e3	2000	docs/golden/examples.md:181
+0xFF + 1	256	docs/golden/examples.md:182
+2e3 * 2	4000	docs/golden/examples.md:183
