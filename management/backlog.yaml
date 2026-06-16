@@ -310,7 +310,7 @@ capabilities:
         verified_by: ai
         branch: feature/P2-004-conversion-operator
       - id: P2-005
-        status: planned
+        status: in_progress
         planned_date: 2026-06-16
         branch: feature/P2-005-mixed-unit-arithmetic-comparisons
       - id: P2-007
