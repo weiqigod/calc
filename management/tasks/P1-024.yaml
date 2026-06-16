@@ -1,6 +1,8 @@
 id: P1-024
 title: "REPL commands :quit, :help, :vars, :clear, :undo"
-status: review
+status: done
+completed_date: 2026-06-16
+verified_by: ai
 priority: 2
 created: 2026-06-13
 phase: "P1: Core Calculator"
