@@ -1,18 +1,28 @@
+using System.Text;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
+using Calc.Core.Parsing;
 
 namespace Calc.Repl;
 
 /// <summary>
-/// The interactive read-eval-print loop. Reads a line, evaluates it against a
-/// persistent <see cref="Session"/>, writes any result to <c>output</c> and any
-/// error to <c>error</c>, and continues until end-of-input (EOF / Ctrl-D), which
-/// returns exit code 0. Errors never end the loop.
+/// The interactive read-eval-print loop. Reads a line (or accumulates multiple
+/// lines for incomplete input), evaluates against a persistent <see cref="Session"/>,
+/// writes any result to <c>output</c> and any error to <c>error</c>, and continues
+/// until end-of-input (EOF / Ctrl-D), which returns exit code 0. Errors never end
+/// the loop. Multiline input is accumulated until <see cref="InputCompleteness.Classify"/>
+/// returns <see cref="Completeness.Complete"/> (spec §8.3).
 /// </summary>
 public sealed class ReplEngine
 {
     /// <summary>The fixed prompt for this slice (rad angle mode, precision 12).</summary>
     public const string Prompt = "calc(rad, p=12)> ";
+
+    /// <summary>
+    /// The continuation prompt shown while collecting an incomplete multiline input.
+    /// Matches the spec §8.3 continuation marker.
+    /// </summary>
+    public const string ContinuationPrompt = "....> ";
 
     private readonly TextReader _input;
     private readonly TextWriter _output;
@@ -34,22 +44,24 @@ public sealed class ReplEngine
         var session = new Session();
         while (true)
         {
-            _output.Write(Prompt);
-            _output.Flush();
-
-            var line = _input.ReadLine();
-            if (line is null)
+            var (raw, forEval) = ReadUnit();
+            if (raw is null)
             {
                 _output.WriteLine();   // tidy newline after the dangling prompt at EOF
                 return 0;              // EOF / Ctrl-D → clean exit
             }
 
-            if (!string.IsNullOrWhiteSpace(line))
+            if (raw.Length == 0)
             {
-                _history.Append(line); // persist non-blank inputs only
+                continue;              // blank line at main prompt, or cancelled buffer
             }
 
-            var result = session.Evaluate(line);
+            _history.Append(raw);     // history stores the verbatim user input
+
+            // forEval is non-null whenever raw is non-null and non-empty:
+            // ReadUnit returns (null,null) for EOF and (Empty,Empty) for blank/cancelled,
+            // and in all other cases both raw and forEval are non-empty string values.
+            var result = session.Evaluate(forEval!);
             if (result.Error is { } err)
             {
                 _error.WriteLine(ErrorFormatter.Format(err));
@@ -60,4 +72,112 @@ public sealed class ReplEngine
             }
         }
     }
+
+    /// <summary>
+    /// Reads lines until the accumulated buffer is a complete program (spec §8.3).
+    /// Returns a tuple <c>(raw, forEval)</c>: <c>raw</c> is the verbatim user input
+    /// (stored in history), <c>forEval</c> is the string sent to the evaluator (may
+    /// have embedded newlines replaced with spaces for expression continuations).
+    /// Both are <see langword="null"/> at EOF; both are <see cref="string.Empty"/> for
+    /// a blank line at the main prompt or a cancelled continuation.
+    /// </summary>
+    /// <remarks>
+    /// Blank-line semantics (Decision 3 in the plan):
+    /// <list type="bullet">
+    ///   <item>At the main prompt — ignored (both strings are empty).</item>
+    ///   <item>At <c>....&gt;</c> during a <see cref="Completeness.ContinueBody"/>
+    ///         (indented function body) — submits the accumulated buffer.</item>
+    ///   <item>At <c>....&gt;</c> during any other continuation — cancels the buffer
+    ///         (both strings are empty).</item>
+    /// </list>
+    /// For <see cref="Completeness.ContinueExpression"/> continuations (bracket depth,
+    /// trailing operator, dangling <c>if</c>, or explicit backslash), <c>forEval</c>
+    /// has embedded <c>'\n'</c> replaced with <c>' '</c> so the parser does not see
+    /// statement-separator Newline tokens inside an expression.
+    /// For <see cref="Completeness.ContinueBody"/> continuations the newlines are
+    /// preserved in both strings — the indented-body parser requires them.
+    /// </remarks>
+    private (string? Raw, string? ForEval) ReadUnit()
+    {
+        var buffer = new StringBuilder();
+        var first = true;
+        var lastVerdict = Completeness.Complete;
+        // Track whether any ContinueExpression path was taken so we can normalise
+        // newlines in the for-eval string (but NOT in the raw history string).
+        var hadExpressionContinuation = false;
+
+        while (true)
+        {
+            _output.Write(first ? Prompt : ContinuationPrompt);
+            _output.Flush();
+
+            var line = _input.ReadLine();
+            if (line is null)
+            {
+                // EOF: at the main prompt with nothing buffered → end the loop.
+                // EOF mid-continuation → submit what we have (the evaluator reports any
+                // parse error, but the session is never silently aborted).
+                if (first) return (null, null);
+                var rawEof = buffer.ToString();
+                return (rawEof, NormaliseIfNeeded(rawEof, hadExpressionContinuation));
+            }
+
+            // Explicit backslash continuation (spec §8.3 item 5): strip a single
+            // trailing '\' and force another read, bypassing the completeness check.
+            var forced = line.EndsWith('\\');
+            if (forced)
+            {
+                line = line[..^1];
+                hadExpressionContinuation = true;
+            }
+
+            var blank = string.IsNullOrWhiteSpace(line);
+
+            if (first)
+            {
+                if (blank && !forced) return (string.Empty, string.Empty); // blank at main prompt → ignore
+                buffer.Append(line);
+                first = false;
+            }
+            else
+            {
+                // Blank line while continuing:
+                //   • ContinueBody  → submit the accumulated function body.
+                //   • Everything else → cancel (discard buffer, return empty).
+                if (blank && !forced)
+                {
+                    if (lastVerdict == Completeness.ContinueBody)
+                    {
+                        var rawBody = buffer.ToString(); // body keeps newlines — no normalisation
+                        return (rawBody, rawBody);
+                    }
+
+                    return (string.Empty, string.Empty); // cancel
+                }
+
+                buffer.Append('\n').Append(line);
+            }
+
+            if (forced) continue; // '\' forces another line, skip the completeness check
+
+            lastVerdict = InputCompleteness.Classify(buffer.ToString());
+            if (lastVerdict == Completeness.ContinueExpression)
+            {
+                hadExpressionContinuation = true;
+            }
+
+            if (lastVerdict == Completeness.Complete)
+            {
+                var raw = buffer.ToString();
+                return (raw, NormaliseIfNeeded(raw, hadExpressionContinuation));
+            }
+        }
+    }
+
+    // When a multiline buffer was accumulated via ContinueExpression (bracket depth,
+    // trailing operator, backslash, or dangling if), replace embedded '\n' with ' '
+    // so the evaluator does not see statement-separator Newline tokens inside an
+    // expression. The raw string (for history) keeps its newlines untouched.
+    private static string NormaliseIfNeeded(string raw, bool normalise) =>
+        normalise ? raw.Replace('\n', ' ') : raw;
 }

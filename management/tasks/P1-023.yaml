@@ -1,6 +1,8 @@
 id: P1-023
 title: "REPL multiline continuation for incomplete input"
-status: backlog
+status: done
+completed_date: 2026-06-16
+verified_by: ai
 priority: 2
 created: 2026-06-13
 phase: "P1: Core Calculator"

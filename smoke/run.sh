@@ -63,6 +63,12 @@ check "logical: !(3 > 5)"        "true"  "$(run -e '!(3 > 5)' | tr -d '[:space:]
 check "logical: short-circuit avoids 1/0" "false" \
   "$(run -e 'false && (1 / 0 == 0)' | tr -d '[:space:]')"
 
+# P1-023: REPL multiline continuation
+check "repl: multiline let f x = body; f 5 prints 10" "true" \
+  "$(printf 'let f x =\n    x * 2\n\nf 5\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '10' && echo 'true' || echo 'false')"
+check "repl: unclosed paren (1 +\\n2) prints 3" "true" \
+  "$(printf '(1 +\n2)\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '3' && echo 'true' || echo 'false')"
+
 # P1-014: complex numbers
 check "complex: 3+4i"             "3+4i"  "$(run -e '3+4i' | tr -d '[:space:]')"
 check "complex: abs (3+4i)"       "5"     "$(run -e 'abs (3+4i)' | tr -d '[:space:]')"
