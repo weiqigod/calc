@@ -102,8 +102,9 @@ static string HelpText() =>
     Define functions with 'let name params = body'; call them 'f x y' or 'f(x)'.
     A function body may also span multiple indented lines (use consistent spaces):
         let f x =
-            let y = x * 2
-            y + 1
+            let y = x * 2     # local let binding — scoped to the body
+            let g z = z + 1   # nested function definition — also scoped to the body
+            g y
     Conditionals require both branches: 'if cond then expr else expr'.
 
     Comparisons: ==  !=  <  <=  >  >=  (yield true/false; feed an 'if' condition)

@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Nested local functions and call-site error reporting in bodies (P1-020).**
+  Multi-line (and inline) function bodies may now contain nested `let g y = …`
+  definitions alongside local `let` bindings. A nested function is scoped to the
+  body — callable from the return expression and from later body statements, but
+  invisible outside the enclosing function. Example:
+  `calc -e $'let f x =\n    let g y = y + 1\n    g x\nf 4'` → `5`. When an error
+  is raised inside a body (e.g. division by zero), the error message now includes a
+  call-site line `in function 'f', called at line N` (spec §13), between the error
+  description and the hint. The `ans` reserved-name guard is enforced for both
+  local lets and nested function definitions inside bodies.
 - **Multi-line indented function bodies (P1-019).** Function bodies may now span
   multiple indented lines. The lexer emits `INDENT`/`DEDENT` tokens on indentation
   changes (Python-style off-side rule): blank and comment-only lines are transparent

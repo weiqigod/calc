@@ -129,6 +129,16 @@ let myabs x = if x < 0 then -x else x; myabs (-7)                     #=> 7
 let f x = let y = x * 2; y + 1; f 5                                   #=> 11
 ```
 
+## Multi-line bodies with nested functions (spec §8) — P1-020
+
+Single-line equivalents (via `;`) of the multi-line body behaviors; lock the
+nested-function scoping rule in the unfakeable corpus.
+
+```calc
+let f x = let g y = y + 1; g x; f 4                                   #=> 5
+let outer x = let inner z = z * z; inner x + 1; outer 3               #=> 10
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
