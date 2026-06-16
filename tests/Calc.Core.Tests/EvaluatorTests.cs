@@ -879,6 +879,58 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.ReservedWord, error.Kind);
     }
 
+    // P1-017: string literal evaluation
+    [Fact]
+    public void Evaluate_StringLiteral_ProducesStringValue()
+    {
+        Assert.Equal(new StringValue("hello"), Evaluate("\"hello\""));
+    }
+
+    [Theory]
+    [InlineData("\"a\" == \"a\"", true)]
+    [InlineData("\"a\" == \"b\"", false)]
+    [InlineData("\"a\" != \"b\"", true)]
+    [InlineData("\"a\" != \"a\"", false)]
+    public void Evaluate_StringEquality_ReturnsBoolean(string input, bool expected)
+    {
+        Assert.Equal(new BooleanValue(expected), Evaluate(input));
+    }
+
+    [Theory]
+    [InlineData("\"a\" + \"b\"")]   // arithmetic
+    [InlineData("\"a\" * 2")]       // mixed arithmetic
+    [InlineData("\"a\" < \"b\"")]   // ordering
+    [InlineData("\"a\" <= \"b\"")]
+    [InlineData("\"a\" > \"b\"")]
+    [InlineData("-\"a\"")]          // unary negate
+    [InlineData("\"a\" == 1")]      // cross-type equality
+    [InlineData("\"a\" == true")]   // cross-type equality
+    public void Evaluate_StringNonEqualityOperation_RaisesTypeError(string input)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(input));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
+    [Fact]
+    public void Evaluate_StringBoundWithLet_ResolvesToString()
+    {
+        Assert.Equal(new StringValue("Grade: A"),
+            EvaluateLast("let label = \"Grade: A\"; label"));
+    }
+
+    [Fact]
+    public void Evaluate_StringAsConditionalResult_ReturnsChosenBranch()
+    {
+        Assert.Equal(new StringValue("Grade: A"),
+            EvaluateLast("let label = \"Grade: A\"; if 90 > 80 then label else \"fail\""));
+    }
+
+    [Fact]
+    public void Evaluate_StringValueFlowsIntoAns()
+    {
+        Assert.Equal(new StringValue("hi"), EvaluateLast("\"hi\"\nans"));
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();

@@ -109,6 +109,7 @@ public sealed class Evaluator
         ComplexLiteral c => new ComplexValue(c.Real, c.Imaginary),
         BooleanLiteral b => new BooleanValue(b.Value),
         NaNLiteral => new NaNValue(),
+        StringLiteral s => new StringValue(s.Value),
         Identifier id => ResolveName(id, env),
         FunctionApplication app => EvaluateApplication(app, env),
         UnaryOp u => EvaluateUnary(u, env),
@@ -347,6 +348,11 @@ public sealed class Evaluator
                     node.OperatorSpan,
                     "cannot negate a boolean",
                     hint: "negation applies to numbers, not booleans"),
+                StringValue => throw new CalcError(
+                    ErrorKind.Type,
+                    node.OperatorSpan,
+                    "cannot negate a string",
+                    hint: "negation applies to numbers, not strings"),
                 _ => throw new InvalidOperationException($"non-numeric operand {operand.GetType().Name}"),
             },
             UnaryOperator.Not => operand switch
@@ -682,7 +688,7 @@ public sealed class Evaluator
     }
 
     // Promote any numeric value to a ComplexValue (a+0i) for complex arithmetic.
-    // A boolean or other non-numeric type raises a type error anchored at the operator.
+    // A boolean, string, or other non-numeric type raises a type error anchored at the operator.
     private static ComplexValue ToComplex(CalcValue value, SourceSpan operatorSpan) => value switch
     {
         ComplexValue c => c,
@@ -691,6 +697,9 @@ public sealed class Evaluator
         BooleanValue => throw new CalcError(
             ErrorKind.Type, operatorSpan,
             "arithmetic operands must be numbers, not booleans"),
+        StringValue => throw new CalcError(
+            ErrorKind.Type, operatorSpan,
+            "arithmetic operands must be numbers, not strings"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
@@ -758,8 +767,8 @@ public sealed class Evaluator
     };
 
     // Coerce a numeric operand to decimal for the binary-arithmetic path. A boolean
-    // operand is a user type error (e.g. `true + 1`), anchored at the operator;
-    // any other non-numeric variant is still an impossible-state programmer bug.
+    // or string operand is a user type error (e.g. `true + 1`, `"a" + "b"`), anchored
+    // at the operator; any other non-numeric variant is still an impossible-state programmer bug.
     private static decimal ToDecimalOperand(CalcValue value, SourceSpan operatorSpan) => value switch
     {
         IntegerValue i => i.Value,
@@ -769,6 +778,11 @@ public sealed class Evaluator
             operatorSpan,
             "arithmetic operands must be numbers, not booleans",
             hint: "if/then/else branches can return numbers; remove the boolean operand"),
+        StringValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "arithmetic operands must be numbers, not strings",
+            hint: "strings are display-only; they support == and != only"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
@@ -788,9 +802,26 @@ public sealed class Evaluator
             return new BooleanValue(op == BinaryOperator.Ne);
         }
 
-        // Equality is the only relation defined over booleans.
+        // Equality is the only relation defined over booleans and strings.
         if (op is BinaryOperator.Eq or BinaryOperator.Ne)
         {
+            // String equality: two strings compare by ordinal content. A string
+            // vs non-string operand is a type error (no cross-type equality).
+            if (left is StringValue || right is StringValue)
+            {
+                if (left is StringValue ls && right is StringValue rs)
+                {
+                    var equalStr = string.Equals(ls.Value, rs.Value, StringComparison.Ordinal);
+                    return new BooleanValue(op == BinaryOperator.Eq ? equalStr : !equalStr);
+                }
+
+                throw new CalcError(
+                    ErrorKind.Type,
+                    operatorSpan,
+                    "cannot compare a string to a non-string value",
+                    hint: "== and != require both operands to be strings, or both numbers/booleans");
+            }
+
             if (left is BooleanValue lb && right is BooleanValue rb)
             {
                 var equal = lb.Value == rb.Value;
@@ -856,6 +887,11 @@ public sealed class Evaluator
             operatorSpan,
             "complex numbers have no ordering",
             hint: "use abs() to compare magnitudes, or compare real/imaginary parts separately"),
+        StringValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "strings have no ordering",
+            hint: "strings support == and != only"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
