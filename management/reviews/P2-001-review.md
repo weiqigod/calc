@@ -5,29 +5,27 @@
 **Date:** 2026-06-16
 **Branch:** feature/P2-001-unit-foundation
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Correctness | `src/Calc.Core/Parsing/Parser.cs` | 586 | `(int)e` cast silently truncates a `long` unit exponent. For `e = 2147483648L` (2^31) the cast wraps to `int.MinValue`; the subsequent `sign * (int)e` feeds `int.MinValue` into `Math.Abs` which throws `OverflowException`, surfacing as `Error[runtime]` instead of `Error[parse]`. For `e = 4294967296L` (2^32) the cast wraps to 0, producing a dimensionless value that falsely displays with the unit suffix (e.g. `5 m^4294967296` outputs `5 m^4294967296` with exit 0 but the dimension vector is `{Length:0}`) — a silent wrong answer. | Add a range guard immediately after the `Advance()` for the exponent token: `if (e < 1 || e > 20) throw new CalcError(ErrorKind.Parse, expToken.Span, $"unit exponent must be between 1 and 20");` (20 is a conservative practical ceiling; SI physics uses at most 3–4). This converts both the runtime-exception path and the silent-wrap path into well-formed `Error[parse]` at the right span. Alternatively, guard with `checked { exponent = sign * (int)e; }` and catch `OverflowException` to convert it to a `CalcError`. |
+No findings.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError(ErrorKind.UnknownUnit, ...)` raised at the correct column; did-you-mean suggestion via Levenshtein; no swallowed exceptions for the in-range cases; parse errors use `ErrorKind.Parse`. The unchecked cast (finding #1) can produce an `Error[runtime]` for out-of-range exponents — wrong kind. |
-| Input Validation | FAIL | Large unit exponents (`5 m^2147483648`, `5 m^4294967296`) are not validated; one produces `Error[runtime]` (wrong error kind), the other silently produces wrong output with exit 0 (finding #1). |
-| Naming | PASS | `PascalCase` for types and members, `_camelCase` for private fields; no stuttering; XML doc comments on all public types and members. |
-| Code Organization | PASS | `Calc.Core` has zero I/O or console dependencies; `UnitRegistry`/`UnitDimension` are pure; dependency flow respected; explicit `UnitExpr` guard arm added to `Evaluate` switch. |
-| Correctness | FAIL | Silent `long → int` wrap for large unit exponents causes wrong dimension computation or a runtime exception (finding #1). All other dimension algebra (`Combine`, `Pow`, compound unit assembly) is correct — prior finding #1 (Scale bug) is fully fixed and validated by new tests. |
-| Test Quality | PASS | Property tests added (`UnitDimensionPropertyTests`); Scale tests added for negative and zero exponents; lookahead guard tests added for `5 m * 3`, `5 m / 2`, `9.8 m/s^2 * 2`; all 4 prior findings have regression tests. Missing: a test for large exponents that would catch finding #1. |
+| Error Handling | PASS | `CalcError(ErrorKind.UnknownUnit, ...)` raised at the correct column with did-you-mean suggestion (Levenshtein via `StringDistance.ClosestMatch`). `ErrorKind.Parse` raised for malformed unit expressions and out-of-range exponents. `InvalidOperationException` used correctly for programmer-bug guards (`UnitExpr` evaluated directly, `FunctionValue` in formatter). No swallowed exceptions. |
+| Input Validation | PASS | Range guard `if (e < 1 \|\| e > 20)` in `ParseUnitAtom` prevents silent `long → int` truncation for large exponents. All boundary cases (`^0`, `^21`, `^2147483648`, `^4294967296`) raise `Error[parse]`. Empty expressions, dimensionless numbers, and arithmetic operators following a unit all handled correctly via the `TryAttachUnit` guard and `NextTokenKind()` lookahead. |
+| Naming | PASS | `PascalCase` types/members, `_camelCase` private fields; no redundant qualifiers; XML doc comments on all public types and members; `IEnumerable<string> Names` correctly named. |
+| Code Organization | PASS | `Calc.Core` has zero I/O or console dependencies; `UnitRegistry`/`UnitDimension` are pure; dependency flow respected (`Calc.Core → nothing`). `UnitExpr` has an explicit guard arm in `Evaluate` switch. `Evaluator._units` and `Parser._units` are both default-seeded, consistent. |
+| Correctness | PASS | `UnitDimension.Pow` correctly computes scale for negative exponents (loop starts at `1m`, runs `|exp|` iterations, multiplies for positive / divides for negative). `Combine` correctly adds/subtracts exponent vectors and multiplies/divides scales. `BuildUnitDimension` correctly folds factors. `ParseUnitExpr` lookahead guard prevents greedy consumption of arithmetic `*`/`/`. `(5 m)^2` parses as `BinaryOp(Pow, UnitAttachment(5,m), 2)` — unit arithmetic deferred to P2-002 as designed. All four task observables produce correct output with exit 0; `5 zorp` raises `Error[unknown-unit]` with exit 3. |
+| Test Quality | PASS | Parser tests cover all 7 task behaviors plus edge cases (dimensionless, lookahead guard, out-of-range exponents). Evaluator tests cover all three observable expressions plus dimensionless. Formatter tests cover unit suffix, compound unit, and no-unit unchanged. Integration tests exercise the real binary for all observables plus unknown-unit error and help text. Golden tests lock `5 m`, `9.8 m/s^2`, `30 km/h` to the corpus. Property tests (`UnitDimensionPropertyTests`) cover `Pow(0)` identity, positive exponent scale law, negative exponent inverse scale law, and `Combine` exponent-addition identity. Behavior 7 (number-unit boundary) verified implicitly by `Parse_NumberWithUnit_ProducesUnitAttachment` confirming `UnitAttachment.Value` is a `NumberLiteral`. |
 
 ## Test Coverage
 - Coverage: 94.8% (well above 80% minimum)
-- Missing coverage: Large-exponent path in `ParseUnitAtom` (the `(int)e` cast for `e > int.MaxValue`).
+- Missing coverage: none identified in changed files
 
 ## Summary
 
-All four findings from the iteration-1 review are fully resolved: `UnitDimension.Pow` now correctly computes Scale for negative exponents; `ParseUnitExpr` uses a lookahead guard to prevent greedy consumption of arithmetic `*`/`/`; `UnitExpr` has an explicit evaluator guard arm; and FsCheck property tests cover the unit algebra laws. One new finding was uncovered in iteration 2: the `(int)e` cast for unit exponents in `ParseUnitAtom` silently truncates `long` values above `int.MaxValue`, producing either a misleading `Error[runtime]` (for 2^31) or a silent wrong answer with exit 0 (for 2^32). This is a medium-severity correctness issue that should be fixed before the task is marked done.
+All five findings from the two prior review iterations are fully resolved. The implementation is correct: `UnitDimension.Pow` handles negative-exponent scale inversion, `ParseUnitExpr` uses a lookahead guard to prevent greedy arithmetic operator consumption, the evaluator has an explicit `UnitExpr` guard arm, FsCheck property tests cover the unit algebra laws, and large unit exponents are range-guarded to prevent silent `long → int` truncation. The task delivers all four observables (`5 m`, `9.8 m/s^2`, `30 km/h`, `5 zorp` → exit 3), meets all DoD items, and CI passes with 1280 tests and 94.8% coverage.
