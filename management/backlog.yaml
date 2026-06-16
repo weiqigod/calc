@@ -301,7 +301,9 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-004
-        status: backlog
+        status: planned
+        planned_date: 2026-06-16
+        branch: feature/P2-004-conversion-operator
       - id: P2-005
         status: backlog
       - id: P2-007
