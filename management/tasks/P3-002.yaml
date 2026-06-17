@@ -1,0 +1,39 @@
+id: P3-002
+title: "Vector elementwise arithmetic and scalar broadcasting"
+status: backlog
+priority: 2
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-001
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2,3] + [4,5,6]"` prints `[5, 7, 9]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2,3] * 2"` prints `[2, 4, 6]`.
+  - `dotnet run --project src/Calc.Cli -- -e "2 * [1,2,3]"` prints `[2, 4, 6]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2,3] - [1,1,1]"` prints `[0, 1, 2]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2] + [1,2,3]"` prints an `Error[dimension-mismatch]` and exits 3.
+behaviors:
+  - "Given `[1,2,3] + [4,5,6]`, when evaluated, then elementwise addition yields `[5, 7, 9]`."
+  - "Given `[1,2,3] - [1,1,1]`, when evaluated, then elementwise subtraction yields `[0, 1, 2]`."
+  - "Given `[1,2,3] * 2`, when evaluated, then the scalar broadcasts and yields `[2, 4, 6]`."
+  - "Given `2 * [1,2,3]`, when evaluated, then scalar-on-left broadcasting yields `[2, 4, 6]`."
+  - "Given `[1,2,3] / 2`, when evaluated, then elementwise division promotes to float and yields `[0.5, 1.0, 1.5]`."
+  - "Given `[1,2] + [1,2,3]`, when evaluated, then a CalcError with ErrorKind.DimensionMismatch is raised."
+  - "Given `[1,2,3] + 5` (vector + bare scalar with `+`), when evaluated, then the scalar broadcasts and yields `[6, 7, 8]`."
+  - "Given `[1,2,3] + true`, when evaluated, then a CalcError with ErrorKind.Type is raised (non-numeric element)."
+scope: |
+  Extend `Evaluation/Evaluator.EvaluateBinary` so `+ - * /` dispatch on `VectorValue` operands: vector⊕vector is
+  elementwise (length-checked → `ErrorKind.DimensionMismatch`), and scalar⊕vector / vector⊕scalar broadcast the
+  scalar across every element. Reuse the existing scalar arithmetic helpers per element so float-promotion and the
+  `.0` display contract are preserved. Add `ErrorKind.DimensionMismatch` to `Errors/ErrorKind`. IN: `+ - * /`
+  elementwise + broadcasting for vectors. OUT (deferred): the dotted operators `.* ./ .^ .+ .-` (matrices slice),
+  matrix `*` as matmul, unit-bearing vectors (P3-019).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for elementwise + broadcasting examples
+  - Integration test exercises the real binary (elementwise op + dimension-mismatch error + exit code)
+complexity: medium
+estimated_effort: "3-6 hours"

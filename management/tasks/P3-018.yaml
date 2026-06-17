@@ -1,0 +1,38 @@
+id: P3-018
+title: "Unit-aware statistics and elementwise vector ops"
+status: backlog
+priority: 3
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-002
+  - P3-014
+  - P3-017
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "mean [180 cm, 175 cm, 183 cm, 178 cm]"` prints `179 cm`.
+  - `dotnet run --project src/Calc.Cli -- -e "sum [10 m/s, 20 m/s, 30 m/s]"` prints `60 m/s`.
+  - `dotnet run --project src/Calc.Cli -- -e "[10 m/s, 20 m/s] + [5 m/s, 5 m/s]"` prints `[15, 25] m/s`.
+  - `dotnet run --project src/Calc.Cli -- -e "sum [5 m, 3 kg]"` prints an `Error[unit-mismatch]` and exits 3.
+behaviors:
+  - "Given `mean [180 cm, 175 cm, 183 cm, 178 cm]`, when evaluated, then `179 cm` is returned (unit carried through, spec §7)."
+  - "Given `sum [10 m/s, 20 m/s, 30 m/s]`, when evaluated, then `60 m/s` is returned."
+  - "Given `[10 m/s, 20 m/s] + [5 m/s, 5 m/s]`, when evaluated, then unit-checked elementwise addition yields `[15, 25] m/s`."
+  - "Given `[10 m, 20 m] + [5 s, 5 s]`, when evaluated, then a CalcError with ErrorKind.UnitMismatch is raised."
+  - "Given `sum [5 m, 3 kg]`, when evaluated, then a CalcError with ErrorKind.UnitMismatch is raised (incompatible element units)."
+  - "Given `mean [5 m, 300 cm]`, when evaluated, then elements normalise to a common unit before aggregating (e.g. `4 m`)."
+  - "Given `[10 m, 20 m] * 2`, when evaluated, then scalar broadcasting preserves the unit yielding `[20, 40] m`."
+scope: |
+  Make the elementwise vector arithmetic from P3-002 and the statistics from P3-014/P3-015 unit-aware: aggregation
+  reuses the P2 unit-addition rules (compatible units convert to a common unit; incompatible → `ErrorKind.UnitMismatch`),
+  and elementwise vector⊕vector checks unit compatibility per the existing scalar `+`/`-` unit logic. Scalar
+  broadcasting preserves the vector's unit. IN: unit-aware sum/mean/elementwise add/sub + unit-mismatch errors.
+  OUT (deferred): unit-aware sort (P3-019).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §7 unit-stats examples (`mean heights → 179 cm`)
+  - Integration test exercises the real binary (unit mean/sum + unit-mismatch error + exit code)
+complexity: medium
+estimated_effort: "3-6 hours"

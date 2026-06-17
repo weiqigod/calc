@@ -1,0 +1,37 @@
+id: P3-015
+title: "Statistics: median, variance, stdev"
+status: backlog
+priority: 3
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-014
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "median [1, 2, 3, 4, 5]"` prints `3` (odd count → middle element).
+  - `dotnet run --project src/Calc.Cli -- -e "variance [1, 2, 3, 4, 5]"` prints `2.5`.
+  - `dotnet run --project src/Calc.Cli -- -e "stdev [1, 2, 3, 4, 5]"` prints `1.58` (approx — float).
+  - `dotnet run --project src/Calc.Cli -- -e "median [1, 2, 3, 4]"` prints `2.5` (even count → mean of middle two).
+behaviors:
+  - "Given `median [1, 2, 3, 4, 5]` (odd count), when evaluated, then the middle element `3` is returned."
+  - "Given `median [1, 2, 3, 4]` (even count), when evaluated, then the mean of the two middle elements `2.5` is returned."
+  - "Given `variance [1, 2, 3, 4, 5]`, when evaluated, then `2.5` is returned (document population vs sample choice — see ambiguities)."
+  - "Given `stdev [1, 2, 3, 4, 5]`, when evaluated, then ≈`1.58` is returned (sqrt of variance)."
+  - "Given `median []` / `variance []` / `stdev []`, when evaluated, then a CalcError with ErrorKind.EmptyCollection is raised."
+  - "Given `median [3, 1, 2]` (unsorted), when evaluated, then the value is computed on a sorted copy, returning `2`."
+  - "Given `stdev [1, NaN, 3]`, when evaluated, then `NaN` is returned (standard version propagates NaN)."
+scope: |
+  Register `median`, `variance`, `stdev` in `Functions/BuiltinFunctions`. `median` sorts a copy and picks the middle
+  (or averages the two middles for even counts). `variance`/`stdev` use the divisor chosen to match the spec's
+  documented results (`variance [1,2,3,4,5]` = 2.5 ⇒ sample/(n-1)); lock this in a golden. Empty → EmptyCollection;
+  NaN propagates. IN: median/variance/stdev + empty/NaN handling. OUT (deferred): nan-variants (P3-016), unit-aware
+  stats (P3-019).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` text lists median/variance/stdev"
+  - Golden test added for the spec §7 examples (median, variance=2.5, stdev≈1.58)
+  - Integration test exercises the real binary (median odd/even + variance)
+complexity: medium
+estimated_effort: "3-6 hours"

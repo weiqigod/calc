@@ -1,0 +1,38 @@
+id: P3-019
+title: "Unit-aware sort and filtered comprehensions with unit predicates"
+status: backlog
+priority: 3
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-009
+  - P3-013
+  - P3-017
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "sort [5 m, 300 cm, 1 km]"` prints `[3, 5, 1000] m`.
+  - `dotnet run --project src/Calc.Cli -- -e "let s = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sort s"` prints `[60, 85, 120, 150, 200] km/h`.
+  - `dotnet run --project src/Calc.Cli -- -e "sort [5 m, 3 kg]"` prints an `Error[unit-mismatch]` and exits 3.
+  - `dotnet run --project src/Calc.Cli -- -e "let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]"` prints `[350] K`.
+behaviors:
+  - "Given `sort [5 m, 300 cm, 1 km]`, when evaluated, then elements normalise to the first element's unit (m) before comparison, yielding `[3, 5, 1000] m` (engineering §14.1)."
+  - "Given `sort [5 m, 3 kg]`, when evaluated, then a CalcError with ErrorKind.UnitMismatch is raised (incompatible units cannot be ordered, §14.1)."
+  - "Given a homogeneous-unit vector `sort [120 km/h, 85 km/h, ...]`, when evaluated, then it sorts numerically and displays once-suffixed: `[60, 85, ...] km/h` (spec §16)."
+  - "Given `[x for x in r if x > 320 K]` over a Kelvin vector, when evaluated, then the unit-aware predicate keeps only `[350] K`."
+  - "Given `filter (_ < 130 km/h) speeds`, when evaluated, then the unit predicate keeps matching elements (spec §16: `[120, 85, 60] km/h`)."
+  - "Given `sortBy (x -> abs (x - 100 km/h)) speeds`, when evaluated, then sorting by a unit-bearing key works (spec §16)."
+scope: |
+  Extend `sort` (P3-013) to be unit-aware per engineering §14.1: convert all elements to the first element's unit
+  before comparison; incompatible → `ErrorKind.UnitMismatch`. Confirm filtered comprehensions (P3-009) and
+  filter/sortBy (P3-010/P3-011) evaluate unit-bearing predicates correctly (the unit-attachment-inside-lambda
+  parsing from spec §8a "Lambdas with Units" should already work via P2 precedence; add regression tests). This is
+  the capstone `unit_aware_collections` slice. IN: unit-aware sort + unit-predicate comprehensions/filters + sortBy
+  with unit keys. OUT: nothing further in P3.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §7/§16 unit-sort and unit-filter examples
+  - Integration test exercises the real binary (unit sort normalisation + unit-mismatch error + unit-predicate comprehension)
+complexity: medium
+estimated_effort: "3-6 hours"

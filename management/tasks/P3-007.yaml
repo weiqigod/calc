@@ -1,0 +1,38 @@
+id: P3-007
+title: "Matrix multiply (*) and elementwise operators (.* ./ .^ .+ .-)"
+status: backlog
+priority: 2
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-005
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2; 3,4] * [5,6; 7,8]"` prints `[19, 22; 43, 50]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2; 3,4] .* [5,6; 7,8]"` prints `[5, 12; 21, 32]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2,3] .^ 2"` prints `[1, 4, 9]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2; 3,4] * [5,6,7; 8,9,10]"` prints `[21, 24, 27; 47, 54, 61]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2; 3,4] * [1,2,3]"` prints an `Error[dimension-mismatch]` and exits 3.
+behaviors:
+  - "Given `[1,2; 3,4] * [5,6; 7,8]`, when evaluated, then matrix multiply yields `[19, 22; 43, 50]`."
+  - "Given `[1,2; 3,4] * [5,6,7; 8,9,10]` (2×2 times 2×3), when evaluated, then the 2×3 product is returned."
+  - "Given `[1,2; 3,4] .* [5,6; 7,8]`, when evaluated, then elementwise multiply yields `[5, 12; 21, 32]`."
+  - "Given `[1,2,3] .^ 2`, when evaluated, then elementwise power yields `[1, 4, 9]`."
+  - "Given `[1,2; 3,4] .+ [10,20; 30,40]`, when evaluated, then elementwise add yields `[11, 22; 33, 44]`."
+  - "Given `[1,2; 3,4] * [1,2,3]` (inner dimensions disagree), when evaluated, then a CalcError with ErrorKind.DimensionMismatch is raised."
+  - "Given `[1,2; 3,4] .* [1,2,3; 4,5,6]` (shape mismatch), when evaluated, then a CalcError with ErrorKind.DimensionMismatch is raised."
+  - "Given `map (_ * 2) [1,2; 3,4]`-style needs not in scope, but given `[1,2,3] .* [4,5,6]` on vectors, when evaluated, then `[4, 10, 18]` is returned (dotted operators also apply to vectors)."
+scope: |
+  Add the dotted-operator tokens `.* ./ .^ .+ .-` to `Lexing/TokenKind`/lexer and `BinaryOperator`, slotting them at
+  multiplicative/additive/power precedence in `BindingPower`. In `Evaluation/Evaluator`, make `*` on two
+  MatrixValues (or matrix×vector) do matmul (naive O(n³), engineering §12 item 2), and the dotted operators do
+  shape-checked elementwise ops on matrices and vectors. Reuse `ErrorKind.DimensionMismatch`. IN: matmul + five
+  dotted operators for matrices and vectors. OUT (deferred): unit-aware matrix ops.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §7/§16 matmul and elementwise examples
+  - Integration test exercises the real binary (matmul + dotted op + dimension-mismatch error + exit code)
+complexity: high
+estimated_effort: "6-12 hours"

@@ -1,0 +1,39 @@
+id: P3-012
+title: "Collection ops: length, first, last, reverse, take, drop"
+status: backlog
+priority: 3
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-001
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "length [1, 2, 3]"` prints `3`.
+  - `dotnet run --project src/Calc.Cli -- -e "first [1, 2, 3]"` prints `1`.
+  - `dotnet run --project src/Calc.Cli -- -e "last [1, 2, 3]"` prints `3`.
+  - `dotnet run --project src/Calc.Cli -- -e "reverse [1, 2, 3]"` prints `[3, 2, 1]`.
+  - `dotnet run --project src/Calc.Cli -- -e "take 3 [1, 2, 3, 4, 5]"` prints `[1, 2, 3]`.
+  - `dotnet run --project src/Calc.Cli -- -e "drop 2 [1, 2, 3, 4, 5]"` prints `[3, 4, 5]`.
+behaviors:
+  - "Given `length [1, 2, 3]`, when evaluated, then `3` is returned; given `length []`, then `0`."
+  - "Given `first [1, 2, 3]`, when evaluated, then `1` is returned; given `last [1, 2, 3]`, then `3`."
+  - "Given `first []` or `last []`, when evaluated, then a CalcError with ErrorKind.EmptyCollection is raised."
+  - "Given `reverse [1, 2, 3]`, when evaluated, then `[3, 2, 1]` is returned."
+  - "Given `take 3 [1, 2, 3, 4, 5]`, when evaluated, then `[1, 2, 3]` is returned; given `take 10 [1,2,3]`, then the whole vector `[1, 2, 3]` (take never over-reads)."
+  - "Given `drop 2 [1, 2, 3, 4, 5]`, when evaluated, then `[3, 4, 5]`; given `drop 10 [1,2,3]`, then `[]`."
+  - "Given `take -1 [1,2,3]`, when evaluated, then a CalcError with ErrorKind.Domain is raised (count must be a non-negative integer)."
+  - "Given `take (length v - 1) v` for `v = [1,2,3]`, when evaluated, then `[1, 2]` is returned (init idiom; spec §7)."
+scope: |
+  Register `length`, `first`, `last`, `reverse`, `take`, `drop` in `Functions/BuiltinFunctions`. `length` counts all
+  elements (including NaN; spec §7) and for matrices returns total count (consistent with P3-005). `first`/`last` on
+  empty → `ErrorKind.EmptyCollection` (new). `take`/`drop` clamp to bounds and reject negative counts with
+  `ErrorKind.Domain`. IN: the six ops + empty/domain errors. OUT (deferred): sort/unique/zip/flatten/contains (P3-013).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` text lists length/first/last/reverse/take/drop"
+  - Golden test added for the spec §7 collection-operation examples
+  - Integration test exercises the real binary (take/drop + empty-collection error)
+complexity: medium
+estimated_effort: "3-6 hours"

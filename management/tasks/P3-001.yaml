@@ -1,0 +1,41 @@
+id: P3-001
+title: "Vector literals, indexing, display, and empty-vector semantics"
+status: backlog
+priority: 1
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies: []
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "[1, 2, 3]"` prints `[1, 2, 3]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1, 2, 3][0]"` prints `1`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1, 2, 3][2]"` prints `3`.
+  - `dotnet run --project src/Calc.Cli -- -e "[]"` prints `[]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1, 2, 3][5]"` prints an `Error[index-out-of-bounds]` and exits 3.
+behaviors:
+  - "Given `[1, 2, 3]`, when evaluated, then a VectorValue is produced and displays as `[1, 2, 3]`."
+  - "Given `[1, 2, 3][0]`, when evaluated, then the 0-based index yields `1`."
+  - "Given `[1, 2, 3][2]`, when evaluated, then the last element `3` is returned."
+  - "Given `[]`, when evaluated, then an empty VectorValue is produced and displays as `[]`."
+  - "Given `[1, 2, 3][5]`, when evaluated, then a CalcError with ErrorKind.IndexOutOfBounds is raised and the process exits 3."
+  - "Given `[1, 2, 3][-1]`, when evaluated, then a CalcError with ErrorKind.IndexOutOfBounds is raised (no negative indexing in v1)."
+  - "Given `[1.5, 2, 3]`, when evaluated, then mixed integer/float elements are retained and displayed per the standard magnitude rules (`[1.5, 2, 3]`)."
+  - "Given `[1, 2, 3][1.5]`, when evaluated, then a CalcError with ErrorKind.Type is raised (index must be a non-negative integer)."
+scope: |
+  Introduce `VectorValue(ImmutableArray<CalcValue> Elements)` in Calc.Core/Types as a new `CalcValue` variant
+  (DU member already named in the CLAUDE.md contract) using `ImmutableArray<T>` per engineering §13.2. Add `LBracket`/`RBracket`
+  to `Lexing/TokenKind` and the lexer; add a vector-literal production to `Parsing/Parser.ParsePrefix` and a
+  postfix indexing production `expr[expr]` (binds at application/postfix precedence in `BindingPower`). Add
+  `VectorLiteral` and `Index` AST nodes under Calc.Core/Ast. Evaluate literals and indexing in
+  `Evaluation/Evaluator`; render in `Evaluation/ValueFormatter` (comma-space-separated, square brackets). Add
+  `ErrorKind.IndexOutOfBounds` to `Errors/ErrorKind` and a `TypeName` arm for vectors. IN: 1-D vectors, indexing,
+  empty `[]`, type/bounds errors. OUT (deferred): ranges, units on vectors, matrices, vector arithmetic.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §7 vector examples (`[1,2,3]`, `v[0]`, `[]`)
+  - Integration test exercises the real binary (vector literal, indexing, and the index-out-of-bounds error + exit code)
+  - "`:help` / type-name output recognises the vector type"
+complexity: high
+estimated_effort: "6-12 hours"

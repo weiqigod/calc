@@ -1,0 +1,37 @@
+id: P3-016
+title: "NaN-skipping statistics (nansum/nanmean/nanmedian/nanstdev) and any/all"
+status: backlog
+priority: 3
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-015
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "nansum [1, NaN, 3]"` prints `4`.
+  - `dotnet run --project src/Calc.Cli -- -e "nanmean [1, NaN, 3]"` prints `2.0` (float; approx).
+  - `dotnet run --project src/Calc.Cli -- -e "any [true, false, true]"` prints `true`.
+  - `dotnet run --project src/Calc.Cli -- -e "all [true, false, true]"` prints `false`.
+behaviors:
+  - "Given `nansum [1, NaN, 3]`, when evaluated, then `4` is returned (NaN skipped)."
+  - "Given `nanmean [1, NaN, 3]`, when evaluated, then `2` is returned (mean of the 2 non-NaN elements)."
+  - "Given `nanmedian [1, NaN, 3]`, when evaluated, then `2` is returned; given `nanstdev [1, NaN, 3]`, then ≈`1.41`."
+  - "Given `nanmean [NaN, NaN]` (all NaN), when evaluated, then a CalcError with ErrorKind.EmptyCollection is raised (no non-NaN elements remain)."
+  - "Given `any [true, false, true]`, when evaluated, then `true`; given `any [false, false]`, then `false`."
+  - "Given `all [true, true, true]`, when evaluated, then `true`; given `all [true, false, true]`, then `false`."
+  - "Given `any (map (_ > 100) readings)`, when evaluated, then a boolean aggregation over a mapped predicate vector is returned (spec §7)."
+  - "Given `any [true, 1]` (non-boolean element), when evaluated, then a CalcError with ErrorKind.Type is raised."
+scope: |
+  Register `nansum`, `nanmean`, `nanmedian`, `nanstdev` (filter out NaN, then delegate to the P3-014/P3-015
+  implementations) and the boolean aggregators `any`/`all` (require BooleanValue elements → `ErrorKind.Type`
+  otherwise) in `Functions/BuiltinFunctions`. nan-variants over an all-NaN vector raise EmptyCollection. IN: four
+  nan-variants + any/all + type errors. OUT (deferred): unit-aware variants (defer to P3-019 if needed).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` text lists nansum/nanmean/nanmedian/nanstdev/any/all"
+  - Golden test added for the spec §7 nan-variant and any/all examples
+  - Integration test exercises the real binary (nansum + any + all)
+complexity: medium
+estimated_effort: "3-6 hours"

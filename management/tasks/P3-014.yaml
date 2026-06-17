@@ -1,0 +1,40 @@
+id: P3-014
+title: "Statistics: sum, mean, count, min, max (vector + scalar min/max)"
+status: backlog
+priority: 2
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-001
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "sum [1, 2, 3, 4, 5]"` prints `15`.
+  - `dotnet run --project src/Calc.Cli -- -e "mean [1, 2, 3, 4, 5]"` prints `3.0` (mean promotes to float; approx).
+  - `dotnet run --project src/Calc.Cli -- -e "count [1, NaN, 3]"` prints `2`.
+  - `dotnet run --project src/Calc.Cli -- -e "min [3, 1, 4, 1, 5]"` prints `1`.
+  - `dotnet run --project src/Calc.Cli -- -e "min 3 7"` prints `3`.
+  - `dotnet run --project src/Calc.Cli -- -e "sum []"` prints `0`.
+behaviors:
+  - "Given `sum [1, 2, 3, 4, 5]`, when evaluated, then `15` is returned; given `sum []`, then `0` (spec §7)."
+  - "Given `mean [1, 2, 3, 4, 5]`, when evaluated, then `3` is returned (float-promoted display)."
+  - "Given `mean []`, when evaluated, then a CalcError with ErrorKind.EmptyCollection is raised (spec §7)."
+  - "Given `count [1, NaN, 3]`, when evaluated, then `2` is returned (counts non-NaN; contrast `length` = 3, spec §7)."
+  - "Given `min [3, 1, 4, 1, 5]`, when evaluated, then `1` (vector form); given `max [3, 1, 4, 1, 5]`, then `5`."
+  - "Given `min 3 7`, when evaluated, then `3` (two-argument scalar form); given `max 3 7`, then `7` (spec §7)."
+  - "Given `mean [1, NaN, 3]`, when evaluated, then `NaN` is returned (standard versions propagate NaN, spec §7)."
+  - "Given `sum [1, NaN, 3]`, when evaluated, then `NaN` is returned (NaN propagation)."
+scope: |
+  Register `sum`, `mean`, `count`, and the dual-arity `min`/`max` (vector form folds; two-scalar form compares) in
+  `Functions/BuiltinFunctions`. `sum []` = 0; `mean []` → `ErrorKind.EmptyCollection`. `count` counts non-NaN;
+  `mean`/`sum` propagate NaN (reuse existing NaN semantics from P1). IN: sum/mean/count/min/max + NaN propagation +
+  empty handling. OUT (deferred): median/stdev/variance (P3-015), nan-skipping variants (P3-016), any/all (P3-016),
+  unit-aware stats (P3-019).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` text lists sum/mean/count/min/max"
+  - Golden test added for the spec §7 statistics examples (including count vs length on NaN)
+  - Integration test exercises the real binary (sum + mean + scalar min + empty-collection error)
+complexity: medium
+estimated_effort: "3-6 hours"
