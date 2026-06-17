@@ -426,7 +426,9 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-003
-        status: backlog
+        status: planned
+        planned_date: 2026-06-17
+        branch: feature/P3-003-ranges-step-ranges
       - id: P3-004
         status: backlog
 
