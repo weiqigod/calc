@@ -186,4 +186,7 @@ static string HelpText() =>
     even when the line is otherwise complete. Inside an indented function body, a
     blank line submits the block; at any other '....>' prompt a blank line cancels
     the input and returns to the main prompt. A multiline entry is one history item.
+
+    Vectors: [1, 2, 3] is a vector; index with [i] (0-based): [1, 2, 3][0] is 1.
+    The empty vector is []. An out-of-range or non-integer index is an error (exit 3).
     """;
