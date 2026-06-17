@@ -403,7 +403,7 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-001
-        status: in_progress
+        status: review
         planned_date: 2026-06-17
         branch: feature/P3-001-vector-literals-indexing
       - id: P3-002
