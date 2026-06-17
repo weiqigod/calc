@@ -862,6 +862,90 @@ public class ParserTests
     public void Parse_LetNonReservedName_Succeeds(string src) =>
         ParseProgram(src);   // must not throw
 
+    // P3-008: Arrow lambda and underscore lambda tests
+
+    [Fact] // behavior 5/general
+    public void Parse_ArrowLambda_SingleParam_ProducesArrowLambda()
+    {
+        var lambda = Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("(x -> x * 2)"));
+        Assert.Equal(new[] { "x" }, lambda.Params.ToArray());
+        var body = Assert.IsType<BinaryOp>(lambda.Body);
+        Assert.Equal(BinaryOperator.Mul, body.Op);
+    }
+
+    [Fact] // behavior 4 — arrow binds whole body
+    public void Parse_ArrowLambda_ArrowBindsWholeBody()
+    {
+        var lambda = Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("(x -> x * 2 + 1)"));
+        var add = Assert.IsType<BinaryOp>(lambda.Body);
+        Assert.Equal(BinaryOperator.Add, add.Op);
+        Assert.Equal(BinaryOperator.Mul, Assert.IsType<BinaryOp>(add.Left).Op);
+    }
+
+    [Fact] // behavior 5
+    public void Parse_ArrowLambda_TwoParams_ProducesTwoParamList()
+    {
+        var lambda = Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("(x y -> x + y)"));
+        Assert.Equal(new[] { "x", "y" }, lambda.Params.ToArray());
+    }
+
+    [Fact]
+    public void Parse_ArrowLambda_ThreeParams()
+    {
+        var lambda = Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("(a b c -> a + b + c)"));
+        Assert.Equal(3, lambda.Params.Length);
+    }
+
+    [Fact] // behavior 6
+    public void Parse_UnderscoreLambda_DesugarsToSingleParam()
+    {
+        var lambda = Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("(_ * 2)"));
+        Assert.Equal(new[] { "_" }, lambda.Params.ToArray());
+        var body = Assert.IsType<BinaryOp>(lambda.Body);
+        Assert.Equal("_", Assert.IsType<Identifier>(body.Left).Name);
+    }
+
+    [Fact] // behavior 7
+    public void Parse_UnderscoreLambda_BothUnderscoresBindSameParam()
+    {
+        var lambda = Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("(_ * _)"));
+        Assert.Single(lambda.Params);
+        var body = Assert.IsType<BinaryOp>(lambda.Body);
+        Assert.Equal("_", Assert.IsType<Identifier>(body.Left).Name);
+        Assert.Equal("_", Assert.IsType<Identifier>(body.Right).Name);
+    }
+
+    [Fact]
+    public void Parse_GroupedExpr_SingleIdent_IsNotLambda() =>
+        Assert.IsType<Identifier>(Parse("(x)"));
+
+    [Fact]
+    public void Parse_GroupedExpr_BinaryOp_IsNotLambda() =>
+        Assert.IsType<BinaryOp>(Parse("(x + y)"));
+
+    [Fact]
+    public void Parse_ArrowWithNoParams_IsParseError() =>
+        Assert.Equal(ErrorKind.Parse, Assert.Throws<CalcError>(() => Parse("(-> x)")).Kind);
+
+    [Fact]
+    public void Parse_BareUnderscore_OutsideLambda_IsParseError() =>
+        Assert.Equal(ErrorKind.Parse, Assert.Throws<CalcError>(() => Parse("1 + _")).Kind);
+
+    [Fact]
+    public void Parse_WhitespaceAroundArrow_StillLambda() =>
+        Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("( x -> y )"));
+
+    // P3-008: Step 8 regression tests — `_` in let-name/param positions stays ReservedWord
+    [Fact]
+    public void ParseStatement_LetUnderscoreName_ThrowsReservedWord() =>
+        Assert.Equal(ErrorKind.ReservedWord,
+            Assert.Throws<CalcError>(() => ParseProgram("let _ = 5")).Kind);
+
+    [Fact]
+    public void ParseStatement_LetUnderscoreParam_ThrowsReservedWord() =>
+        Assert.Equal(ErrorKind.ReservedWord,
+            Assert.Throws<CalcError>(() => ParseProgram("let f _ = 5")).Kind);
+
     // P2-001: Unit attachment parsing
 
     [Fact]
