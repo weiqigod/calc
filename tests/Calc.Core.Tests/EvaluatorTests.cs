@@ -1741,6 +1741,23 @@ public class EvaluatorTests
     public void Evaluate_VectorBroadcastDivByZero_RaisesDivisionByZero() =>
         Assert.Equal(ErrorKind.DivisionByZero, Assert.Throws<CalcError>(() => Evaluate("2 / [1,0]")).Kind);
 
+    // P3-002: FsCheck property test — elementwise vector addition is commutative.
+    // Both arrays are truncated to a common length so the dimension-mismatch guard
+    // is never exercised. Elements are restricted to int so every pair stays on the
+    // integer arithmetic path (no float promotion, no NaN, no overflow surprises).
+    [Property]
+    public bool VectorAddition_IsCommutative(FsCheck.NonEmptyArray<int> xs, FsCheck.NonEmptyArray<int> ys)
+    {
+        var xElems = xs.Get;
+        var yElems = ys.Get;
+        var n = xElems.Length < yElems.Length ? xElems.Length : yElems.Length;
+        var left = "[" + string.Join(", ",
+            xElems.Take(n).Select(e => e.ToString(CultureInfo.InvariantCulture))) + "]";
+        var right = "[" + string.Join(", ",
+            yElems.Take(n).Select(e => e.ToString(CultureInfo.InvariantCulture))) + "]";
+        return Interpreter.Run($"{left} + {right}") == Interpreter.Run($"{right} + {left}");
+    }
+
     // P3-008: Lambda evaluation and inline-only guard tests
 
     [Fact] // behavior 1
