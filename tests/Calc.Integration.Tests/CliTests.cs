@@ -1786,4 +1786,36 @@ public class CliTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("Vectors", result.Stdout);
     }
+
+    // ─── P3-005: matrix literals, indexing, transpose, shape ──────────────────
+
+    [Theory]
+    [InlineData("[1, 2; 3, 4]", "[1, 2; 3, 4]")]
+    [InlineData("[1, 2; 3, 4][0, 1]", "2")]
+    [InlineData("transpose [1, 2; 3, 4]", "[1, 3; 2, 4]")]
+    [InlineData("shape [1, 2; 3, 4]", "[2, 2]")]
+    public void Cli_MatrixOps_PrintsResultExit0(string input, string expected)
+    {
+        var result = RunCli("-e", input);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_RaggedRows_Exit3()
+    {
+        var result = RunCli("-e", "[1, 2; 3, 4, 5]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[dimension-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_MatrixRowOutOfBounds_Exit3()
+    {
+        var result = RunCli("-e", "[1, 2; 3, 4][2, 0]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[index-out-of-bounds]", result.Stderr);
+    }
 }
