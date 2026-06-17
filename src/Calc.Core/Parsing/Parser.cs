@@ -560,6 +560,15 @@ public sealed class Parser
                 continue;
             }
 
+            // Bare range '..' (spec §7): produces a RangeLiteral usable as a value or a
+            // comprehension/construction source. Lowest value precedence; the step form
+            // a..s..b folds into a single node via ParseRangeTail.
+            if (Current.Kind == TokenKind.DotDot && BindingPower.Range.L >= minBp)
+            {
+                left = ParseRangeTail(left);
+                continue;
+            }
+
             if (PeekInfix() is { } infix && infix.L >= minBp)
             {
                 var operatorSpan = Current.Span; // capture before Advance moves past the operator
@@ -840,9 +849,27 @@ public sealed class Parser
             };
         }
 
-        // Parse the first row of comma-separated element expressions.
+        // Parse the first element using the Range right-binding power as a floor to
+        // prevent the bare-infix '..' from being consumed inside ParseExpr before we
+        // can probe for it. A range wins over a vector/matrix so we check for '..'
+        // before the comma/semicolon split.
+        //
+        // Elements beyond the first (after ',') use ParseExpr(0) as before because
+        // at that point we know we are already in a vector/matrix — any '..' would
+        // be a syntax error inside a multi-element literal.
         var firstRow = ImmutableArray.CreateBuilder<Expr>();
-        firstRow.Add(ParseExpr(0));
+        firstRow.Add(ParseExpr(BindingPower.Range.L + 1));
+
+        // Range literal inside brackets: [start..end] or [start..step..end] (spec §7).
+        // Checked before the comma/semicolon split so a '..' wins over vector/matrix parsing.
+        if (Current.Kind == TokenKind.DotDot)
+        {
+            var range = ParseRangeTail(firstRow[0]);
+            var closeRange = Current;
+            Expect(TokenKind.RBracket, "expected ']' to close the range");
+            return range with { Span = BracketSpan(openToken, closeRange) };
+        }
+
         while (Current.Kind == TokenKind.Comma)
         {
             Advance(); // consume ','
@@ -885,6 +912,26 @@ public sealed class Parser
         {
             Span = BracketSpan(openToken, closeToken),
         };
+    }
+
+    // Parse the tail of a range given its already-parsed start expression, with the
+    // current token positioned at the first '..'. Produces RangeLiteral(start, step?, end):
+    //   start '..' end                 → two-operand range (step defaults to 1 at eval)
+    //   start '..' middle '..' end     → step range (middle is the step)
+    // Each operand is parsed at the Range right-binding power so a tighter operator
+    // (+, *, etc.) binds into the operand: 1..n+1 → 1..(n+1).
+    private RangeLiteral ParseRangeTail(Expr start)
+    {
+        Advance(); // consume the first '..'
+        var second = ParseExpr(BindingPower.Range.R);
+        if (Current.Kind == TokenKind.DotDot)
+        {
+            Advance(); // consume the second '..'
+            var third = ParseExpr(BindingPower.Range.R);
+            return new RangeLiteral(start, second, third) { Span = SpanOf(start, third) };
+        }
+
+        return new RangeLiteral(start, null, second) { Span = SpanOf(start, second) };
     }
 
     // Span from an opening '[' token to a closing ']' token.

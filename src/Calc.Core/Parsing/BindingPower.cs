@@ -58,6 +58,15 @@ internal static class BindingPower
     /// </summary>
     public static readonly (int L, int R) Conversion = (4, 5);
 
+    /// <summary>
+    /// <c>..</c> range operator (spec §7). Lowest-binding value operator — below
+    /// additive/multiplicative so <c>1..n+1</c> parses as <c>1..(n+1)</c>, and below
+    /// <c>=&gt;</c> so a range never participates in unit conversion. The step form
+    /// <c>a..s..b</c> is parsed specially (a second <c>..</c> after the first folds
+    /// into a single RangeLiteral with Step = s) rather than as nested binaries.
+    /// </summary>
+    public static readonly (int L, int R) Range = (2, 3);
+
     /// <summary><c>* / %</c> (left-associative, binds tighter than additive).</summary>
     public static readonly (int L, int R) Multiplicative = (18, 19);
 
