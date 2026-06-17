@@ -109,6 +109,15 @@ public enum TokenKind
     /// <summary>The closing parenthesis <c>)</c>.</summary>
     RParen,
 
+    /// <summary>The opening bracket <c>[</c> (vector literal / indexing).</summary>
+    LBracket,
+
+    /// <summary>The closing bracket <c>]</c>.</summary>
+    RBracket,
+
+    /// <summary>The element separator <c>,</c> in vector literals.</summary>
+    Comma,
+
     /// <summary>The statement separator <c>;</c>.</summary>
     Semicolon,
 
