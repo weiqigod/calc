@@ -695,4 +695,42 @@ public class LexerTests
             ],
             kinds);
     }
+
+    // P3-008: Arrow and Underscore tokens
+
+    [Fact]
+    public void Tokenize_Arrow_ProducesArrowToken()
+    {
+        var t = new Lexer("->").Tokenize();
+        Assert.Equal(TokenKind.Arrow, t[0].Kind);
+        Assert.Equal("->", t[0].Lexeme);
+    }
+
+    [Fact]
+    public void Tokenize_BareUnderscore_ProducesUnderscoreToken() =>
+        Assert.Equal(TokenKind.Underscore, new Lexer("_").Tokenize()[0].Kind);
+
+    [Theory]
+    [InlineData("my_var")]
+    [InlineData("_x")]
+    [InlineData("temp_c")]
+    public void Tokenize_UnderscoreInIdentifier_StaysIdentifier(string src) =>
+        Assert.Equal(TokenKind.Identifier, new Lexer(src).Tokenize()[0].Kind);
+
+    [Fact]
+    public void Tokenize_MinusGreater_WithSpaces_IsArrowNotMinusThenGreater()
+    {
+        var k = new Lexer("x -> y").Tokenize().Select(t => t.Kind).ToArray();
+        Assert.Equal(
+            new[] { TokenKind.Identifier, TokenKind.Arrow, TokenKind.Identifier, TokenKind.Eof },
+            k);
+    }
+
+    [Fact]
+    public void Tokenize_DigitMinusGreater_DoesNotMisreadComplex()
+    {
+        var kinds = new Lexer("2 -> 3").Tokenize().Select(t => t.Kind).ToArray();
+        Assert.Contains(TokenKind.Arrow, kinds);
+        Assert.DoesNotContain(TokenKind.Complex, kinds);
+    }
 }

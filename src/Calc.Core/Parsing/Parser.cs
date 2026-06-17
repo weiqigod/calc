@@ -18,6 +18,10 @@ public sealed class Parser
     private readonly IReadOnlyList<Token> _tokens;
     private readonly UnitRegistry _units;
     private int _pos;
+    // Tracks whether the parser is currently inside an underscore-lambda body. When
+    // true, TokenKind.Underscore in ParsePrefix becomes Identifier("_"); when false,
+    // a bare `_` outside a lambda context is a parse error.
+    private bool _inUnderscoreLambdaBody;
 
     /// <summary>Initializes a parser over a tokenized source.</summary>
     /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
@@ -67,6 +71,11 @@ public sealed class Parser
 
     // The soft keyword string for the `withUnit` special form (lexes as Identifier).
     private const string WithUnitKeyword = "withUnit";
+
+    // The synthetic parameter name used for underscore lambdas (_ * 2 → (x -> x * x)).
+    // Using "_" (which is already reserved as a word and not a valid user identifier) means it
+    // cannot collide with any name in scope. A future invocation pass (P3-010) binds to this name.
+    private const string SyntheticLambdaParam = "_";
 
     // A statement is a 'let' binding, a 'unit' definition, or a bare expression.
     private Expr ParseStatement()
@@ -238,6 +247,14 @@ public sealed class Parser
             throw ReservedWordError(Current.Lexeme, Current.Span);
         }
 
+        // Step 8 regression fix: `_` now lexes as TokenKind.Underscore rather than Identifier.
+        // Reject it explicitly so `let _ = 5` continues to produce Error[reserved-word] (exit 3)
+        // rather than a generic parse error (exit 2).
+        if (Current.Kind == TokenKind.Underscore)
+        {
+            throw ReservedWordError("_", Current.Span);
+        }
+
         if (Current.Kind != TokenKind.Identifier)
         {
             throw new CalcError(ErrorKind.Parse, Current.Span, "expected a name after 'let'");
@@ -255,11 +272,18 @@ public sealed class Parser
         // loops — but in parameter position, 'let' is unambiguously reserved.
         var parameters = ImmutableArray.CreateBuilder<string>();
         while (Current.Kind == TokenKind.Identifier || IsReservedKeywordToken(Current.Kind)
-               || Current.Kind == TokenKind.Let)
+               || Current.Kind == TokenKind.Let || Current.Kind == TokenKind.Underscore)
         {
             if (Current.Kind == TokenKind.Let || IsReservedKeywordToken(Current.Kind))
             {
                 throw ReservedWordError(Current.Lexeme, Current.Span);
+            }
+
+            // Step 8 regression fix: `_` lexes as Underscore; reject in param position
+            // so `let f _ = 5` stays Error[reserved-word] (exit 3).
+            if (Current.Kind == TokenKind.Underscore)
+            {
+                throw ReservedWordError("_", Current.Span);
             }
 
             var paramToken = Advance();
@@ -273,6 +297,19 @@ public sealed class Parser
         if (parameters.Count == 0)
         {
             var value = ParseExpr(0);
+
+            // Parse-time inline-only guard for `let name = (lambda)`. A lambda used as a
+            // value binding is never invocable; use `let name param = body` instead.
+            // Raises LambdaNotValue (≠ Parse → exit 3) with a binding-name-specific hint.
+            if (value is ArrowLambda)
+            {
+                throw new CalcError(
+                    ErrorKind.LambdaNotValue,
+                    value.Span,
+                    "lambdas cannot be assigned to names",
+                    hint: $"use 'let {nameToken.Lexeme} x = ...' to define a function instead");
+            }
+
             return new LetBinding(nameToken.Lexeme, value)
             {
                 Span = SpanOf(letToken.Span, value),
@@ -323,6 +360,22 @@ public sealed class Parser
         return index < _tokens.Count && _tokens[index].Kind == TokenKind.Indent;
     }
 
+    // Raises LambdaNotValue when the return expression of a function body is a lambda.
+    // A function cannot return a lambda — lambdas are inline-only arguments to higher-order
+    // functions (spec §8a, §12). Using LambdaNotValue (≠ Parse) means the CLI exits 3,
+    // consistent with the UnitInFunctionBody precedent. Called after parsing the return expr.
+    private static void RejectLambdaInReturn(Expr returnExpr)
+    {
+        if (returnExpr is ArrowLambda)
+        {
+            throw new CalcError(
+                ErrorKind.LambdaNotValue,
+                returnExpr.Span,
+                "lambdas cannot be returned from functions",
+                hint: "lambdas are inline-only; pass them directly to map/filter, etc.");
+        }
+    }
+
     // Raises UnitInFunctionBody when a `unit` soft keyword appears at statement
     // position inside a function body. Called at body-statement boundaries.
     private void RejectUnitInBody()
@@ -356,6 +409,10 @@ public sealed class Parser
         RejectUnitInBody();
 
         var returnExpr = ParseExpr(0);
+
+        // Reject a lambda in the return position: lambdas are inline-only (spec §12).
+        RejectLambdaInReturn(returnExpr);
+
         return new FunctionBody(statements.ToImmutable(), returnExpr);
     }
 
@@ -394,6 +451,9 @@ public sealed class Parser
         RejectUnitInBody();
 
         var returnExpr = ParseExpr(0);
+
+        // Reject a lambda in the return position: lambdas are inline-only (spec §12).
+        RejectLambdaInReturn(returnExpr);
 
         // Skip blank lines between the return expression and the closing DEDENT
         // (behavior 3: trailing blank lines inside a block do not close the block).
@@ -581,6 +641,10 @@ public sealed class Parser
         TokenKind.LBracket =>
             callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name),
         TokenKind.Identifier => _units.Resolve(Current.Lexeme) is null,
+        // Inside an underscore-lambda body a bare '_' is a placeholder reference and
+        // therefore a valid argument starter (`(abs _)`, `(sqrt _)` => App(fn, Identifier("_"))).
+        // Outside the body it stays a parse error, handled by the Underscore case in ParsePrefix.
+        TokenKind.Underscore => _inUnderscoreLambdaBody,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
             TokenKind.LParen or
@@ -645,10 +709,32 @@ public sealed class Parser
                 return ParseVectorLiteral();
 
             case TokenKind.LParen:
+                {
+                    var lparen = Advance(); // consume '('
+                    if (LooksLikeArrowLambda())
+                        return ParseArrowLambda(lparen);
+                    if (ContainsTopLevelUnderscoreBeforeRParen())
+                        return ParseUnderscoreLambda(lparen);
+                    var inner = ParseExpr(0);
+                    Expect(TokenKind.RParen, "expected ')'");
+                    return inner;
+                }
+
+            case TokenKind.Underscore:
+                // Inside an underscore-lambda body (_inUnderscoreLambdaBody == true) every
+                // '_' becomes Identifier("_") — the synthetic parameter reference used in the
+                // lambda's body AST. Outside that context (e.g. bare `1 + _`) it is a parse
+                // error: '_ is only valid inside a lambda expression'.
+                if (!_inUnderscoreLambdaBody)
+                {
+                    throw new CalcError(
+                        ErrorKind.Parse,
+                        token.Span,
+                        "'_' is only valid as a lambda placeholder inside '(_ expr)'");
+                }
+
                 Advance();
-                var inner = ParseExpr(0);
-                Expect(TokenKind.RParen, "expected ')'");
-                return inner;
+                return new Identifier(SyntheticLambdaParam) { Span = token.Span };
 
             case TokenKind.Identifier:
                 // `withUnit` is a soft keyword (lexes as Identifier). In prefix
@@ -791,6 +877,86 @@ public sealed class Parser
     private static SourceSpan BracketSpan(Token open, Token close) =>
         new(open.Span.Line, open.Span.Column,
             close.Span.Column + close.Span.Length - open.Span.Column, open.Span.FileName);
+
+    // Returns true when the token stream starting at the current position matches
+    // IDENT {IDENT} Arrow — i.e. the content of an open '(' is an arrow-lambda parameter
+    // list followed by '->'. Used to distinguish `(x -> body)` from `(x)` or `(x + y)`.
+    // Does NOT advance _pos.
+    private bool LooksLikeArrowLambda()
+    {
+        var i = _pos;
+        if (_tokens[i].Kind != TokenKind.Identifier) return false;
+        while (i < _tokens.Count && _tokens[i].Kind == TokenKind.Identifier) i++;
+        return i < _tokens.Count && _tokens[i].Kind == TokenKind.Arrow;
+    }
+
+    // Returns true when the open-paren content contains a top-level Underscore token before
+    // the matching RParen. Tracks bracket depth so nested parens and brackets don't count.
+    // Used to distinguish `(_ * 2)` (underscore lambda) from `(x + y)` (grouped expression).
+    // Does NOT advance _pos.
+    private bool ContainsTopLevelUnderscoreBeforeRParen()
+    {
+        var depth = 0;
+        for (var i = _pos; i < _tokens.Count; i++)
+        {
+            var k = _tokens[i].Kind;
+            if (k is TokenKind.LParen or TokenKind.LBracket) depth++;
+            else if (k == TokenKind.RBracket) depth--;
+            else if (k == TokenKind.RParen) { if (depth == 0) return false; depth--; }
+            else if (k == TokenKind.Underscore && depth == 0) return true;
+            else if (k == TokenKind.Eof) return false;
+        }
+
+        return false;
+    }
+
+    // Parses '(' already consumed: IDENT {IDENT} '->' expr ')'.
+    // All parameters are validated with ReservedWords.Validate so reserved words cannot
+    // appear as lambda params. The body is parsed at precedence 0 so '->' binds the entire
+    // remaining expression (behavior 4: `x -> x * 2 + 1` parses as `x -> (x * 2 + 1)`).
+    private Expr ParseArrowLambda(Token lparen)
+    {
+        var paramNames = ImmutableArray.CreateBuilder<string>();
+        while (Current.Kind == TokenKind.Identifier)
+        {
+            var p = Advance();
+            ReservedWords.Validate(p.Lexeme, p.Span);
+            paramNames.Add(p.Lexeme);
+        }
+
+        Expect(TokenKind.Arrow, "expected '->' in lambda");
+        var body = ParseExpr(0);   // arrow binds the entire body
+        var close = Current;
+        Expect(TokenKind.RParen, "expected ')' to close the lambda");
+        return new ArrowLambda(paramNames.ToImmutable(), body)
+        {
+            Span = BracketSpan(lparen, close),
+        };
+    }
+
+    // Parses '(' already consumed: body-expr-containing-underscores ')'.
+    // All '_' tokens in the body become Identifier("_") via the Underscore prefix case
+    // (guarded by _inUnderscoreLambdaBody = true). Desugars to ArrowLambda with a single
+    // synthetic "_" parameter (behavior 6, 7).
+    private Expr ParseUnderscoreLambda(Token lparen)
+    {
+        var saved = _inUnderscoreLambdaBody;
+        _inUnderscoreLambdaBody = true;
+        try
+        {
+            var body = ParseExpr(0);
+            var close = Current;
+            Expect(TokenKind.RParen, "expected ')' to close the lambda");
+            return new ArrowLambda(ImmutableArray.Create(SyntheticLambdaParam), body)
+            {
+                Span = BracketSpan(lparen, close),
+            };
+        }
+        finally
+        {
+            _inUnderscoreLambdaBody = saved;
+        }
+    }
 
     private (int L, int R, BinaryOperator Op)? PeekInfix() => Current.Kind switch
     {

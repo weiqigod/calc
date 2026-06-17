@@ -147,4 +147,12 @@ public enum TokenKind
 
     /// <summary>The synthetic marker for the end of input.</summary>
     Eof,
+
+    /// <summary>The <c>-&gt;</c> lambda arrow (spec §8a). Valid only inside a
+    /// parenthesized lambda; binds the entire body up to the closing ')'.</summary>
+    Arrow,
+
+    /// <summary>A bare <c>_</c> lambda placeholder (spec §8a, §"Identifiers"). Distinct
+    /// from an identifier; underscores inside identifiers (<c>my_var</c>) are unaffected.</summary>
+    Underscore,
 }

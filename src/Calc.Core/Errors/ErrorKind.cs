@@ -78,4 +78,9 @@ public enum ErrorKind
     /// matrix-literal rows, or (later) mismatched operand dimensions. Renders as
     /// <c>dimension-mismatch</c>.</summary>
     DimensionMismatch,
+
+    /// <summary>A lambda used where a value is required — assigned to a name, returned
+    /// from a function, or evaluated standalone. Lambdas are inline-only (spec §8a, §12).
+    /// Renders as <c>lambda-not-value</c>.</summary>
+    LambdaNotValue,
 }
