@@ -705,16 +705,16 @@ public sealed class Parser
                 return ParseVectorLiteral();
 
             case TokenKind.LParen:
-            {
-                var lparen = Advance(); // consume '('
-                if (LooksLikeArrowLambda())
-                    return ParseArrowLambda(lparen);
-                if (ContainsTopLevelUnderscoreBeforeRParen())
-                    return ParseUnderscoreLambda(lparen);
-                var inner = ParseExpr(0);
-                Expect(TokenKind.RParen, "expected ')'");
-                return inner;
-            }
+                {
+                    var lparen = Advance(); // consume '('
+                    if (LooksLikeArrowLambda())
+                        return ParseArrowLambda(lparen);
+                    if (ContainsTopLevelUnderscoreBeforeRParen())
+                        return ParseUnderscoreLambda(lparen);
+                    var inner = ParseExpr(0);
+                    Expect(TokenKind.RParen, "expected ')'");
+                    return inner;
+                }
 
             case TokenKind.Underscore:
                 // Inside an underscore-lambda body (_inUnderscoreLambdaBody == true) every
