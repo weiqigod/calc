@@ -71,6 +71,11 @@ public class ErrorFormatterTests
     public void KindToken_IndexOutOfBounds_IsKebabCase() =>
         Assert.Equal("index-out-of-bounds", ErrorFormatter.KindToken(ErrorKind.IndexOutOfBounds));
 
+    // P3-005: dimension-mismatch error kind
+    [Fact]
+    public void KindToken_DimensionMismatch_RendersKebab() =>
+        Assert.Equal("dimension-mismatch", ErrorFormatter.KindToken(ErrorKind.DimensionMismatch));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {
