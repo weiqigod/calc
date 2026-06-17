@@ -404,6 +404,20 @@ abs((3+4i) Ohm)             #=> 5 Ohm
 [1, 2, 3][1+1]  #=> 3
 ```
 
+## Matrices (spec §7) — P3-005
+
+2-D literals (';' separates rows), 2-D indexing, transpose, shape, and length.
+
+```calc
+[1, 2; 3, 4]            #=> [1, 2; 3, 4]
+[1, 2; 3, 4][0, 1]      #=> 2
+[1, 2; 3, 4][1, 0]      #=> 3
+transpose [1, 2; 3, 4]  #=> [1, 3; 2, 4]
+shape [1, 2; 3, 4]      #=> [2, 2]
+shape [1, 2, 3]         #=> [3]
+length [1, 2; 3, 4]     #=> 4
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

@@ -67,6 +67,7 @@ public static class ValueFormatter
         StringValue s => s.Value,
         Types.ComplexValue c => FormatComplex(c, precision),
         VectorValue v => FormatVector(v, precision),
+        MatrixValue m => FormatMatrix(m, precision),
         // FunctionValue is not printable: a bare function reference must raise an
         // arity error before reaching the formatter. This arm exists as a defensive
         // guard so a leak is an obvious programmer bug rather than a silent fall-through.
@@ -82,6 +83,27 @@ public static class ValueFormatter
     /// </summary>
     private static string FormatVector(VectorValue value, int precision) =>
         "[" + string.Join(", ", value.Elements.Select(element => Format(element, precision))) + "]";
+
+    /// <summary>
+    /// Renders a matrix as rows of comma-space-separated elements, rows joined by
+    /// <c>"; "</c>, inside square brackets: <c>[1, 2; 3, 4]</c> (spec §7).
+    /// </summary>
+    private static string FormatMatrix(MatrixValue m, int precision)
+    {
+        var rows = new string[m.Rows];
+        for (var r = 0; r < m.Rows; r++)
+        {
+            var cells = new string[m.Cols];
+            for (var c = 0; c < m.Cols; c++)
+            {
+                cells[c] = Format(m.At(r, c), precision);
+            }
+
+            rows[r] = string.Join(", ", cells);
+        }
+
+        return "[" + string.Join("; ", rows) + "]";
+    }
 
     // Render a complex value as `a+bi` / `a-bi`. A zero imaginary part collapses
     // to the real part alone (spec §12: `3+0i` prints `3`). Each component is

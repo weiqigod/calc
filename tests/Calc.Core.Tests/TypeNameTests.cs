@@ -53,4 +53,10 @@ public class TypeNameTests
     [Fact]
     public void Of_EmptyVector_ReturnsVector() =>
         Assert.Equal("vector", TypeName.Of(new VectorValue([])));
+
+    // P3-005: matrix type name
+    [Fact]
+    public void Of_Matrix_ReturnsMatrix() =>
+        Assert.Equal("matrix", TypeName.Of(new MatrixValue(2, 2,
+            [new IntegerValue(1), new IntegerValue(2), new IntegerValue(3), new IntegerValue(4)])));
 }

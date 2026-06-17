@@ -73,4 +73,9 @@ public enum ErrorKind
     /// <summary>An index outside a vector's valid range (0 ≤ i &lt; length), or a
     /// negative index (no negative indexing in v1). Renders as <c>index-out-of-bounds</c>.</summary>
     IndexOutOfBounds,
+
+    /// <summary>An operation on collections whose shapes are incompatible — ragged
+    /// matrix-literal rows, or (later) mismatched operand dimensions. Renders as
+    /// <c>dimension-mismatch</c>.</summary>
+    DimensionMismatch,
 }

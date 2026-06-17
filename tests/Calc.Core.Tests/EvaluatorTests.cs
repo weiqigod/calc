@@ -1658,4 +1658,47 @@ public class EvaluatorTests
         var result = Interpreter.Run($"{literal}[{i}]");
         return result == elems[i].ToString(CultureInfo.InvariantCulture);
     }
+
+    // P3-005: matrix literals and 2-D indexing
+
+    [Theory]
+    [InlineData("[1, 2; 3, 4]", "[1, 2; 3, 4]")]
+    [InlineData("[1; 2; 3]", "[1; 2; 3]")]          // 3×1 column matrix
+    public void Evaluate_MatrixLiteral_Displays(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Fact]
+    public void Evaluate_MatrixLiteral_ProducesMatrixValueWithShape()
+    {
+        var m = Assert.IsType<MatrixValue>(Evaluate("[1, 2; 3, 4]"));
+        Assert.Equal((2, 2), (m.Rows, m.Cols));
+    }
+
+    [Fact]
+    public void Evaluate_RaggedRows_RaisesDimensionMismatch() =>
+        Assert.Equal(ErrorKind.DimensionMismatch,
+            Assert.Throws<CalcError>(() => Evaluate("[1, 2; 3, 4, 5]")).Kind);
+
+    [Theory]
+    [InlineData("[1, 2; 3, 4][0, 1]", "2")]
+    [InlineData("[1, 2; 3, 4][1, 0]", "3")]
+    [InlineData("[1, 2; 3, 4][0, 0]", "1")]
+    public void Evaluate_MatrixIndex_ReturnsElement(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Theory]
+    [InlineData("[1, 2; 3, 4][2, 0]")]   // row out of range
+    [InlineData("[1, 2; 3, 4][0, 5]")]   // col out of range
+    [InlineData("[1, 2; 3, 4][-1, 0]")]  // negative (no negative indexing)
+    public void Evaluate_MatrixIndexOutOfBounds_RaisesIndexOutOfBounds(string input) =>
+        Assert.Equal(ErrorKind.IndexOutOfBounds,
+            Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+
+    [Fact]
+    public void Evaluate_TwoDIndexOnVector_RaisesType() =>
+        Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate("[1, 2, 3][0, 1]")).Kind);
+
+    [Fact]
+    public void Evaluate_OneDIndexOnMatrix_RaisesType() =>
+        Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate("[1, 2; 3, 4][0]")).Kind);
 }

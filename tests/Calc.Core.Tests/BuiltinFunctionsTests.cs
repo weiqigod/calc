@@ -759,4 +759,56 @@ public class BuiltinFunctionPropertyTests
             Assert.True(BuiltinFunctions.TryGetInfo(name, out _), $"missing :info for '{name}'");
         }
     }
+
+    // P3-005: transpose, shape, length
+
+    [Theory]
+    [InlineData("transpose [1, 2; 3, 4]", "[1, 3; 2, 4]")]
+    [InlineData("transpose [1, 2, 3; 4, 5, 6]", "[1, 4; 2, 5; 3, 6]")]  // 2×3 → 3×2
+    public void Transpose_Matrix_SwapsRowsAndCols(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("shape [1, 2; 3, 4]", "[2, 2]")]
+    [InlineData("shape [1, 2, 3]", "[3]")]
+    public void Shape_Collection_ReturnsDimensionVector(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("length [1, 2; 3, 4]", "4")]
+    [InlineData("length [1, 2, 3]", "3")]
+    [InlineData("length []", "0")]
+    public void Length_Collection_ReturnsElementCount(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("transpose [1, 2, 3]")]      // vector → Type
+    [InlineData("transpose 5")]              // scalar → Type
+    public void Transpose_NonMatrix_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("shape 5")]                  // scalar → Type
+    [InlineData("shape true")]               // bool → Type
+    public void Shape_NonCollection_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("length 5")]                 // scalar → Type
+    [InlineData("length true")]              // bool → Type
+    public void Length_NonCollection_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Property]
+    public bool Transpose_Twice_IsIdentity(FsCheck.PositiveInt rows, FsCheck.PositiveInt cols)
+    {
+        var r = (rows.Get % 3) + 2;  // 2..4 rows → always a matrix
+        var c = (cols.Get % 3) + 1;  // 1..3 cols
+        var rowsTxt = Enumerable.Range(0, r).Select(i =>
+            string.Join(", ", Enumerable.Range(0, c)
+                .Select(j => (i * c + j).ToString(CultureInfo.InvariantCulture))));
+        var literal = "[" + string.Join("; ", rowsTxt) + "]";
+        return Interpreter.Run($"transpose transpose {literal}")
+            == Interpreter.Run(literal);
+    }
 }

@@ -451,11 +451,20 @@ public sealed class Parser
         {
             Advance(); // consume '['
             var indexExpr = ParseExpr(0);
-            // Reject a trailing comma (multi-index is a matrix feature, deferred).
-            // The Expect below will error if the next token is not ']'.
+
+            // Optional second index for 2-D matrix indexing: M[i, j]. At most two
+            // indices are supported; a third (M[i, j, k]) is a parse error because
+            // after the second index the Expect below sees ',' instead of ']'.
+            Expr? secondIndex = null;
+            if (Current.Kind == TokenKind.Comma)
+            {
+                Advance(); // consume ','
+                secondIndex = ParseExpr(0);
+            }
+
             var closeToken = Current;
-            Expect(TokenKind.RBracket, "expected ']' after index (multi-dimensional indexing is not supported)");
-            left = new Indexing(left, indexExpr)
+            Expect(TokenKind.RBracket, "expected ']' after index (matrices use at most two indices, M[i, j])");
+            left = new Indexing(left, indexExpr, secondIndex)
             {
                 Span = new SourceSpan(left.Span.Line, left.Span.Column,
                     closeToken.Span.Column + closeToken.Span.Length - left.Span.Column,
@@ -563,6 +572,14 @@ public sealed class Parser
         TokenKind.Minus =>
             (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
             || callee is FunctionApplication,
+        // A bracket literal is an argument only when the callee is a known builtin
+        // identifier (e.g. `transpose [1,2;3,4]`, `shape [1,2,3]`). For a non-builtin
+        // callee (`v[0]`) or a literal callee (`[1,2,3][0]`) the '[' stays a postfix
+        // index, handled by the index loop in ParseExpr. Unlike the Minus rule, we do
+        // NOT extend this to accumulated FunctionApplication callees — `f v[0]` must
+        // stay as Indexing(App(f,v), 0), not App(App(f,v), [0]).
+        TokenKind.LBracket =>
+            callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name),
         TokenKind.Identifier => _units.Resolve(Current.Lexeme) is null,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
@@ -703,32 +720,77 @@ public sealed class Parser
     }
 
     // vector = '[' [ expr { ',' expr } ] ']'   (spec §7, grammar §20).
-    // No trailing comma. Empty '[]' is a valid empty vector.
+    // matrix = '[' row { ';' row } ']'  where row = expr { ',' expr }.
+    // A ';' inside the brackets is the ROW separator — unambiguous against the statement
+    // separator ';' because it is consumed here and never reaches ParseProgram's loop.
+    // No trailing comma. Empty '[]' is always an empty vector (never a 0-row matrix).
     // Ranges/comprehensions are deferred (P3-002+).
     private Expr ParseVectorLiteral()
     {
         var openToken = Advance(); // consume '['
-        var elements = ImmutableArray.CreateBuilder<Expr>();
 
-        if (Current.Kind != TokenKind.RBracket)
+        // Empty '[]' is always an empty vector (never a matrix).
+        if (Current.Kind == TokenKind.RBracket)
         {
-            elements.Add(ParseExpr(0));
-            while (Current.Kind == TokenKind.Comma)
+            var closeEmpty = Current;
+            Advance();
+            return new VectorLiteral(ImmutableArray<Expr>.Empty)
             {
-                Advance(); // consume ','
-                elements.Add(ParseExpr(0));
+                Span = BracketSpan(openToken, closeEmpty),
+            };
+        }
+
+        // Parse the first row of comma-separated element expressions.
+        var firstRow = ImmutableArray.CreateBuilder<Expr>();
+        firstRow.Add(ParseExpr(0));
+        while (Current.Kind == TokenKind.Comma)
+        {
+            Advance(); // consume ','
+            firstRow.Add(ParseExpr(0));
+        }
+
+        // A ';' inside the brackets is a ROW separator → matrix literal. This is
+        // unambiguous against the statement-separator ';' because it occurs only
+        // within the matrix-literal bracket context (it is consumed here, never
+        // reaching ParseProgram's statement loop).
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            var rows = ImmutableArray.CreateBuilder<ImmutableArray<Expr>>();
+            rows.Add(firstRow.ToImmutable());
+            while (Current.Kind == TokenKind.Semicolon)
+            {
+                Advance(); // consume ';'
+                var row = ImmutableArray.CreateBuilder<Expr>();
+                row.Add(ParseExpr(0));
+                while (Current.Kind == TokenKind.Comma)
+                {
+                    Advance(); // consume ','
+                    row.Add(ParseExpr(0));
+                }
+
+                rows.Add(row.ToImmutable());
             }
+
+            var closeMatrix = Current;
+            Expect(TokenKind.RBracket, "expected ']' to close the matrix literal");
+            return new MatrixLiteral(rows.ToImmutable())
+            {
+                Span = BracketSpan(openToken, closeMatrix),
+            };
         }
 
         var closeToken = Current;
         Expect(TokenKind.RBracket, "expected ']' to close the vector literal");
-        return new VectorLiteral(elements.ToImmutable())
+        return new VectorLiteral(firstRow.ToImmutable())
         {
-            Span = new SourceSpan(openToken.Span.Line, openToken.Span.Column,
-                closeToken.Span.Column + closeToken.Span.Length - openToken.Span.Column,
-                openToken.Span.FileName),
+            Span = BracketSpan(openToken, closeToken),
         };
     }
+
+    // Span from an opening '[' token to a closing ']' token.
+    private static SourceSpan BracketSpan(Token open, Token close) =>
+        new(open.Span.Line, open.Span.Column,
+            close.Span.Column + close.Span.Length - open.Span.Column, open.Span.FileName);
 
     private (int L, int R, BinaryOperator Op)? PeekInfix() => Current.Kind switch
     {

@@ -57,6 +57,10 @@ public static class BuiltinFunctions
             ["toK"] = Unary("toK", ToKelvin),
             ["toCelsius"] = Unary("toCelsius", ToCelsius),
             ["toFahrenheit"] = Unary("toFahrenheit", ToFahrenheit),
+            // P3-005: matrix / collection functions
+            ["transpose"] = Unary("transpose", Transpose),
+            ["shape"] = Unary("shape", Shape),
+            ["length"] = Unary("length", Length),
         };
 
     /// <summary>
@@ -102,6 +106,9 @@ public static class BuiltinFunctions
             ["toK"] = new("1", "Convert an absolute temperature (degC, degF, or K) to kelvin."),
             ["toCelsius"] = new("1", "Convert an absolute temperature (K, degF, or degC) to degrees Celsius."),
             ["toFahrenheit"] = new("1", "Convert an absolute temperature (K, degC, or degF) to degrees Fahrenheit."),
+            ["transpose"] = new("1", "Transpose a matrix (swap rows and columns)."),
+            ["shape"] = new("1", "Dimensions of a collection: [n] for a vector, [rows, cols] for a matrix."),
+            ["length"] = new("1", "Total number of elements (vector length, or rows×cols for a matrix)."),
         };
 
     /// <summary>
@@ -893,4 +900,53 @@ public static class BuiltinFunctions
 
         return a;
     }
+
+    // -------------------------------------------------------------------------
+    // P3-005: matrix / collection functions
+    // -------------------------------------------------------------------------
+
+    /// <summary>Transpose a matrix: result[j, i] = source[i, j] (spec §7).</summary>
+    private static CalcValue Transpose(CalcValue arg, SourceSpan span)
+    {
+        if (arg is not MatrixValue m)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"transpose requires a matrix, not a {TypeName.Of(arg)}",
+                hint: "transpose is defined for matrices, e.g. transpose [1, 2; 3, 4]");
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Rows * m.Cols);
+        for (var c = 0; c < m.Cols; c++)
+        {
+            for (var r = 0; r < m.Rows; r++)
+            {
+                builder.Add(m.At(r, c));
+            }
+        }
+
+        return new MatrixValue(m.Cols, m.Rows, builder.MoveToImmutable());
+    }
+
+    /// <summary>shape: [n] for a vector, [rows, cols] for a matrix (spec §7).</summary>
+    private static CalcValue Shape(CalcValue arg, SourceSpan span) => arg switch
+    {
+        VectorValue v => new VectorValue([new IntegerValue(v.Elements.Length)]),
+        MatrixValue mat => new VectorValue([new IntegerValue(mat.Rows), new IntegerValue(mat.Cols)]),
+        _ => throw new CalcError(
+            ErrorKind.Type, span,
+            $"shape requires a vector or matrix, not a {TypeName.Of(arg)}",
+            hint: "shape is defined for collections, e.g. shape [1, 2; 3, 4]"),
+    };
+
+    /// <summary>length: element count (vector length, or rows×cols for a matrix; spec §7).</summary>
+    private static CalcValue Length(CalcValue arg, SourceSpan span) => arg switch
+    {
+        VectorValue v => new IntegerValue(v.Elements.Length),
+        MatrixValue mat => new IntegerValue(mat.Rows * mat.Cols),
+        _ => throw new CalcError(
+            ErrorKind.Type, span,
+            $"length requires a vector or matrix, not a {TypeName.Of(arg)}",
+            hint: "length is defined for collections, e.g. length [1, 2, 3]"),
+    };
 }

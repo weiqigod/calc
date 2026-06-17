@@ -223,6 +223,22 @@ public class ValueFormatterTests
             new VectorValue([new IntegerValue(3), new IntegerValue(4)]),
         ])));
 
+    // P3-005: matrix display
+    [Fact]
+    public void Format_Matrix2x2_RowsSeparatedBySemicolonSpace() =>
+        Assert.Equal("[1, 2; 3, 4]", ValueFormatter.Format(new MatrixValue(2, 2,
+            [new IntegerValue(1), new IntegerValue(2), new IntegerValue(3), new IntegerValue(4)])));
+
+    [Fact]
+    public void Format_Matrix1x3_SingleRow() =>
+        Assert.Equal("[1, 2, 3]", ValueFormatter.Format(new MatrixValue(1, 3,
+            [new IntegerValue(1), new IntegerValue(2), new IntegerValue(3)])));
+
+    [Fact]
+    public void Format_Matrix3x1_ColumnMatrix() =>
+        Assert.Equal("[1; 2; 3]", ValueFormatter.Format(new MatrixValue(3, 1,
+            [new IntegerValue(1), new IntegerValue(2), new IntegerValue(3)])));
+
     // P2-012: a unit-bearing complex renders with parentheses around the number.
     [Theory]
     [InlineData("3", "4", "Ohm", "(3+4i) Ohm")]

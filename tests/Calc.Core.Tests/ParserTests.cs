@@ -1313,11 +1313,61 @@ public class ParserTests
         Assert.Equal(ErrorKind.Parse, err.Kind);
     }
 
+    // P3-005: matrix literal parsing
     [Fact]
-    public void Parse_MultiIndex_IsParseError()
+    public void Parse_MatrixLiteral_TwoRows()
     {
-        // v[0,1] - matrix multi-index deferred to later phase
-        var err = Assert.Throws<CalcError>(() => Parse("v[0, 1]"));
+        var m = Assert.IsType<MatrixLiteral>(Parse("[1, 2; 3, 4]"));
+        Assert.Equal(2, m.RowsExprs.Length);
+        Assert.Equal(2, m.RowsExprs[0].Length);
+    }
+
+    [Fact]
+    public void Parse_NoSemicolon_StaysVector() =>
+        Assert.IsType<VectorLiteral>(Parse("[1, 2, 3]"));
+
+    [Fact]
+    public void Parse_ColumnMatrix_ThreeRowsOfOne()
+    {
+        var m = Assert.IsType<MatrixLiteral>(Parse("[1; 2; 3]"));
+        Assert.Equal(3, m.RowsExprs.Length);
+        Assert.Single(m.RowsExprs[0]);
+    }
+
+    [Fact]
+    public void Parse_RaggedRows_StillParses() // dimension check is runtime, not parse
+    {
+        var m = Assert.IsType<MatrixLiteral>(Parse("[1, 2; 3, 4, 5]"));
+        Assert.Equal(3, m.RowsExprs[1].Length);
+    }
+
+    // P3-005: 2-D indexing and transpose/shape parsing
+
+    [Fact]
+    public void Parse_TwoDimensionalIndex_HasBothIndices()
+    {
+        var idx = Assert.IsType<Indexing>(Parse("M[0, 1]"));
+        Assert.NotNull(idx.SecondIndex);
+    }
+
+    [Fact]
+    public void Parse_SingleIndex_HasNoSecondIndex()
+    {
+        var idx = Assert.IsType<Indexing>(Parse("v[0]"));
+        Assert.Null(idx.SecondIndex);
+    }
+
+    [Fact]
+    public void Parse_ThreeIndices_IsParseError() // M[i, j, k] not supported
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("m[0, 1, 2]"));
         Assert.Equal(ErrorKind.Parse, err.Kind);
+    }
+
+    [Fact]
+    public void Parse_TransposeBracketArg_IsApplication() // CanStartArgument LBracket rule
+    {
+        var app = Assert.IsType<FunctionApplication>(Parse("transpose [1, 2; 3, 4]"));
+        Assert.IsType<MatrixLiteral>(app.Argument);
     }
 }
