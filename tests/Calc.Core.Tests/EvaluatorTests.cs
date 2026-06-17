@@ -1542,6 +1542,15 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, err.Kind);
     }
 
+    [Fact]
+    public void Eval_WithUnit_VectorValue_RaisesType()
+    {
+        // withUnit can only attach a unit to a dimensionless number; vectors are not
+        // numbers. Per-element unit distribution is deferred (out of P3-001 scope).
+        var err = Assert.Throws<CalcError>(() => Evaluate("withUnit m [1, 2, 3]"));
+        Assert.Equal(ErrorKind.Type, err.Kind);
+    }
+
     // P2-012: complex arithmetic carries the unit channel (spec §6).
     [Theory]
     [InlineData("(3+4i) Ohm + (1+2i) Ohm", "(4+6i) Ohm")]

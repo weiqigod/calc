@@ -212,8 +212,8 @@ public sealed class Evaluator
     // (spec §1663-1671). Steps:
     //   1. Evaluate the value argument.
     //   2. Reject a value that already carries a unit → AlreadyHasUnit (spec §417-422).
-    //   3. Reject a non-numeric value (boolean/string/complex/NaN) → Type: a unit on a
-    //      non-number is ill-typed; vectors are deferred to P3.
+    //   3. Reject a non-numeric value (boolean/string/complex/NaN/vector) → Type: a unit
+    //      on a non-number is ill-typed; per-element vector units are deferred (P3+).
     //   4. Build the dimension from the UnitExpr and prefer a canonical derived-unit
     //      name (kg*m/s^2 → N) via NormalizeDisplayName, else the verbatim spelling.
     //   5. Attach with no magnitude change.
@@ -230,7 +230,7 @@ public sealed class Evaluator
                 hint: "withUnit stamps a unit onto a dimensionless value; this value already has one");
         }
 
-        if (value is BooleanValue or StringValue or ComplexValue or NaNValue)
+        if (value is BooleanValue or StringValue or ComplexValue or NaNValue or VectorValue)
         {
             throw new CalcError(
                 ErrorKind.Type,
