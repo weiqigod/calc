@@ -1969,4 +1969,57 @@ public class CliTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("Ranges", result.Stdout);
     }
+
+    // ─── P3-006: linear algebra (det, inv, dot, cross, norm, solve) ────────────
+
+    [Theory]
+    [InlineData("det [1,2; 3,4]", "-2.0")]
+    [InlineData("dot [1,2,3] [4,5,6]", "32")]
+    [InlineData("norm [3, 4]", "5.0")]
+    [InlineData("cross [1,2,3] [4,5,6]", "[-3, 6, -3]")]
+    [InlineData("solve [2,1; 5,3] [4, 7]", "[5, -6]")]
+    [InlineData("inv [1,2; 3,4]", "[-2, 1; 1.5, -0.5]")]
+    public void Cli_LinearAlgebra_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_InvSingular_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "inv [1,2; 2,4]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[singular-matrix]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_CrossNonThreeVector_WritesDimensionMismatchExit3()
+    {
+        var result = RunCli("-e", "cross [1,2] [3,4]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[dimension-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_DetNonSquare_WritesDimensionMismatchExit3()
+    {
+        var result = RunCli("-e", "det [1,2,3; 4,5,6]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[dimension-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsLinearAlgebra()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("det", result.Stdout);
+        Assert.Contains("solve", result.Stdout);
+    }
 }
