@@ -833,7 +833,7 @@ public sealed class Parser
     // A ';' inside the brackets is the ROW separator — unambiguous against the statement
     // separator ';' because it is consumed here and never reaches ParseProgram's loop.
     // No trailing comma. Empty '[]' is always an empty vector (never a 0-row matrix).
-    // Ranges/comprehensions are deferred (P3-002+).
+    // Comprehensions are deferred (P3-009); ranges are handled above.
     private Expr ParseVectorLiteral()
     {
         var openToken = Advance(); // consume '['
