@@ -787,6 +787,18 @@ public class BuiltinFunctionPropertyTests
     public void Transpose_NonMatrix_RaisesType(string input) =>
         Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
 
+    [Theory]
+    [InlineData("shape 5")]                  // scalar → Type
+    [InlineData("shape true")]               // bool → Type
+    public void Shape_NonCollection_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("length 5")]                 // scalar → Type
+    [InlineData("length true")]              // bool → Type
+    public void Length_NonCollection_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
     [Property]
     public bool Transpose_Twice_IsIdentity(FsCheck.PositiveInt rows, FsCheck.PositiveInt cols)
     {
