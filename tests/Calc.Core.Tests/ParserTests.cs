@@ -1235,4 +1235,78 @@ public class ParserTests
         var err = Assert.Throws<CalcError>(() => Parse("withUnit zorp 5"));
         Assert.Equal(ErrorKind.UnknownUnit, err.Kind);
     }
+
+    // P3-001: vector literal and postfix indexing
+
+    [Fact]
+    public void Parse_VectorLiteral_ThreeElements()
+    {
+        var vec = Assert.IsType<VectorLiteral>(Parse("[1, 2, 3]"));
+        Assert.Equal(3, vec.Elements.Length);
+    }
+
+    [Fact]
+    public void Parse_EmptyVector_HasNoElements()
+    {
+        var vec = Assert.IsType<VectorLiteral>(Parse("[]"));
+        Assert.True(vec.Elements.IsEmpty);
+    }
+
+    [Fact]
+    public void Parse_SingleElementVector_HasOneElement()
+    {
+        var vec = Assert.IsType<VectorLiteral>(Parse("[42]"));
+        Assert.Single(vec.Elements);
+    }
+
+    [Fact]
+    public void Parse_Indexing_IdentifierBase()
+    {
+        var idx = Assert.IsType<Indexing>(Parse("v[0]"));
+        Assert.IsType<Identifier>(idx.Collection);
+        AssertInteger(0, idx.Index);
+    }
+
+    [Fact]
+    public void Parse_IndexOnLiteral()
+    {
+        var idx = Assert.IsType<Indexing>(Parse("[1, 2, 3][2]"));
+        Assert.IsType<VectorLiteral>(idx.Collection);
+    }
+
+    [Fact]
+    public void Parse_ComputedIndexExpr()
+    {
+        var idx = Assert.IsType<Indexing>(Parse("v[1+1]"));
+        Assert.IsType<BinaryOp>(idx.Index);
+    }
+
+    [Fact]
+    public void Parse_ChainedIndex_Nests()
+    {
+        var outer = Assert.IsType<Indexing>(Parse("v[0][1]"));
+        Assert.IsType<Indexing>(outer.Collection);
+    }
+
+    [Fact]
+    public void Parse_TrailingComma_IsParseError()
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("[1, 2,]"));
+        Assert.Equal(ErrorKind.Parse, err.Kind);
+    }
+
+    [Fact]
+    public void Parse_UnclosedBracket_IsParseError()
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("[1, 2"));
+        Assert.Equal(ErrorKind.Parse, err.Kind);
+    }
+
+    [Fact]
+    public void Parse_MultiIndex_IsParseError()
+    {
+        // v[0,1] - matrix multi-index deferred to later phase
+        var err = Assert.Throws<CalcError>(() => Parse("v[0, 1]"));
+        Assert.Equal(ErrorKind.Parse, err.Kind);
+    }
 }

@@ -444,6 +444,25 @@ public sealed class Parser
     {
         var left = ParseApplication();
 
+        // Postfix indexing (spec §5 level 2): v[i]. Left-associative so v[0][1] nests.
+        // Binding power 26 is greater than unit attachment (24) and less than application (30),
+        // so indexing binds tighter than unit attachment: (v[0]) m — not v[(0 m)].
+        while (BindingPower.Indexing >= minBp && Current.Kind == TokenKind.LBracket)
+        {
+            Advance(); // consume '['
+            var indexExpr = ParseExpr(0);
+            // Reject a trailing comma (multi-index is a matrix feature, deferred).
+            // The Expect below will error if the next token is not ']'.
+            var closeToken = Current;
+            Expect(TokenKind.RBracket, "expected ']' after index (multi-dimensional indexing is not supported)");
+            left = new Indexing(left, indexExpr)
+            {
+                Span = new SourceSpan(left.Span.Line, left.Span.Column,
+                    closeToken.Span.Column + closeToken.Span.Length - left.Span.Column,
+                    left.Span.FileName),
+            };
+        }
+
         // Postfix unit attachment (spec §5 level 3): only fires when
         //   (a) the binding-power floor allows it (24 >= minBp), AND
         //   (b) the next token is an Identifier.
@@ -605,6 +624,9 @@ public sealed class Parser
                     Span = SpanOf(bangSpan, notOperand),
                 };
 
+            case TokenKind.LBracket:
+                return ParseVectorLiteral();
+
             case TokenKind.LParen:
                 Advance();
                 var inner = ParseExpr(0);
@@ -677,6 +699,34 @@ public sealed class Parser
         return new IfExpr(condition, thenBranch, elseBranch)
         {
             Span = SpanOf(ifToken.Span, elseBranch),
+        };
+    }
+
+    // vector = '[' [ expr { ',' expr } ] ']'   (spec §7, grammar §20).
+    // No trailing comma. Empty '[]' is a valid empty vector.
+    // Ranges/comprehensions are deferred (P3-002+).
+    private Expr ParseVectorLiteral()
+    {
+        var openToken = Advance(); // consume '['
+        var elements = ImmutableArray.CreateBuilder<Expr>();
+
+        if (Current.Kind != TokenKind.RBracket)
+        {
+            elements.Add(ParseExpr(0));
+            while (Current.Kind == TokenKind.Comma)
+            {
+                Advance(); // consume ','
+                elements.Add(ParseExpr(0));
+            }
+        }
+
+        var closeToken = Current;
+        Expect(TokenKind.RBracket, "expected ']' to close the vector literal");
+        return new VectorLiteral(elements.ToImmutable())
+        {
+            Span = new SourceSpan(openToken.Span.Line, openToken.Span.Column,
+                closeToken.Span.Column + closeToken.Span.Length - openToken.Span.Column,
+                openToken.Span.FileName),
         };
     }
 
