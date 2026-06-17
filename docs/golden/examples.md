@@ -391,6 +391,19 @@ preserves the unit.
 abs((3+4i) Ohm)             #=> 5 Ohm
 ```
 
+## Vectors (spec §7) — P3-001
+
+1-D vector literals, 0-based indexing, and the empty vector.
+
+```calc
+[1, 2, 3]       #=> [1, 2, 3]
+[1, 2, 3][0]    #=> 1
+[1, 2, 3][2]    #=> 3
+[]              #=> []
+[1.5, 2, 3]     #=> [1.5, 2, 3]
+[1, 2, 3][1+1]  #=> 3
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

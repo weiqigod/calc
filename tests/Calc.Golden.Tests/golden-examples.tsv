@@ -194,3 +194,9 @@ withUnit m 5	5 m	docs/golden/examples.md:378
 (3+4i) Ohm + (1+2i) Ohm	(4+6i) Ohm	docs/golden/examples.md:389
 (3+4i) Ohm * (2 A)	(6+8i) V	docs/golden/examples.md:390
 abs((3+4i) Ohm)	5 Ohm	docs/golden/examples.md:391
+[1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:399
+[1, 2, 3][0]	1	docs/golden/examples.md:400
+[1, 2, 3][2]	3	docs/golden/examples.md:401
+[]	[]	docs/golden/examples.md:402
+[1.5, 2, 3]	[1.5, 2, 3]	docs/golden/examples.md:403
+[1, 2, 3][1+1]	3	docs/golden/examples.md:404
