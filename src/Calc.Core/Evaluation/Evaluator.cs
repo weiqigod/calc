@@ -1498,12 +1498,58 @@ public sealed class Evaluator
         return new MatrixValue(rows, cols, builder.MoveToImmutable());
     }
 
-    // Evaluate a postfix indexing expression: collection[index].
-    // Rejects non-vector targets (Type), non-integer indices (Type), and out-of-range
-    // or negative indices (IndexOutOfBounds).
+    // Evaluate a postfix indexing expression: collection[index] for a vector, or
+    // collection[row, col] for a matrix. Rejects mismatched rank (Type), non-integer
+    // indices (Type), and out-of-range/negative indices (IndexOutOfBounds).
     private CalcValue EvalIndexing(Indexing node, Environment env)
     {
         var target = Evaluate(node.Collection, env);
+
+        // Two indices supplied → matrix indexing M[i, j].
+        if (node.SecondIndex is { } secondExpr)
+        {
+            if (target is not MatrixValue matrix)
+            {
+                throw new CalcError(
+                    ErrorKind.Type,
+                    node.Collection.Span,
+                    $"cannot use 2-D indexing on a {TypeName.Of(target)}; M[i, j] requires a matrix",
+                    hint: "use a single index for vectors, e.g. v[0]");
+            }
+
+            var row = RequireIndex(node.Index, env);
+            var col = RequireIndex(secondExpr, env);
+
+            if (row < 0 || row >= matrix.Rows)
+            {
+                throw new CalcError(
+                    ErrorKind.IndexOutOfBounds, node.Index.Span,
+                    $"row index {row} is out of bounds for a {matrix.Rows}×{matrix.Cols} matrix",
+                    hint: $"valid row indices are 0 to {matrix.Rows - 1}");
+            }
+
+            if (col < 0 || col >= matrix.Cols)
+            {
+                throw new CalcError(
+                    ErrorKind.IndexOutOfBounds, secondExpr.Span,
+                    $"column index {col} is out of bounds for a {matrix.Rows}×{matrix.Cols} matrix",
+                    hint: $"valid column indices are 0 to {matrix.Cols - 1}");
+            }
+
+            return matrix.At((int)row, (int)col);
+        }
+
+        // Single index → vector indexing (P3-001 path, unchanged behaviour). A single
+        // index on a matrix is a type error in this slice (row-slicing is deferred).
+        if (target is MatrixValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.Collection.Span,
+                "a matrix requires two indices, M[i, j]",
+                hint: "use M[row, col] to index a matrix element");
+        }
+
         if (target is not VectorValue vector)
         {
             throw new CalcError(
@@ -1513,17 +1559,7 @@ public sealed class Evaluator
                 hint: "indexing is defined for vectors, e.g. [1, 2, 3][0]");
         }
 
-        var indexValue = Evaluate(node.Index, env);
-        if (indexValue is not IntegerValue integer)
-        {
-            throw new CalcError(
-                ErrorKind.Type,
-                node.Index.Span,
-                "vector index must be a non-negative integer",
-                hint: "use a whole-number index, e.g. v[0]");
-        }
-
-        var i = integer.Value;
+        var i = RequireIndex(node.Index, env);
         if (i < 0 || i >= vector.Elements.Length)
         {
             throw new CalcError(
@@ -1536,6 +1572,23 @@ public sealed class Evaluator
         }
 
         return vector.Elements[(int)i];
+    }
+
+    // Evaluate an index sub-expression and require an IntegerValue. A non-integer
+    // index is a Type error (spec §7: index must be a whole number).
+    private long RequireIndex(Expr indexExpr, Environment env)
+    {
+        var value = Evaluate(indexExpr, env);
+        if (value is not IntegerValue integer)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                indexExpr.Span,
+                "index must be a non-negative integer",
+                hint: "use a whole-number index, e.g. v[0] or M[0, 1]");
+        }
+
+        return integer.Value;
     }
 
     // Promote a numeric value to ComplexValue for the == / != component comparison.

@@ -1678,4 +1678,27 @@ public class EvaluatorTests
     public void Evaluate_RaggedRows_RaisesDimensionMismatch() =>
         Assert.Equal(ErrorKind.DimensionMismatch,
             Assert.Throws<CalcError>(() => Evaluate("[1, 2; 3, 4, 5]")).Kind);
+
+    [Theory]
+    [InlineData("[1, 2; 3, 4][0, 1]", "2")]
+    [InlineData("[1, 2; 3, 4][1, 0]", "3")]
+    [InlineData("[1, 2; 3, 4][0, 0]", "1")]
+    public void Evaluate_MatrixIndex_ReturnsElement(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Theory]
+    [InlineData("[1, 2; 3, 4][2, 0]")]   // row out of range
+    [InlineData("[1, 2; 3, 4][0, 5]")]   // col out of range
+    [InlineData("[1, 2; 3, 4][-1, 0]")]  // negative (no negative indexing)
+    public void Evaluate_MatrixIndexOutOfBounds_RaisesIndexOutOfBounds(string input) =>
+        Assert.Equal(ErrorKind.IndexOutOfBounds,
+            Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+
+    [Fact]
+    public void Evaluate_TwoDIndexOnVector_RaisesType() =>
+        Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate("[1, 2, 3][0, 1]")).Kind);
+
+    [Fact]
+    public void Evaluate_OneDIndexOnMatrix_RaisesType() =>
+        Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate("[1, 2; 3, 4][0]")).Kind);
 }

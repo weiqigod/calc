@@ -451,11 +451,20 @@ public sealed class Parser
         {
             Advance(); // consume '['
             var indexExpr = ParseExpr(0);
-            // Reject a trailing comma (multi-index is a matrix feature, deferred).
-            // The Expect below will error if the next token is not ']'.
+
+            // Optional second index for 2-D matrix indexing: M[i, j]. At most two
+            // indices are supported; a third (M[i, j, k]) is a parse error because
+            // after the second index the Expect below sees ',' instead of ']'.
+            Expr? secondIndex = null;
+            if (Current.Kind == TokenKind.Comma)
+            {
+                Advance(); // consume ','
+                secondIndex = ParseExpr(0);
+            }
+
             var closeToken = Current;
-            Expect(TokenKind.RBracket, "expected ']' after index (multi-dimensional indexing is not supported)");
-            left = new Indexing(left, indexExpr)
+            Expect(TokenKind.RBracket, "expected ']' after index (matrices use at most two indices, M[i, j])");
+            left = new Indexing(left, indexExpr, secondIndex)
             {
                 Span = new SourceSpan(left.Span.Line, left.Span.Column,
                     closeToken.Span.Column + closeToken.Span.Length - left.Span.Column,
@@ -563,6 +572,14 @@ public sealed class Parser
         TokenKind.Minus =>
             (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
             || callee is FunctionApplication,
+        // A bracket literal is an argument only when the callee is a known builtin
+        // identifier (e.g. `transpose [1,2;3,4]`, `shape [1,2,3]`). For a non-builtin
+        // callee (`v[0]`) or a literal callee (`[1,2,3][0]`) the '[' stays a postfix
+        // index, handled by the index loop in ParseExpr. Unlike the Minus rule, we do
+        // NOT extend this to accumulated FunctionApplication callees — `f v[0]` must
+        // stay as Indexing(App(f,v), 0), not App(App(f,v), [0]).
+        TokenKind.LBracket =>
+            callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name),
         TokenKind.Identifier => _units.Resolve(Current.Lexeme) is null,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or

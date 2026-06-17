@@ -1340,4 +1340,34 @@ public class ParserTests
         var m = Assert.IsType<MatrixLiteral>(Parse("[1, 2; 3, 4, 5]"));
         Assert.Equal(3, m.RowsExprs[1].Length);
     }
+
+    // P3-005: 2-D indexing and transpose/shape parsing
+
+    [Fact]
+    public void Parse_TwoDimensionalIndex_HasBothIndices()
+    {
+        var idx = Assert.IsType<Indexing>(Parse("M[0, 1]"));
+        Assert.NotNull(idx.SecondIndex);
+    }
+
+    [Fact]
+    public void Parse_SingleIndex_HasNoSecondIndex()
+    {
+        var idx = Assert.IsType<Indexing>(Parse("v[0]"));
+        Assert.Null(idx.SecondIndex);
+    }
+
+    [Fact]
+    public void Parse_ThreeIndices_IsParseError() // M[i, j, k] not supported
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("m[0, 1, 2]"));
+        Assert.Equal(ErrorKind.Parse, err.Kind);
+    }
+
+    [Fact]
+    public void Parse_TransposeBracketArg_IsApplication() // CanStartArgument LBracket rule
+    {
+        var app = Assert.IsType<FunctionApplication>(Parse("transpose [1, 2; 3, 4]"));
+        Assert.IsType<MatrixLiteral>(app.Argument);
+    }
 }
