@@ -384,7 +384,8 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-012
-        status: review
+        status: done
         planned_date: 2026-06-17
         completed_date: 2026-06-17
+        verified_by: ai
         branch: feature/P2-012-complex-numbers-with-units
