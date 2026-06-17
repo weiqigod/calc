@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Linq;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
 using Calc.Core.Types;
+using FsCheck.Xunit;
 
 namespace Calc.Core.Tests;
 
@@ -1641,5 +1643,19 @@ public class EvaluatorTests
         var v = Assert.IsType<VectorValue>(Evaluate("[1.5, 2, 3]"));
         Assert.IsType<ScalarValue>(v.Elements[0]);
         Assert.IsType<IntegerValue>(v.Elements[1]);
+    }
+
+    // P3-001: FsCheck property test — for any non-empty integer vector, indexing
+    // position i returns the element originally placed at i (round-trip identity).
+    [Property]
+    public bool VectorIndex_RoundTrips_ToOriginalElement(FsCheck.NonEmptyArray<int> xs, int rawIndex)
+    {
+        var elems = xs.Get;
+        // Normalize rawIndex to a valid in-bounds index (avoid out-of-bounds path).
+        var i = ((rawIndex % elems.Length) + elems.Length) % elems.Length;
+        var literal = "[" + string.Join(", ",
+            elems.Select(e => e.ToString(CultureInfo.InvariantCulture))) + "]";
+        var result = Interpreter.Run($"{literal}[{i}]");
+        return result == elems[i].ToString(CultureInfo.InvariantCulture);
     }
 }
