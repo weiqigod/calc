@@ -3,7 +3,8 @@ namespace Calc.Core.Lexing;
 /// <summary>
 /// The lexical categories produced by the <see cref="Lexer"/>: integer and
 /// float literals (including hex/binary/<c>0x</c>/<c>0b</c> prefixes and scientific
-/// notation), the six arithmetic operators (<c>+ - * / ^ %</c>), six relational
+/// notation), the six arithmetic operators (<c>+ - * / ^ %</c>), the five
+/// elementwise operators (<c>.* ./ .^ .+ .-</c>), six relational
 /// operators (<c>== != &lt; &lt;= &gt; &gt;=</c>), logical operators
 /// (<c>&amp;&amp; || !</c>), grouping parentheses, statement separators
 /// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal
@@ -165,4 +166,19 @@ public enum TokenKind
     /// A lone <c>.</c> is not a valid token and raises <see cref="ErrorKind.Parse"/>.
     /// </summary>
     DotDot,
+
+    /// <summary>The <c>.*</c> elementwise multiply operator (spec §5).</summary>
+    DotStar,
+
+    /// <summary>The <c>./</c> elementwise divide operator (spec §5).</summary>
+    DotSlash,
+
+    /// <summary>The <c>.^</c> elementwise power operator (right-associative, spec §5).</summary>
+    DotCaret,
+
+    /// <summary>The <c>.+</c> elementwise add operator (spec §5).</summary>
+    DotPlus,
+
+    /// <summary>The <c>.-</c> elementwise subtract operator (spec §5).</summary>
+    DotMinus,
 }

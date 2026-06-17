@@ -1059,6 +1059,11 @@ public sealed class Parser
         TokenKind.BangEqual => (BindingPower.Equality.L, BindingPower.Equality.R, BinaryOperator.Ne),
         TokenKind.AmpAmp => (BindingPower.And.L, BindingPower.And.R, BinaryOperator.And),
         TokenKind.PipePipe => (BindingPower.Or.L, BindingPower.Or.R, BinaryOperator.Or),
+        TokenKind.DotStar => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.DotMul),
+        TokenKind.DotSlash => (BindingPower.Multiplicative.L, BindingPower.Multiplicative.R, BinaryOperator.DotDiv),
+        TokenKind.DotPlus => (BindingPower.Additive.L, BindingPower.Additive.R, BinaryOperator.DotAdd),
+        TokenKind.DotMinus => (BindingPower.Additive.L, BindingPower.Additive.R, BinaryOperator.DotSub),
+        TokenKind.DotCaret => (BindingPower.Power.L, BindingPower.Power.R, BinaryOperator.DotPow),
         _ => null,
     };
 

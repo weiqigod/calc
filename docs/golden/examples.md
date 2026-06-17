@@ -444,6 +444,19 @@ cross [1, 2, 3] [4, 5, 6]   #=> [-3, 6, -3]
 solve [2, 1; 5, 3] [4, 7]   #=> [5, -6]
 ```
 
+## Matrix multiply and elementwise operators (spec §7, §16) — P3-007
+
+Matrix–matrix multiply, elementwise operators on matrices and vectors, scalar broadcast.
+
+```calc
+[1,2; 3,4] * [5,6; 7,8]        #=> [19, 22; 43, 50]
+[1,2; 3,4] * [5,6,7; 8,9,10]   #=> [21, 24, 27; 47, 54, 61]
+[1,2; 3,4] .* [5,6; 7,8]       #=> [5, 12; 21, 32]
+[1,2,3] .^ 2                   #=> [1, 4, 9]
+[1,2; 3,4] .+ [10,20; 30,40]   #=> [11, 22; 33, 44]
+[1,2,3] .* [4,5,6]             #=> [4, 10, 18]
+```
+
 ## Higher-order: map and filter (spec §7) — P3-010
 
 Lambda (arrow), underscore shorthand, named function, empty result, matrix element-wise.

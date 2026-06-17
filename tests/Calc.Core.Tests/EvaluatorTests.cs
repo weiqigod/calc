@@ -1950,4 +1950,80 @@ public class EvaluatorTests
         var result = Assert.IsType<VectorValue>(Evaluate($"[{aStr}..{bStr}]"));
         return result.Elements.Length == len;
     }
+
+    // P3-007: matrix multiply (*) and elementwise operators (.* ./ .^ .+ .-)
+
+    [Theory]
+    [InlineData("[1,2; 3,4] * [5,6; 7,8]", "[19, 22; 43, 50]")]          // observable 1
+    [InlineData("[1,2; 3,4] * [5,6,7; 8,9,10]", "[21, 24, 27; 47, 54, 61]")] // observable 4: 2×2·2×3
+    [InlineData("[1,1; 1,1] * [1,0; 0,1]", "[1, 1; 1, 1]")]              // identity right
+    [InlineData("[1,2; 3,4] * 2", "[2, 4; 6, 8]")]                        // matrix × scalar broadcast
+    [InlineData("2 * [1,2; 3,4]", "[2, 4; 6, 8]")]                        // scalar × matrix broadcast
+    public void Evaluate_MatrixMul_ReturnsExpected(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Theory]
+    [InlineData("[1,2; 3,4] * [1,2,3]")]                                  // observable 5: matrix × vector
+    [InlineData("[1,2; 3,4] * [1,2,3; 4,5,6; 7,8,9]")]                    // 2×2 * 3×3 inner-dim mismatch
+    public void Evaluate_MatrixMulShapeMismatch_RaisesDimensionMismatch(string input) =>
+        Assert.Equal(ErrorKind.DimensionMismatch,
+            Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+
+    [Theory]
+    [InlineData("[1,2; 3,4] .* [5,6; 7,8]", "[5, 12; 21, 32]")]          // observable 2
+    [InlineData("[1,2; 3,4] .+ [10,20; 30,40]", "[11, 22; 33, 44]")]     // elementwise add
+    [InlineData("[1,2; 3,4] .- [1,1; 1,1]", "[0, 1; 2, 3]")]             // elementwise sub
+    [InlineData("[2,4; 6,8] ./ [2,2; 2,2]", "[1.0, 2.0; 3.0, 4.0]")]    // div → float cells
+    [InlineData("[1,2; 3,4] .^ 2", "[1, 4; 9, 16]")]                     // scalar broadcast .^ on matrix
+    [InlineData("[1,2,3] .* [4,5,6]", "[4, 10, 18]")]                    // vector elementwise mul
+    [InlineData("[1,2,3] .^ 2", "[1, 4, 9]")]                            // observable 3: vector .^
+    [InlineData("[1,2,3] .+ [10,20,30]", "[11, 22, 33]")]                // vector .+
+    [InlineData("[1, NaN, 3] .* [1,1,1]", "[1, NaN, 3]")]               // NaN per element
+    public void Evaluate_Elementwise_ReturnsExpected(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Theory]
+    [InlineData("[1,2; 3,4] .* [1,2,3; 4,5,6]")]                         // matrix shape mismatch
+    [InlineData("[1,2] .* [1,2,3]")]                                      // vector length mismatch
+    [InlineData("[1,2; 3,4] .* [1,2,3]")]                                 // matrix vs vector
+    public void Evaluate_ElementwiseShapeMismatch_RaisesDimensionMismatch(string input) =>
+        Assert.Equal(ErrorKind.DimensionMismatch,
+            Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+
+    [Fact]
+    public void Evaluate_ElementwiseDivByZero_RaisesDivisionByZero() =>
+        Assert.Equal(ErrorKind.DivisionByZero,
+            Assert.Throws<CalcError>(() => Evaluate("[1,2] ./ [1,0]")).Kind);
+
+    // Dotted operators (.* ./ .^ .+ .-) are defined on vectors and matrices only.
+    // Applied to scalar-scalar operands they must raise CalcError(ErrorKind.Type),
+    // not leak an internal InvalidOperationException.
+    [Theory]
+    [InlineData("2 .* 3")]      // dotted multiply on two integer scalars
+    [InlineData("2 ./ 3")]      // dotted divide on two integer scalars
+    [InlineData("2 .^ 3")]      // dotted power on two integer scalars
+    [InlineData("2 .+ 3")]      // dotted add on two integer scalars
+    [InlineData("2 .- 3")]      // dotted subtract on two integer scalars
+    [InlineData("2.5 .* 3.5")]  // dotted multiply on two decimal scalars (decimal path)
+    public void Evaluate_ElementwiseOnScalars_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+
+    // P3-007: FsCheck property test — elementwise multiply of two equal-shape integer
+    // matrices is commutative (A .* B == B .* A). Uses InvariantCulture so negative
+    // integers serialise with ASCII '-', not the unicode minus U+2212.
+    [Property]
+    public bool MatrixElementwiseMul_IsCommutative(
+        FsCheck.NonEmptyArray<int> row0, FsCheck.NonEmptyArray<int> row1)
+    {
+        // Build two 2×N matrices with integer elements
+        var cols = Math.Max(1, Math.Min(row0.Get.Length, row1.Get.Length));
+        var aElems = string.Join(",", row0.Get.Take(cols).Select(x => x.ToString(CultureInfo.InvariantCulture)));
+        var bElems = string.Join(",", row1.Get.Take(cols).Select(x => x.ToString(CultureInfo.InvariantCulture)));
+        var a = $"[{aElems}; {aElems}]";  // same rows to keep it simple
+        var b = $"[{bElems}; {bElems}]";
+        var ab = ValueFormatter.Format(Evaluate($"{a} .* {b}"));
+        var ba = ValueFormatter.Format(Evaluate($"{b} .* {a}"));
+        return ab == ba;
+    }
 }
