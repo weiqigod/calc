@@ -733,4 +733,57 @@ public class LexerTests
         Assert.Contains(TokenKind.Arrow, kinds);
         Assert.DoesNotContain(TokenKind.Complex, kinds);
     }
+
+    // P3-003: DotDot range operator lexing
+
+    [Fact]
+    public void Tokenize_DotDot_ProducesDotDotKind()
+    {
+        // "1..5" -> Integer, DotDot, Integer, Eof
+        var tokens = new Lexer("1..5").Tokenize();
+
+        Assert.Equal(4, tokens.Count);
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal("1", tokens[0].Lexeme);
+        Assert.Equal(TokenKind.DotDot, tokens[1].Kind);
+        Assert.Equal("..", tokens[1].Lexeme);
+        Assert.Equal(TokenKind.Integer, tokens[2].Kind);
+        Assert.Equal("5", tokens[2].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[3].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_DecimalNotConfusedWithRange()
+    {
+        // "1.5" -> Float, Eof (decimal point consumed as part of Float, regression guard)
+        var tokens = new Lexer("1.5").Tokenize();
+
+        Assert.Equal(2, tokens.Count);
+        Assert.Equal(TokenKind.Float, tokens[0].Kind);
+        Assert.Equal("1.5", tokens[0].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_StepRange_ProducesTwoDotDots()
+    {
+        // "0..2..10" -> Integer, DotDot, Integer, DotDot, Integer, Eof
+        var tokens = new Lexer("0..2..10").Tokenize();
+
+        Assert.Equal(6, tokens.Count);
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(TokenKind.DotDot, tokens[1].Kind);
+        Assert.Equal(TokenKind.Integer, tokens[2].Kind);
+        Assert.Equal(TokenKind.DotDot, tokens[3].Kind);
+        Assert.Equal(TokenKind.Integer, tokens[4].Kind);
+        Assert.Equal(TokenKind.Eof, tokens[5].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_LoneDot_IsParseError()
+    {
+        // A lone "." is not a valid token and must raise CalcError with ErrorKind.Parse
+        var error = Assert.Throws<CalcError>(() => new Lexer(".").Tokenize());
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
 }
