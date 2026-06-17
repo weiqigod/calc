@@ -641,6 +641,10 @@ public sealed class Parser
         TokenKind.LBracket =>
             callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name),
         TokenKind.Identifier => _units.Resolve(Current.Lexeme) is null,
+        // Inside an underscore-lambda body a bare '_' is a placeholder reference and
+        // therefore a valid argument starter (`(abs _)`, `(sqrt _)` => App(fn, Identifier("_"))).
+        // Outside the body it stays a parse error, handled by the Underscore case in ParsePrefix.
+        TokenKind.Underscore => _inUnderscoreLambdaBody,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
             TokenKind.LParen or

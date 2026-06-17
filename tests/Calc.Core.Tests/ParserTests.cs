@@ -957,6 +957,29 @@ public class ParserTests
         Assert.Equal(ErrorKind.ReservedWord,
             Assert.Throws<CalcError>(() => ParseProgram("let f _ = 5")).Kind);
 
+    // P3-008 fix: Finding #1 — underscore as function argument inside lambda body
+
+    [Fact] // P3-008 finding #1: '_' must start an argument inside an underscore-lambda body
+    public void Parse_UnderscoreLambda_FunctionApplicationBody_DesugarsToSingleParam()
+    {
+        var lambda = Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("(abs _)"));
+        Assert.Equal(new[] { "_" }, lambda.Params.ToArray());
+        var app = Assert.IsType<FunctionApplication>(lambda.Body);
+        Assert.Equal("abs", Assert.IsType<Identifier>(app.Callee).Name);
+        Assert.Equal("_", Assert.IsType<Identifier>(app.Argument).Name);
+    }
+
+    // P3-008 fix: Finding #2 — empty body is a parse error (plan D7)
+    [Fact]
+    public void Parse_ArrowLambda_EmptyBody_IsParseError() =>
+        Assert.Equal(ErrorKind.Parse, Assert.Throws<CalcError>(() => Parse("(x ->)")).Kind);
+
+    // P3-008 fix: Finding #3 — reserved word in arrow-lambda param position is rejected
+    [Fact]
+    public void Parse_ArrowLambda_ReservedWordParam_ThrowsReservedWord() =>
+        Assert.Equal(ErrorKind.ReservedWord,
+            Assert.Throws<CalcError>(() => Parse("(ans -> x)")).Kind);
+
     // P2-001: Unit attachment parsing
 
     [Fact]
