@@ -970,6 +970,17 @@ public class EvaluatorTests
         Assert.Empty(warnings);
     }
 
+    // P3-010 finding #1: spec §1578 lists map/filter as built-in names that warn when shadowed
+    [Theory]
+    [InlineData("let map x = x + 1; map 2")]
+    [InlineData("let filter x = x + 1; filter 2")]
+    public void EvaluateProgram_ShadowHigherOrderBuiltin_RecordsShadowWarning(string source)
+    {
+        var program = new Parser(new Lexer(source).Tokenize()).ParseProgram();
+        var (_, _, warnings) = new Evaluator().EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
+        Assert.Equal("shadow", Assert.Single(warnings).Kind);
+    }
+
     // P2-001: unit attachment evaluation
 
     [Fact]

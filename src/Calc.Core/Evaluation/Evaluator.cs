@@ -760,11 +760,14 @@ public sealed class Evaluator
     private static string GuardName(string name, SourceSpan span) =>
         ReservedWords.Validate(name, span);
 
-    // Emits a shadow warning when the name being bound equals a built-in function name.
+    // Emits a shadow warning when the name being bound equals a built-in function name
+    // (regular builtins via BuiltinFunctions) or a higher-order built-in such as
+    // map/filter (via HigherOrderFunctions). Spec §1578 explicitly names map in the list
+    // of built-in function names that produce this warning.
     // Called at bind/define time, once per shadowing statement (not per call site).
     private void WarnIfShadowsBuiltin(string name)
     {
-        if (BuiltinFunctions.IsBuiltin(name))
+        if (BuiltinFunctions.IsBuiltin(name) || HigherOrderFunctions.IsHigherOrder(name))
         {
             _warnings.Add(new CalcWarning("shadow", $"'{name}' shadows a built-in function"));
         }
