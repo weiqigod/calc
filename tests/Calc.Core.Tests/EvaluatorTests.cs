@@ -1786,4 +1786,44 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.LambdaNotValue, e.Kind);
         Assert.Contains("returned from functions", e.Message);
     }
+
+    // P3-010: higher-order map/filter
+
+    [Theory]
+    [InlineData("map (x -> x * 2) [1, 2, 3]", "[2, 4, 6]")]    // behavior 1: arrow lambda
+    [InlineData("map (_ * 2) [1, 2, 3]", "[2, 4, 6]")]         // behavior 2: underscore
+    [InlineData("filter (_ > 0) [-2, -1, 0, 1, 2]", "[1, 2]")] // behavior 4
+    [InlineData("filter (_ > 100) [1, 2, 3]", "[]")]            // behavior 5: empty result
+    [InlineData("map (_ * 2) [1, 2; 3, 4]", "[2, 4; 6, 8]")]   // behavior 6: matrix element-wise
+    public void Evaluate_HigherOrder_ProducesExpected(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Fact] // behavior 3: named-function argument
+    public void Evaluate_MapNamedFunction_ProducesExpected() =>
+        Assert.Equal("[2, 4, 6]",
+            ValueFormatter.Format(EvaluateLast("let double x = x * 2; map double [1, 2, 3]")));
+
+    [Fact] // behavior 7: predicate returns a number → Type
+    public void Evaluate_FilterNonBooleanPredicate_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("filter (_ + 1) [1, 2, 3]")).Kind);
+
+    [Fact] // behavior 8: arity-2 lambda → Arity
+    public void Evaluate_MapArityTwoLambda_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => Evaluate("map (x y -> x + y) [1, 2, 3]")).Kind);
+
+    [Fact] // map over a non-collection → Type
+    public void Evaluate_MapOnScalar_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("map (_ * 2) 5")).Kind);
+
+    [Fact] // empty input maps to empty output
+    public void Evaluate_MapEmptyVector_ReturnsEmpty() =>
+        Assert.Equal("[]", ValueFormatter.Format(Evaluate("map (_ * 2) []")));
+
+    [Fact] // filter on a matrix → Type (no defined shape for filtered matrix)
+    public void Evaluate_FilterOnMatrix_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("filter (_ > 0) [1, 2; 3, 4]")).Kind);
 }
