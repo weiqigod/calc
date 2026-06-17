@@ -1617,4 +1617,59 @@ public class ParserTests
         var error = Assert.Throws<CalcError>(() => Parse("[1.."));
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
+
+    // P3-007: dotted operator precedence and associativity tests
+
+    [Fact]
+    public void Parse_DotPow_IsRightAssociative()
+    {
+        // "a .^ b .^ c" must parse as "a .^ (b .^ c)" (right-associative like ^)
+        var bin = Assert.IsType<BinaryOp>(Parse("a .^ b .^ c"));
+
+        Assert.Equal(BinaryOperator.DotPow, bin.Op);
+        Assert.IsType<Identifier>(bin.Left);
+
+        var right = Assert.IsType<BinaryOp>(bin.Right);
+        Assert.Equal(BinaryOperator.DotPow, right.Op);
+        Assert.IsType<Identifier>(right.Left);
+        Assert.IsType<Identifier>(right.Right);
+    }
+
+    [Fact]
+    public void Parse_DotMulTighterThanDotAdd()
+    {
+        // "a .* b .+ c" must parse as "(a .* b) .+ c"
+        var bin = Assert.IsType<BinaryOp>(Parse("a .* b .+ c"));
+
+        Assert.Equal(BinaryOperator.DotAdd, bin.Op);
+        Assert.IsType<Identifier>(bin.Right);
+
+        var left = Assert.IsType<BinaryOp>(bin.Left);
+        Assert.Equal(BinaryOperator.DotMul, left.Op);
+    }
+
+    [Fact]
+    public void Parse_PlainMulTighterThanDotAdd()
+    {
+        // "a .+ b * c" must parse as "a .+ (b * c)"
+        var bin = Assert.IsType<BinaryOp>(Parse("a .+ b * c"));
+
+        Assert.Equal(BinaryOperator.DotAdd, bin.Op);
+        Assert.IsType<Identifier>(bin.Left);
+
+        var right = Assert.IsType<BinaryOp>(bin.Right);
+        Assert.Equal(BinaryOperator.Mul, right.Op);
+    }
+
+    [Theory]
+    [InlineData("a .* b", BinaryOperator.DotMul)]
+    [InlineData("a ./ b", BinaryOperator.DotDiv)]
+    [InlineData("a .^ b", BinaryOperator.DotPow)]
+    [InlineData("a .+ b", BinaryOperator.DotAdd)]
+    [InlineData("a .- b", BinaryOperator.DotSub)]
+    public void Parse_DottedOperator_ProducesBinaryOp(string input, BinaryOperator expectedOp)
+    {
+        var bin = Assert.IsType<BinaryOp>(Parse(input));
+        Assert.Equal(expectedOp, bin.Op);
+    }
 }
