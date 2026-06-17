@@ -818,12 +818,16 @@ public sealed class Evaluator
         // operand does not reach ToDecimalOperand (which would throw a programmer-bug
         // InvalidOperationException on an unhandled ComplexValue). Covers + - * /
         // for ComplexValue (spec §12). Mod and Pow on complex raise ErrorKind.Domain.
+        // The unit channel is combined IN PARALLEL with the numeric arithmetic using
+        // the same UnitArithmetic helpers as the real paths (spec §6).
         if (left is ComplexValue || right is ComplexValue)
         {
-            return ComplexArithmetic(
+            var complexResult = ComplexArithmetic(
                 ToComplex(left, node.OperatorSpan),
                 ToComplex(right, node.OperatorSpan),
                 node.Op, node.OperatorSpan);
+
+            return CombineComplexUnit(left, right, node.Op, node.OperatorSpan, complexResult);
         }
 
         // Division is never integer division: it always yields a decimal scalar.
@@ -1170,6 +1174,75 @@ public sealed class Evaluator
         return new ComplexValue(
             (a.Real * b.Real + a.Imaginary * b.Imaginary) / denom,
             (a.Imaginary * b.Real - a.Real * b.Imaginary) / denom);
+    }
+
+    // Combine the unit channel for a complex-domain operation, reusing the same
+    // UnitArithmetic helpers as the real paths so behaviour is identical:
+    //   +/- : CombineAdditive (equal dimensions required → UnitMismatch otherwise;
+    //         result adopts the LEFT unit; right magnitude is pre-scaled when scales differ)
+    //   * / : CombineMultiplicative (exponent vectors add/subtract; derived-unit
+    //         normalization, e.g. Ohm*A → V)
+    // Mod/Pow on complex already raised Domain inside ComplexArithmetic, so they
+    // never reach this helper. (spec §6)
+    private CalcValue CombineComplexUnit(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan, CalcValue complexResult)
+    {
+        // A non-ComplexValue result would be unusual — guard defensively.
+        if (complexResult is not ComplexValue c)
+        {
+            return complexResult;
+        }
+
+        switch (op)
+        {
+            case BinaryOperator.Add or BinaryOperator.Sub:
+            {
+                // CombineAdditive validates dimension equality (UnitMismatch on mismatch)
+                // and returns the LEFT unit + scale factor to apply to RIGHT magnitude.
+                var (unit, rightFactor) = Units.UnitArithmetic.CombineAdditive(
+                    left.Unit, right.Unit, op == BinaryOperator.Add, operatorSpan);
+                // Pre-scale the RIGHT complex components into the left's scale when scales differ.
+                var scaled = rightFactor == 1m
+                    ? c
+                    : ScaleComplex(op, left, right, rightFactor, operatorSpan);
+                return scaled with { Unit = unit };
+            }
+
+            case BinaryOperator.Mul:
+            {
+                var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
+                    left.Unit, right.Unit, sign: +1, operatorSpan, _units);
+                var fixedUp = fixup == 1m ? c : new ComplexValue(c.Real * fixup, c.Imaginary * fixup);
+                return fixedUp with { Unit = unit };
+            }
+
+            case BinaryOperator.Div:
+            {
+                var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
+                    left.Unit, right.Unit, sign: -1, operatorSpan, _units);
+                var fixedUp = fixup == 1m ? c : new ComplexValue(c.Real * fixup, c.Imaginary * fixup);
+                return fixedUp with { Unit = unit };
+            }
+
+            default:
+                // Mod/Pow on complex already raised Domain inside ComplexArithmetic.
+                return complexResult;
+        }
+    }
+
+    // Re-do a complex add/sub with the RIGHT operand pre-scaled into the left's unit
+    // scale (used only when same-dimension operands differ in scale, e.g. km vs m).
+    private static ComplexValue ScaleComplex(
+        BinaryOperator op, CalcValue left, CalcValue right,
+        decimal rightFactor, SourceSpan operatorSpan)
+    {
+        var l = ToComplex(left, operatorSpan);
+        var r = ToComplex(right, operatorSpan);
+        var rsReal = r.Real * rightFactor;
+        var rsImag = r.Imaginary * rightFactor;
+        return op == BinaryOperator.Add
+            ? new ComplexValue(l.Real + rsReal, l.Imaginary + rsImag)
+            : new ComplexValue(l.Real - rsReal, l.Imaginary - rsImag);
     }
 
     // Map a BinaryOperator to its display text for error messages.
