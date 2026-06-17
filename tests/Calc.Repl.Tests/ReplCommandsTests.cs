@@ -188,4 +188,33 @@ public class ReplCommandsTests
         Assert.Contains(":type", outcome.Output);
         Assert.Contains(":info", outcome.Output);
     }
+
+    // P2-012: :units REPL command
+
+    [Fact]
+    public void Dispatch_Units_ListsBuiltinCategories()
+    {
+        var outcome = ReplCommands.Dispatch(":units", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("length", outcome.Output);
+        Assert.Contains("Ohm", outcome.Output);   // electrical category member
+    }
+
+    [Fact]
+    public void Dispatch_Units_ListsUserDefinedAfterBuiltins()
+    {
+        var s = new Session();
+        s.Evaluate("unit foo = 2 m");
+        var outcome = ReplCommands.Dispatch(":units", s);
+        Assert.False(outcome.Exit);
+        Assert.Contains("user-defined", outcome.Output);
+        Assert.Contains("foo", outcome.Output);
+    }
+
+    [Fact]
+    public void Dispatch_Help_ListsUnitsCommand()
+    {
+        var outcome = ReplCommands.Dispatch(":help", new Session());
+        Assert.Contains(":units", outcome.Output);
+    }
 }
