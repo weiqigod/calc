@@ -173,6 +173,8 @@ public sealed class Evaluator
         UnitAttachment ua => EvaluateUnitAttachment(ua, env),
         UnitConversion uc => EvaluateUnitConversion(uc, env),
         WithUnit wu => EvaluateWithUnit(wu, env),
+        VectorLiteral vec => EvalVector(vec, env),
+        Indexing idx => EvalIndexing(idx, env),
         // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
         // AST node that must only appear as UnitAttachment.Unit or UnitConversion.TargetUnit
         // and must never be evaluated independently.
@@ -1454,6 +1456,57 @@ public sealed class Evaluator
             hint: "strings support == and != only"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
+
+    // Build a VectorValue by evaluating each element of a VectorLiteral.
+    private CalcValue EvalVector(VectorLiteral node, Environment env)
+    {
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(node.Elements.Length);
+        foreach (var element in node.Elements)
+        {
+            builder.Add(Evaluate(element, env));
+        }
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    // Evaluate a postfix indexing expression: collection[index].
+    // Rejects non-vector targets (Type), non-integer indices (Type), and out-of-range
+    // or negative indices (IndexOutOfBounds).
+    private CalcValue EvalIndexing(Indexing node, Environment env)
+    {
+        var target = Evaluate(node.Collection, env);
+        if (target is not VectorValue vector)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.Collection.Span,
+                $"cannot index a {TypeName.Of(target)}; indexing requires a vector",
+                hint: "indexing is defined for vectors, e.g. [1, 2, 3][0]");
+        }
+
+        var indexValue = Evaluate(node.Index, env);
+        if (indexValue is not IntegerValue integer)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.Index.Span,
+                "vector index must be a non-negative integer",
+                hint: "use a whole-number index, e.g. v[0]");
+        }
+
+        var i = integer.Value;
+        if (i < 0 || i >= vector.Elements.Length)
+        {
+            throw new CalcError(
+                ErrorKind.IndexOutOfBounds,
+                node.Index.Span,
+                $"index {i} is out of bounds for a vector of length {vector.Elements.Length}",
+                hint: vector.Elements.IsEmpty
+                    ? "the vector is empty"
+                    : $"valid indices are 0 to {vector.Elements.Length - 1}");
+        }
+
+        return vector.Elements[(int)i];
+    }
 
     // Promote a numeric value to ComplexValue for the == / != component comparison.
     // A boolean has no numeric identity and raises a type error. This is called only

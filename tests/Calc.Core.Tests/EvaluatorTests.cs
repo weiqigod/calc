@@ -1588,4 +1588,49 @@ public class EvaluatorTests
         var program = new Parser(tokens).ParseProgram();
         return new Evaluator().EvaluateProgram(program).Single(); // single-statement tests
     }
+
+    // P3-001: vector literals and indexing
+
+    [Theory]
+    [InlineData("[1, 2, 3]", "[1, 2, 3]")]
+    [InlineData("[]", "[]")]
+    [InlineData("[1.5, 2, 3]", "[1.5, 2, 3]")]
+    public void Evaluate_VectorLiteral_Displays(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Theory]
+    [InlineData("[1, 2, 3][0]", "1")]
+    [InlineData("[1, 2, 3][2]", "3")]
+    [InlineData("[10, 20, 30][1+1]", "30")]
+    public void Evaluate_Index_ReturnsElement(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Theory]
+    [InlineData("[1, 2, 3][5]")]
+    [InlineData("[1, 2, 3][-1]")]
+    [InlineData("[][0]")]
+    public void Evaluate_OutOfBounds_RaisesIndexOutOfBounds(string input)
+    {
+        Assert.Equal(ErrorKind.IndexOutOfBounds, Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+    }
+
+    [Theory]
+    [InlineData("[1, 2, 3][1.5]")]
+    [InlineData("5[0]")]
+    public void Evaluate_BadIndex_RaisesType(string input)
+    {
+        Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+    }
+
+    [Fact]
+    public void Evaluate_MixedVector_RetainsElementTypes()
+    {
+        var v = Assert.IsType<VectorValue>(Evaluate("[1.5, 2, 3]"));
+        Assert.IsType<ScalarValue>(v.Elements[0]);
+        Assert.IsType<IntegerValue>(v.Elements[1]);
+    }
 }
