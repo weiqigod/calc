@@ -759,6 +759,7 @@ public sealed class Lexer
         ('>', '=') => TokenKind.GreaterEqual,
         ('&', '&') => TokenKind.AmpAmp,
         ('|', '|') => TokenKind.PipePipe,
+        ('.', '.') => TokenKind.DotDot,      // range operator (spec §7); a lone '.' is not a token
         _ => null,
     };
 

@@ -155,4 +155,14 @@ public enum TokenKind
     /// <summary>A bare <c>_</c> lambda placeholder (spec §8a, §"Identifiers"). Distinct
     /// from an identifier; underscores inside identifiers (<c>my_var</c>) are unaffected.</summary>
     Underscore,
+
+    /// <summary>
+    /// The <c>..</c> range operator (spec §7). Separates start and end (and optionally
+    /// step) in a range literal: <c>1..5</c> or <c>0..2..10</c>.
+    /// Disambiguation: the digit scanner only consumes a <c>.</c> as a decimal point when
+    /// a digit follows (e.g. <c>1.5</c> is a single <c>Float</c> token), so
+    /// <c>1..5</c> lexes unambiguously as <c>Integer DotDot Integer</c>.
+    /// A lone <c>.</c> is not a valid token and raises <see cref="ErrorKind.Parse"/>.
+    /// </summary>
+    DotDot,
 }

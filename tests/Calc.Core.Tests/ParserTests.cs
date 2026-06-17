@@ -1531,4 +1531,90 @@ public class ParserTests
         var app = Assert.IsType<FunctionApplication>(program.Statements[0]);
         Assert.IsType<MatrixLiteral>(app.Argument);
     }
+
+    // P3-003: range and step-range parsing
+
+    [Fact]
+    public void Parse_BracketRange_TwoOperands()
+    {
+        // "[1..5]" -> RangeLiteral with Start=1, Step=null, End=5
+        var range = Assert.IsType<RangeLiteral>(Parse("[1..5]"));
+
+        AssertInteger(1, range.Start);
+        Assert.Null(range.Step);
+        AssertInteger(5, range.End);
+    }
+
+    [Fact]
+    public void Parse_BracketStepRange_ThreeOperands()
+    {
+        // "[0..2..10]" -> RangeLiteral with Start=0, Step=2, End=10
+        var range = Assert.IsType<RangeLiteral>(Parse("[0..2..10]"));
+
+        AssertInteger(0, range.Start);
+        Assert.NotNull(range.Step);
+        AssertInteger(2, range.Step!);
+        AssertInteger(10, range.End);
+    }
+
+    [Fact]
+    public void Parse_BareInfixRange()
+    {
+        // "1..5" -> RangeLiteral (Step null)
+        var range = Assert.IsType<RangeLiteral>(Parse("1..5"));
+
+        AssertInteger(1, range.Start);
+        Assert.Null(range.Step);
+        AssertInteger(5, range.End);
+    }
+
+    [Fact]
+    public void Parse_BareStepRange()
+    {
+        // "0..2..10" -> RangeLiteral with Step=2
+        var range = Assert.IsType<RangeLiteral>(Parse("0..2..10"));
+
+        AssertInteger(0, range.Start);
+        Assert.NotNull(range.Step);
+        AssertInteger(2, range.Step!);
+        AssertInteger(10, range.End);
+    }
+
+    [Fact]
+    public void Parse_RangeOperandPrecedence()
+    {
+        // "1..n+1" -> End operand should be BinaryOp (n+1), not just n
+        // (additive L=16 binds tighter than range L=2, so n+1 is the full end)
+        var range = Assert.IsType<RangeLiteral>(Parse("1..1+1"));
+
+        AssertInteger(1, range.Start);
+        Assert.Null(range.Step);
+        // End should be a BinaryOp (1+1)
+        var endBin = Assert.IsType<BinaryOp>(range.End);
+        Assert.Equal(BinaryOperator.Add, endBin.Op);
+        AssertInteger(1, endBin.Left);
+        AssertInteger(1, endBin.Right);
+    }
+
+    [Fact]
+    public void Parse_NegativeStepRange()
+    {
+        // "[10..-2..0]" -> Step is UnaryOp(Negate, 2)
+        var range = Assert.IsType<RangeLiteral>(Parse("[10..-2..0]"));
+
+        AssertInteger(10, range.Start);
+        Assert.NotNull(range.Step);
+        var step = Assert.IsType<UnaryOp>(range.Step!);
+        Assert.Equal(UnaryOperator.Negate, step.Op);
+        AssertInteger(2, step.Operand);
+        AssertInteger(0, range.End);
+    }
+
+    [Fact]
+    public void Parse_RangeUnterminated_ThrowsParse()
+    {
+        // "[1.." -> CalcError, ErrorKind.Parse
+        var error = Assert.Throws<CalcError>(() => Parse("[1.."));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
 }

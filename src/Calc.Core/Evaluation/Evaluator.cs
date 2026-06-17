@@ -175,6 +175,7 @@ public sealed class Evaluator
         WithUnit wu => EvaluateWithUnit(wu, env),
         VectorLiteral vec => EvalVector(vec, env),
         MatrixLiteral mat => EvalMatrix(mat, env),
+        RangeLiteral range => EvalRange(range, env),
         Indexing idx => EvalIndexing(idx, env),
         // An ArrowLambda reaching Evaluate is a user error: lambdas are inline-only and must
         // only appear as arguments to higher-order functions (P3-010). Evaluating one
@@ -1776,6 +1777,98 @@ public sealed class Evaluator
             builder.Add(Evaluate(element, env));
         }
         return new VectorValue(builder.MoveToImmutable());
+    }
+
+    // Spec §17: the maximum materialised vector/list size. A range whose length would
+    // exceed this raises ErrorKind.Overflow (system-limit) before any allocation.
+    private const long MaxCollectionElements = 1_000_000;
+
+    // Materialise a range to a VectorValue of IntegerValue elements (spec §7).
+    // Integer endpoints/step only in this slice (float ranges deferred to linspace,
+    // P3-004). Semantics: default step 1; zero step → Domain; positive step with
+    // start > end (or negative step with start < end) → empty []; inclusive of end
+    // when hit exactly, else stops at the last value within the bound; length over
+    // MaxCollectionElements → Overflow.
+    private CalcValue EvalRange(RangeLiteral node, Environment env)
+    {
+        var start = RequireRangeInteger(node.Start, env, "range start");
+        var end = RequireRangeInteger(node.End, env, "range end");
+        var step = node.Step is null ? 1L : RequireRangeInteger(node.Step, env, "range step");
+
+        if (step == 0)
+        {
+            throw new CalcError(
+                ErrorKind.Domain, node.Span,
+                "range step must not be zero",
+                hint: "a zero step would never reach the end; use a non-zero step");
+        }
+
+        var count = RangeLength(start, end, step);
+        if (count > MaxCollectionElements)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow, node.Span,
+                $"range would produce {count} elements, exceeding the maximum of {MaxCollectionElements}",
+                hint: "narrow the range or increase the step");
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>((int)count);
+        var value = start;
+        for (var k = 0L; k < count; k++)
+        {
+            builder.Add(new IntegerValue(value));
+            value += step;
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    // Number of integer values in [start..end] stepping by non-zero `step`, inclusive
+    // of the endpoint when hit. Returns 0 when step direction disagrees with the
+    // start→end direction. Uses checked arithmetic so a pathological span surfaces as
+    // Overflow (via the > MaxCollectionElements guard) rather than wrapping.
+    private static long RangeLength(long start, long end, long step)
+    {
+        if (step > 0 && start > end)
+        {
+            return 0;
+        }
+
+        if (step < 0 && start < end)
+        {
+            return 0;
+        }
+
+        try
+        {
+            checked
+            {
+                var span = step > 0 ? end - start : start - end;
+                var magnitude = step > 0 ? step : -step;
+                return (span / magnitude) + 1;
+            }
+        }
+        catch (OverflowException)
+        {
+            return long.MaxValue; // forces the > MaxCollectionElements guard to fire
+        }
+    }
+
+    // Evaluate a range endpoint/step and require an IntegerValue (integer ranges only
+    // in this slice; float endpoints are deferred to linspace, P3-004). A non-integer
+    // is a Domain error naming which operand failed.
+    private long RequireRangeInteger(Expr expr, Environment env, string role)
+    {
+        var value = Evaluate(expr, env);
+        if (value is not IntegerValue integer)
+        {
+            throw new CalcError(
+                ErrorKind.Domain, expr.Span,
+                $"{role} must be an integer",
+                hint: "integer ranges only in this release; use linspace for fractional steps");
+        }
+
+        return integer.Value;
     }
 
     // Build a MatrixValue by evaluating each element row-major. All rows must have

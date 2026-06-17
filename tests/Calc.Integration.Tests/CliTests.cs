@@ -1924,4 +1924,49 @@ public class CliTests
         Assert.Contains("map", result.Stdout);
         Assert.Contains("filter", result.Stdout);
     }
+
+    // P3-003: ranges and step ranges integration tests
+
+    [Theory]
+    [InlineData("[1..5]", "[1, 2, 3, 4, 5]")]
+    [InlineData("[0..2..10]", "[0, 2, 4, 6, 8, 10]")]
+    [InlineData("1..5", "[1, 2, 3, 4, 5]")]
+    [InlineData("[5..1]", "[]")]
+    public void Cli_Range_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ZeroStepRange_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "[0..0..10]");
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[domain]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_RangeOverLimit_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "[1..2000000]");
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[overflow]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesRanges()
+    {
+        var result = RunCli("--help");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Ranges", result.Stdout);
+    }
 }

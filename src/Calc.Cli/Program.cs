@@ -192,6 +192,11 @@ static string HelpText() =>
     Vectors support elementwise + - (same length) and scalar broadcasting for + - * /
     ([1, 2, 3] * 2 gives [2, 4, 6]). Length mismatches are a dimension-mismatch error.
 
+    Ranges: [1..5] is [1, 2, 3, 4, 5] (inclusive). Step ranges: [0..2..10] gives
+    [0, 2, 4, 6, 8, 10]. Bare form: 1..5 is also valid. [5..1] gives [] (empty when
+    start > end with positive step). Descending: [10..-2..0] gives [10, 8, 6, 4, 2, 0].
+    Zero step is a domain error; over 1,000,000 elements is an overflow error (exit 3).
+
     Matrices: [1, 2; 3, 4] is a 2×2 matrix (';' separates rows); index with [i, j];
     transpose, shape, length.
 

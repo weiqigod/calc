@@ -1883,4 +1883,71 @@ public class EvaluatorTests
     public void Evaluate_MapIdentifierBoundToNonFunction_RaisesType() =>
         Assert.Equal(ErrorKind.Type,
             Assert.Throws<CalcError>(() => EvaluateLast("let x = 5; map x [1, 2, 3]")).Kind);
+
+    // P3-003: ranges and step ranges
+
+    [Theory]
+    [InlineData("[1..5]", "[1, 2, 3, 4, 5]")]
+    [InlineData("[0..2..10]", "[0, 2, 4, 6, 8, 10]")]
+    [InlineData("1..5", "[1, 2, 3, 4, 5]")]
+    [InlineData("[5..1]", "[]")]
+    [InlineData("[1..2..10]", "[1, 3, 5, 7, 9]")]
+    [InlineData("[10..-2..0]", "[10, 8, 6, 4, 2, 0]")]
+    [InlineData("[3..3]", "[3]")]
+    [InlineData("[1..-1..5]", "[]")]
+    public void Eval_Range_ProducesExpectedVector(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Fact]
+    public void Eval_ZeroStepRange_ThrowsDomain()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("[0..0..10]"));
+        Assert.Equal(ErrorKind.Domain, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_RangeExceedingLimit_ThrowsOverflow()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("[1..2000000]"));
+        Assert.Equal(ErrorKind.Overflow, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_Range_ElementsAreIntegerValue()
+    {
+        var result = Assert.IsType<VectorValue>(Evaluate("[1..3]"));
+        Assert.IsType<IntegerValue>(result.Elements[0]);
+    }
+
+    [Fact]
+    public void Eval_FloatRangeEndpoint_ThrowsDomain()
+    {
+        // Float endpoints are deferred to linspace (P3-004); this slice rejects them
+        // with a Domain error — not a crash. "1..1.5" uses the bare infix form: lexes
+        // as Integer DotDot Float, parses fine (1.5 is a NumberLiteral), and the
+        // evaluator rejects the non-integer end operand.
+        var error = Assert.Throws<CalcError>(() => Evaluate("1..1.5"));
+        Assert.Equal(ErrorKind.Domain, error.Kind);
+    }
+
+    // P3-003: FsCheck property test — for any ascending integer range [a..b], the
+    // element count equals b - a + 1 (the inclusive-difference identity). The step
+    // offset is capped to [0, 999] so the range always stays under the 1,000,000
+    // element limit and never triggers an Overflow error. We compute b = a + len - 1
+    // (where len = offset % 1000 + 1) so a <= b is guaranteed and the arithmetic is
+    // overflow-safe because len <= 1000 regardless of a's magnitude.
+    // InvariantCulture is required: the system locale may format negative integers
+    // with U+2212 (mathematical minus) rather than ASCII '-', which the lexer rejects.
+    [Property]
+    public bool Range_LengthIsInclusiveDifferencePlusOne(int a, FsCheck.NonNegativeInt offset)
+    {
+        var len = (offset.Get % 1000) + 1; // len ∈ [1, 1000]
+        var b = (long)a + len - 1;         // use long to avoid overflow on near-max a
+        var aStr = a.ToString(CultureInfo.InvariantCulture);
+        var bStr = b.ToString(CultureInfo.InvariantCulture);
+        var result = Assert.IsType<VectorValue>(Evaluate($"[{aStr}..{bStr}]"));
+        return result.Elements.Length == len;
+    }
 }
