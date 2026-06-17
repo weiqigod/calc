@@ -956,6 +956,16 @@ public sealed class Evaluator
             return EvaluateRelational(node.Op, left, right, node.OperatorSpan);
         }
 
+        // Matrix arithmetic (engineering §5.3): M * M = matmul; M * scalar / scalar * M and
+        // M / scalar = broadcast; dotted ops (.* ./ .^ .+ .-) are shape-checked elementwise.
+        // A matrix combined with a vector under '*' is a DimensionMismatch (no auto-promotion).
+        // Routed before the vector guard so a MatrixValue never falls through to the scalar/
+        // ToDecimalOperand path.
+        if (left is MatrixValue || right is MatrixValue)
+        {
+            return EvaluateMatrixBinary(left, right, node.Op, node.OperatorSpan);
+        }
+
         // Vector arithmetic: + - * / are elementwise (vector⊕vector, length-checked) or
         // scalar-broadcast (scalar⊕vector, vector⊕scalar). Any other binary operator on a
         // vector operand is a type error (^ % and friends are undefined on vectors here, and
@@ -968,6 +978,12 @@ public sealed class Evaluator
                 or BinaryOperator.Mul or BinaryOperator.Div)
             {
                 return EvaluateVectorBinary(left, right, node.Op, node.OperatorSpan);
+            }
+
+            if (node.Op is BinaryOperator.DotMul or BinaryOperator.DotDiv or BinaryOperator.DotPow
+                or BinaryOperator.DotAdd or BinaryOperator.DotSub)
+            {
+                return EvaluateElementwise(left, right, node.Op, node.OperatorSpan);
             }
 
             throw new CalcError(
@@ -1296,6 +1312,228 @@ public sealed class Evaluator
         }
 
         return new VectorValue(outBuilder.MoveToImmutable());
+    }
+
+    // Dispatch matrix binary operations. Dotted ops go to EvaluateElementwise; '*' on two
+    // matrices does matmul; '*' with a vector raises DimensionMismatch; '*' or '/' with a
+    // scalar broadcasts. Any other operator on a matrix is a modelled type error.
+    private CalcValue EvaluateMatrixBinary(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        // Dotted operators: shape-checked elementwise with scalar broadcast.
+        if (op is BinaryOperator.DotMul or BinaryOperator.DotDiv or BinaryOperator.DotPow
+                or BinaryOperator.DotAdd or BinaryOperator.DotSub)
+        {
+            return EvaluateElementwise(left, right, op, operatorSpan);
+        }
+
+        if (op == BinaryOperator.Mul)
+        {
+            if (left is MatrixValue lm && right is MatrixValue rm)
+            {
+                return MatrixMultiply(lm, rm, operatorSpan);
+            }
+
+            if (left is VectorValue || right is VectorValue)
+            {
+                throw new CalcError(
+                    ErrorKind.DimensionMismatch,
+                    operatorSpan,
+                    "'*' is matrix multiply; a matrix and a vector have incompatible shapes",
+                    hint: "use '.*' for elementwise, or reshape the vector into a matrix");
+            }
+
+            // M * scalar or scalar * M → broadcast.
+            return BroadcastMatrixScalar(left, right, op, operatorSpan);
+        }
+
+        if (op == BinaryOperator.Div
+            && left is MatrixValue && right is not (MatrixValue or VectorValue))
+        {
+            // M / scalar → broadcast (scalar / M is undefined).
+            return BroadcastMatrixScalar(left, right, op, operatorSpan);
+        }
+
+        throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            $"operator '{OperatorText(op)}' is not defined on matrices",
+            hint: "matrices support '*' (matmul) and elementwise '.* ./ .^ .+ .-'");
+    }
+
+    // Naive O(n³) matrix multiply (engineering §12 item 2). Inner dimensions must agree.
+    private static CalcValue MatrixMultiply(MatrixValue a, MatrixValue b, SourceSpan operatorSpan)
+    {
+        if (a.Cols != b.Rows)
+        {
+            throw new CalcError(
+                ErrorKind.DimensionMismatch,
+                operatorSpan,
+                $"cannot multiply a {a.Rows}×{a.Cols} matrix by a {b.Rows}×{b.Cols} matrix",
+                hint: "the left matrix's column count must equal the right matrix's row count");
+        }
+
+        var elems = ImmutableArray.CreateBuilder<CalcValue>(a.Rows * b.Cols);
+        for (var i = 0; i < a.Rows; i++)
+        {
+            for (var j = 0; j < b.Cols; j++)
+            {
+                CalcValue acc = new IntegerValue(0);
+                for (var k = 0; k < a.Cols; k++)
+                {
+                    var prod = ApplyElementBinary(a.At(i, k), b.At(k, j), BinaryOperator.Mul, operatorSpan);
+                    acc = ApplyElementBinary(acc, prod, BinaryOperator.Add, operatorSpan);
+                }
+
+                elems.Add(acc);
+            }
+        }
+
+        return new MatrixValue(a.Rows, b.Cols, elems.MoveToImmutable());
+    }
+
+    // Broadcast a scalar across all elements of a matrix, preserving operand order for
+    // non-commutative ops (M / s vs s / M). Each element is processed via ApplyElementBinary.
+    private static CalcValue BroadcastMatrixScalar(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        var (matrix, scalar, matrixOnLeft) = left is MatrixValue m
+            ? (m, right, true)
+            : ((MatrixValue)right, left, false);
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(matrix.Elements.Length);
+        foreach (var element in matrix.Elements)
+        {
+            var (l, r) = matrixOnLeft ? (element, scalar) : (scalar, element);
+            builder.Add(ApplyElementBinary(l, r, op, operatorSpan));
+        }
+
+        return new MatrixValue(matrix.Rows, matrix.Cols, builder.MoveToImmutable());
+    }
+
+    // Shape-checked elementwise ops for the dotted operators (.* ./ .^ .+ .-), over
+    // matrices and vectors, with scalar broadcast on either side. Both-collection requires
+    // identical shape; a matrix mixed with a vector is a DimensionMismatch. Each element
+    // pair flows through ApplyElementBinary.
+    private static CalcValue EvaluateElementwise(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        switch (left, right)
+        {
+            case (MatrixValue lm, MatrixValue rm):
+                if (lm.Rows != rm.Rows || lm.Cols != rm.Cols)
+                {
+                    throw new CalcError(
+                        ErrorKind.DimensionMismatch, operatorSpan,
+                        $"cannot apply '{OperatorText(op)}' to a {lm.Rows}×{lm.Cols} and a {rm.Rows}×{rm.Cols} matrix",
+                        hint: "elementwise operations require matrices of the same shape");
+                }
+
+                var mBuilder = ImmutableArray.CreateBuilder<CalcValue>(lm.Elements.Length);
+                for (var idx = 0; idx < lm.Elements.Length; idx++)
+                {
+                    mBuilder.Add(ApplyElementBinary(lm.Elements[idx], rm.Elements[idx], op, operatorSpan));
+                }
+
+                return new MatrixValue(lm.Rows, lm.Cols, mBuilder.MoveToImmutable());
+
+            case (VectorValue lv, VectorValue rv):
+                if (lv.Elements.Length != rv.Elements.Length)
+                {
+                    throw new CalcError(
+                        ErrorKind.DimensionMismatch, operatorSpan,
+                        $"cannot apply '{OperatorText(op)}' to vectors of length {lv.Elements.Length} and {rv.Elements.Length}",
+                        hint: "elementwise operations require vectors of the same length");
+                }
+
+                var vBuilder = ImmutableArray.CreateBuilder<CalcValue>(lv.Elements.Length);
+                for (var idx = 0; idx < lv.Elements.Length; idx++)
+                {
+                    vBuilder.Add(ApplyElementBinary(lv.Elements[idx], rv.Elements[idx], op, operatorSpan));
+                }
+
+                return new VectorValue(vBuilder.MoveToImmutable());
+
+            case (MatrixValue, _) when right is not VectorValue:
+                return BroadcastMatrixScalar(left, right, op, operatorSpan);   // M .op scalar
+
+            case (_, MatrixValue) when left is not VectorValue:
+                return BroadcastMatrixScalar(left, right, op, operatorSpan);   // scalar .op M
+
+            case (VectorValue, _) when right is not MatrixValue:
+                return BroadcastVectorScalar(left, right, op, operatorSpan);   // V .op scalar
+
+            case (_, VectorValue) when left is not MatrixValue:
+                return BroadcastVectorScalar(left, right, op, operatorSpan);   // scalar .op V
+
+            default:
+                // Matrix mixed with vector under a dotted op → dimension mismatch.
+                throw new CalcError(
+                    ErrorKind.DimensionMismatch, operatorSpan,
+                    $"cannot apply '{OperatorText(op)}' to a {TypeName.Of(left)} and a {TypeName.Of(right)}",
+                    hint: "elementwise operations require matching collection shapes");
+        }
+    }
+
+    // Broadcast a scalar across all elements of a vector for a dotted operator.
+    private static CalcValue BroadcastVectorScalar(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        var (vector, scalar, vectorOnLeft) = left is VectorValue v
+            ? (v, right, true)
+            : ((VectorValue)right, left, false);
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(vector.Elements.Length);
+        foreach (var element in vector.Elements)
+        {
+            var (l, r) = vectorOnLeft ? (element, scalar) : (scalar, element);
+            builder.Add(ApplyElementBinary(l, r, op, operatorSpan));
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    // Apply one elementwise operator to a pair of scalar-ish values. NaN dominates.
+    // Dotted operators are mapped to their plain numeric counterparts for the arithmetic
+    // path so integer/float typing, division-by-zero, and overflow match scalar arithmetic.
+    private static CalcValue ApplyElementBinary(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        if (left is NaNValue || right is NaNValue)
+        {
+            return new NaNValue();
+        }
+
+        return op switch
+        {
+            BinaryOperator.Add or BinaryOperator.DotAdd
+                or BinaryOperator.Sub or BinaryOperator.DotSub
+                or BinaryOperator.Mul or BinaryOperator.DotMul
+                => IntegerOrDecimalArithmetic(left, right, ToPlainOp(op), operatorSpan),
+            BinaryOperator.Div or BinaryOperator.DotDiv
+                => DivideScalars(left, right, operatorSpan),
+            BinaryOperator.Pow or BinaryOperator.DotPow
+                => PowerElement(left, right, operatorSpan),
+            _ => throw new InvalidOperationException($"operator {op} is not an elementwise operator"),
+        };
+    }
+
+    // Map a dotted operator to its plain numeric counterpart for IntegerOrDecimalArithmetic.
+    private static BinaryOperator ToPlainOp(BinaryOperator op) => op switch
+    {
+        BinaryOperator.DotAdd => BinaryOperator.Add,
+        BinaryOperator.DotSub => BinaryOperator.Sub,
+        BinaryOperator.DotMul => BinaryOperator.Mul,
+        _ => op, // Add, Sub, Mul pass through unchanged
+    };
+
+    // Per-element power with a numeric-operand guard. Power's ToDecimal throws on
+    // non-numerics as a programmer bug; validate here to surface a modelled Type error.
+    private static CalcValue PowerElement(CalcValue left, CalcValue right, SourceSpan operatorSpan)
+    {
+        ToDecimalOperand(left, operatorSpan);   // raises ErrorKind.Type on boolean/string
+        ToDecimalOperand(right, operatorSpan);
+        return Power(left, right);
     }
 
     // Decimal +, -, * with overflow detected and modelled as a user-facing error.

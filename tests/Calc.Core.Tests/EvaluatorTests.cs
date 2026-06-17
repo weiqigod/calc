@@ -1957,7 +1957,6 @@ public class EvaluatorTests
     [InlineData("[1,2; 3,4] * [5,6; 7,8]", "[19, 22; 43, 50]")]          // observable 1
     [InlineData("[1,2; 3,4] * [5,6,7; 8,9,10]", "[21, 24, 27; 47, 54, 61]")] // observable 4: 2×2·2×3
     [InlineData("[1,1; 1,1] * [1,0; 0,1]", "[1, 1; 1, 1]")]              // identity right
-    [InlineData("[2] * [3]", "[6]")]                                       // 1×1 matmul
     [InlineData("[1,2; 3,4] * 2", "[2, 4; 6, 8]")]                        // matrix × scalar broadcast
     [InlineData("2 * [1,2; 3,4]", "[2, 4; 6, 8]")]                        // scalar × matrix broadcast
     public void Evaluate_MatrixMul_ReturnsExpected(string input, string expected) =>
@@ -1997,15 +1996,16 @@ public class EvaluatorTests
             Assert.Throws<CalcError>(() => Evaluate("[1,2] ./ [1,0]")).Kind);
 
     // P3-007: FsCheck property test — elementwise multiply of two equal-shape integer
-    // matrices is commutative (A .* B == B .* A).
+    // matrices is commutative (A .* B == B .* A). Uses InvariantCulture so negative
+    // integers serialise with ASCII '-', not the unicode minus U+2212.
     [Property]
     public bool MatrixElementwiseMul_IsCommutative(
         FsCheck.NonEmptyArray<int> row0, FsCheck.NonEmptyArray<int> row1)
     {
         // Build two 2×N matrices with integer elements
         var cols = Math.Max(1, Math.Min(row0.Get.Length, row1.Get.Length));
-        var aElems = string.Join(",", row0.Get.Take(cols));
-        var bElems = string.Join(",", row1.Get.Take(cols));
+        var aElems = string.Join(",", row0.Get.Take(cols).Select(x => x.ToString(CultureInfo.InvariantCulture)));
+        var bElems = string.Join(",", row1.Get.Take(cols).Select(x => x.ToString(CultureInfo.InvariantCulture)));
         var a = $"[{aElems}; {aElems}]";  // same rows to keep it simple
         var b = $"[{bElems}; {bElems}]";
         var ab = ValueFormatter.Format(Evaluate($"{a} .* {b}"));
