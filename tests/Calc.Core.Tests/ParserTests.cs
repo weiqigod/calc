@@ -1289,6 +1289,17 @@ public class ParserTests
     }
 
     [Fact]
+    public void Parse_ApplicationThenIndex_IndexBindsToApplication()
+    {
+        // `f v[0]` must parse as `(f v)[0]` — Indexing whose Collection is a
+        // FunctionApplication — not as `f (v[0])`. Application (bp 30) binds
+        // tighter than postfix indexing (bp 26), so ParseApplication runs first
+        // and consumes `f v` before the index loop wraps the result.
+        var idx = Assert.IsType<Indexing>(Parse("f v[0]"));
+        Assert.IsType<FunctionApplication>(idx.Collection);
+    }
+
+    [Fact]
     public void Parse_TrailingComma_IsParseError()
     {
         var err = Assert.Throws<CalcError>(() => Parse("[1, 2,]"));
