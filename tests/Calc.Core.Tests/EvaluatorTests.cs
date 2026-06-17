@@ -1931,4 +1931,23 @@ public class EvaluatorTests
         var error = Assert.Throws<CalcError>(() => Evaluate("1..1.5"));
         Assert.Equal(ErrorKind.Domain, error.Kind);
     }
+
+    // P3-003: FsCheck property test — for any ascending integer range [a..b], the
+    // element count equals b - a + 1 (the inclusive-difference identity). The step
+    // offset is capped to [0, 999] so the range always stays under the 1,000,000
+    // element limit and never triggers an Overflow error. We compute b = a + len - 1
+    // (where len = offset % 1000 + 1) so a <= b is guaranteed and the arithmetic is
+    // overflow-safe because len <= 1000 regardless of a's magnitude.
+    // InvariantCulture is required: the system locale may format negative integers
+    // with U+2212 (mathematical minus) rather than ASCII '-', which the lexer rejects.
+    [Property]
+    public bool Range_LengthIsInclusiveDifferencePlusOne(int a, FsCheck.NonNegativeInt offset)
+    {
+        var len = (offset.Get % 1000) + 1; // len ∈ [1, 1000]
+        var b = (long)a + len - 1;         // use long to avoid overflow on near-max a
+        var aStr = a.ToString(CultureInfo.InvariantCulture);
+        var bStr = b.ToString(CultureInfo.InvariantCulture);
+        var result = Assert.IsType<VectorValue>(Evaluate($"[{aStr}..{bStr}]"));
+        return result.Elements.Length == len;
+    }
 }
