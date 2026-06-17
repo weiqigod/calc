@@ -1793,7 +1793,8 @@ public class EvaluatorTests
     [InlineData("map (x -> x * 2) [1, 2, 3]", "[2, 4, 6]")]    // behavior 1: arrow lambda
     [InlineData("map (_ * 2) [1, 2, 3]", "[2, 4, 6]")]         // behavior 2: underscore
     [InlineData("filter (_ > 0) [-2, -1, 0, 1, 2]", "[1, 2]")] // behavior 4
-    [InlineData("filter (_ > 100) [1, 2, 3]", "[]")]            // behavior 5: empty result
+    [InlineData("filter (_ > 100) [1, 2, 3]", "[]")]            // behavior 5: empty result (non-empty input)
+    [InlineData("filter (_ > 0) []", "[]")]                     // finding #4: empty input → empty output
     [InlineData("map (_ * 2) [1, 2; 3, 4]", "[2, 4; 6, 8]")]   // behavior 6: matrix element-wise
     public void Evaluate_HigherOrder_ProducesExpected(string input, string expected) =>
         Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
@@ -1802,6 +1803,11 @@ public class EvaluatorTests
     public void Evaluate_MapNamedFunction_ProducesExpected() =>
         Assert.Equal("[2, 4, 6]",
             ValueFormatter.Format(EvaluateLast("let double x = x * 2; map double [1, 2, 3]")));
+
+    [Fact] // finding #3: named-function with arity 2 → Arity (distinct path from lambda arity check)
+    public void Evaluate_MapNamedFunctionArityTwo_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => EvaluateLast("let add x y = x + y; map add [1, 2, 3]")).Kind);
 
     [Fact] // behavior 7: predicate returns a number → Type
     public void Evaluate_FilterNonBooleanPredicate_RaisesType() =>
@@ -1826,4 +1832,17 @@ public class EvaluatorTests
     public void Evaluate_FilterOnMatrix_RaisesType() =>
         Assert.Equal(ErrorKind.Type,
             Assert.Throws<CalcError>(() => Evaluate("filter (_ > 0) [1, 2; 3, 4]")).Kind);
+
+    [Fact] // finding #5: unknown identifier passed to map → Undefined, not Type
+    public void Evaluate_MapUnknownIdentifier_RaisesUndefined() =>
+        Assert.Equal(ErrorKind.Undefined,
+            Assert.Throws<CalcError>(() => Evaluate("map nope [1, 2, 3]")).Kind);
+
+    [Fact] // finding #5+#2: did-you-mean spans higher-order names (mapp → map)
+    public void Evaluate_MapMisspelledIdentifier_SuggestsMap()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("map mapp [1, 2, 3]"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+        Assert.Equal("map", error.Suggestion);
+    }
 }
