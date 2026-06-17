@@ -1529,6 +1529,35 @@ public class CliTests
         Assert.Contains("user-defined", result.Stdout);
     }
 
+    // ─── P3-008: arrow lambdas and underscore shorthand ───────────────────────
+
+    [Fact]
+    public void Cli_StandaloneLambda_WritesLambdaNotValueExit3()
+    {
+        var r = RunCli("-e", "(x -> x * 2)");
+        Assert.Equal(3, r.ExitCode);
+        Assert.Contains("Error[lambda-not-value]", r.Stderr);
+        Assert.Equal(string.Empty, r.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_LetBoundLambda_WritesLambdaNotValueExit3()
+    {
+        var r = RunCli("-e", "let f = (x -> x * 2)");
+        Assert.Equal(3, r.ExitCode);
+        Assert.Contains("Error[lambda-not-value]", r.Stderr);
+        Assert.Equal(string.Empty, r.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_FunctionReturningLambda_WritesLambdaNotValueExit3()
+    {
+        var r = RunCli("-e", "let make_adder n = (x -> x + n)");
+        Assert.Equal(3, r.ExitCode);
+        Assert.Contains("Error[lambda-not-value]", r.Stderr);
+        Assert.Equal(string.Empty, r.Stdout.Trim());
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {
