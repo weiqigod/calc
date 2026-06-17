@@ -143,6 +143,21 @@ public sealed class Session
     }
 
     /// <summary>
+    /// Built-in unit categories and their members (spec §6), in catalog order.
+    /// Backs the REPL <c>:units</c> command listing.
+    /// </summary>
+    public IReadOnlyList<(string Category, IReadOnlyList<string> Members)> UnitCategories =>
+        _units.BuiltinCategories
+            .Select(c => (c.Category, c.Members))
+            .ToList();
+
+    /// <summary>
+    /// User-defined unit names registered in this session via <c>unit NAME = …</c>,
+    /// in name order. Backs the REPL <c>:units</c> command listing.
+    /// </summary>
+    public IReadOnlyList<string> UserDefinedUnits => _units.UserDefinedNames.ToList();
+
+    /// <summary>
     /// The user binding names in this session, excluding the reserved <c>ans</c>,
     /// in name order. Used by the script loader to diff names before/after a load.
     /// </summary>
