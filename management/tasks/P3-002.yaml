@@ -1,6 +1,6 @@
 id: P3-002
 title: "Vector elementwise arithmetic and scalar broadcasting"
-status: backlog
+status: planned
 priority: 2
 created: 2026-06-17
 phase: "P3: Functions, Collections, and Linear Algebra"
