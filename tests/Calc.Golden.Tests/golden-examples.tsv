@@ -200,10 +200,16 @@ abs((3+4i) Ohm)	5 Ohm	docs/golden/examples.md:391
 []	[]	docs/golden/examples.md:402
 [1.5, 2, 3]	[1.5, 2, 3]	docs/golden/examples.md:403
 [1, 2, 3][1+1]	3	docs/golden/examples.md:404
-[1, 2; 3, 4]	[1, 2; 3, 4]	docs/golden/examples.md:412
-[1, 2; 3, 4][0, 1]	2	docs/golden/examples.md:413
-[1, 2; 3, 4][1, 0]	3	docs/golden/examples.md:414
-transpose [1, 2; 3, 4]	[1, 3; 2, 4]	docs/golden/examples.md:415
-shape [1, 2; 3, 4]	[2, 2]	docs/golden/examples.md:416
-shape [1, 2, 3]	[3]	docs/golden/examples.md:417
-length [1, 2; 3, 4]	4	docs/golden/examples.md:418
+[1, 2, 3] + [4, 5, 6]	[5, 7, 9]	docs/golden/examples.md:412
+[1, 2, 3] - [1, 1, 1]	[0, 1, 2]	docs/golden/examples.md:413
+[1, 2, 3] * 2	[2, 4, 6]	docs/golden/examples.md:414
+2 * [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:415
+[1, 2, 3] + 5	[6, 7, 8]	docs/golden/examples.md:416
+[1, 2, 3] / 2	[0.5, 1.0, 1.5]	docs/golden/examples.md:417
+[1, 2; 3, 4]	[1, 2; 3, 4]	docs/golden/examples.md:425
+[1, 2; 3, 4][0, 1]	2	docs/golden/examples.md:426
+[1, 2; 3, 4][1, 0]	3	docs/golden/examples.md:427
+transpose [1, 2; 3, 4]	[1, 3; 2, 4]	docs/golden/examples.md:428
+shape [1, 2; 3, 4]	[2, 2]	docs/golden/examples.md:429
+shape [1, 2, 3]	[3]	docs/golden/examples.md:430
+length [1, 2; 3, 4]	4	docs/golden/examples.md:431

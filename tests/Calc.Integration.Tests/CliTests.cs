@@ -1816,6 +1816,38 @@ public class CliTests
         Assert.Contains("Vectors", result.Stdout);
     }
 
+    // ─── P3-002: vector elementwise arithmetic and scalar broadcasting ────────
+
+    [Theory]
+    [InlineData("[1,2,3] + [4,5,6]", "[5, 7, 9]")]
+    [InlineData("[1,2,3] * 2", "[2, 4, 6]")]
+    [InlineData("2 * [1,2,3]", "[2, 4, 6]")]
+    [InlineData("[1,2,3] - [1,1,1]", "[0, 1, 2]")]
+    [InlineData("[1,2,3] / 2", "[0.5, 1.0, 1.5]")]
+    public void Cli_VectorArithmetic_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_VectorDimensionMismatch_Exit3()
+    {
+        var result = RunCli("-e", "[1,2] + [1,2,3]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[dimension-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_VectorPlusBoolean_TypeError_Exit3()
+    {
+        var result = RunCli("-e", "[1,2,3] + true");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+    }
+
     // ─── P3-005: matrix literals, indexing, transpose, shape ──────────────────
 
     [Theory]

@@ -189,6 +189,8 @@ static string HelpText() =>
 
     Vectors: [1, 2, 3] is a vector; index with [i] (0-based): [1, 2, 3][0] is 1.
     The empty vector is []. An out-of-range or non-integer index is an error (exit 3).
+    Vectors support elementwise + - (same length) and scalar broadcasting for + - * /
+    ([1, 2, 3] * 2 gives [2, 4, 6]). Length mismatches are a dimension-mismatch error.
 
     Matrices: [1, 2; 3, 4] is a 2×2 matrix (';' separates rows); index with [i, j];
     transpose, shape, length.

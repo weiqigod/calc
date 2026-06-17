@@ -404,6 +404,19 @@ abs((3+4i) Ohm)             #=> 5 Ohm
 [1, 2, 3][1+1]  #=> 3
 ```
 
+## Vector arithmetic: elementwise + broadcast (spec §7) — P3-002
+
+Elementwise + and -, scalar broadcasting for + - * /, float-promoting division.
+
+```calc
+[1, 2, 3] + [4, 5, 6]   #=> [5, 7, 9]
+[1, 2, 3] - [1, 1, 1]   #=> [0, 1, 2]
+[1, 2, 3] * 2           #=> [2, 4, 6]
+2 * [1, 2, 3]           #=> [2, 4, 6]
+[1, 2, 3] + 5           #=> [6, 7, 8]
+[1, 2, 3] / 2           #=> [0.5, 1.0, 1.5]
+```
+
 ## Matrices (spec §7) — P3-005
 
 2-D literals (';' separates rows), 2-D indexing, transpose, shape, and length.
