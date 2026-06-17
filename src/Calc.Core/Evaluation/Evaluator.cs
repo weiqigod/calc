@@ -176,6 +176,15 @@ public sealed class Evaluator
         VectorLiteral vec => EvalVector(vec, env),
         MatrixLiteral mat => EvalMatrix(mat, env),
         Indexing idx => EvalIndexing(idx, env),
+        // An ArrowLambda reaching Evaluate is a user error: lambdas are inline-only and must
+        // only appear as arguments to higher-order functions (P3-010). Evaluating one
+        // standalone, or returning one from a function, raises LambdaNotValue (exit 3).
+        ArrowLambda lambda => throw new CalcError(
+            ErrorKind.LambdaNotValue,
+            lambda.Span,
+            "lambdas are only valid as arguments to higher-order functions",
+            hint: "use a lambda inline, e.g. map (x -> x * 2) [1, 2, 3]"),
+
         // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
         // AST node that must only appear as UnitAttachment.Unit or UnitConversion.TargetUnit
         // and must never be evaluated independently.

@@ -297,6 +297,19 @@ public sealed class Parser
         if (parameters.Count == 0)
         {
             var value = ParseExpr(0);
+
+            // Parse-time inline-only guard for `let name = (lambda)`. A lambda used as a
+            // value binding is never invocable; use `let name param = body` instead.
+            // Raises LambdaNotValue (≠ Parse → exit 3) with a binding-name-specific hint.
+            if (value is ArrowLambda)
+            {
+                throw new CalcError(
+                    ErrorKind.LambdaNotValue,
+                    value.Span,
+                    "lambdas cannot be assigned to names",
+                    hint: $"use 'let {nameToken.Lexeme} x = ...' to define a function instead");
+            }
+
             return new LetBinding(nameToken.Lexeme, value)
             {
                 Span = SpanOf(letToken.Span, value),
@@ -347,6 +360,22 @@ public sealed class Parser
         return index < _tokens.Count && _tokens[index].Kind == TokenKind.Indent;
     }
 
+    // Raises LambdaNotValue when the return expression of a function body is a lambda.
+    // A function cannot return a lambda — lambdas are inline-only arguments to higher-order
+    // functions (spec §8a, §12). Using LambdaNotValue (≠ Parse) means the CLI exits 3,
+    // consistent with the UnitInFunctionBody precedent. Called after parsing the return expr.
+    private static void RejectLambdaInReturn(Expr returnExpr)
+    {
+        if (returnExpr is ArrowLambda)
+        {
+            throw new CalcError(
+                ErrorKind.LambdaNotValue,
+                returnExpr.Span,
+                "lambdas cannot be returned from functions",
+                hint: "lambdas are inline-only; pass them directly to map/filter, etc.");
+        }
+    }
+
     // Raises UnitInFunctionBody when a `unit` soft keyword appears at statement
     // position inside a function body. Called at body-statement boundaries.
     private void RejectUnitInBody()
@@ -380,6 +409,10 @@ public sealed class Parser
         RejectUnitInBody();
 
         var returnExpr = ParseExpr(0);
+
+        // Reject a lambda in the return position: lambdas are inline-only (spec §12).
+        RejectLambdaInReturn(returnExpr);
+
         return new FunctionBody(statements.ToImmutable(), returnExpr);
     }
 
@@ -418,6 +451,9 @@ public sealed class Parser
         RejectUnitInBody();
 
         var returnExpr = ParseExpr(0);
+
+        // Reject a lambda in the return position: lambdas are inline-only (spec §12).
+        RejectLambdaInReturn(returnExpr);
 
         // Skip blank lines between the return expression and the closing DEDENT
         // (behavior 3: trailing blank lines inside a block do not close the block).

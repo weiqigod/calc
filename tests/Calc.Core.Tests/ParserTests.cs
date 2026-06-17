@@ -935,6 +935,17 @@ public class ParserTests
     public void Parse_WhitespaceAroundArrow_StillLambda() =>
         Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("( x -> y )"));
 
+    // P3-008: Step 7 — parse-time inline-only guard tests
+    [Fact]
+    public void ParseStatement_LetValueLambda_ThrowsLambdaNotValue() =>
+        Assert.Equal(ErrorKind.LambdaNotValue,
+            Assert.Throws<CalcError>(() => ParseProgram("let f = (x -> x * 2)")).Kind);
+
+    [Fact]
+    public void ParseStatement_FunctionReturnLambda_ThrowsLambdaNotValue() =>
+        Assert.Equal(ErrorKind.LambdaNotValue,
+            Assert.Throws<CalcError>(() => ParseProgram("let make_adder n = (x -> x + n)")).Kind);
+
     // P3-008: Step 8 regression tests — `_` in let-name/param positions stays ReservedWord
     [Fact]
     public void ParseStatement_LetUnderscoreName_ThrowsReservedWord() =>
