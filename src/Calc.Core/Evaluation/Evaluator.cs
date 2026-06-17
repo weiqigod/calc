@@ -1575,6 +1575,11 @@ public sealed class Evaluator
         BinaryOperator.Ge => ">=",
         BinaryOperator.And => "&&",
         BinaryOperator.Or => "||",
+        BinaryOperator.DotMul => ".*",
+        BinaryOperator.DotDiv => "./",
+        BinaryOperator.DotPow => ".^",
+        BinaryOperator.DotAdd => ".+",
+        BinaryOperator.DotSub => ".-",
         _ => op.ToString(),
     };
 

@@ -48,4 +48,19 @@ public enum BinaryOperator
 
     /// <summary>Logical OR (<c>||</c>), short-circuiting, left-associative.</summary>
     Or,
+
+    /// <summary>Elementwise multiply (<c>.*</c>).</summary>
+    DotMul,
+
+    /// <summary>Elementwise divide (<c>./</c>).</summary>
+    DotDiv,
+
+    /// <summary>Elementwise power (<c>.^</c>, right-associative).</summary>
+    DotPow,
+
+    /// <summary>Elementwise add (<c>.+</c>).</summary>
+    DotAdd,
+
+    /// <summary>Elementwise subtract (<c>.-</c>).</summary>
+    DotSub,
 }
