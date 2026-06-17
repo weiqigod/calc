@@ -156,6 +156,9 @@ public static class ReplCommands
 
         Enter expressions to evaluate them; `let` bindings and `ans` persist across lines.
 
+        Higher-order functions: map and filter take a lambda (x -> ...), an underscore
+          form (_ * 2), or a named function — e.g. map (_ * 2) [1, 2, 3], filter (_ > 0) v.
+
         Multiline input: a continuation prompt (....>) appears when the input is incomplete.
           Press Enter on a blank line to cancel a continuation, or submit an indented body.
         """;
