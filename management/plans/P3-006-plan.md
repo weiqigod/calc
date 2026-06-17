@@ -832,7 +832,43 @@ same class, and `TypeName.Of` (used by `Transpose`).
 
 New public surface: `Calc.Core.Errors.ErrorKind.SingularMatrix`.
 
-No new files, no new public types, no parser/evaluator/formatter changes.
+No new files, no new public types.
+
+## Deviations from Plan
+
+### 1. Parser change required (Medium correction)
+
+**Plan said:** "No grammar/parser/evaluator changes are needed."
+
+**Reality:** `Parser.CanStartArgument` had a gap: the `LBracket` case only allowed a
+bracket literal as an argument when the *callee* was a bare `Identifier`. For a binary
+builtin like `dot [v1] [v2]`, after consuming the first argument the callee becomes a
+`FunctionApplication`, not an `Identifier`. The second `[` was therefore parsed as a
+postfix matrix index rather than the second argument, producing an arity error.
+
+**Fix:** Added `HeadIsBuiltin(Expr callee)` helper (mirrors `HeadIsHigherOrder`) and
+extended the `LBracket` case in `CanStartArgument` to also return `true` when the callee
+chain head is a known builtin. This affects `src/Calc.Core/Parsing/Parser.cs`.
+
+P3-005's `transpose` (unary) was never affected because the callee is always a bare
+`Identifier` for a one-arg call.
+
+### 2. Decimal arithmetic rounding (Small correction)
+
+**Plan said:** `FromDecimal` re-tightens per-element results from `inv`/`solve`/`cross`.
+
+**Reality:** Decimal arithmetic in Gauss-Jordan leaves near-integer values like
+`-1.9999999999999999999999999998` (scale=28), which `FromDecimal`'s exact equality check
+does not snap. Added `RoundEliminationResult(decimal)` that rounds to 14 decimal places,
+applied in `MatrixFromDecimals` and `VectorFromDecimals`.
+
+### 3. `det [1,2;2,4]` displays `"0"` not `"0.0"` (Small correction)
+
+**Plan test:** `[InlineData("det [1,2;2,4]", "0.0")]`
+
+**Reality:** `FormatFloat(0m)` returns `"0"` (not `"0.0"`) — the early-exit branch in
+`ValueFormatter.FormatFloat` handles the zero case specially. The test was corrected to
+`"0"`. The `norm [0,0]` test was likewise corrected.
 
 ## Verification
 
