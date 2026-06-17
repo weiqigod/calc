@@ -76,6 +76,11 @@ public class ErrorFormatterTests
     public void KindToken_DimensionMismatch_RendersKebab() =>
         Assert.Equal("dimension-mismatch", ErrorFormatter.KindToken(ErrorKind.DimensionMismatch));
 
+    // P3-008: lambda-not-value error kind
+    [Fact]
+    public void KindToken_LambdaNotValue_RendersKebabCase() =>
+        Assert.Equal("lambda-not-value", ErrorFormatter.KindToken(ErrorKind.LambdaNotValue));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {
