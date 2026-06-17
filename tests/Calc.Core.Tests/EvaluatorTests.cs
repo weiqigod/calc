@@ -1701,4 +1701,33 @@ public class EvaluatorTests
     [Fact]
     public void Evaluate_OneDIndexOnMatrix_RaisesType() =>
         Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate("[1, 2; 3, 4][0]")).Kind);
+
+    // P3-008: Lambda evaluation and inline-only guard tests
+
+    [Fact] // behavior 1
+    public void Evaluate_StandaloneArrowLambda_RaisesLambdaNotValue() =>
+        Assert.Equal(ErrorKind.LambdaNotValue,
+            Assert.Throws<CalcError>(() => Evaluate("(x -> x * 2)")).Kind);
+
+    [Fact]
+    public void Evaluate_StandaloneUnderscoreLambda_RaisesLambdaNotValue() =>
+        Assert.Equal(ErrorKind.LambdaNotValue,
+            Assert.Throws<CalcError>(() => Evaluate("(_ * 2)")).Kind);
+
+    [Fact] // behavior 2
+    public void Evaluate_LetBindingToLambda_RaisesLambdaNotValue()
+    {
+        var e = Assert.Throws<CalcError>(() => EvaluateAll("let f = (x -> x * 2)"));
+        Assert.Equal(ErrorKind.LambdaNotValue, e.Kind);
+        Assert.Contains("cannot be assigned", e.Message);
+        Assert.Contains("let f x", e.Hint!);
+    }
+
+    [Fact] // behavior 3
+    public void Evaluate_FunctionReturningLambda_RaisesLambdaNotValue()
+    {
+        var e = Assert.Throws<CalcError>(() => EvaluateAll("let make_adder n = (x -> x + n)"));
+        Assert.Equal(ErrorKind.LambdaNotValue, e.Kind);
+        Assert.Contains("returned from functions", e.Message);
+    }
 }
