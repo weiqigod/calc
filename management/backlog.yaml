@@ -450,7 +450,9 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-008
-        status: backlog
+        status: planned
+        planned_date: 2026-06-17
+        branch: feature/P3-008-arrow-lambdas
 
   higher_order:
     description: "map/filter/reduce/zipWith/sortBy"
