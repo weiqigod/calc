@@ -781,6 +781,27 @@ public sealed class Evaluator
             return EvaluateRelational(node.Op, left, right, node.OperatorSpan);
         }
 
+        // Vector arithmetic: + - * / are elementwise (vector⊕vector, length-checked) or
+        // scalar-broadcast (scalar⊕vector, vector⊕scalar). Any other binary operator on a
+        // vector operand is a type error (^ % and friends are undefined on vectors here, and
+        // raising a modelled error keeps the always-runnable contract instead of crashing in
+        // ToDecimalOperand). Dotted operators (.* ./ .^), matrix matmul, the dot product, and
+        // unit-bearing vectors are deferred (P3-002 scope / P3-019).
+        if (left is VectorValue || right is VectorValue)
+        {
+            if (node.Op is BinaryOperator.Add or BinaryOperator.Sub
+                or BinaryOperator.Mul or BinaryOperator.Div)
+            {
+                return EvaluateVectorBinary(left, right, node.Op, node.OperatorSpan);
+            }
+
+            throw new CalcError(
+                ErrorKind.Type,
+                node.OperatorSpan,
+                $"operator '{OperatorText(node.Op)}' is not defined on vectors",
+                hint: "vectors support elementwise + - and scalar broadcasting for + - * /");
+        }
+
         // String type guard: a string operand in arithmetic is always a type error
         // (spec §12: "strings cannot participate in arithmetic"), with NO exception
         // for NaN operands. This MUST run before the NaN dominance short-circuit
@@ -995,6 +1016,111 @@ public sealed class Evaluator
             ToDecimalOperand(right, operatorSpan),
             op,
             operatorSpan));
+    }
+
+    // Division of two numeric values: always a float ScalarValue (spec "Numeric Type
+    // Promotion"), with a zero divisor raised as DivisionByZero at the operator span.
+    // Dimensionless — vectors carry no unit this slice (unit-bearing vectors are P3-019),
+    // so the unit channel handled by the scalar Div branch is intentionally absent here.
+    private static CalcValue DivideScalars(CalcValue left, CalcValue right, SourceSpan operatorSpan)
+    {
+        var divisor = ToDecimalOperand(right, operatorSpan);
+        if (divisor == 0m)
+        {
+            throw new CalcError(
+                ErrorKind.DivisionByZero,
+                operatorSpan,
+                "division by zero",
+                hint: "check that the divisor is non-zero");
+        }
+
+        return new ScalarValue(ToDecimalOperand(left, operatorSpan) / divisor, IsFloat: true);
+    }
+
+    // Apply one of the four vector-supported operators (+ - * /) to a pair of scalar-ish
+    // element values, reusing the canonical scalar arithmetic so integer-vs-float typing,
+    // the .0 display contract, division-by-zero, NaN propagation, and the non-numeric Type
+    // error are identical to scalar arithmetic. Caller guarantees op is one of + - * /.
+    private static CalcValue ApplyScalarBinary(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        // NaN dominance, mirroring EvaluateBinary so a NaN element propagates per element.
+        if (left is NaNValue || right is NaNValue)
+        {
+            return new NaNValue();
+        }
+
+        return op switch
+        {
+            BinaryOperator.Add or BinaryOperator.Sub or BinaryOperator.Mul
+                => IntegerOrDecimalArithmetic(left, right, op, operatorSpan),
+            BinaryOperator.Div => DivideScalars(left, right, operatorSpan),
+            _ => throw new InvalidOperationException(
+                $"operator {op} is not a vector elementwise operator"),
+        };
+    }
+
+    // Elementwise vector arithmetic with scalar broadcasting (spec §7, engineering §5.3).
+    //   V ⊕ V  → elementwise for + and -; unequal lengths raise DimensionMismatch.
+    //            V ⊕ V for * and / is a type error this slice (use '.*' / 'dot', deferred).
+    //   S ⊕ V  → broadcast the scalar over every element.
+    //   V ⊕ S  → broadcast the scalar over every element.
+    // Each element pair is combined by ApplyScalarBinary, so per-element typing and errors
+    // match scalar arithmetic exactly. Per-element units (none arise yet) flow through
+    // ApplyScalarBinary; a unit on the vector itself is never produced by the parser (P3-019).
+    private CalcValue EvaluateVectorBinary(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        if (left is VectorValue lv && right is VectorValue rv)
+        {
+            // Vector⊕vector is elementwise only for + and -. * and / between two vectors are
+            // ambiguous (dot vs matmul vs elementwise .*) and deferred — raise a clear type error.
+            if (op is not (BinaryOperator.Add or BinaryOperator.Sub))
+            {
+                throw new CalcError(
+                    ErrorKind.Type,
+                    operatorSpan,
+                    $"operator '{OperatorText(op)}' between two vectors is not defined",
+                    hint: "use '.*' for elementwise multiply or 'dot' for the dot product (coming soon)");
+            }
+
+            if (lv.Elements.Length != rv.Elements.Length)
+            {
+                throw new CalcError(
+                    ErrorKind.DimensionMismatch,
+                    operatorSpan,
+                    $"cannot apply '{OperatorText(op)}' to vectors of length "
+                    + $"{lv.Elements.Length} and {rv.Elements.Length}",
+                    hint: "elementwise operations require vectors of the same length");
+            }
+
+            var builder = ImmutableArray.CreateBuilder<CalcValue>(lv.Elements.Length);
+            for (var i = 0; i < lv.Elements.Length; i++)
+            {
+                builder.Add(ApplyScalarBinary(lv.Elements[i], rv.Elements[i], op, operatorSpan));
+            }
+
+            return new VectorValue(builder.MoveToImmutable());
+        }
+
+        // Exactly one operand is a vector → broadcast the other operand across every element.
+        // The cast is safe: the caller's guard guarantees exactly one side is `VectorValue`.
+        // The other operand may be any non-vector `CalcValue`; non-numeric types
+        // (`MatrixValue`, `ComplexValue`, etc.) raise a type error inside `ApplyScalarBinary`.
+        var (vector, scalar, vectorOnLeft) = left is VectorValue v
+            ? (v, right, true)
+            : ((VectorValue)right, left, false);
+
+        var outBuilder = ImmutableArray.CreateBuilder<CalcValue>(vector.Elements.Length);
+        foreach (var element in vector.Elements)
+        {
+            // Preserve operand order so non-commutative ops (-, /) broadcast correctly:
+            //   [a] - s → a - s ;  s - [a] → s - a.
+            var (l, r) = vectorOnLeft ? (element, scalar) : (scalar, element);
+            outBuilder.Add(ApplyScalarBinary(l, r, op, operatorSpan));
+        }
+
+        return new VectorValue(outBuilder.MoveToImmutable());
     }
 
     // Decimal +, -, * with overflow detected and modelled as a user-facing error.

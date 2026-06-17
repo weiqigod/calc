@@ -1702,6 +1702,62 @@ public class EvaluatorTests
     public void Evaluate_OneDIndexOnMatrix_RaisesType() =>
         Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate("[1, 2; 3, 4][0]")).Kind);
 
+    // P3-002: vector elementwise arithmetic and scalar broadcasting
+
+    [Theory]
+    [InlineData("[1,2,3] + [4,5,6]", "[5, 7, 9]")]       // elementwise add
+    [InlineData("[1,2,3] - [1,1,1]", "[0, 1, 2]")]       // elementwise sub
+    [InlineData("[1,2,3] * 2", "[2, 4, 6]")]             // V * S broadcast
+    [InlineData("2 * [1,2,3]", "[2, 4, 6]")]             // S * V broadcast
+    [InlineData("[1,2,3] + 5", "[6, 7, 8]")]             // V + bare scalar broadcast
+    [InlineData("[1,2,3] / 2", "[0.5, 1.0, 1.5]")]       // V / S float promotion + .0
+    [InlineData("10 - [1,2,3]", "[9, 8, 7]")]            // S - V order
+    [InlineData("12 / [2,3,4]", "[6.0, 4.0, 3.0]")]      // S / V order + .0
+    [InlineData("[] + []", "[]")]                         // empty vectors
+    [InlineData("[] * 2", "[]")]                          // broadcast over empty
+    [InlineData("[1, NaN, 3] + [1,1,1]", "[2, NaN, 4]")] // NaN element propagates
+    public void Evaluate_VectorArithmetic_ReturnsExpected(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Theory]
+    [InlineData("[1,2] + [1,2,3]")]   // longer right
+    [InlineData("[] + [1]")]          // empty vs non-empty
+    public void Evaluate_VectorLengthMismatch_RaisesDimensionMismatch(string input) =>
+        Assert.Equal(ErrorKind.DimensionMismatch, Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+
+    [Theory]
+    [InlineData("[1,2,3] + true")]    // non-numeric element (boolean)
+    [InlineData("[1,2,3] + \"x\"")]   // non-numeric element (string)
+    [InlineData("[1,2] * [1,2]")]     // V*V deferred → type error
+    [InlineData("[1,2] / [1,2]")]     // V/V deferred → type error
+    [InlineData("[1,2,3] ^ 2")]       // operator undefined on vectors
+    [InlineData("[1,2,3] % 2")]       // operator undefined on vectors
+    public void Evaluate_VectorUnsupported_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+
+    [Fact]
+    public void Evaluate_VectorBroadcastDivByZero_RaisesDivisionByZero() =>
+        Assert.Equal(ErrorKind.DivisionByZero, Assert.Throws<CalcError>(() => Evaluate("2 / [1,0]")).Kind);
+
+    // P3-002: FsCheck property test — elementwise vector addition is commutative.
+    // Both arrays are truncated to a common length so the dimension-mismatch guard
+    // is never exercised. Elements are restricted to int so every pair stays on the
+    // integer arithmetic path (no float promotion, no NaN, no overflow surprises).
+    [Property]
+    public bool VectorAddition_IsCommutative(FsCheck.NonEmptyArray<int> xs, FsCheck.NonEmptyArray<int> ys)
+    {
+        var xElems = xs.Get;
+        var yElems = ys.Get;
+        var n = xElems.Length < yElems.Length ? xElems.Length : yElems.Length;
+        var left = "[" + string.Join(", ",
+            xElems.Take(n).Select(e => e.ToString(CultureInfo.InvariantCulture))) + "]";
+        var right = "[" + string.Join(", ",
+            yElems.Take(n).Select(e => e.ToString(CultureInfo.InvariantCulture))) + "]";
+        return Interpreter.Run($"{left} + {right}") == Interpreter.Run($"{right} + {left}");
+    }
+
     // P3-008: Lambda evaluation and inline-only guard tests
 
     [Fact] // behavior 1
