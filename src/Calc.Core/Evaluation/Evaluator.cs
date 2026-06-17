@@ -737,7 +737,16 @@ public sealed class Evaluator
                     throw error.WithCallSite(new CallFrame(calledFn.Name, span.Line));
                 }
 
+            // Unknown identifier (not in scope): this is an Undefined name, not a Type
+            // error. Reuse the shared did-you-mean machinery so `map mapp [..]` suggests
+            // `map`. Must precede the default arm.
+            case Identifier id when !env.TryLookup(id.Name, out _):
+                throw BuildUndefinedError(id.Name, span, env);
+
             default:
+                // Reached when the argument is a non-identifier, non-lambda expression,
+                // OR an identifier bound to a NON-function value (e.g. `let x = 5; map x [..]`).
+                // All are Type errors here.
                 throw new CalcError(
                     ErrorKind.Type, span,
                     "the first argument to map/filter must be a function or lambda",
@@ -771,12 +780,14 @@ public sealed class Evaluator
     }
 
     // Build an Undefined CalcError for a name that is neither a user binding, a
-    // constant, nor a builtin. The did-you-mean suggestion spans all three namespaces.
+    // constant, nor a builtin. The did-you-mean suggestion spans all four namespaces
+    // (user bindings, constants, builtins, and higher-order names like map/filter).
     private static CalcError BuildUndefinedError(string name, SourceSpan span, Environment env)
     {
         var candidates = env.BoundNames
             .Concat(Constants.Names)
-            .Concat(BuiltinFunctions.Names);
+            .Concat(BuiltinFunctions.Names)
+            .Concat(HigherOrderFunctions.Names);
 
         var best = StringDistance.ClosestMatch(name, candidates);
 
