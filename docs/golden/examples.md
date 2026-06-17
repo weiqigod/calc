@@ -444,6 +444,20 @@ filter (_ > 100) [1, 2, 3]                   #=> []
 map (_ * 2) [1, 2; 3, 4]                     #=> [2, 4; 6, 8]
 ```
 
+## Ranges and step ranges (spec §7) — P3-003
+
+Inclusive integer ranges, step ranges, the bare infix form, empty ranges, descending step.
+
+```calc
+[1..5]          #=> [1, 2, 3, 4, 5]
+[0..2..10]      #=> [0, 2, 4, 6, 8, 10]
+1..5            #=> [1, 2, 3, 4, 5]
+[5..1]          #=> []
+[1..2..10]      #=> [1, 3, 5, 7, 9]
+[10..-2..0]     #=> [10, 8, 6, 4, 2, 0]
+[3..3]          #=> [3]
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
