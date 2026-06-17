@@ -1824,6 +1824,7 @@ public class CliTests
     [InlineData("2 * [1,2,3]", "[2, 4, 6]")]
     [InlineData("[1,2,3] - [1,1,1]", "[0, 1, 2]")]
     [InlineData("[1,2,3] / 2", "[0.5, 1.0, 1.5]")]
+    [InlineData("[1,2,3] + 5", "[6, 7, 8]")]    // behaviour 7: vector + bare scalar broadcast
     public void Cli_VectorArithmetic_PrintsResultExit0(string expr, string expected)
     {
         var result = RunCli("-e", expr);
