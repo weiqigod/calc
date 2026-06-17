@@ -1196,33 +1196,33 @@ public sealed class Evaluator
         switch (op)
         {
             case BinaryOperator.Add or BinaryOperator.Sub:
-            {
-                // CombineAdditive validates dimension equality (UnitMismatch on mismatch)
-                // and returns the LEFT unit + scale factor to apply to RIGHT magnitude.
-                var (unit, rightFactor) = Units.UnitArithmetic.CombineAdditive(
-                    left.Unit, right.Unit, op == BinaryOperator.Add, operatorSpan);
-                // Pre-scale the RIGHT complex components into the left's scale when scales differ.
-                var scaled = rightFactor == 1m
-                    ? c
-                    : ScaleComplex(op, left, right, rightFactor, operatorSpan);
-                return scaled with { Unit = unit };
-            }
+                {
+                    // CombineAdditive validates dimension equality (UnitMismatch on mismatch)
+                    // and returns the LEFT unit + scale factor to apply to RIGHT magnitude.
+                    var (unit, rightFactor) = Units.UnitArithmetic.CombineAdditive(
+                        left.Unit, right.Unit, op == BinaryOperator.Add, operatorSpan);
+                    // Pre-scale the RIGHT complex components into the left's scale when scales differ.
+                    var scaled = rightFactor == 1m
+                        ? c
+                        : ScaleComplex(op, left, right, rightFactor, operatorSpan);
+                    return scaled with { Unit = unit };
+                }
 
             case BinaryOperator.Mul:
-            {
-                var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
-                    left.Unit, right.Unit, sign: +1, operatorSpan, _units);
-                var fixedUp = fixup == 1m ? c : new ComplexValue(c.Real * fixup, c.Imaginary * fixup);
-                return fixedUp with { Unit = unit };
-            }
+                {
+                    var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
+                        left.Unit, right.Unit, sign: +1, operatorSpan, _units);
+                    var fixedUp = fixup == 1m ? c : new ComplexValue(c.Real * fixup, c.Imaginary * fixup);
+                    return fixedUp with { Unit = unit };
+                }
 
             case BinaryOperator.Div:
-            {
-                var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
-                    left.Unit, right.Unit, sign: -1, operatorSpan, _units);
-                var fixedUp = fixup == 1m ? c : new ComplexValue(c.Real * fixup, c.Imaginary * fixup);
-                return fixedUp with { Unit = unit };
-            }
+                {
+                    var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
+                        left.Unit, right.Unit, sign: -1, operatorSpan, _units);
+                    var fixedUp = fixup == 1m ? c : new ComplexValue(c.Real * fixup, c.Imaginary * fixup);
+                    return fixedUp with { Unit = unit };
+                }
 
             default:
                 // Mod/Pow on complex already raised Domain inside ComplexArithmetic.
