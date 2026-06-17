@@ -1,6 +1,8 @@
 id: P3-008
 title: "Arrow lambdas and underscore shorthand (parse + arity, inline-only)"
-status: backlog
+status: done
+completed_date: 2026-06-17
+verified_by: ai
 priority: 1
 created: 2026-06-17
 phase: "P3: Functions, Collections, and Linear Algebra"

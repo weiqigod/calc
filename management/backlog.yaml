@@ -73,6 +73,9 @@ completed:
   - id: P3-001
     completed_date: 2026-06-17
     verified_by: ai
+  - id: P3-008
+    completed_date: 2026-06-17
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -450,8 +453,10 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-008
-        status: review
+        status: done
         planned_date: 2026-06-17
+        completed_date: 2026-06-17
+        verified_by: ai
         branch: feature/P3-008-arrow-lambdas
 
   higher_order:
