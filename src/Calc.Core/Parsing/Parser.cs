@@ -644,11 +644,14 @@ public sealed class Parser
         // A bracket literal is an argument when the callee is a known builtin
         // identifier (e.g. `transpose [1,2;3,4]`, `shape [1,2,3]`) OR when we are
         // mid-chain in a higher-order call whose head is map/filter (`map (λ) [v]` —
-        // the vector is arg 2). For an ordinary non-builtin callee the '[' stays a
-        // postfix index.
+        // the vector is arg 2) OR mid-chain in a multi-arg builtin call whose head
+        // is any known builtin (e.g. `dot [v1] [v2]`, `solve A [b]` — each additional
+        // bracket literal is another argument, not postfix indexing).
+        // For an ordinary non-builtin callee the '[' stays a postfix index.
         TokenKind.LBracket =>
             (callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name))
-            || HeadIsHigherOrder(callee),
+            || HeadIsHigherOrder(callee)
+            || HeadIsBuiltin(callee),
         TokenKind.Identifier => _units.Resolve(Current.Lexeme) is null,
         // Inside an underscore-lambda body a bare '_' is a placeholder reference and
         // therefore a valid argument starter (`(abs _)`, `(sqrt _)` => App(fn, Identifier("_"))).
@@ -673,6 +676,27 @@ public sealed class Parser
         }
 
         return node is Identifier id && HigherOrderFunctions.IsHigherOrder(id.Name);
+    }
+
+    // Returns true when `callee` is an application chain whose head is a known builtin.
+    // This lets multi-arg builtins like `dot [v1] [v2]` and `solve A [b]` treat a
+    // leading '[' as the next argument rather than postfix indexing on a partial application.
+    // Only needed for the mid-chain case (when callee is a FunctionApplication, not bare
+    // Identifier — the bare Identifier case is already handled in CanStartArgument).
+    private static bool HeadIsBuiltin(Expr callee)
+    {
+        if (callee is not FunctionApplication)
+        {
+            return false;
+        }
+
+        var node = callee;
+        while (node is FunctionApplication app)
+        {
+            node = app.Callee;
+        }
+
+        return node is Identifier id && BuiltinFunctions.IsBuiltin(id.Name);
     }
 
     private Expr ParsePrefix()
