@@ -431,6 +431,19 @@ shape [1, 2, 3]         #=> [3]
 length [1, 2; 3, 4]     #=> 4
 ```
 
+## Higher-order: map and filter (spec §7) — P3-010
+
+Lambda (arrow), underscore shorthand, named function, empty result, matrix element-wise.
+
+```calc
+map (x -> x * 2) [1, 2, 3]                   #=> [2, 4, 6]
+map (_ * 2) [1, 2, 3]                         #=> [2, 4, 6]
+let double x = x * 2; map double [1, 2, 3]   #=> [2, 4, 6]
+filter (_ > 0) [-2, -1, 0, 1, 2]             #=> [1, 2]
+filter (_ > 100) [1, 2, 3]                   #=> []
+map (_ * 2) [1, 2; 3, 4]                     #=> [2, 4; 6, 8]
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

@@ -213,3 +213,9 @@ transpose [1, 2; 3, 4]	[1, 3; 2, 4]	docs/golden/examples.md:428
 shape [1, 2; 3, 4]	[2, 2]	docs/golden/examples.md:429
 shape [1, 2, 3]	[3]	docs/golden/examples.md:430
 length [1, 2; 3, 4]	4	docs/golden/examples.md:431
+map (x -> x * 2) [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:439
+map (_ * 2) [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:440
+let double x = x * 2; map double [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:441
+filter (_ > 0) [-2, -1, 0, 1, 2]	[1, 2]	docs/golden/examples.md:442
+filter (_ > 100) [1, 2, 3]	[]	docs/golden/examples.md:443
+map (_ * 2) [1, 2; 3, 4]	[2, 4; 6, 8]	docs/golden/examples.md:444

@@ -1880,4 +1880,48 @@ public class CliTests
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("Error[index-out-of-bounds]", result.Stderr);
     }
+
+    // ─── P3-010: higher-order map/filter ───
+
+    [Theory]
+    [InlineData("map (x -> x * 2) [1, 2, 3]", "[2, 4, 6]")]
+    [InlineData("map (_ * 2) [1, 2, 3]", "[2, 4, 6]")]
+    [InlineData("let double x = x * 2; map double [1, 2, 3]", "[2, 4, 6]")]
+    [InlineData("filter (_ > 0) [-2, -1, 0, 1, 2]", "[1, 2]")]
+    [InlineData("filter (_ > 100) [1, 2, 3]", "[]")]
+    [InlineData("map (_ * 2) [1, 2; 3, 4]", "[2, 4; 6, 8]")]
+    public void Cli_HigherOrder_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_FilterNonBooleanPredicate_WritesTypeErrorExit3()
+    {
+        var result = RunCli("-e", "filter (_ + 1) [1, 2, 3]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_MapArityTwoLambda_WritesArityErrorExit3()
+    {
+        var result = RunCli("-e", "map (x y -> x + y) [1, 2, 3]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[arity]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesHigherOrder()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("map", result.Stdout);
+        Assert.Contains("filter", result.Stdout);
+    }
 }

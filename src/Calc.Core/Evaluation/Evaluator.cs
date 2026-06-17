@@ -480,6 +480,15 @@ public sealed class Evaluator
             return ApplyUserFunction(fn, args, app.CalleeSpan, env);
         }
 
+        // Higher-order built-ins (map/filter) receive their FUNCTION argument as a raw
+        // AST node — a lambda is not a value (spec §8a, engineering §5.4). A user
+        // FunctionValue of the same name shadows them (handled above), matching builtin
+        // shadowing semantics.
+        if (HigherOrderFunctions.IsHigherOrder(callee.Name))
+        {
+            return EvaluateHigherOrder(callee.Name, args, app.CalleeSpan, env);
+        }
+
         if (BuiltinFunctions.IsBuiltin(callee.Name))
         {
             // Built-in arity is owned by the registry (a builtin may accept a fixed
@@ -585,17 +594,180 @@ public sealed class Evaluator
             $"unexpected body statement node {statement.GetType().Name}");
     }
 
+    // Dispatch a higher-order built-in. Both map and filter take exactly
+    // (function, collection), where `function` is an un-evaluated Expr (an
+    // ArrowLambda or an Identifier naming a FunctionValue) and `collection` is
+    // evaluated normally.
+    private CalcValue EvaluateHigherOrder(
+        string name, ImmutableArray<Expr> args, SourceSpan span, Environment env)
+    {
+        if (args.Length != 2)
+        {
+            throw new CalcError(
+                ErrorKind.Arity, span,
+                $"'{name}' requires 2 arguments (a function and a collection), got {args.Length}");
+        }
+
+        var fnArg = args[0];
+        var collection = Evaluate(args[1], env);
+
+        return name switch
+        {
+            "map" => EvalMap(fnArg, collection, span, env),
+            "filter" => EvalFilter(fnArg, collection, span, env),
+            _ => throw new InvalidOperationException($"'{name}' is not a higher-order built-in"),
+        };
+    }
+
+    // map f coll: apply f to each element. On a vector → vector; on a matrix →
+    // element-wise, shape preserved (spec §7, engineering §14.2). A non-collection
+    // second argument is a Type error.
+    private CalcValue EvalMap(Expr fnArg, CalcValue collection, SourceSpan span, Environment env)
+    {
+        switch (collection)
+        {
+            case VectorValue v:
+                {
+                    var builder = ImmutableArray.CreateBuilder<CalcValue>(v.Elements.Length);
+                    foreach (var element in v.Elements)
+                    {
+                        builder.Add(ApplyCallable(fnArg, element, span, env));
+                    }
+
+                    return new VectorValue(builder.MoveToImmutable());
+                }
+
+            case MatrixValue m:
+                {
+                    var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Elements.Length);
+                    foreach (var element in m.Elements)
+                    {
+                        builder.Add(ApplyCallable(fnArg, element, span, env));
+                    }
+
+                    return new MatrixValue(m.Rows, m.Cols, builder.MoveToImmutable());
+                }
+
+            default:
+                throw new CalcError(
+                    ErrorKind.Type, span,
+                    $"map requires a vector or matrix, not a {TypeName.Of(collection)}",
+                    hint: "map applies a function to each element, e.g. map (_ * 2) [1, 2, 3]");
+        }
+    }
+
+    // filter pred coll: keep vector elements where pred returns a true BooleanValue.
+    // A non-boolean predicate result is a Type error. Matrices have no defined filter
+    // shape → Type.
+    private CalcValue EvalFilter(Expr fnArg, CalcValue collection, SourceSpan span, Environment env)
+    {
+        if (collection is not VectorValue v)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"filter requires a vector, not a {TypeName.Of(collection)}",
+                hint: "filter keeps the vector elements a predicate accepts, e.g. filter (_ > 0) [-1, 0, 1]");
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>();
+        foreach (var element in v.Elements)
+        {
+            var verdict = ApplyCallable(fnArg, element, span, env);
+            if (verdict is not BooleanValue boolean)
+            {
+                throw new CalcError(
+                    ErrorKind.Type, span,
+                    $"filter's predicate must return a boolean, not a {TypeName.Of(verdict)}",
+                    hint: "use a comparison, e.g. filter (_ > 0) [-1, 0, 1]");
+            }
+
+            if (boolean.Value)
+            {
+                builder.Add(element);
+            }
+        }
+
+        return new VectorValue(builder.ToImmutable());
+    }
+
+    // Apply a 1-argument callable to one element value in a child environment. The
+    // callable is one of: an inline ArrowLambda (incl. desugared underscore lambda),
+    // or an Identifier resolving to a 1-parameter FunctionValue.
+    //
+    // Note: bare builtin names (e.g. `map sqrt [...]`) are NOT supported here because
+    // builtins are not first-class values in this design. A user must wrap them in a
+    // lambda (`map (x -> sqrt x) [...]`). This is an intentional design boundary.
+    private CalcValue ApplyCallable(Expr fnArg, CalcValue element, SourceSpan span, Environment env)
+    {
+        switch (fnArg)
+        {
+            case ArrowLambda lambda:
+                if (lambda.Params.Length != 1)
+                {
+                    throw new CalcError(
+                        ErrorKind.Arity, span,
+                        $"this lambda takes {lambda.Params.Length} arguments, but a 1-argument function is required here",
+                        hint: "map and filter pass one element at a time; use a single-parameter lambda");
+                }
+
+                return Evaluate(lambda.Body, env.Bind(lambda.Params[0], element));
+
+            case Identifier id when env.TryLookup(id.Name, out var bound) && bound is Types.FunctionValue calledFn:
+                if (calledFn.Parameters.Length != 1)
+                {
+                    throw new CalcError(
+                        ErrorKind.Arity, span,
+                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 1-argument function is required here");
+                }
+
+                // Mirror ApplyUserFunction exactly (closure scope, body statements,
+                // call-frame wrapping) without synthesising a literal Expr.
+                var scope = calledFn.Closure.Bind(calledFn.Parameters[0], element);
+                try
+                {
+                    foreach (var statement in calledFn.Body.Statements)
+                    {
+                        scope = EvaluateBodyStatement(statement, scope);
+                    }
+
+                    return Evaluate(calledFn.Body.Return, scope);
+                }
+                catch (CalcError error)
+                {
+                    throw error.WithCallSite(new CallFrame(calledFn.Name, span.Line));
+                }
+
+            // Unknown identifier (not in scope): this is an Undefined name, not a Type
+            // error. Reuse the shared did-you-mean machinery so `map mapp [..]` suggests
+            // `map`. Must precede the default arm.
+            case Identifier id when !env.TryLookup(id.Name, out _):
+                throw BuildUndefinedError(id.Name, span, env);
+
+            default:
+                // Reached when the argument is a non-identifier, non-lambda expression,
+                // OR an identifier bound to a NON-function value (e.g. `let x = 5; map x [..]`).
+                // All are Type errors here.
+                throw new CalcError(
+                    ErrorKind.Type, span,
+                    "the first argument to map/filter must be a function or lambda",
+                    hint: "pass a lambda (x -> ...), an underscore form (_ * 2), or a named function");
+        }
+    }
+
     // Defensive backstop: validates name against the full reserved set via the shared
     // policy. The parser already rejects reserved names at parse time (P1-021), so
     // this guard mainly protects direct callers of Evaluate() and future parse paths.
     private static string GuardName(string name, SourceSpan span) =>
         ReservedWords.Validate(name, span);
 
-    // Emits a shadow warning when the name being bound equals a built-in function name.
+    // Emits a shadow warning when the name being bound equals a built-in function name
+    // (regular builtins via BuiltinFunctions) or a higher-order built-in such as
+    // map/filter (via HigherOrderFunctions). Spec §1578 explicitly names map in the list
+    // of built-in function names that produce this warning.
     // Called at bind/define time, once per shadowing statement (not per call site).
     private void WarnIfShadowsBuiltin(string name)
     {
-        if (BuiltinFunctions.IsBuiltin(name))
+        if (BuiltinFunctions.IsBuiltin(name) || HigherOrderFunctions.IsHigherOrder(name))
         {
             _warnings.Add(new CalcWarning("shadow", $"'{name}' shadows a built-in function"));
         }
@@ -611,12 +783,14 @@ public sealed class Evaluator
     }
 
     // Build an Undefined CalcError for a name that is neither a user binding, a
-    // constant, nor a builtin. The did-you-mean suggestion spans all three namespaces.
+    // constant, nor a builtin. The did-you-mean suggestion spans all four namespaces
+    // (user bindings, constants, builtins, and higher-order names like map/filter).
     private static CalcError BuildUndefinedError(string name, SourceSpan span, Environment env)
     {
         var candidates = env.BoundNames
             .Concat(Constants.Names)
-            .Concat(BuiltinFunctions.Names);
+            .Concat(BuiltinFunctions.Names)
+            .Concat(HigherOrderFunctions.Names);
 
         var best = StringDistance.ClosestMatch(name, candidates);
 

@@ -632,14 +632,14 @@ public sealed class Parser
         TokenKind.Minus =>
             (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
             || callee is FunctionApplication,
-        // A bracket literal is an argument only when the callee is a known builtin
-        // identifier (e.g. `transpose [1,2;3,4]`, `shape [1,2,3]`). For a non-builtin
-        // callee (`v[0]`) or a literal callee (`[1,2,3][0]`) the '[' stays a postfix
-        // index, handled by the index loop in ParseExpr. Unlike the Minus rule, we do
-        // NOT extend this to accumulated FunctionApplication callees — `f v[0]` must
-        // stay as Indexing(App(f,v), 0), not App(App(f,v), [0]).
+        // A bracket literal is an argument when the callee is a known builtin
+        // identifier (e.g. `transpose [1,2;3,4]`, `shape [1,2,3]`) OR when we are
+        // mid-chain in a higher-order call whose head is map/filter (`map (λ) [v]` —
+        // the vector is arg 2). For an ordinary non-builtin callee the '[' stays a
+        // postfix index.
         TokenKind.LBracket =>
-            callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name),
+            (callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name))
+            || HeadIsHigherOrder(callee),
         TokenKind.Identifier => _units.Resolve(Current.Lexeme) is null,
         // Inside an underscore-lambda body a bare '_' is a placeholder reference and
         // therefore a valid argument starter (`(abs _)`, `(sqrt _)` => App(fn, Identifier("_"))).
@@ -651,6 +651,20 @@ public sealed class Parser
             TokenKind.True or TokenKind.False or TokenKind.If or TokenKind.NaN or
             TokenKind.String,
     };
+
+    // Returns true when `callee` is an application chain (or bare identifier) whose
+    // head identifier is a higher-order built-in (map/filter). Lets `map (λ) [v]`
+    // take the bracket literal as a second argument instead of postfix indexing.
+    private static bool HeadIsHigherOrder(Expr callee)
+    {
+        var node = callee;
+        while (node is FunctionApplication app)
+        {
+            node = app.Callee;
+        }
+
+        return node is Identifier id && HigherOrderFunctions.IsHigherOrder(id.Name);
+    }
 
     private Expr ParsePrefix()
     {

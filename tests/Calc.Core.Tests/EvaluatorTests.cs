@@ -970,6 +970,17 @@ public class EvaluatorTests
         Assert.Empty(warnings);
     }
 
+    // P3-010 finding #1: spec §1578 lists map/filter as built-in names that warn when shadowed
+    [Theory]
+    [InlineData("let map x = x + 1; map 2")]
+    [InlineData("let filter x = x + 1; filter 2")]
+    public void EvaluateProgram_ShadowHigherOrderBuiltin_RecordsShadowWarning(string source)
+    {
+        var program = new Parser(new Lexer(source).Tokenize()).ParseProgram();
+        var (_, _, warnings) = new Evaluator().EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
+        Assert.Equal("shadow", Assert.Single(warnings).Kind);
+    }
+
     // P2-001: unit attachment evaluation
 
     [Fact]
@@ -1786,4 +1797,90 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.LambdaNotValue, e.Kind);
         Assert.Contains("returned from functions", e.Message);
     }
+
+    // P3-010: higher-order map/filter
+
+    [Theory]
+    [InlineData("map (x -> x * 2) [1, 2, 3]", "[2, 4, 6]")]    // behavior 1: arrow lambda
+    [InlineData("map (_ * 2) [1, 2, 3]", "[2, 4, 6]")]         // behavior 2: underscore
+    [InlineData("filter (_ > 0) [-2, -1, 0, 1, 2]", "[1, 2]")] // behavior 4
+    [InlineData("filter (_ > 100) [1, 2, 3]", "[]")]            // behavior 5: empty result (non-empty input)
+    [InlineData("filter (_ > 0) []", "[]")]                     // finding #4: empty input → empty output
+    [InlineData("map (_ * 2) [1, 2; 3, 4]", "[2, 4; 6, 8]")]   // behavior 6: matrix element-wise
+    public void Evaluate_HigherOrder_ProducesExpected(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Fact] // behavior 3: named-function argument
+    public void Evaluate_MapNamedFunction_ProducesExpected() =>
+        Assert.Equal("[2, 4, 6]",
+            ValueFormatter.Format(EvaluateLast("let double x = x * 2; map double [1, 2, 3]")));
+
+    [Fact] // finding #3: named-function with arity 2 → Arity (distinct path from lambda arity check)
+    public void Evaluate_MapNamedFunctionArityTwo_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => EvaluateLast("let add x y = x + y; map add [1, 2, 3]")).Kind);
+
+    [Fact] // behavior 7: predicate returns a number → Type
+    public void Evaluate_FilterNonBooleanPredicate_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("filter (_ + 1) [1, 2, 3]")).Kind);
+
+    [Fact] // behavior 8: arity-2 lambda → Arity
+    public void Evaluate_MapArityTwoLambda_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => Evaluate("map (x y -> x + y) [1, 2, 3]")).Kind);
+
+    [Fact] // map over a non-collection → Type
+    public void Evaluate_MapOnScalar_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("map (_ * 2) 5")).Kind);
+
+    [Fact] // empty input maps to empty output
+    public void Evaluate_MapEmptyVector_ReturnsEmpty() =>
+        Assert.Equal("[]", ValueFormatter.Format(Evaluate("map (_ * 2) []")));
+
+    [Fact] // filter on a matrix → Type (no defined shape for filtered matrix)
+    public void Evaluate_FilterOnMatrix_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("filter (_ > 0) [1, 2; 3, 4]")).Kind);
+
+    [Fact] // finding #5: unknown identifier passed to map → Undefined, not Type
+    public void Evaluate_MapUnknownIdentifier_RaisesUndefined() =>
+        Assert.Equal(ErrorKind.Undefined,
+            Assert.Throws<CalcError>(() => Evaluate("map nope [1, 2, 3]")).Kind);
+
+    [Fact] // finding #5+#2: did-you-mean spans higher-order names (mapp → map)
+    public void Evaluate_MapMisspelledIdentifier_SuggestsMap()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("map mapp [1, 2, 3]"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+        Assert.Equal("map", error.Suggestion);
+    }
+
+    // P3-010 review iter-2 finding #3: EvaluateHigherOrder arity guard (map/filter with < 2 args)
+    [Fact]
+    public void Evaluate_MapMissingCollection_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => Evaluate("map (_ * 2)")).Kind);
+
+    // P3-010 review iter-2 finding #2a: named function whose body has inner let-bindings (statements)
+    [Fact]
+    public void Evaluate_MapNamedFunctionWithBodyStatements_ProducesExpected() =>
+        Assert.Equal("[3, 5, 7]",
+            ValueFormatter.Format(EvaluateLast("let f x = let y = x * 2; y + 1; map f [1, 2, 3]")));
+
+    // P3-010 review iter-2 finding #2b: CalcError from inside named-function body is wrapped with CallFrame
+    [Fact]
+    public void Evaluate_MapNamedFunctionRaising_WrapsWithCallFrame()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateLast("let bad x = 1 / 0; map bad [1, 2, 3]"));
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
+        Assert.Equal("bad", error.CallSite?.FunctionName);
+    }
+
+    // P3-010 review iter-2 finding #2c: Identifier bound to a non-function value → Type (default arm)
+    [Fact]
+    public void Evaluate_MapIdentifierBoundToNonFunction_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => EvaluateLast("let x = 5; map x [1, 2, 3]")).Kind);
 }

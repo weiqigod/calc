@@ -1488,4 +1488,47 @@ public class ParserTests
         var app = Assert.IsType<FunctionApplication>(Parse("transpose [1, 2; 3, 4]"));
         Assert.IsType<MatrixLiteral>(app.Argument);
     }
+
+    // P3-010: higher-order function parsing (map/filter bracket argument)
+
+    [Fact]
+    public void Parse_MapLambdaVector_ProducesTwoArgApplication()
+    {
+        var program = ParseProgram("map (x -> x * 2) [1, 2, 3]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[0]); // App(App(map, λ), [v])
+        var inner = Assert.IsType<FunctionApplication>(app.Callee);
+        var head = Assert.IsType<Identifier>(inner.Callee);
+        Assert.Equal("map", head.Name);
+        Assert.IsType<ArrowLambda>(inner.Argument);
+        Assert.IsType<VectorLiteral>(app.Argument);
+    }
+
+    [Fact]
+    public void Parse_FilterUnderscoreVector_DesugarsToArrowLambda()
+    {
+        var program = ParseProgram("filter (_ > 0) [-2, -1, 0, 1, 2]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[0]);
+        var inner = Assert.IsType<FunctionApplication>(app.Callee);
+        var lambda = Assert.IsType<ArrowLambda>(inner.Argument);
+        Assert.Equal("_", Assert.Single(lambda.Params));
+        Assert.IsType<VectorLiteral>(app.Argument);
+    }
+
+    [Fact]
+    public void Parse_MapNamedFunctionVector_ProducesTwoArgApplication()
+    {
+        var program = ParseProgram("map double [1, 2, 3]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[0]);
+        var inner = Assert.IsType<FunctionApplication>(app.Callee);
+        Assert.IsType<Identifier>(inner.Argument); // arg1 = double (Identifier)
+        Assert.IsType<VectorLiteral>(app.Argument);
+    }
+
+    [Fact]
+    public void Parse_MapLambdaMatrix_ProducesTwoArgApplication()
+    {
+        var program = ParseProgram("map (_ * 2) [1, 2; 3, 4]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[0]);
+        Assert.IsType<MatrixLiteral>(app.Argument);
+    }
 }
