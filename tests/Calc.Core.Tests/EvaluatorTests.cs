@@ -1995,6 +1995,20 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.DivisionByZero,
             Assert.Throws<CalcError>(() => Evaluate("[1,2] ./ [1,0]")).Kind);
 
+    // Dotted operators (.* ./ .^ .+ .-) are defined on vectors and matrices only.
+    // Applied to scalar-scalar operands they must raise CalcError(ErrorKind.Type),
+    // not leak an internal InvalidOperationException.
+    [Theory]
+    [InlineData("2 .* 3")]      // dotted multiply on two integer scalars
+    [InlineData("2 ./ 3")]      // dotted divide on two integer scalars
+    [InlineData("2 .^ 3")]      // dotted power on two integer scalars
+    [InlineData("2 .+ 3")]      // dotted add on two integer scalars
+    [InlineData("2 .- 3")]      // dotted subtract on two integer scalars
+    [InlineData("2.5 .* 3.5")]  // dotted multiply on two decimal scalars (decimal path)
+    public void Evaluate_ElementwiseOnScalars_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+
     // P3-007: FsCheck property test — elementwise multiply of two equal-shape integer
     // matrices is commutative (A .* B == B .* A). Uses InvariantCulture so negative
     // integers serialise with ASCII '-', not the unicode minus U+2212.

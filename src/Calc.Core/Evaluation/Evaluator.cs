@@ -993,6 +993,24 @@ public sealed class Evaluator
                 hint: "vectors support elementwise + - and scalar broadcasting for + - * /");
         }
 
+        // Dotted/elementwise operators (.* ./ .^ .+ .-) are defined only on vector
+        // and matrix operands; those cases were fully dispatched by the matrix and
+        // vector guards above. Reaching here means both operands are scalar-family
+        // values — raise a modelled type error rather than falling through to
+        // IntegerArithmetic/DecimalArithmeticChecked, whose operator switches would
+        // otherwise throw an internal InvalidOperationException (programmer-bug leak)
+        // for inputs such as `2 .* 3`. Runs before the NaN short-circuit so that
+        // e.g. `NaN .* 2` is a type error, not NaN.
+        if (node.Op is BinaryOperator.DotMul or BinaryOperator.DotDiv or BinaryOperator.DotPow
+            or BinaryOperator.DotAdd or BinaryOperator.DotSub)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.OperatorSpan,
+                $"operator '{OperatorText(node.Op)}' requires a vector or matrix operand",
+                hint: "elementwise operators (.* ./ .^ .+ .-) apply to vectors and matrices, not scalars");
+        }
+
         // String type guard: a string operand in arithmetic is always a type error
         // (spec §12: "strings cannot participate in arithmetic"), with NO exception
         // for NaN operands. This MUST run before the NaN dominance short-circuit
