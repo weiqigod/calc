@@ -786,4 +786,55 @@ public class LexerTests
         var error = Assert.Throws<CalcError>(() => new Lexer(".").Tokenize());
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
+
+    // P3-007: dotted elementwise operators (.* ./ .^ .+ .-)
+    [Theory]
+    [InlineData(".*", TokenKind.DotStar)]
+    [InlineData("./", TokenKind.DotSlash)]
+    [InlineData(".^", TokenKind.DotCaret)]
+    [InlineData(".+", TokenKind.DotPlus)]
+    [InlineData(".-", TokenKind.DotMinus)]
+    public void Tokenize_DottedOperator_ProducesExpectedKind(string src, TokenKind kind)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(kind, tokens[0].Kind);
+        Assert.Equal(src, tokens[0].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
+    }
+
+    // P3-007: regression guards — float literals, range operator, and sequences
+    // that start with '.' must not be mis-lexed as dotted operators.
+    [Fact]
+    public void Tokenize_FloatLiteral_NotMisreadAsDottedOp()
+    {
+        // "3.5" must be a single Float token (decimal point consumed by digit scanner).
+        var tokens = new Lexer("3.5").Tokenize();
+        Assert.Equal(TokenKind.Float, tokens[0].Kind);
+        Assert.Equal("3.5", tokens[0].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_RangeWithDotDot_NotMisreadAsDottedOps()
+    {
+        // "1..5" must lex as Integer DotDot Integer Eof (4 tokens), not Integer DotPlus ...
+        var tokens = new Lexer("1..5").Tokenize();
+        Assert.Equal(4, tokens.Count);
+        Assert.Equal(TokenKind.Integer, tokens[0].Kind);
+        Assert.Equal(TokenKind.DotDot, tokens[1].Kind);
+        Assert.Equal(TokenKind.Integer, tokens[2].Kind);
+        Assert.Equal(TokenKind.Eof, tokens[3].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_VectorFollowedByDotStar_LexesCorrectly()
+    {
+        // "[1,2,3].*2" must lex RBracket then DotStar then Integer
+        var tokens = new Lexer("[1,2,3].*2").Tokenize();
+        // tokens: LBracket, Int, Comma, Int, Comma, Int, RBracket, DotStar, Int, Eof
+        var rbIndex = tokens.ToList().FindIndex(t => t.Kind == TokenKind.RBracket);
+        Assert.True(rbIndex >= 0);
+        Assert.Equal(TokenKind.DotStar, tokens[rbIndex + 1].Kind);
+        Assert.Equal(TokenKind.Integer, tokens[rbIndex + 2].Kind);
+    }
 }
