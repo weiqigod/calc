@@ -1,6 +1,6 @@
 id: P3-003
 title: "Ranges and step ranges ([1..5], [0..2..10])"
-status: backlog
+status: review
 priority: 2
 created: 2026-06-17
 phase: "P3: Functions, Collections, and Linear Algebra"
