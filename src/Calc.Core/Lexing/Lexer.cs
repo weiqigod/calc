@@ -760,6 +760,11 @@ public sealed class Lexer
         ('&', '&') => TokenKind.AmpAmp,
         ('|', '|') => TokenKind.PipePipe,
         ('.', '.') => TokenKind.DotDot,      // range operator (spec §7); a lone '.' is not a token
+        ('.', '*') => TokenKind.DotStar,     // elementwise multiply (spec §5)
+        ('.', '/') => TokenKind.DotSlash,    // elementwise divide (spec §5)
+        ('.', '^') => TokenKind.DotCaret,    // elementwise power (spec §5)
+        ('.', '+') => TokenKind.DotPlus,     // elementwise add (spec §5)
+        ('.', '-') => TokenKind.DotMinus,    // elementwise subtract (spec §5)
         _ => null,
     };
 

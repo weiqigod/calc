@@ -165,4 +165,19 @@ public enum TokenKind
     /// A lone <c>.</c> is not a valid token and raises <see cref="ErrorKind.Parse"/>.
     /// </summary>
     DotDot,
+
+    /// <summary>The <c>.*</c> elementwise multiply operator (spec §5).</summary>
+    DotStar,
+
+    /// <summary>The <c>./</c> elementwise divide operator (spec §5).</summary>
+    DotSlash,
+
+    /// <summary>The <c>.^</c> elementwise power operator (right-associative, spec §5).</summary>
+    DotCaret,
+
+    /// <summary>The <c>.+</c> elementwise add operator (spec §5).</summary>
+    DotPlus,
+
+    /// <summary>The <c>.-</c> elementwise subtract operator (spec §5).</summary>
+    DotMinus,
 }
