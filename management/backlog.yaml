@@ -468,7 +468,9 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-010
-        status: backlog
+        status: planned
+        planned_date: 2026-06-17
+        branch: feature/P3-010-map-filter
       - id: P3-011
         status: backlog
 
