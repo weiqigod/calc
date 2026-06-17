@@ -970,6 +970,12 @@ public static class BuiltinFunctions
 
     private const decimal SingularPivotTolerance = 1e-12m;
 
+    // Decimal arithmetic accumulates O(n) tiny rounding errors over divisions.
+    // Round results to this many decimal places to snap near-integers (e.g.
+    // -1.9999999999999999999999999998) to exact values (-2) while preserving
+    // meaningful fractions (1.5, -0.5, 0.3333...).
+    private const int EliminationResultDecimalPlaces = 14;
+
     /// <summary>Determinant of a square matrix via Gaussian elimination with partial
     /// pivoting (spec §7). Always float-promoted for display (det [1,2;3,4] → -2.0).</summary>
     private static CalcValue Det(CalcValue arg, SourceSpan span)
@@ -1138,10 +1144,11 @@ public static class BuiltinFunctions
 
     // Round a decimal result from Gaussian elimination to remove numerical noise.
     // Decimal arithmetic accumulates tiny rounding errors over O(n) divisions, leaving
-    // values like -1.9999999999999999999999999998 instead of -2. Rounding to 14 decimal
-    // places preserves meaningful fractions (1.5, -0.5) while eliminating trailing noise.
+    // values like -1.9999999999999999999999999998 instead of -2. Rounding to
+    // EliminationResultDecimalPlaces preserves meaningful fractions (1.5, -0.5) while
+    // eliminating trailing noise.
     private static decimal RoundEliminationResult(decimal value) =>
-        Math.Round(value, 14, MidpointRounding.AwayFromZero);
+        Math.Round(value, EliminationResultDecimalPlaces, MidpointRounding.AwayFromZero);
 
     // ── elimination kernels (decimal, partial pivoting, O(n³)) ───────────────
 
