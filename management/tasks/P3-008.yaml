@@ -1,0 +1,38 @@
+id: P3-008
+title: "Arrow lambdas and underscore shorthand (parse + arity, inline-only)"
+status: backlog
+priority: 1
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-001
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "(x -> x * 2)"` prints an `Error[lambda-not-value]` and exits 3.
+  - `dotnet run --project src/Calc.Cli -- -e "let f = (x -> x * 2)"` prints an `Error[lambda-not-value]` and exits 3.
+  - `dotnet run --project src/Calc.Cli -- -e "let make_adder n = (x -> x + n)"` prints an `Error[lambda-not-value]` and exits 3.
+  # Positive lambda behavior is exercised once map/filter land (P3-010); this slice proves parsing + the inline-only guard.
+behaviors:
+  - "Given `(x -> x * 2)` as a standalone expression, when evaluated, then a CalcError with ErrorKind.LambdaNotValue is raised (lambdas are only valid as function arguments)."
+  - "Given `let f = (x -> x * 2)`, when evaluated, then a CalcError with ErrorKind.LambdaNotValue is raised with the hint to use `let f x = x * 2`."
+  - "Given `let make_adder n = (x -> x + n)` (lambda in a function return position), when evaluated, then a CalcError with ErrorKind.LambdaNotValue is raised."
+  - "Given `(x -> x * 2 + 1)`, when parsed, then the arrow binds the whole body so it parses as `(x -> ((x * 2) + 1))` (verified via AST/parser test)."
+  - "Given `(x y -> x + y)`, when parsed, then a two-parameter ArrowLambda node with params [x, y] is produced."
+  - "Given `(_ * 2)`, when parsed, then it desugars to a single-parameter lambda `(x -> x * 2)` (arity 1)."
+  - "Given `(_ * _)`, when parsed, then both underscores bind the SAME single parameter (arity 1), i.e. `(x -> x * x)`."
+scope: |
+  Add an `ArrowLambda(ImmutableArray<string> Params, Expr Body)` AST node (NOT a value — engineering §12 item 1
+  and §5.4). Add the `->` token to `Lexing/TokenKind`/lexer. Parse `( ident+ -> expr )` and the underscore form
+  `( _ ...expr... )` (desugar all `_` to one synthetic param) in `Parsing/Parser`. The evaluator REJECTS a lambda
+  reaching the normal dispatch with `ErrorKind.LambdaNotValue` (new), and the parser/evaluator rejects lambdas in
+  `let` RHS and function-return positions (spec §8a, §12 Lambda Semantics). IN: lambda parsing, underscore desugaring,
+  arity, the inline-only guard. OUT (deferred): actually invoking lambdas (that happens in higher-order builtins,
+  P3-010), unit propagation through lambdas (covered naturally once invoked).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §8a lambda-not-value error examples
+  - Integration test exercises the real binary (standalone lambda + let-RHS lambda errors + exit codes)
+complexity: high
+estimated_effort: "6-12 hours"

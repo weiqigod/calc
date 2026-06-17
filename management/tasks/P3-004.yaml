@@ -1,0 +1,38 @@
+id: P3-004
+title: "Construction functions: zeros, ones, identity, linspace"
+status: backlog
+priority: 3
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-001
+  - P3-005
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "zeros 5"` prints `[0, 0, 0, 0, 0]`.
+  - `dotnet run --project src/Calc.Cli -- -e "ones 3"` prints `[1, 1, 1]`.
+  - `dotnet run --project src/Calc.Cli -- -e "linspace 0 1 5"` prints `[0, 0.25, 0.5, 0.75, 1]` (float elements; approx formatting).
+  - `dotnet run --project src/Calc.Cli -- -e "identity 3"` prints `[1, 0, 0; 0, 1, 0; 0, 0, 1]`.
+behaviors:
+  - "Given `zeros 5`, when evaluated, then a length-5 zero vector `[0, 0, 0, 0, 0]` is produced."
+  - "Given `ones 3`, when evaluated, then a length-3 ones vector `[1, 1, 1]` is produced."
+  - "Given `linspace 0 1 5`, when evaluated, then 5 evenly-spaced points yield `[0, 0.25, 0.5, 0.75, 1]`."
+  - "Given `identity 3`, when evaluated, then a 3×3 identity MatrixValue is produced and displays as `[1, 0, 0; 0, 1, 0; 0, 0, 1]`."
+  - "Given `zeros 0`, when evaluated, then an empty vector `[]` is produced."
+  - "Given `zeros -1` or `zeros 2.5`, when evaluated, then a CalcError with ErrorKind.Domain is raised (count must be a non-negative integer)."
+  - "Given `linspace 0 1 1`, when evaluated, then a single-point vector `[0]` is produced (start value)."
+  - "Given `identity 1001` (over the 1000×1000 limit), when evaluated, then a CalcError with ErrorKind.Overflow (system-limit) is raised."
+scope: |
+  Register `zeros`, `ones`, `linspace`, `identity` in `Functions/BuiltinFunctions`. `zeros`/`ones`/`linspace`
+  return `VectorValue`; `identity` returns a `MatrixValue` (hence the dependency on P3-005). Validate counts as
+  non-negative integers (`ErrorKind.Domain`) and enforce §17 size limits. IN: the four construction builtins +
+  domain/limit errors. OUT (deferred): unit-bearing construction.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` text lists zeros/ones/identity/linspace"
+  - Golden test added for the spec §7 construction examples
+  - Integration test exercises the real binary (construction + domain error)
+complexity: medium
+estimated_effort: "3-6 hours"

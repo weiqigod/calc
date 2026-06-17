@@ -1,0 +1,42 @@
+id: P3-006
+title: "Linear algebra: det, inv, dot, cross, norm, solve"
+status: backlog
+priority: 2
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-005
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "det [1,2; 3,4]"` prints `-2.0` (float-promoted; approx).
+  - `dotnet run --project src/Calc.Cli -- -e "dot [1,2,3] [4,5,6]"` prints `32`.
+  - `dotnet run --project src/Calc.Cli -- -e "norm [3, 4]"` prints `5.0` (sqrt promotes to float; approx).
+  - `dotnet run --project src/Calc.Cli -- -e "cross [1,2,3] [4,5,6]"` prints `[-3, 6, -3]`.
+  - `dotnet run --project src/Calc.Cli -- -e "solve [2,1; 5,3] [4, 7]"` prints `[5, -6]` (approx — float-promoted).
+  - `dotnet run --project src/Calc.Cli -- -e "inv [1,2; 2,4]"` prints an `Error[singular-matrix]` and exits 3.
+behaviors:
+  - "Given `det [1,2; 3,4]`, when evaluated, then the determinant `-2` is returned (float-promoted display)."
+  - "Given `inv [1,2; 3,4]`, when evaluated, then the inverse matrix `[-2, 1; 1.5, -0.5]` is returned (approx)."
+  - "Given `dot [1,2,3] [4,5,6]`, when evaluated, then the dot product `32` is returned."
+  - "Given `norm [3, 4]`, when evaluated, then the Euclidean norm `5` is returned (float-promoted)."
+  - "Given `cross [1,2,3] [4,5,6]`, when evaluated, then `[-3, 6, -3]` is returned."
+  - "Given `solve [2,1; 5,3] [4, 7]`, when evaluated, then the solution `[5, -6]` to Ax=b is returned."
+  - "Given `inv [1,2; 2,4]` (determinant 0), when evaluated, then a CalcError with ErrorKind.SingularMatrix is raised."
+  - "Given `cross [1,2] [3,4]` (not length-3), when evaluated, then a CalcError with ErrorKind.DimensionMismatch is raised (cross requires 3-vectors)."
+  - "Given `det [1,2,3; 4,5,6]` (non-square), when evaluated, then a CalcError with ErrorKind.DimensionMismatch is raised."
+scope: |
+  Register `det`, `inv`, `dot`, `cross`, `norm`, `solve` in `Functions/BuiltinFunctions`. Use a naive O(n³) approach
+  (engineering §12 item 2 permits this for the supported sizes). `solve A b` uses Gaussian elimination and is
+  preferred over `inv(A)*b` (spec §7). Add `ErrorKind.SingularMatrix`. Validate squareness and 3-vector requirements
+  via `ErrorKind.DimensionMismatch`. Results promote to float (so `det`/`norm`/`solve` display with `.0`/fractions).
+  IN: the six linear-algebra builtins + singular/dimension errors. OUT (deferred): matrix `*` multiply and dotted
+  operators (P3-007), unit-bearing matrices.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` text lists det/inv/dot/cross/norm/solve"
+  - Golden test added for the spec §7 / §16 linear-algebra examples
+  - Integration test exercises the real binary (det/dot/solve + singular-matrix error + exit code)
+complexity: high
+estimated_effort: "6-12 hours"

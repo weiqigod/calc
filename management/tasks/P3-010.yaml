@@ -1,0 +1,42 @@
+id: P3-010
+title: "Higher-order: map and filter (lambda + named function + underscore)"
+status: backlog
+priority: 1
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-002
+  - P3-008
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "map (x -> x * 2) [1, 2, 3]"` prints `[2, 4, 6]`.
+  - `dotnet run --project src/Calc.Cli -- -e "map (_ * 2) [1, 2, 3]"` prints `[2, 4, 6]`.
+  - `dotnet run --project src/Calc.Cli -- -e "let double x = x * 2; map double [1, 2, 3]"` prints `[2, 4, 6]`.
+  - `dotnet run --project src/Calc.Cli -- -e "filter (_ > 0) [-2, -1, 0, 1, 2]"` prints `[1, 2]`.
+  - `dotnet run --project src/Calc.Cli -- -e "filter (_ > 100) [1, 2, 3]"` prints `[]`.
+behaviors:
+  - "Given `map (x -> x * 2) [1, 2, 3]`, when evaluated, then `[2, 4, 6]` is produced (arrow lambda)."
+  - "Given `map (_ * 2) [1, 2, 3]`, when evaluated, then `[2, 4, 6]` is produced (underscore shorthand)."
+  - "Given `let double x = x * 2; map double [1, 2, 3]`, when evaluated, then `[2, 4, 6]` is produced (named function argument)."
+  - "Given `filter (_ > 0) [-2, -1, 0, 1, 2]`, when evaluated, then `[1, 2]` is produced."
+  - "Given `filter (_ > 100) [1, 2, 3]`, when evaluated, then an empty vector `[]` is produced (no matches; spec §7 empty-vector semantics)."
+  - "Given `map (_ * 2) [1,2; 3,4]`, when evaluated, then map operates element-wise on the matrix yielding `[2, 4; 6, 8]` (engineering §14.2)."
+  - "Given `filter (_ + 1) [1,2,3]` (predicate returns a number, not a boolean), when evaluated, then a CalcError with ErrorKind.Type is raised."
+  - "Given `map (x y -> x + y) [1,2,3]` (arity-2 lambda to map), when evaluated, then a CalcError with ErrorKind.Arity is raised (map expects a 1-arg function)."
+scope: |
+  Implement `map` and `filter` as higher-order built-ins using the lambda-as-AST approach (engineering §5.4): they
+  receive the lambda/function AST argument WITHOUT evaluating it as a value, and apply it per element in a child
+  environment. Accept an ArrowLambda, an underscore lambda, or a named-function/`FunctionValue` reference as the
+  function argument; dispatch all three. `map` on a MatrixValue is element-wise (§14.2). Filter predicates must
+  return BooleanValue (else `ErrorKind.Type`). Wire dispatch in `Evaluation/Evaluator` (special-cased before normal
+  builtin dispatch, since args aren't pre-evaluated). IN: map, filter, all three callable forms, matrix-map, empty
+  result. OUT (deferred): reduce/zipWith/sortBy (P3-011), unit propagation specifics (works naturally; assert in P3-019).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` text lists map and filter"
+  - Golden test added for the spec §7 map/filter examples (lambda, underscore, named-function forms)
+  - Integration test exercises the real binary (map + filter + empty-filter result)
+complexity: high
+estimated_effort: "6-12 hours"

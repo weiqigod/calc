@@ -1,0 +1,39 @@
+id: P3-011
+title: "Higher-order: reduce, zipWith, sortBy"
+status: backlog
+priority: 2
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-010
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "reduce (x y -> x + y) 0 [1, 2, 3, 4]"` prints `10`.
+  - `dotnet run --project src/Calc.Cli -- -e "reduce (x y -> x * y) 1 [1, 2, 3, 4]"` prints `24`.
+  - `dotnet run --project src/Calc.Cli -- -e "zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]"` prints `[5, 7, 9]`.
+  - `dotnet run --project src/Calc.Cli -- -e "sortBy (_ * -1) [3, 1, 4]"` prints `[4, 3, 1]`.
+  - `dotnet run --project src/Calc.Cli -- -e "reduce (x y -> x + y) 0 []"` prints `0`.
+behaviors:
+  - "Given `reduce (x y -> x + y) 0 [1, 2, 3, 4]`, when evaluated, then the left-fold yields `10`."
+  - "Given `reduce (x y -> x * y) 1 [1, 2, 3, 4]`, when evaluated, then it yields `24`."
+  - "Given `reduce (acc x -> acc + x^2) 0 [1, 2, 3]`, when evaluated, then the sum of squares `14` is returned."
+  - "Given `reduce f init []`, when evaluated, then the initial accumulator is returned unchanged (engineering §14.4: `reduce f init [] → init`)."
+  - "Given `zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]`, when evaluated, then `[5, 7, 9]` is produced."
+  - "Given `zipWith (x y -> x + y) [1, 2] [4, 5, 6]` (unequal lengths), when evaluated, then a CalcError with ErrorKind.DimensionMismatch is raised."
+  - "Given `sortBy (_ * -1) [3, 1, 4]`, when evaluated, then descending order `[4, 3, 1]` is produced (sort by computed key)."
+  - "Given `reduce (x -> x) 0 [1,2,3]` (arity-1 function to reduce), when evaluated, then a CalcError with ErrorKind.Arity is raised (reduce expects a 2-arg function)."
+scope: |
+  Implement `reduce FUNCTION INITIAL COLLECTION` (canonical signature, spec §7), `zipWith` (two collections,
+  length-checked → DimensionMismatch), and `sortBy` (stable sort by a computed key) as higher-order built-ins,
+  reusing the lambda-as-AST dispatch from P3-010 in `Evaluation/Evaluator`. `reduce` on an empty collection returns
+  init (§14.4). Verify 2-arg arity for reduce/zipWith functions (`ErrorKind.Arity`). IN: reduce, zipWith, sortBy.
+  OUT (deferred): unit-aware sortBy specifics (works via element compare; unit sorting handled by `sort` in P3-019).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`:help` text lists reduce/zipWith/sortBy"
+  - Golden test added for the spec §7/§16 reduce/zipWith/sortBy examples
+  - Integration test exercises the real binary (reduce + zipWith + reduce-empty)
+complexity: high
+estimated_effort: "6-12 hours"

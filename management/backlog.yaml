@@ -389,3 +389,96 @@ capabilities:
         completed_date: 2026-06-17
         verified_by: ai
         branch: feature/P2-012-complex-numbers-with-units
+
+  multiparam_functions:
+    description: "Named functions with multiple parameters"
+    phase: P3
+    # Already delivered by P1-018 (multi-parameter `let f x y = ...` + application,
+    # locked by golden tests). No P3 slice needed; budget reallocated to
+    # unit_aware_collections. See management/plans (P3 backlog generation notes).
+    tasks: []
+
+  vectors:
+    description: "Vectors, indexing, operations, empty-vector semantics"
+    phase: P3
+    tasks:
+      - id: P3-001
+        status: backlog
+      - id: P3-002
+        status: backlog
+
+  construction:
+    description: "zeros/ones/identity/linspace, ranges [1..5], step ranges"
+    phase: P3
+    tasks:
+      - id: P3-003
+        status: backlog
+      - id: P3-004
+        status: backlog
+
+  matrices:
+    description: "det/transpose/inv/dot/cross/norm, solve A b, elementwise .* ./ .^ .+ .-"
+    phase: P3
+    tasks:
+      - id: P3-005
+        status: backlog
+      - id: P3-006
+        status: backlog
+      - id: P3-007
+        status: backlog
+
+  comprehensions:
+    description: "List comprehensions, filtered comprehensions, local scope"
+    phase: P3
+    tasks:
+      - id: P3-009
+        status: backlog
+
+  lambdas:
+    description: "Arrow lambdas, underscore shorthand (inline only)"
+    phase: P3
+    tasks:
+      - id: P3-008
+        status: backlog
+
+  higher_order:
+    description: "map/filter/reduce/zipWith/sortBy"
+    phase: P3
+    tasks:
+      - id: P3-010
+        status: backlog
+      - id: P3-011
+        status: backlog
+
+  collection_ops:
+    description: "sort/reverse/take/drop/first/last/unique/zip/flatten/contains/length"
+    phase: P3
+    tasks:
+      - id: P3-012
+        status: backlog
+      - id: P3-013
+        status: backlog
+
+  statistics:
+    description: "sum/mean/median/stdev/variance/count/min/max + nan-skipping variants; any/all"
+    phase: P3
+    tasks:
+      - id: P3-014
+        status: backlog
+      - id: P3-015
+        status: backlog
+      - id: P3-016
+        status: backlog
+
+  unit_aware_collections:
+    description: "Collections carrying units; JSON output for vectors/matrices"
+    phase: P3
+    tasks:
+      - id: P3-017
+        status: backlog
+      - id: P3-018
+        status: backlog
+      - id: P3-019
+        status: backlog
+      - id: P3-020
+        status: backlog

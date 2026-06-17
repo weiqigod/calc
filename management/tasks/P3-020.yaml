@@ -1,0 +1,35 @@
+id: P3-020
+title: "JSON output for vectors and matrices, and sample scripts"
+status: backlog
+priority: 4
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-006
+  - P3-017
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "[1, 2, 3]" --format json` emits `{ "expr": "[1, 2, 3]", "value": [1, 2, 3] }` (within the results array).
+  - `dotnet run --project src/Calc.Cli -- -e "[60, 85, 120] km/h" --format json` emits `{ ..., "value": [60, 85, 120], "unit": "km/h" }` (single unit key).
+  - `dotnet run --project src/Calc.Cli -- -f sample/linear-algebra.calc` runs and prints documented results.
+behaviors:
+  - "Given `[1, 2, 3]` with `--format json`, when evaluated, then the value serialises as a JSON array `[1, 2, 3]` (spec §10 JSON Output)."
+  - "Given a homogeneous-unit vector `[60, 85, 120] km/h` with `--format json`, when evaluated, then a single `\"unit\": \"km/h\"` key is emitted alongside the array value (spec §1129)."
+  - "Given a matrix `[1,2; 3,4]` with `--format json`, when evaluated, then it serialises as a nested array `[[1,2],[3,4]]`."
+  - "Given the bundled `sample/linear-algebra.calc` (det/dot/solve), when run via `-f`, then it produces the documented results with exit code 0."
+  - "Given the bundled `sample/collections.calc` (map/filter/reduce/comprehension), when run via `-f`, then it produces the documented results with exit code 0."
+  - "Given an empty vector `[]` with `--format json`, when evaluated, then it serialises as `[]`."
+scope: |
+  Extend the JSON serialiser (Calc.Cli output path / wherever `--format json` is produced) to emit vectors as JSON
+  arrays and matrices as nested arrays, with a single `unit` key for homogeneous-unit vectors (spec §10). Add
+  `sample/*.calc` scripts exercising the new P3 features (philosophy §"The Sample Project" — the samples grow with
+  the tool) as living-documentation + regression fixtures. IN: JSON serialisation for vectors/matrices + sample
+  scripts. OUT: CSV/JSON data IMPORT (that is Phase 4).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §10 JSON vector/matrix output examples
+  - Integration test exercises the real binary (`--format json` for a unit vector + a sample-script run with exit 0)
+complexity: medium
+estimated_effort: "3-6 hours"

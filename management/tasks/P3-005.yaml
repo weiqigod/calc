@@ -1,0 +1,42 @@
+id: P3-005
+title: "Matrix literals, indexing, transpose, and display"
+status: backlog
+priority: 1
+created: 2026-06-17
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-001
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2; 3,4]"` prints `[1, 2; 3, 4]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2; 3,4][0,1]"` prints `2`.
+  - `dotnet run --project src/Calc.Cli -- -e "transpose [1,2; 3,4]"` prints `[1, 3; 2, 4]`.
+  - `dotnet run --project src/Calc.Cli -- -e "shape [1,2; 3,4]"` prints `[2, 2]`.
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2; 3,4,5]"` prints an `Error[dimension-mismatch]` (ragged rows) and exits 3.
+behaviors:
+  - "Given `[1,2; 3,4]`, when evaluated, then a 2×2 MatrixValue is produced and displays as `[1, 2; 3, 4]`."
+  - "Given `[1,2; 3,4][0,1]`, when evaluated, then 2-D indexing yields `2`."
+  - "Given `[1,2; 3,4][1,0]`, when evaluated, then it yields `3`."
+  - "Given `transpose [1,2; 3,4]`, when evaluated, then rows and columns swap yielding `[1, 3; 2, 4]`."
+  - "Given `shape [1,2; 3,4]`, when evaluated, then `[2, 2]` is returned; given `shape [1,2,3]`, then `[3]` is returned."
+  - "Given `[1,2; 3,4,5]` (ragged rows), when evaluated, then a CalcError with ErrorKind.DimensionMismatch is raised."
+  - "Given `[1,2; 3,4][2,0]` (row out of range), when evaluated, then a CalcError with ErrorKind.IndexOutOfBounds is raised."
+  - "Given `length [1,2; 3,4]`, when evaluated, then it returns `4` (total element count, consistent with flatten — spec §7)."
+scope: |
+  Introduce `MatrixValue` in Calc.Core/Types (store as `ImmutableArray<CalcValue>` row-major plus `Rows`/`Cols`,
+  per engineering §13.2) and a `TypeName` arm. Extend the bracket-literal parser to recognise `;` as a ROW
+  separator INSIDE `[...]` — this is unambiguous against the statement-separator `;` because it occurs only within
+  the matrix-literal bracket context (flag in implementation). Add 2-D indexing `m[i,j]` to the `Index` node.
+  Register `transpose` and `shape` in `Functions/BuiltinFunctions`; extend `length` to count total elements for
+  matrices. Render matrices in `ValueFormatter` (`[a, b; c, d]`). Reuse `ErrorKind.DimensionMismatch` (P3-002) and
+  `ErrorKind.IndexOutOfBounds` (P3-001). IN: matrix literal, 2-D index, transpose, shape, ragged-row & bounds errors.
+  OUT (deferred): det/inv/dot/cross/norm/solve (P3-006), matrix multiply & dotted operators (P3-007).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §7 matrix examples (`[1,2;3,4]`, `M[0,1]`, `transpose`, `shape`)
+  - Integration test exercises the real binary (matrix literal, 2-D index, ragged-row error + exit code)
+  - "Type-name output recognises the matrix type"
+complexity: high
+estimated_effort: "6-12 hours"
