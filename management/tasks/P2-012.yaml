@@ -1,6 +1,6 @@
 id: P2-012
 title: "Complex numbers with units and REPL :units command"
-status: backlog
+status: planned
 priority: 3
 created: 2026-06-16
 phase: "P2: Units and Conversion"
