@@ -196,6 +196,16 @@ public sealed class Lexer
 
                 var lexeme = _source[start..i];
                 var span = new SourceSpan(line, startColumn, lexeme.Length);
+
+                // A bare '_' (exactly one underscore) is the lambda placeholder token.
+                // Underscores embedded in identifiers (my_var, _x, temp_c) are unaffected
+                // because their lexeme length > 1 or they start with another char.
+                if (lexeme == "_")
+                {
+                    tokens.Add(new Token(TokenKind.Underscore, "_", span, null));
+                    continue;
+                }
+
                 tokens.Add(new Token(KeywordKind(lexeme), lexeme, span, null));
                 continue;
             }
@@ -743,6 +753,7 @@ public sealed class Lexer
     {
         ('=', '=') => TokenKind.EqualEqual,
         ('=', '>') => TokenKind.FatArrow,    // unit conversion (spec §6); probed before bare '='
+        ('-', '>') => TokenKind.Arrow,        // lambda arrow (spec §8a); probed before bare '-'
         ('!', '=') => TokenKind.BangEqual,   // keep '!=' ahead of bare '!' in SingleCharKind
         ('<', '=') => TokenKind.LessEqual,
         ('>', '=') => TokenKind.GreaterEqual,
