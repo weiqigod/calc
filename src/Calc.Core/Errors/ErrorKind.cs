@@ -79,6 +79,11 @@ public enum ErrorKind
     /// <c>dimension-mismatch</c>.</summary>
     DimensionMismatch,
 
+    /// <summary>An operation requiring a non-singular matrix was given one whose
+    /// determinant is zero (e.g. <c>inv</c> / <c>solve</c> of a singular system).
+    /// Renders as <c>singular-matrix</c>.</summary>
+    SingularMatrix,
+
     /// <summary>A lambda used where a value is required — assigned to a name, returned
     /// from a function, or evaluated standalone. Lambdas are inline-only (spec §8a, §12).
     /// Renders as <c>lambda-not-value</c>.</summary>
