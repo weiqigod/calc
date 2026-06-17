@@ -426,8 +426,10 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-003
-        status: review
+        status: done
         planned_date: 2026-06-17
+        completed_date: 2026-06-18
+        verified_by: ai
         branch: feature/P3-003-ranges-step-ranges
       - id: P3-004
         status: backlog
