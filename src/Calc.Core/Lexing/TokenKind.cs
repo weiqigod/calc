@@ -3,7 +3,8 @@ namespace Calc.Core.Lexing;
 /// <summary>
 /// The lexical categories produced by the <see cref="Lexer"/>: integer and
 /// float literals (including hex/binary/<c>0x</c>/<c>0b</c> prefixes and scientific
-/// notation), the six arithmetic operators (<c>+ - * / ^ %</c>), six relational
+/// notation), the six arithmetic operators (<c>+ - * / ^ %</c>), the five
+/// elementwise operators (<c>.* ./ .^ .+ .-</c>), six relational
 /// operators (<c>== != &lt; &lt;= &gt; &gt;=</c>), logical operators
 /// (<c>&amp;&amp; || !</c>), grouping parentheses, statement separators
 /// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal

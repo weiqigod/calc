@@ -3,7 +3,8 @@ namespace Calc.Core.Ast;
 /// <summary>
 /// The binary operators supported by the evaluator: arithmetic
 /// (<c>+ - * / ^ %</c>), relational (<c>== != &lt; &lt;= &gt; &gt;=</c>),
-/// and logical (<c>&amp;&amp; ||</c>).
+/// logical (<c>&amp;&amp; ||</c>), and elementwise
+/// (<c>.* ./ .^ .+ .-</c>, i.e. <see cref="DotMul"/>/<see cref="DotDiv"/>/<see cref="DotPow"/>/<see cref="DotAdd"/>/<see cref="DotSub"/>).
 /// </summary>
 public enum BinaryOperator
 {
