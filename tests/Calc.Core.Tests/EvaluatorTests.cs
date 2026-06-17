@@ -1856,4 +1856,31 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Undefined, error.Kind);
         Assert.Equal("map", error.Suggestion);
     }
+
+    // P3-010 review iter-2 finding #3: EvaluateHigherOrder arity guard (map/filter with < 2 args)
+    [Fact]
+    public void Evaluate_MapMissingCollection_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => Evaluate("map (_ * 2)")).Kind);
+
+    // P3-010 review iter-2 finding #2a: named function whose body has inner let-bindings (statements)
+    [Fact]
+    public void Evaluate_MapNamedFunctionWithBodyStatements_ProducesExpected() =>
+        Assert.Equal("[3, 5, 7]",
+            ValueFormatter.Format(EvaluateLast("let f x = let y = x * 2; y + 1; map f [1, 2, 3]")));
+
+    // P3-010 review iter-2 finding #2b: CalcError from inside named-function body is wrapped with CallFrame
+    [Fact]
+    public void Evaluate_MapNamedFunctionRaising_WrapsWithCallFrame()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateLast("let bad x = 1 / 0; map bad [1, 2, 3]"));
+        Assert.Equal(ErrorKind.DivisionByZero, error.Kind);
+        Assert.Equal("bad", error.CallSite?.FunctionName);
+    }
+
+    // P3-010 review iter-2 finding #2c: Identifier bound to a non-function value → Type (default arm)
+    [Fact]
+    public void Evaluate_MapIdentifierBoundToNonFunction_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => EvaluateLast("let x = 5; map x [1, 2, 3]")).Kind);
 }
