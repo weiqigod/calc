@@ -1103,8 +1103,10 @@ public sealed class Evaluator
             return new VectorValue(builder.MoveToImmutable());
         }
 
-        // Exactly one operand is a vector → broadcast the scalar across every element. The cast
-        // is provably safe: the surrounding `||` in the caller guarantees one side is VectorValue.
+        // Exactly one operand is a vector → broadcast the other operand across every element.
+        // The cast is safe: the caller's guard guarantees exactly one side is `VectorValue`.
+        // The other operand may be any non-vector `CalcValue`; non-numeric types
+        // (`MatrixValue`, `ComplexValue`, etc.) raise a type error inside `ApplyScalarBinary`.
         var (vector, scalar, vectorOnLeft) = left is VectorValue v
             ? (v, right, true)
             : ((VectorValue)right, left, false);
