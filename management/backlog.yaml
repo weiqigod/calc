@@ -415,8 +415,10 @@ capabilities:
         verified_by: ai
         branch: feature/P3-001-vector-literals-indexing
       - id: P3-002
-        status: review
+        status: done
         planned_date: 2026-06-17
+        completed_date: 2026-06-17
+        verified_by: ai
         branch: feature/P3-002-vector-arithmetic
 
   construction:
