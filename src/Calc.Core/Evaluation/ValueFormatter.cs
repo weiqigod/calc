@@ -39,7 +39,18 @@ public static class ValueFormatter
     public static string Format(CalcValue value, int precision = DefaultPrecision)
     {
         var text = FormatMagnitude(value, precision);
-        return value.Unit is { DisplayName: { } unit } ? $"{text} {unit}" : text;
+        if (value.Unit is not { DisplayName: { } unit })
+        {
+            return text;
+        }
+
+        // A unit-bearing complex value is parenthesized so the unit binds to the whole
+        // number, not just the imaginary term: `(3+4i) Ohm`, not `3+4i Ohm` (spec §6).
+        // The parens appear ONLY when a complex carries a unit AND has a non-zero imaginary
+        // part; a bare complex stays `3+4i`, a zero-imaginary complex collapses to the real
+        // part and renders `3 Ohm` (no parens), and a real/integer with a unit stays `5 m`.
+        var body = value is Types.ComplexValue { Imaginary: not 0m } ? $"({text})" : text;
+        return $"{body} {unit}";
     }
 
     // The existing per-type magnitude renderer, unchanged. The unit suffix (if any)
