@@ -1542,6 +1542,37 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, err.Kind);
     }
 
+    // P2-012: complex arithmetic carries the unit channel (spec §6).
+    [Theory]
+    [InlineData("(3+4i) Ohm + (1+2i) Ohm", "(4+6i) Ohm")]
+    [InlineData("(3+4i) Ohm - (1+2i) Ohm", "(2+2i) Ohm")]
+    [InlineData("(3+4i) Ohm * (2 A)", "(6+8i) V")]      // derived-unit normalization Ohm*A → V
+    [InlineData("(3+4i) Ohm", "(3+4i) Ohm")]            // attachment only
+    public void Evaluate_ComplexWithUnit_CombinesChannels(string input, string expected)
+    {
+        Assert.Equal(expected, Interpreter.Run(input));
+    }
+
+    [Fact]
+    public void Evaluate_ComplexUnitMismatch_RaisesUnitMismatch()
+    {
+        var err = Assert.Throws<CalcError>(() => Interpreter.Run("(3+4i) Ohm + (1+2i) V"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+    }
+
+    [Fact]
+    public void Evaluate_ComplexPlusDimensionless_RaisesUnitMismatch()
+    {
+        var err = Assert.Throws<CalcError>(() => Interpreter.Run("(3+4i) Ohm + (1+2i)"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+    }
+
+    [Fact]
+    public void Evaluate_AbsComplexWithUnit_PreservesUnit()
+    {
+        Assert.Equal("5 Ohm", Interpreter.Run("abs((3+4i) Ohm)"));
+    }
+
     private static System.Collections.Immutable.ImmutableArray<CalcValue> EvaluateAll(string source)
     {
         var tokens = new Lexer(source).Tokenize();
