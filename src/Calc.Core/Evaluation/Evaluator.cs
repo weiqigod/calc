@@ -627,26 +627,26 @@ public sealed class Evaluator
         switch (collection)
         {
             case VectorValue v:
-            {
-                var builder = ImmutableArray.CreateBuilder<CalcValue>(v.Elements.Length);
-                foreach (var element in v.Elements)
                 {
-                    builder.Add(ApplyCallable(fnArg, element, span, env));
-                }
+                    var builder = ImmutableArray.CreateBuilder<CalcValue>(v.Elements.Length);
+                    foreach (var element in v.Elements)
+                    {
+                        builder.Add(ApplyCallable(fnArg, element, span, env));
+                    }
 
-                return new VectorValue(builder.MoveToImmutable());
-            }
+                    return new VectorValue(builder.MoveToImmutable());
+                }
 
             case MatrixValue m:
-            {
-                var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Elements.Length);
-                foreach (var element in m.Elements)
                 {
-                    builder.Add(ApplyCallable(fnArg, element, span, env));
-                }
+                    var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Elements.Length);
+                    foreach (var element in m.Elements)
+                    {
+                        builder.Add(ApplyCallable(fnArg, element, span, env));
+                    }
 
-                return new MatrixValue(m.Rows, m.Cols, builder.MoveToImmutable());
-            }
+                    return new MatrixValue(m.Rows, m.Cols, builder.MoveToImmutable());
+                }
 
             default:
                 throw new CalcError(
