@@ -388,4 +388,32 @@ public class UnitRegistryTests
         var r = new UnitRegistry();
         Assert.Equal(1000m, r.ConversionFactor(r.Resolve("kN")!.Value, r.Resolve("N")!.Value));
     }
+
+    // P2-012: BuiltinCategories and UserDefinedNames for the :units REPL command.
+
+    [Fact]
+    public void BuiltinCategories_NonEmpty_ContainsLengthAndElectrical()
+    {
+        var r = new UnitRegistry();
+        var cats = r.BuiltinCategories.ToDictionary(c => c.Category, c => c.Members);
+        Assert.NotEmpty(cats);
+        Assert.Contains("length", cats.Keys);
+        Assert.Contains("electrical", cats.Keys);
+        Assert.Contains("Ohm", cats["electrical"]);
+    }
+
+    [Fact]
+    public void UserDefinedNames_EmptyByDefault()
+    {
+        var r = new UnitRegistry();
+        Assert.Empty(r.UserDefinedNames);
+    }
+
+    [Fact]
+    public void UserDefinedNames_ReflectsRegistrations()
+    {
+        var r = new UnitRegistry();
+        r.RegisterUnit("foo", new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, 2m, 0m, "foo"));
+        Assert.Contains("foo", r.UserDefinedNames);
+    }
 }

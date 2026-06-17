@@ -118,4 +118,21 @@ public sealed class UnitCatalogTests
         "B", "KB", "MB", "GB", "TB",
         "A", "V", "Ohm", "F", "H",
         "rad", "deg", "grad");
+
+    // P2-012: Categories property groups units by the comment headers in units.tsv.
+    [Fact]
+    public void Categories_IncludeSpecGroups_WithMembers()
+    {
+        var cats = UnitCatalog.Categories.ToDictionary(c => c.Category, c => c.Members);
+        Assert.Contains("length", cats.Keys);
+        Assert.Contains("m", cats["length"]);
+        Assert.Contains("electrical", cats.Keys);
+        Assert.Contains("Ohm", cats["electrical"]);
+        Assert.Contains("temperature", cats.Keys);
+        Assert.Contains("K", cats["temperature"]);
+    }
+
+    [Fact]
+    public void Categories_DropsEmptyAndProseOnlyComments() =>
+        Assert.All(UnitCatalog.Categories, c => Assert.NotEmpty(c.Members));
 }
