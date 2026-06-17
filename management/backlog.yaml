@@ -450,7 +450,7 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-008
-        status: planned
+        status: in_progress
         planned_date: 2026-06-17
         branch: feature/P3-008-arrow-lambdas
 
