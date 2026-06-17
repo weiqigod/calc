@@ -218,15 +218,21 @@ public static class BuiltinFunctions
     private static CalcValue Cbrt(CalcValue arg, SourceSpan span) =>
         FromRoot(Math.Cbrt((double)ToDecimal(arg, span)));
 
-    private static CalcValue Abs(CalcValue arg, SourceSpan span) => arg switch
+    private static CalcValue Abs(CalcValue arg, SourceSpan span)
     {
-        IntegerValue i => AbsInteger(i, span),
-        ScalarValue s => new ScalarValue(Math.Abs(s.Value), s.IsFloat),
-        // Complex magnitude: sqrt(re² + im²), computed via double.Hypot for overflow
-        // safety, then integer-retightened so abs(3+4i) prints 5, not 5.0.
-        Types.ComplexValue c => FromRoot(double.Hypot((double)c.Real, (double)c.Imaginary)),
-        _ => throw DomainOrType(arg, span),
-    };
+        var magnitude = arg switch
+        {
+            IntegerValue i => AbsInteger(i, span),
+            ScalarValue s => new ScalarValue(Math.Abs(s.Value), s.IsFloat),
+            // Complex magnitude: sqrt(re² + im²), computed via double.Hypot for overflow
+            // safety, then integer-retightened so abs(3+4i) prints 5, not 5.0.
+            Types.ComplexValue c => FromRoot(double.Hypot((double)c.Real, (double)c.Imaginary)),
+            _ => throw DomainOrType(arg, span),
+        };
+
+        // abs preserves the unit: |−5 m| = 5 m, |(3+4i) Ohm| = 5 Ohm (spec §6, §8).
+        return arg.Unit is { } unit ? magnitude with { Unit = unit } : magnitude;
+    }
 
     private static IntegerValue AbsInteger(IntegerValue i, SourceSpan span)
     {
