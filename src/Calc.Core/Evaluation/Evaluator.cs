@@ -174,6 +174,7 @@ public sealed class Evaluator
         UnitConversion uc => EvaluateUnitConversion(uc, env),
         WithUnit wu => EvaluateWithUnit(wu, env),
         VectorLiteral vec => EvalVector(vec, env),
+        MatrixLiteral mat => EvalMatrix(mat, env),
         Indexing idx => EvalIndexing(idx, env),
         // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
         // AST node that must only appear as UnitAttachment.Unit or UnitConversion.TargetUnit
@@ -1466,6 +1467,35 @@ public sealed class Evaluator
             builder.Add(Evaluate(element, env));
         }
         return new VectorValue(builder.MoveToImmutable());
+    }
+
+    // Build a MatrixValue by evaluating each element row-major. All rows must have
+    // the same length; a ragged literal raises DimensionMismatch (spec §7).
+    private CalcValue EvalMatrix(MatrixLiteral node, Environment env)
+    {
+        var rows = node.RowsExprs.Length;
+        var cols = node.RowsExprs[0].Length; // ParseVectorLiteral guarantees ≥ 1 row, each ≥ 1 element
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(rows * cols);
+
+        for (var r = 0; r < rows; r++)
+        {
+            var rowExprs = node.RowsExprs[r];
+            if (rowExprs.Length != cols)
+            {
+                throw new CalcError(
+                    ErrorKind.DimensionMismatch,
+                    node.Span,
+                    $"matrix rows must all have the same length; row 1 has {cols} but row {r + 1} has {rowExprs.Length}",
+                    hint: "every row in a matrix literal must contain the same number of elements");
+            }
+
+            foreach (var element in rowExprs)
+            {
+                builder.Add(Evaluate(element, env));
+            }
+        }
+
+        return new MatrixValue(rows, cols, builder.MoveToImmutable());
     }
 
     // Evaluate a postfix indexing expression: collection[index].
