@@ -811,4 +811,70 @@ public class BuiltinFunctionPropertyTests
         return Interpreter.Run($"transpose transpose {literal}")
             == Interpreter.Run(literal);
     }
+
+    // ─── P3-006: linear algebra (spec §7, engineering §12) ─────────────────────
+
+    [Theory]
+    [InlineData("det [1, 2; 3, 4]", "-2.0")]
+    [InlineData("det [2, 0; 0, 3]", "6.0")]
+    [InlineData("det [1, 2; 2, 4]", "0")]          // singular det is allowed → 0 (FormatFloat(0) = "0")
+    public void Det_Square_ReturnsFloatPromoted(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("inv [1, 2; 3, 4]", "[-2, 1; 1.5, -0.5]")]
+    [InlineData("inv [2, 0; 0, 4]", "[0.5, 0; 0, 0.25]")]
+    public void Inv_Square_ReturnsInverse(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("dot [1, 2, 3] [4, 5, 6]", "32")]
+    [InlineData("dot [1, 0] [0, 1]", "0")]
+    [InlineData("dot [] []", "0")]
+    public void Dot_EqualLength_ReturnsScalar(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("norm [3, 4]", "5.0")]
+    [InlineData("norm [0, 0]", "0")]               // FormatFloat(0) = "0", not "0.0"
+    public void Norm_Vector_ReturnsFloatPromoted(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("cross [1, 2, 3] [4, 5, 6]", "[-3, 6, -3]")]
+    [InlineData("cross [1, 0, 0] [0, 1, 0]", "[0, 0, 1]")]
+    public void Cross_ThreeVectors_ReturnsVector(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("solve [2, 1; 5, 3] [4, 7]", "[5, -6]")]
+    [InlineData("solve [1, 0; 0, 1] [3, 4]", "[3, 4]")]
+    public void Solve_System_ReturnsSolution(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("inv [1, 2; 2, 4]")]
+    [InlineData("solve [1, 2; 2, 4] [1, 2]")]
+    public void Inv_Solve_Singular_RaisesSingularMatrix(string input) =>
+        Assert.Equal(ErrorKind.SingularMatrix, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("det [1, 2, 3; 4, 5, 6]")]            // non-square
+    [InlineData("inv [1, 2, 3; 4, 5, 6]")]            // non-square
+    [InlineData("cross [1, 2] [3, 4]")]               // not length-3
+    [InlineData("cross [1, 2, 3] [4, 5]")]            // not length-3
+    [InlineData("dot [1, 2] [1, 2, 3]")]              // unequal length
+    [InlineData("solve [1, 2; 3, 4] [1, 2, 3]")]      // b length ≠ rows
+    [InlineData("solve [1, 2, 3; 4, 5, 6] [1, 2]")]   // non-square A
+    public void LinearAlgebra_BadShape_RaisesDimensionMismatch(string input) =>
+        Assert.Equal(ErrorKind.DimensionMismatch, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("det [1, 2, 3]")]                     // vector, not matrix
+    [InlineData("det 5")]
+    [InlineData("norm 5")]                             // scalar, not vector
+    [InlineData("norm [1, 2; 3, 4]")]                 // matrix, not vector
+    [InlineData("dot 5 [1, 2]")]
+    public void LinearAlgebra_WrongType_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
 }

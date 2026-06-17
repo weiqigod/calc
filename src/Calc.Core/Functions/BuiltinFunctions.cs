@@ -61,6 +61,13 @@ public static class BuiltinFunctions
             ["transpose"] = Unary("transpose", Transpose),
             ["shape"] = Unary("shape", Shape),
             ["length"] = Unary("length", Length),
+            // P3-006: linear algebra (spec §7, engineering §12)
+            ["det"] = Unary("det", Det),
+            ["inv"] = Unary("inv", Inv),
+            ["norm"] = Unary("norm", Norm),
+            ["dot"] = Binary("dot", Dot),
+            ["cross"] = Binary("cross", Cross),
+            ["solve"] = Binary("solve", Solve),
         };
 
     /// <summary>
@@ -109,6 +116,13 @@ public static class BuiltinFunctions
             ["transpose"] = new("1", "Transpose a matrix (swap rows and columns)."),
             ["shape"] = new("1", "Dimensions of a collection: [n] for a vector, [rows, cols] for a matrix."),
             ["length"] = new("1", "Total number of elements (vector length, or rows×cols for a matrix)."),
+            // P3-006: linear algebra
+            ["det"] = new("1", "Determinant of a square matrix (float-promoted)."),
+            ["inv"] = new("1", "Inverse of a non-singular square matrix."),
+            ["norm"] = new("1", "Euclidean (L2) norm of a vector (float-promoted)."),
+            ["dot"] = new("2", "Dot product of two equal-length vectors."),
+            ["cross"] = new("2", "Cross product of two 3-vectors."),
+            ["solve"] = new("2", "Solve the linear system A x = b by Gaussian elimination."),
         };
 
     /// <summary>
@@ -949,4 +963,369 @@ public static class BuiltinFunctions
             $"length requires a vector or matrix, not a {TypeName.Of(arg)}",
             hint: "length is defined for collections, e.g. length [1, 2, 3]"),
     };
+
+    // -------------------------------------------------------------------------
+    // P3-006: linear algebra (spec §7, engineering §12 — naive O(n³))
+    // -------------------------------------------------------------------------
+
+    private const decimal SingularPivotTolerance = 1e-12m;
+
+    // Decimal arithmetic accumulates O(n) tiny rounding errors over divisions.
+    // Round results to this many decimal places to snap near-integers (e.g.
+    // -1.9999999999999999999999999998) to exact values (-2) while preserving
+    // meaningful fractions (1.5, -0.5, 0.3333...).
+    private const int EliminationResultDecimalPlaces = 14;
+
+    /// <summary>Determinant of a square matrix via Gaussian elimination with partial
+    /// pivoting (spec §7). Always float-promoted for display (det [1,2;3,4] → -2.0).</summary>
+    private static CalcValue Det(CalcValue arg, SourceSpan span)
+    {
+        var a = ToSquareDecimalMatrix(arg, "det", span, out var n);
+        var det = DeterminantByElimination(a, n);           // 0 for singular — allowed for det
+        return new ScalarValue(det, IsFloat: true);         // always print with a decimal point
+    }
+
+    /// <summary>Inverse of a non-singular square matrix via Gauss-Jordan on [A | I].
+    /// A singular matrix raises <see cref="ErrorKind.SingularMatrix"/>.</summary>
+    private static CalcValue Inv(CalcValue arg, SourceSpan span)
+    {
+        var a = ToSquareDecimalMatrix(arg, "inv", span, out var n);
+        var inv = InvertByGaussJordan(a, n, span);          // throws SingularMatrix
+        return MatrixFromDecimals(inv, n, n);               // per-element re-tighten
+    }
+
+    /// <summary>Euclidean (L2) norm of a vector. Float-promoted (norm [3,4] → 5.0).</summary>
+    private static CalcValue Norm(CalcValue arg, SourceSpan span)
+    {
+        var v = ToDecimalVector(arg, "norm", span);
+        decimal sumSq = 0m;
+        foreach (var x in v)
+        {
+            sumSq += x * x;
+        }
+
+        var value = (decimal)Math.Sqrt((double)sumSq);
+        return new ScalarValue(value, IsFloat: true);       // always print with a decimal point
+    }
+
+    /// <summary>Dot product of two equal-length vectors (dot [1,2,3] [4,5,6] → 32).</summary>
+    private static CalcValue Dot(CalcValue aArg, CalcValue bArg, SourceSpan span)
+    {
+        var a = ToDecimalVector(aArg, "dot", span);
+        var b = ToDecimalVector(bArg, "dot", span);
+        if (a.Length != b.Length)
+        {
+            throw new CalcError(ErrorKind.DimensionMismatch, span,
+                $"dot requires vectors of equal length, got {a.Length} and {b.Length}");
+        }
+
+        decimal sum = 0m;
+        for (var i = 0; i < a.Length; i++)
+        {
+            sum += a[i] * b[i];
+        }
+
+        return FromDecimal(sum);                            // exact integers print bare (32)
+    }
+
+    /// <summary>Cross product of two 3-vectors (cross [1,2,3] [4,5,6] → [-3, 6, -3]).</summary>
+    private static CalcValue Cross(CalcValue aArg, CalcValue bArg, SourceSpan span)
+    {
+        var a = ToDecimalVector(aArg, "cross", span);
+        var b = ToDecimalVector(bArg, "cross", span);
+        if (a.Length != 3 || b.Length != 3)
+        {
+            throw new CalcError(ErrorKind.DimensionMismatch, span,
+                "cross requires two 3-vectors",
+                hint: "cross is defined only for length-3 vectors, e.g. cross [1,2,3] [4,5,6]");
+        }
+
+        var r = new[]
+        {
+            (a[1] * b[2]) - (a[2] * b[1]),
+            (a[2] * b[0]) - (a[0] * b[2]),
+            (a[0] * b[1]) - (a[1] * b[0]),
+        };
+        return VectorFromDecimals(r);                       // exact integers print bare
+    }
+
+    /// <summary>Solve A x = b by Gaussian elimination with partial pivoting (spec §7).
+    /// Preferred over inv(A)*b. Singular A raises <see cref="ErrorKind.SingularMatrix"/>.</summary>
+    private static CalcValue Solve(CalcValue aArg, CalcValue bArg, SourceSpan span)
+    {
+        var a = ToSquareDecimalMatrix(aArg, "solve", span, out var n);
+        var b = ToDecimalVector(bArg, "solve", span);
+        if (b.Length != n)
+        {
+            throw new CalcError(ErrorKind.DimensionMismatch, span,
+                $"solve requires b length {n} to match A's {n} rows, got {b.Length}");
+        }
+
+        var x = SolveByElimination(a, b, n, span);         // throws SingularMatrix
+        return VectorFromDecimals(x);                       // whole solutions print bare ([5, -6])
+    }
+
+    // ── shape coercion helpers ──────────────────────────────────────────────
+
+    /// <summary>Coerce a <see cref="MatrixValue"/> to a square <c>decimal[,]</c>.
+    /// Non-matrix → <see cref="ErrorKind.Type"/>; non-square → <see cref="ErrorKind.DimensionMismatch"/>.</summary>
+    private static decimal[,] ToSquareDecimalMatrix(CalcValue arg, string fn, SourceSpan span, out int n)
+    {
+        if (arg is not MatrixValue m)
+        {
+            throw new CalcError(ErrorKind.Type, span,
+                $"{fn} requires a matrix, not a {TypeName.Of(arg)}",
+                hint: $"{fn} is defined for square matrices, e.g. {fn} [1, 2; 3, 4]");
+        }
+
+        if (m.Rows != m.Cols || m.Rows == 0)
+        {
+            throw new CalcError(ErrorKind.DimensionMismatch, span,
+                $"{fn} requires a square matrix, got {m.Rows}×{m.Cols}");
+        }
+
+        n = m.Rows;
+        var a = new decimal[n, n];
+        for (var r = 0; r < n; r++)
+        {
+            for (var c = 0; c < n; c++)
+            {
+                a[r, c] = ToDecimal(m.At(r, c), span);
+            }
+        }
+
+        return a;
+    }
+
+    /// <summary>Coerce a <see cref="VectorValue"/> to <c>decimal[]</c>.
+    /// Non-vector → <see cref="ErrorKind.Type"/>.</summary>
+    private static decimal[] ToDecimalVector(CalcValue arg, string fn, SourceSpan span)
+    {
+        if (arg is not VectorValue v)
+        {
+            throw new CalcError(ErrorKind.Type, span,
+                $"{fn} requires a vector, not a {TypeName.Of(arg)}",
+                hint: $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
+        }
+
+        var result = new decimal[v.Elements.Length];
+        for (var i = 0; i < v.Elements.Length; i++)
+        {
+            result[i] = ToDecimal(v.Elements[i], span);
+        }
+
+        return result;
+    }
+
+    private static MatrixValue MatrixFromDecimals(decimal[,] data, int rows, int cols)
+    {
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(rows * cols);
+        for (var r = 0; r < rows; r++)
+        {
+            for (var c = 0; c < cols; c++)
+            {
+                builder.Add(FromDecimal(RoundEliminationResult(data[r, c])));
+            }
+        }
+
+        return new MatrixValue(rows, cols, builder.MoveToImmutable());
+    }
+
+    private static VectorValue VectorFromDecimals(decimal[] data)
+    {
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(data.Length);
+        foreach (var x in data)
+        {
+            builder.Add(FromDecimal(RoundEliminationResult(x)));
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    // Round a decimal result from Gaussian elimination to remove numerical noise.
+    // Decimal arithmetic accumulates tiny rounding errors over O(n) divisions, leaving
+    // values like -1.9999999999999999999999999998 instead of -2. Rounding to
+    // EliminationResultDecimalPlaces preserves meaningful fractions (1.5, -0.5) while
+    // eliminating trailing noise.
+    private static decimal RoundEliminationResult(decimal value) =>
+        Math.Round(value, EliminationResultDecimalPlaces, MidpointRounding.AwayFromZero);
+
+    // ── elimination kernels (decimal, partial pivoting, O(n³)) ───────────────
+
+    /// <summary>Determinant via forward elimination; returns 0 for a singular matrix.</summary>
+    private static decimal DeterminantByElimination(decimal[,] source, int n)
+    {
+        var a = (decimal[,])source.Clone();
+        decimal det = 1m;
+        for (var col = 0; col < n; col++)
+        {
+            var pivotRow = FindPivot(a, n, col);
+            if (Math.Abs(a[pivotRow, col]) < SingularPivotTolerance)
+            {
+                return 0m;
+            }
+
+            if (pivotRow != col)
+            {
+                SwapRows(a, n, pivotRow, col);
+                det = -det;
+            }
+
+            det *= a[col, col];
+            for (var r = col + 1; r < n; r++)
+            {
+                var factor = a[r, col] / a[col, col];
+                for (var c = col; c < n; c++)
+                {
+                    a[r, c] -= factor * a[col, c];
+                }
+            }
+        }
+
+        return det;
+    }
+
+    private static decimal[,] InvertByGaussJordan(decimal[,] source, int n, SourceSpan span)
+    {
+        // Augmented [A | I].
+        var aug = new decimal[n, 2 * n];
+        for (var r = 0; r < n; r++)
+        {
+            for (var c = 0; c < n; c++)
+            {
+                aug[r, c] = source[r, c];
+            }
+
+            aug[r, n + r] = 1m;
+        }
+
+        for (var col = 0; col < n; col++)
+        {
+            var pivotRow = FindPivot(aug, n, col);
+            if (Math.Abs(aug[pivotRow, col]) < SingularPivotTolerance)
+            {
+                throw SingularError("inv", span);
+            }
+
+            if (pivotRow != col)
+            {
+                SwapRows(aug, 2 * n, pivotRow, col);
+            }
+
+            var pivot = aug[col, col];
+            for (var c = 0; c < 2 * n; c++)
+            {
+                aug[col, c] /= pivot;
+            }
+
+            for (var r = 0; r < n; r++)
+            {
+                if (r == col)
+                {
+                    continue;
+                }
+
+                var factor = aug[r, col];
+                for (var c = 0; c < 2 * n; c++)
+                {
+                    aug[r, c] -= factor * aug[col, c];
+                }
+            }
+        }
+
+        var inv = new decimal[n, n];
+        for (var r = 0; r < n; r++)
+        {
+            for (var c = 0; c < n; c++)
+            {
+                inv[r, c] = aug[r, n + c];
+            }
+        }
+
+        return inv;
+    }
+
+    private static decimal[] SolveByElimination(decimal[,] source, decimal[] b, int n, SourceSpan span)
+    {
+        // Augmented [A | b].
+        var a = new decimal[n, n + 1];
+        for (var r = 0; r < n; r++)
+        {
+            for (var c = 0; c < n; c++)
+            {
+                a[r, c] = source[r, c];
+            }
+
+            a[r, n] = b[r];
+        }
+
+        for (var col = 0; col < n; col++)
+        {
+            var pivotRow = FindPivot(a, n, col);
+            if (Math.Abs(a[pivotRow, col]) < SingularPivotTolerance)
+            {
+                throw SingularError("solve", span);
+            }
+
+            if (pivotRow != col)
+            {
+                SwapRows(a, n + 1, pivotRow, col);
+            }
+
+            for (var r = col + 1; r < n; r++)
+            {
+                var factor = a[r, col] / a[col, col];
+                for (var c = col; c <= n; c++)
+                {
+                    a[r, c] -= factor * a[col, c];
+                }
+            }
+        }
+
+        // Back-substitution.
+        var x = new decimal[n];
+        for (var r = n - 1; r >= 0; r--)
+        {
+            var sum = a[r, n];
+            for (var c = r + 1; c < n; c++)
+            {
+                sum -= a[r, c] * x[c];
+            }
+
+            x[r] = sum / a[r, r];
+        }
+
+        return x;
+    }
+
+    /// <summary>Partial-pivot row selection: row (≥ col) with the largest absolute entry in <paramref name="col"/>.</summary>
+    private static int FindPivot(decimal[,] a, int rows, int col)
+    {
+        var best = col;
+        var bestMag = Math.Abs(a[col, col]);
+        for (var r = col + 1; r < rows; r++)
+        {
+            var mag = Math.Abs(a[r, col]);
+            if (mag > bestMag)
+            {
+                bestMag = mag;
+                best = r;
+            }
+        }
+
+        return best;
+    }
+
+    private static void SwapRows(decimal[,] a, int width, int r1, int r2)
+    {
+        for (var c = 0; c < width; c++)
+        {
+            (a[r1, c], a[r2, c]) = (a[r2, c], a[r1, c]);
+        }
+    }
+
+    private static CalcError SingularError(string fn, SourceSpan span) => new(
+        ErrorKind.SingularMatrix, span,
+        $"matrix is singular (determinant is 0); cannot {(fn == "inv" ? "invert" : "solve")}",
+        hint: "a singular matrix has no inverse / unique solution");
 }

@@ -76,6 +76,11 @@ public class ErrorFormatterTests
     public void KindToken_DimensionMismatch_RendersKebab() =>
         Assert.Equal("dimension-mismatch", ErrorFormatter.KindToken(ErrorKind.DimensionMismatch));
 
+    // P3-006: singular-matrix error kind
+    [Fact]
+    public void KindToken_SingularMatrix_RendersKebab() =>
+        Assert.Equal("singular-matrix", ErrorFormatter.KindToken(ErrorKind.SingularMatrix));
+
     // P3-008: lambda-not-value error kind
     [Fact]
     public void KindToken_LambdaNotValue_RendersKebabCase() =>

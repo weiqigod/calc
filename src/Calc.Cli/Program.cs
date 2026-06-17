@@ -199,6 +199,8 @@ static string HelpText() =>
 
     Matrices: [1, 2; 3, 4] is a 2×2 matrix (';' separates rows); index with [i, j];
     transpose, shape, length.
+    Linear algebra: det M, inv M (square matrices), norm v (Euclidean), dot v w,
+    cross v w (3-vectors), solve A b (solves A x = b). A singular matrix is an error.
 
     Higher-order: map and filter apply a function to a collection. The function may
     be a lambda (map (x -> x * 2) [1, 2, 3]), an underscore form (map (_ * 2) v), or

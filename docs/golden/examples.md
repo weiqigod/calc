@@ -431,6 +431,19 @@ shape [1, 2, 3]         #=> [3]
 length [1, 2; 3, 4]     #=> 4
 ```
 
+## Linear algebra (spec §7) — P3-006
+
+Determinant, inverse, dot product, Euclidean norm, cross product, and system solve.
+
+```calc
+det [1, 2; 3, 4]            #=> -2.0
+inv [1, 2; 3, 4]            #=> [-2, 1; 1.5, -0.5]
+dot [1, 2, 3] [4, 5, 6]     #=> 32
+norm [3, 4]                 #=> 5.0
+cross [1, 2, 3] [4, 5, 6]   #=> [-3, 6, -3]
+solve [2, 1; 5, 3] [4, 7]   #=> [5, -6]
+```
+
 ## Higher-order: map and filter (spec §7) — P3-010
 
 Lambda (arrow), underscore shorthand, named function, empty result, matrix element-wise.
