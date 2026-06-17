@@ -451,7 +451,9 @@ capabilities:
         verified_by: ai
         branch: feature/P3-006-linear-algebra
       - id: P3-007
-        status: backlog
+        status: planned
+        planned_date: 2026-06-18
+        branch: feature/P3-007-matrix-multiply-elementwise-operators
 
   comprehensions:
     description: "List comprehensions, filtered comprehensions, local scope"
