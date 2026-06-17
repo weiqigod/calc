@@ -78,6 +78,13 @@ internal static class BindingPower
     public static readonly (int L, int R) Power = (22, 21);
 
     /// <summary>
+    /// Postfix indexing <c>v[i]</c> (spec §5 level 2). Binds looser than function
+    /// application (30) and tighter than unit attachment (24).
+    /// Left-associative so <c>v[0][1]</c> nests as <c>(v[0])[1]</c>.
+    /// </summary>
+    public const int Indexing = 26;
+
+    /// <summary>
     /// Postfix unit attachment (<c>5 m</c>), spec §5 precedence level 3. Binds tighter
     /// than power (L=22) so <c>2 m^2</c> attaches the unit <c>m^2</c>, and looser than
     /// function application (30) so <c>f 5 m</c> is <c>(f 5) m</c>. Realised as a
