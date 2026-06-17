@@ -197,4 +197,24 @@ public class ValueFormatterTests
     [Fact]
     public void Format_FloatNoUnit_Unchanged() =>
         Assert.Equal("9.8", ValueFormatter.Format(new ScalarValue(9.8m, IsFloat: true)));
+
+    // P2-012: a unit-bearing complex renders with parentheses around the number.
+    [Theory]
+    [InlineData("3", "4", "Ohm", "(3+4i) Ohm")]
+    [InlineData("4", "6", "Ohm", "(4+6i) Ohm")]
+    [InlineData("3", "-4", "m", "(3-4i) m")]
+    [InlineData("0", "5", "Ohm", "(0+5i) Ohm")]    // purely imaginary keeps the 0 real part
+    [InlineData("3", "0", "Ohm", "3 Ohm")]          // zero imaginary collapses → no parens
+    public void Format_ComplexWithUnit_Parenthesizes(string re, string im, string unit, string expected)
+    {
+        // Use Ohm's dimensions: L=2, M=1, T=-3, I=-2 (electrical resistance)
+        var dim = new UnitDimension(2, 1, -3, -2, 0, 0, 0, 0, 0, 1m, 0m, unit);
+        var value = new ComplexValue(
+            decimal.Parse(re, CultureInfo.InvariantCulture),
+            decimal.Parse(im, CultureInfo.InvariantCulture))
+        {
+            Unit = dim,
+        };
+        Assert.Equal(expected, ValueFormatter.Format(value));
+    }
 }

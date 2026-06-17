@@ -5,6 +5,7 @@ using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Functions;
 using Calc.Core.Types;
+using Calc.Core.Units;
 using FsCheck.Xunit;
 
 namespace Calc.Core.Tests;
@@ -510,6 +511,29 @@ public class BuiltinFunctionsTests
     [InlineData("toFahrenheit")]
     public void TemperatureFunction_IsBuiltin(string name) =>
         Assert.True(BuiltinFunctions.IsBuiltin(name));
+
+    // P2-012: abs preserves the operand's unit (magnitude only changes the number).
+    [Fact]
+    public void Apply_Abs_ComplexWithUnit_PreservesUnit()
+    {
+        var ohm = new UnitDimension(2, 1, -3, -2, 0, 0, 0, 0, 0, 1m, 0m, "Ohm");
+        var result = Apply1("abs", new ComplexValue(3m, 4m) { Unit = ohm });
+        var integer = Assert.IsType<IntegerValue>(result);
+        Assert.Equal(5L, integer.Value);
+        Assert.NotNull(result.Unit);
+        Assert.Equal("Ohm", result.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Apply_Abs_ScalarWithUnit_PreservesUnit()
+    {
+        var m = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "m");
+        var result = Apply1("abs", new ScalarValue(-5m, IsFloat: true) { Unit = m });
+        var scalar = Assert.IsType<ScalarValue>(result);
+        Assert.Equal(5m, scalar.Value);
+        Assert.NotNull(result.Unit);
+        Assert.Equal("m", result.Unit!.Value.DisplayName);
+    }
 
     private static SourceSpan Span() => new(1, 1, 1);
 }

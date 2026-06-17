@@ -1490,6 +1490,45 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P2-012: complex numbers with units
+    [Theory]
+    [InlineData("(3+4i) Ohm", "(3+4i) Ohm")]
+    [InlineData("(3+4i) Ohm + (1+2i) Ohm", "(4+6i) Ohm")]
+    [InlineData("(3+4i) Ohm * (2 A)", "(6+8i) V")]
+    [InlineData("abs((3+4i) Ohm)", "5 Ohm")]
+    public void Cli_ComplexWithUnit_PrintsExpected_Exit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ComplexUnitMismatch_ErrorsExit3()
+    {
+        var result = RunCli("-e", "(3+4i) Ohm + (1+2i) V");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_Repl_UnitsCommand_ListsCategories_Exit0()
+    {
+        var result = RunCliWithStdin(":units\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("length", result.Stdout);
+        Assert.Contains("Ohm", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_UnitsCommand_ShowsUserDefined_Exit0()
+    {
+        var result = RunCliWithStdin("unit foo = 2 m\n:units\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("foo", result.Stdout);
+        Assert.Contains("user-defined", result.Stdout);
+    }
+
     // Locate a file in the testdata/ directory at the repo root.
     private static string FixturePath(string name)
     {

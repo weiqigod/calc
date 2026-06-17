@@ -378,6 +378,19 @@ withUnit kg*m/s^2 5    #=> 5 N
 withUnit m 5           #=> 5 m
 ```
 
+## Complex numbers with units (spec §6) — P2-012
+
+A `ComplexValue` can carry a `UnitDimension`. The unit renders parenthesized,
+arithmetic combines the complex and unit channels simultaneously, and `abs`
+preserves the unit.
+
+```calc
+(3+4i) Ohm                  #=> (3+4i) Ohm
+(3+4i) Ohm + (1+2i) Ohm    #=> (4+6i) Ohm
+(3+4i) Ohm * (2 A)         #=> (6+8i) V
+abs((3+4i) Ohm)             #=> 5 Ohm
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

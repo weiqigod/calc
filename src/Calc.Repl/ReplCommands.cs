@@ -38,6 +38,7 @@ public static class ReplCommands
             ":quit" => CommandOutcome.Quit(),
             ":help" => CommandOutcome.Ok(HelpText()),
             ":vars" => CommandOutcome.Ok(RenderVars(session)),
+            ":units" => CommandOutcome.Ok(RenderUnits(session)),
             ":clear" => Clear(session),
             ":undo" => Undo(session),
             ":type" => TypeOf(arg, session),
@@ -91,6 +92,30 @@ public static class ReplCommands
             ? CommandOutcome.Ok("undone")
             : CommandOutcome.Fail("Error[undo] nothing to undo");
 
+    // Render the :units listing: built-in categories with their members (2-space indent,
+    // category name, colon, comma-separated members), then any user-defined units under
+    // a "user-defined" heading. Mirrors the :vars rendering style.
+    private static string RenderUnits(Session session)
+    {
+        var sb = new StringBuilder();
+        var first = true;
+        foreach (var (category, members) in session.UnitCategories)
+        {
+            if (!first) sb.Append('\n');
+            first = false;
+            sb.Append("  ").Append(category).Append(": ").Append(string.Join(", ", members));
+        }
+
+        var userUnits = session.UserDefinedUnits;
+        if (userUnits.Count > 0)
+        {
+            if (!first) sb.Append('\n');
+            sb.Append("  user-defined: ").Append(string.Join(", ", userUnits));
+        }
+
+        return sb.Length > 0 ? sb.ToString() : "  (no units)";
+    }
+
     // Render the :vars listing per spec §9: a 2-space indent, names left-padded to the
     // widest name, then " = ", then the value summary. Empty session → a short notice.
     private static string RenderVars(Session session)
@@ -119,6 +144,7 @@ public static class ReplCommands
           :vars            list bound variables and functions
           :type EXPR       show the type of an expression or binding
           :info NAME       show a built-in's arity and description
+          :units           list built-in unit categories and any user-defined units
           :clear           remove all bindings (and ans)
           :undo            revert the last binding/clear
           :quit            exit the REPL

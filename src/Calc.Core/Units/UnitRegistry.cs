@@ -141,6 +141,20 @@ public sealed class UnitRegistry
     public IEnumerable<string> Names => _builtins.Keys.Concat(_userDefined.Keys);
 
     /// <summary>
+    /// Built-in unit categories and their members in catalog order (spec §6).
+    /// Backs the REPL <c>:units</c> listing. Delegates to <see cref="UnitCatalog.Categories"/>.
+    /// </summary>
+    public IEnumerable<(string Category, IReadOnlyList<string> Members)> BuiltinCategories =>
+        UnitCatalog.Categories.Select(c => (c.Category, (IReadOnlyList<string>)c.Members));
+
+    /// <summary>
+    /// User-defined unit names registered via <c>unit NAME = …</c>, in name order.
+    /// Backs the REPL <c>:units</c> listing of user additions.
+    /// </summary>
+    public IEnumerable<string> UserDefinedNames =>
+        _userDefined.Keys.OrderBy(n => n, StringComparer.Ordinal);
+
+    /// <summary>
     /// Returns the preferred display name for a compound dimension when its exponent
     /// vector AND scale exactly match a registered named derived unit (engineering §6.2
     /// step 1) — e.g. {L:1,M:1,T:-2,Scale:1} → "N". Returns <see langword="null"/>
