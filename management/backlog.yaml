@@ -384,6 +384,6 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-012
-        status: planned
+        status: in_progress
         planned_date: 2026-06-17
         branch: feature/P2-012-complex-numbers-with-units
