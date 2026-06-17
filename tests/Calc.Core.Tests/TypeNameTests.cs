@@ -44,4 +44,13 @@ public class TypeNameTests
             Evaluation.Environment.Empty);
         Assert.Equal(expected, TypeName.Of(fn));
     }
+
+    // P3-001: vector type name
+    [Fact]
+    public void Of_Vector_ReturnsVector() =>
+        Assert.Equal("vector", TypeName.Of(new VectorValue([new IntegerValue(1)])));
+
+    [Fact]
+    public void Of_EmptyVector_ReturnsVector() =>
+        Assert.Equal("vector", TypeName.Of(new VectorValue([])));
 }
