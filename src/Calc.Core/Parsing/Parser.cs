@@ -703,32 +703,77 @@ public sealed class Parser
     }
 
     // vector = '[' [ expr { ',' expr } ] ']'   (spec §7, grammar §20).
-    // No trailing comma. Empty '[]' is a valid empty vector.
+    // matrix = '[' row { ';' row } ']'  where row = expr { ',' expr }.
+    // A ';' inside the brackets is the ROW separator — unambiguous against the statement
+    // separator ';' because it is consumed here and never reaches ParseProgram's loop.
+    // No trailing comma. Empty '[]' is always an empty vector (never a 0-row matrix).
     // Ranges/comprehensions are deferred (P3-002+).
     private Expr ParseVectorLiteral()
     {
         var openToken = Advance(); // consume '['
-        var elements = ImmutableArray.CreateBuilder<Expr>();
 
-        if (Current.Kind != TokenKind.RBracket)
+        // Empty '[]' is always an empty vector (never a matrix).
+        if (Current.Kind == TokenKind.RBracket)
         {
-            elements.Add(ParseExpr(0));
-            while (Current.Kind == TokenKind.Comma)
+            var closeEmpty = Current;
+            Advance();
+            return new VectorLiteral(ImmutableArray<Expr>.Empty)
             {
-                Advance(); // consume ','
-                elements.Add(ParseExpr(0));
+                Span = BracketSpan(openToken, closeEmpty),
+            };
+        }
+
+        // Parse the first row of comma-separated element expressions.
+        var firstRow = ImmutableArray.CreateBuilder<Expr>();
+        firstRow.Add(ParseExpr(0));
+        while (Current.Kind == TokenKind.Comma)
+        {
+            Advance(); // consume ','
+            firstRow.Add(ParseExpr(0));
+        }
+
+        // A ';' inside the brackets is a ROW separator → matrix literal. This is
+        // unambiguous against the statement-separator ';' because it occurs only
+        // within the matrix-literal bracket context (it is consumed here, never
+        // reaching ParseProgram's statement loop).
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            var rows = ImmutableArray.CreateBuilder<ImmutableArray<Expr>>();
+            rows.Add(firstRow.ToImmutable());
+            while (Current.Kind == TokenKind.Semicolon)
+            {
+                Advance(); // consume ';'
+                var row = ImmutableArray.CreateBuilder<Expr>();
+                row.Add(ParseExpr(0));
+                while (Current.Kind == TokenKind.Comma)
+                {
+                    Advance(); // consume ','
+                    row.Add(ParseExpr(0));
+                }
+
+                rows.Add(row.ToImmutable());
             }
+
+            var closeMatrix = Current;
+            Expect(TokenKind.RBracket, "expected ']' to close the matrix literal");
+            return new MatrixLiteral(rows.ToImmutable())
+            {
+                Span = BracketSpan(openToken, closeMatrix),
+            };
         }
 
         var closeToken = Current;
         Expect(TokenKind.RBracket, "expected ']' to close the vector literal");
-        return new VectorLiteral(elements.ToImmutable())
+        return new VectorLiteral(firstRow.ToImmutable())
         {
-            Span = new SourceSpan(openToken.Span.Line, openToken.Span.Column,
-                closeToken.Span.Column + closeToken.Span.Length - openToken.Span.Column,
-                openToken.Span.FileName),
+            Span = BracketSpan(openToken, closeToken),
         };
     }
+
+    // Span from an opening '[' token to a closing ']' token.
+    private static SourceSpan BracketSpan(Token open, Token close) =>
+        new(open.Span.Line, open.Span.Column,
+            close.Span.Column + close.Span.Length - open.Span.Column, open.Span.FileName);
 
     private (int L, int R, BinaryOperator Op)? PeekInfix() => Current.Kind switch
     {
