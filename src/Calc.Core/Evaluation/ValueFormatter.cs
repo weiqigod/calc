@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using System.Globalization;
+using System.Linq;
 using Calc.Core.Types;
 
 namespace Calc.Core.Evaluation;
@@ -64,6 +66,7 @@ public static class ValueFormatter
         NaNValue => "NaN",
         StringValue s => s.Value,
         Types.ComplexValue c => FormatComplex(c, precision),
+        VectorValue v => FormatVector(v, precision),
         // FunctionValue is not printable: a bare function reference must raise an
         // arity error before reaching the formatter. This arm exists as a defensive
         // guard so a leak is an obvious programmer bug rather than a silent fall-through.
@@ -72,6 +75,13 @@ public static class ValueFormatter
             + "an arity error before reaching the formatter"),
         _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
     };
+
+    /// <summary>
+    /// Renders a vector as comma-space-separated elements inside square brackets,
+    /// each element formatted via the standard per-value formatter. Empty → <c>[]</c>.
+    /// </summary>
+    private static string FormatVector(VectorValue value, int precision) =>
+        "[" + string.Join(", ", value.Elements.Select(element => Format(element, precision))) + "]";
 
     // Render a complex value as `a+bi` / `a-bi`. A zero imaginary part collapses
     // to the real part alone (spec §12: `3+0i` prints `3`). Each component is

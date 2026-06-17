@@ -66,6 +66,11 @@ public class ErrorFormatterTests
     public void KindToken_AlreadyHasUnit_RendersKebabCase(ErrorKind kind, string expected) =>
         Assert.Equal(expected, ErrorFormatter.KindToken(kind));
 
+    // P3-001: index-out-of-bounds error kind
+    [Fact]
+    public void KindToken_IndexOutOfBounds_IsKebabCase() =>
+        Assert.Equal("index-out-of-bounds", ErrorFormatter.KindToken(ErrorKind.IndexOutOfBounds));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {

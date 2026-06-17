@@ -670,4 +670,29 @@ public class LexerTests
         Assert.Equal(TokenKind.Identifier, tokens[0].Kind);
         Assert.Equal(src, tokens[0].Lexeme);
     }
+
+    // P3-001: bracket and comma tokens for vector literals
+    [Theory]
+    [InlineData("[", TokenKind.LBracket)]
+    [InlineData("]", TokenKind.RBracket)]
+    [InlineData(",", TokenKind.Comma)]
+    public void Tokenize_SingleChar_ProducesKind(string src, TokenKind kind)
+    {
+        var tokens = new Lexer(src).Tokenize();
+        Assert.Equal(kind, tokens[0].Kind);
+        Assert.Equal(src, tokens[0].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
+    }
+
+    [Fact]
+    public void Tokenize_Vector_ProducesBracketCommaSequence()
+    {
+        var kinds = new Lexer("[1, 2, 3]").Tokenize().Select(t => t.Kind).ToArray();
+        Assert.Equal(
+            [
+                TokenKind.LBracket, TokenKind.Integer, TokenKind.Comma, TokenKind.Integer,
+                TokenKind.Comma, TokenKind.Integer, TokenKind.RBracket, TokenKind.Eof,
+            ],
+            kinds);
+    }
 }

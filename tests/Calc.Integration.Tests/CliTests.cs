@@ -1726,4 +1726,64 @@ public class CliTests
         Assert.Contains("value already has unit 'kg'; cannot attach 'm'", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
+
+    // ─── P3-001: vector literals and indexing ────────────────────────────────
+
+    [Theory]
+    [InlineData("[1, 2, 3]", "[1, 2, 3]")]
+    [InlineData("[]", "[]")]
+    [InlineData("[1.5, 2, 3]", "[1.5, 2, 3]")]
+    [InlineData("[1, 2, 3][0]", "1")]
+    [InlineData("[1, 2, 3][2]", "3")]
+    public void Cli_VectorAndIndex_PrintsResultExit0(string input, string expected)
+    {
+        var result = RunCli("-e", input);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_IndexOutOfBounds_Exit3()
+    {
+        var result = RunCli("-e", "[1, 2, 3][5]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[index-out-of-bounds]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_NegativeIndex_Exit3()
+    {
+        var result = RunCli("-e", "[1, 2, 3][-1]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[index-out-of-bounds]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_FloatIndex_Exit3()
+    {
+        var result = RunCli("-e", "[1, 2, 3][1.5]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_NonVectorIndex_Exit3()
+    {
+        var result = RunCli("-e", "5[0]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesVectors()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Vectors", result.Stdout);
+    }
 }

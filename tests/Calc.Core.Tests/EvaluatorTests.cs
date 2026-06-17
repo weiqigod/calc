@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Linq;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
 using Calc.Core.Types;
+using FsCheck.Xunit;
 
 namespace Calc.Core.Tests;
 
@@ -1542,6 +1544,15 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, err.Kind);
     }
 
+    [Fact]
+    public void Eval_WithUnit_VectorValue_RaisesType()
+    {
+        // withUnit can only attach a unit to a dimensionless number; vectors are not
+        // numbers. Per-element unit distribution is deferred (out of P3-001 scope).
+        var err = Assert.Throws<CalcError>(() => Evaluate("withUnit m [1, 2, 3]"));
+        Assert.Equal(ErrorKind.Type, err.Kind);
+    }
+
     // P2-012: complex arithmetic carries the unit channel (spec §6).
     [Theory]
     [InlineData("(3+4i) Ohm + (1+2i) Ohm", "(4+6i) Ohm")]
@@ -1587,5 +1598,64 @@ public class EvaluatorTests
         var tokens = new Lexer(source).Tokenize();
         var program = new Parser(tokens).ParseProgram();
         return new Evaluator().EvaluateProgram(program).Single(); // single-statement tests
+    }
+
+    // P3-001: vector literals and indexing
+
+    [Theory]
+    [InlineData("[1, 2, 3]", "[1, 2, 3]")]
+    [InlineData("[]", "[]")]
+    [InlineData("[1.5, 2, 3]", "[1.5, 2, 3]")]
+    public void Evaluate_VectorLiteral_Displays(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Theory]
+    [InlineData("[1, 2, 3][0]", "1")]
+    [InlineData("[1, 2, 3][2]", "3")]
+    [InlineData("[10, 20, 30][1+1]", "30")]
+    public void Evaluate_Index_ReturnsElement(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Theory]
+    [InlineData("[1, 2, 3][5]")]
+    [InlineData("[1, 2, 3][-1]")]
+    [InlineData("[][0]")]
+    public void Evaluate_OutOfBounds_RaisesIndexOutOfBounds(string input)
+    {
+        Assert.Equal(ErrorKind.IndexOutOfBounds, Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+    }
+
+    [Theory]
+    [InlineData("[1, 2, 3][1.5]")]
+    [InlineData("5[0]")]
+    public void Evaluate_BadIndex_RaisesType(string input)
+    {
+        Assert.Equal(ErrorKind.Type, Assert.Throws<CalcError>(() => Evaluate(input)).Kind);
+    }
+
+    [Fact]
+    public void Evaluate_MixedVector_RetainsElementTypes()
+    {
+        var v = Assert.IsType<VectorValue>(Evaluate("[1.5, 2, 3]"));
+        Assert.IsType<ScalarValue>(v.Elements[0]);
+        Assert.IsType<IntegerValue>(v.Elements[1]);
+    }
+
+    // P3-001: FsCheck property test — for any non-empty integer vector, indexing
+    // position i returns the element originally placed at i (round-trip identity).
+    [Property]
+    public bool VectorIndex_RoundTrips_ToOriginalElement(FsCheck.NonEmptyArray<int> xs, int rawIndex)
+    {
+        var elems = xs.Get;
+        // Normalize rawIndex to a valid in-bounds index (avoid out-of-bounds path).
+        var i = ((rawIndex % elems.Length) + elems.Length) % elems.Length;
+        var literal = "[" + string.Join(", ",
+            elems.Select(e => e.ToString(CultureInfo.InvariantCulture))) + "]";
+        var result = Interpreter.Run($"{literal}[{i}]");
+        return result == elems[i].ToString(CultureInfo.InvariantCulture);
     }
 }

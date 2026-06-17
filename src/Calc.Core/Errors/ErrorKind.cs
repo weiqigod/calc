@@ -69,4 +69,8 @@ public enum ErrorKind
     /// <summary>A <c>withUnit</c> applied to a value that already carries a unit
     /// (spec §417-422, §1668). Renders as <c>already-has-unit</c>.</summary>
     AlreadyHasUnit,
+
+    /// <summary>An index outside a vector's valid range (0 ≤ i &lt; length), or a
+    /// negative index (no negative indexing in v1). Renders as <c>index-out-of-bounds</c>.</summary>
+    IndexOutOfBounds,
 }

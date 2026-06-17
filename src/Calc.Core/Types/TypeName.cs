@@ -21,6 +21,7 @@ public static class TypeName
         ComplexValue => "complex",
         StringValue => "string",
         NaNValue => "NaN",
+        VectorValue => "vector",
         FunctionValue fn =>
             $"function ({fn.Parameters.Length} {(fn.Parameters.Length == 1 ? "param" : "params")})",
         _ => throw new InvalidOperationException($"unhandled CalcValue variant '{value.GetType().Name}'"),

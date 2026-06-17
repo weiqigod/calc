@@ -198,6 +198,31 @@ public class ValueFormatterTests
     public void Format_FloatNoUnit_Unchanged() =>
         Assert.Equal("9.8", ValueFormatter.Format(new ScalarValue(9.8m, IsFloat: true)));
 
+    // P3-001: vector formatting
+    [Theory]
+    [InlineData(new long[] { 1, 2, 3 }, "[1, 2, 3]")]
+    [InlineData(new long[] { 1 }, "[1]")]
+    [InlineData(new long[] { }, "[]")]
+    public void Format_IntegerVector_BracketsCommaSpace(long[] xs, string expected)
+    {
+        var elements = System.Collections.Immutable.ImmutableArray.CreateRange(
+            xs.Select(x => (CalcValue)new IntegerValue(x)));
+        Assert.Equal(expected, ValueFormatter.Format(new VectorValue(elements)));
+    }
+
+    [Fact]
+    public void Format_MixedVector_RetainsMagnitudeRules() =>
+        Assert.Equal("[1.5, 2, 3]", ValueFormatter.Format(new VectorValue(
+            [new ScalarValue(1.5m, IsFloat: true), new IntegerValue(2), new IntegerValue(3)])));
+
+    [Fact]
+    public void Format_NestedVector_RendersRecursively() =>
+        Assert.Equal("[[1, 2], [3, 4]]", ValueFormatter.Format(new VectorValue(
+        [
+            new VectorValue([new IntegerValue(1), new IntegerValue(2)]),
+            new VectorValue([new IntegerValue(3), new IntegerValue(4)]),
+        ])));
+
     // P2-012: a unit-bearing complex renders with parentheses around the number.
     [Theory]
     [InlineData("3", "4", "Ohm", "(3+4i) Ohm")]
