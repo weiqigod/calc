@@ -2022,4 +2022,38 @@ public class CliTests
         Assert.Contains("det", result.Stdout);
         Assert.Contains("solve", result.Stdout);
     }
+
+    // ─── P3-007: matrix multiply and elementwise operators ───────────────────
+
+    [Theory]
+    [InlineData("[1,2; 3,4] * [5,6; 7,8]", "[19, 22; 43, 50]")]           // observable 1
+    [InlineData("[1,2; 3,4] .* [5,6; 7,8]", "[5, 12; 21, 32]")]           // observable 2
+    [InlineData("[1,2,3] .^ 2", "[1, 4, 9]")]                             // observable 3
+    [InlineData("[1,2; 3,4] * [5,6,7; 8,9,10]", "[21, 24, 27; 47, 54, 61]")] // observable 4: 2×2·2×3
+    public void Cli_MatmulAndElementwise_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_MatmulDimensionMismatch_WritesStderrExit3()
+    {
+        // observable 5: matrix × vector raises dimension-mismatch, exit 3
+        var result = RunCli("-e", "[1,2; 3,4] * [1,2,3]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[dimension-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ElementwiseShapeMismatch_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "[1,2; 3,4] .* [1,2,3; 4,5,6]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[dimension-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
 }
