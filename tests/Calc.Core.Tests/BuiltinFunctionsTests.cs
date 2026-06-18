@@ -877,4 +877,120 @@ public class BuiltinFunctionPropertyTests
     [InlineData("dot 5 [1, 2]")]
     public void LinearAlgebra_WrongType_RaisesType(string input) =>
         Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    // ─── P3-014: statistics — sum, mean, count, min, max ──────────────────────
+
+    [Theory]
+    [InlineData("sum [1, 2, 3, 4, 5]", "15")]
+    [InlineData("sum []", "0")]
+    [InlineData("sum [10, 20, 30]", "60")]
+    [InlineData("sum [1.5, 2.5]", "4.0")]      // float element → float sum
+    public void Sum_Vector_ReturnsNaturalType(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("mean [1, 2, 3, 4, 5]", "3.0")]
+    [InlineData("mean [2, 4]", "3.0")]
+    [InlineData("mean [1, 2]", "1.5")]
+    public void Mean_Vector_FloatPromoted(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("count [1, 2, 3, 4, 5]", "5")]
+    [InlineData("count [1, NaN, 3]", "2")]
+    [InlineData("count []", "0")]
+    [InlineData("count [NaN, NaN]", "0")]
+    [InlineData("count [true, false]", "2")]   // count inspects NaN-ness only
+    public void Count_Vector_CountsNonNaN(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("sum [1, NaN, 3]", "NaN")]
+    [InlineData("mean [1, NaN, 3]", "NaN")]
+    public void Stats_WithNaN_PropagatesNaN(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Fact]
+    public void Mean_Empty_RaisesEmptyCollection() =>
+        Assert.Equal(ErrorKind.EmptyCollection, Interpreter.TryRun("mean []").Error!.Kind);
+
+    [Theory]
+    [InlineData("sum 5")]
+    [InlineData("mean 5")]
+    [InlineData("count 5")]
+    [InlineData("sum [1, 2; 3, 4]")]           // matrix rejected
+    public void Stats_NonVector_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("sum [true, false]")]
+    [InlineData("mean [true]")]
+    public void Stats_NonNumericElement_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    // ─── P3-014: min / max (dual-arity) ───────────────────────────────────────
+
+    [Theory]
+    [InlineData("min [3, 1, 4, 1, 5]", "1")]
+    [InlineData("max [3, 1, 4, 1, 5]", "5")]
+    [InlineData("min [42]", "42")]
+    [InlineData("max [-2, -5, -1]", "-1")]
+    public void MinMax_VectorForm(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("min 3 7", "3")]
+    [InlineData("max 3 7", "7")]
+    [InlineData("min 7 3", "3")]
+    [InlineData("max -1 -2", "-1")]
+    public void MinMax_ScalarForm(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("min [1, 2.5]", "1")]          // integer winner stays integer
+    [InlineData("min [1.5, 2]", "1.5")]        // float winner stays float
+    [InlineData("min [3, 1, 4]", "1")]
+    public void MinMax_PreservesElementType(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("min [1, NaN, 3]", "NaN")]
+    [InlineData("max [1, NaN, 3]", "NaN")]
+    [InlineData("min 3 NaN", "NaN")]
+    public void MinMax_WithNaN_PropagatesNaN(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("min []")]
+    [InlineData("max []")]
+    public void MinMax_Empty_RaisesEmptyCollection(string input) =>
+        Assert.Equal(ErrorKind.EmptyCollection, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("min 1 2 3")]
+    [InlineData("min")]
+    [InlineData("max 1 2 3")]
+    [InlineData("min 5")]
+    public void MinMax_BadArity_RaisesArity(string input) =>
+        Assert.Equal(ErrorKind.Arity, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("min [true, false]")]
+    [InlineData("min 3 true")]
+    public void MinMax_NonNumericElement_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    // ─── P3-014: :info metadata for statistics ─────────────────────────────────
+
+    [Theory]
+    [InlineData("sum", "1")]
+    [InlineData("mean", "1")]
+    [InlineData("count", "1")]
+    [InlineData("min", "1 vector or 2 scalars")]
+    [InlineData("max", "1 vector or 2 scalars")]
+    public void TryGetInfo_Statistics_ReturnsArity(string name, string arity)
+    {
+        Assert.True(BuiltinFunctions.TryGetInfo(name, out var info));
+        Assert.Equal(arity, info.Arity);
+    }
 }
