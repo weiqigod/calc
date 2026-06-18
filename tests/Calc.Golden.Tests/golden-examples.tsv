@@ -310,3 +310,8 @@ sum [10 m/s, 20 m/s, 30 m/s]	60 m/s	docs/golden/examples.md:632
 mean [5 m, 300 cm]	4 m	docs/golden/examples.md:633
 [10 m/s, 20 m/s] + [5 m/s, 5 m/s]	[15, 25] m/s	docs/golden/examples.md:634
 [10 m, 20 m] * 2	[20, 40] m	docs/golden/examples.md:635
+sort [5 m, 300 cm, 1 km]	[3, 5, 1000] m	docs/golden/examples.md:645
+sort [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]	[60, 85, 120, 150, 200] km/h	docs/golden/examples.md:646
+let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds	[120, 85, 60] km/h	docs/golden/examples.md:647
+let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]	[350] K	docs/golden/examples.md:648
+let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds	[85, 120, 60, 150, 200] km/h	docs/golden/examples.md:649

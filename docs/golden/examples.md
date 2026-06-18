@@ -635,6 +635,20 @@ mean [5 m, 300 cm]                     #=> 4 m
 [10 m, 20 m] * 2                       #=> [20, 40] m
 ```
 
+## Unit-aware sort, filter, and comprehensions (spec §7, §16) — P3-019
+
+Unit-bearing vectors normalise at construction; sort orders bare magnitudes and preserves
+the shared unit. filter, sortBy, and comprehensions re-attach the shared unit to each element
+before predicate/key evaluation (spec §8a), then carry the unit through to the result.
+
+```calc
+sort [5 m, 300 cm, 1 km]                                                                               #=> [3, 5, 1000] m
+sort [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]                                                 #=> [60, 85, 120, 150, 200] km/h
+let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds          #=> [120, 85, 60] km/h
+let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]                                            #=> [350] K
+let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds  #=> [85, 120, 60, 150, 200] km/h
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
