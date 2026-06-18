@@ -2133,4 +2133,38 @@ public class CliTests
         Assert.Contains("zipWith", result.Stdout);
         Assert.Contains("sortBy", result.Stdout);
     }
+
+    // ─── P3-014: statistics integration tests ────────────────────────────────
+
+    [Fact]
+    public void Cli_Help_AdvertisesStatistics()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        foreach (var fn in new[] { "sum", "mean", "count", "min", "max" })
+        {
+            Assert.Contains(fn, result.Stdout);
+        }
+    }
+
+    [Theory]
+    [InlineData("sum [1, 2, 3, 4, 5]", "15")]
+    [InlineData("mean [1, 2, 3, 4, 5]", "3.0")]
+    [InlineData("min 3 7", "3")]
+    public void Cli_Statistics_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_MeanEmpty_WritesEmptyCollectionExit3()
+    {
+        var result = RunCli("-e", "mean []");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[empty-collection]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
 }
