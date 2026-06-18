@@ -274,6 +274,66 @@ public class ValueFormatterTests
         Assert.Equal("[] m", ValueFormatter.Format(v));
     }
 
+    // P4-009: scientific and engineering notation modes
+
+    [Theory]
+    // spec §10 scientific column, rendered at precision 6 (config-file example precision)
+    [InlineData("0.00123", 6, "1.23e-3")]
+    [InlineData("12345.6", 6, "1.23456e4")]
+    [InlineData("1234567890", 6, "1.23457e9")]
+    // observable + precision independence (value carries <=6 sig figs)
+    [InlineData("0.00123", 12, "1.23e-3")]
+    [InlineData("12345.6", 12, "1.23456e4")]
+    // precision honoured for the mantissa (behavior 4)
+    [InlineData("1234567890", 12, "1.23456789e9")]
+    [InlineData("1234567890", 3, "1.23e9")]
+    // edge cases
+    [InlineData("0", 6, "0")]
+    [InlineData("-12345.6", 6, "-1.23456e4")]
+    [InlineData("999.9", 3, "1e3")]   // mantissa 9.999 rounds to 10 -> renormalize
+    [InlineData("1", 6, "1e0")]       // exact power, magnitude 0
+    public void FormatMagnitude_Scientific_ReturnsExpected(string input, int precision, string expected)
+    {
+        var v = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: true);
+        Assert.Equal(expected, ValueFormatter.Format(v, precision, NotationMode.Scientific));
+    }
+
+    [Theory]
+    // spec §10 engineering column at precision 6
+    [InlineData("0.00123", 6, "1.23e-3")]      // exponent -3 (multiple of 3)
+    [InlineData("12345.6", 6, "12.3456e3")]    // exponent 3, two leading digits
+    [InlineData("1234567890", 6, "1.23457e9")] // exponent 9 (already multiple of 3)
+    // negative-magnitude exponent snapped to a multiple of 3 (floor-div trap)
+    [InlineData("0.0000994", 6, "99.4e-6")]    // magnitude -5 -> exponent -6
+    [InlineData("0.999", 6, "999e-3")]         // magnitude -1 -> exponent -3
+    // edge cases
+    [InlineData("0", 6, "0")]
+    [InlineData("-12345.6", 6, "-12.3456e3")]
+    [InlineData("999.9", 3, "1e3")]            // 999.9 rounds to 1000 -> renormalize to 1e3
+    public void FormatMagnitude_Engineering_ReturnsExpected(string input, int precision, string expected)
+    {
+        var v = new ScalarValue(decimal.Parse(input, CultureInfo.InvariantCulture), IsFloat: true);
+        Assert.Equal(expected, ValueFormatter.Format(v, precision, NotationMode.Engineering));
+    }
+
+    [Theory]
+    [InlineData("1234567890", "1.23457e9")]
+    public void FormatMagnitude_IntegerValue_Scientific_ReturnsExpected(string input, string expected)
+        => Assert.Equal(expected, ValueFormatter.Format(
+            new IntegerValue(long.Parse(input, CultureInfo.InvariantCulture)), 6, NotationMode.Scientific));
+
+    [Fact]
+    public void Format_NaN_IgnoresNotation()
+        => Assert.Equal("NaN", ValueFormatter.Format(new NaNValue(), 6, NotationMode.Engineering));
+
+    [Fact]
+    public void Format_Scientific_WithUnit_AppendsSuffix()
+    {
+        var kmh = new UnitDimension(1, 0, -1, 0, 0, 0, 0, 0, 0, 1000m / 3600m, 0m, "km/h");
+        var v = new ScalarValue(1234567890m, IsFloat: true) { Unit = kmh };
+        Assert.Equal("1.23457e9 km/h", ValueFormatter.Format(v, 6, NotationMode.Scientific));
+    }
+
     // P2-012: a unit-bearing complex renders with parentheses around the number.
     [Theory]
     [InlineData("3", "4", "Ohm", "(3+4i) Ohm")]
