@@ -473,15 +473,19 @@ public static class BuiltinFunctions
             throw ArityError("round", expected: "1 or 2 arguments", got: args.Length, span);
         }
 
+        // Preserve any unit carried on the first argument (unit-flow integration fix,
+        // P4-006). The unit is re-attached to the result after rounding the magnitude.
+        var unit = args[0].Unit;
         var x = ToDecimal(args[0], span);
 
         if (args.Length == 1)
         {
             // Nearest integer; result is an exact IntegerValue when it fits long.
             var rounded = Math.Round(x, MidpointRounding.ToEven);
-            return rounded >= long.MinValue && rounded <= long.MaxValue
+            CalcValue result = rounded >= long.MinValue && rounded <= long.MaxValue
                 ? new IntegerValue((long)rounded)
                 : new ScalarValue(rounded, IsFloat: true);
+            return unit is { } u ? result with { Unit = u } : result;
         }
 
         // 2-arg: round to n decimal places. n must be a non-negative integer in
@@ -493,16 +497,21 @@ public static class BuiltinFunctions
                 "round's second argument must be a whole number of decimal places in [0, 28]");
         }
 
-        var result = Math.Round(x, (int)places, MidpointRounding.ToEven);
+        var rounded2 = Math.Round(x, (int)places, MidpointRounding.ToEven);
 
         // When places == 0 the result is a whole number — return IntegerValue so
         // it formats identically to the 1-arg form (e.g. "4", not "4.0").
-        if (places == 0m && result >= long.MinValue && result <= long.MaxValue)
+        CalcValue result2;
+        if (places == 0m && rounded2 >= long.MinValue && rounded2 <= long.MaxValue)
         {
-            return new IntegerValue((long)result);
+            result2 = new IntegerValue((long)rounded2);
+        }
+        else
+        {
+            result2 = new ScalarValue(rounded2, IsFloat: true);
         }
 
-        return new ScalarValue(result, IsFloat: true);
+        return unit is { } u2 ? result2 with { Unit = u2 } : result2;
     }
 
     // -------------------------------------------------------------------------
