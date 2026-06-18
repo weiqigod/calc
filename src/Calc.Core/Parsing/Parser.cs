@@ -22,6 +22,10 @@ public sealed class Parser
     // true, TokenKind.Underscore in ParsePrefix becomes Identifier("_"); when false,
     // a bare `_` outside a lambda context is a parse error.
     private bool _inUnderscoreLambdaBody;
+    // Tracks whether the parser is currently parsing a comprehension source expression.
+    // When true, 'if' is NOT treated as a function argument so that the comprehension
+    // filter clause 'if pred' is not accidentally consumed as part of the source.
+    private bool _inComprehensionSource;
 
     /// <summary>Initializes a parser over a tokenized source.</summary>
     /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
@@ -657,6 +661,9 @@ public sealed class Parser
         // therefore a valid argument starter (`(abs _)`, `(sqrt _)` => App(fn, Identifier("_"))).
         // Outside the body it stays a parse error, handled by the Underscore case in ParsePrefix.
         TokenKind.Underscore => _inUnderscoreLambdaBody,
+        // Inside a comprehension source ('for x in <SOURCE>') the 'if' keyword
+        // must not be swallowed as an argument — it belongs to the filter clause.
+        TokenKind.If when _inComprehensionSource => false,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
             TokenKind.LParen or
@@ -999,9 +1006,13 @@ public sealed class Parser
         ReservedWords.Validate(varToken.Lexeme, varToken.Span);
         Expect(TokenKind.In, "expected 'in' after the comprehension loop variable");
 
-        // Source parses at floor 0: a bare range like '1..a' must be fully captured here,
-        // not broken at '..' before 'if' / ']' / ',' sees it.
+        // Source parses at floor 0: a bare range like '1..a' must be fully captured here.
+        // _inComprehensionSource=true prevents 'if' from being treated as a function argument
+        // so the filter clause 'if pred' is not accidentally consumed into the source expression.
+        var savedSource = _inComprehensionSource;
+        _inComprehensionSource = true;
         var source = ParseExpr(0);
+        _inComprehensionSource = savedSource;
         return new ComprehensionClause(varToken.Lexeme, source);
     }
 

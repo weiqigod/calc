@@ -176,6 +176,7 @@ public sealed class Evaluator
         VectorLiteral vec => EvalVector(vec, env),
         MatrixLiteral mat => EvalMatrix(mat, env),
         RangeLiteral range => EvalRange(range, env),
+        Comprehension comp => EvalComprehension(comp, env),
         Indexing idx => EvalIndexing(idx, env),
         // An ArrowLambda reaching Evaluate is a user error: lambdas are inline-only and must
         // only appear as arguments to higher-order functions (P3-010). Evaluating one
@@ -2159,6 +2160,68 @@ public sealed class Evaluator
         }
 
         return new MatrixValue(rows, cols, builder.MoveToImmutable());
+    }
+
+    // Evaluate a comprehension to a VectorValue (spec §7, §11; engineering §14.3).
+    // Each clause binds its loop variable in a CHILD environment (Environment.Bind is
+    // non-mutating, so the caller's env is untouched and loop vars never leak — behavior 3).
+    // Clauses nest left-to-right: the first clause is the slowest-varying outer loop;
+    // inner clauses see outer loop variables (behavior 4). The filter and body see all
+    // loop variables. Matrix-producing comprehensions are deferred (out of scope).
+    private CalcValue EvalComprehension(Comprehension node, Environment env)
+    {
+        var results = ImmutableArray.CreateBuilder<CalcValue>();
+        ExpandClause(node, clauseIndex: 0, env, results);
+        return new VectorValue(results.ToImmutable());
+    }
+
+    // Recurse through comprehension clauses left-to-right. At the innermost clause
+    // (clauseIndex == Clauses.Length - 1) evaluate the optional filter and then the body.
+    // Inner clauses always receive the scope that includes outer loop variables.
+    private void ExpandClause(
+        Comprehension node, int clauseIndex, Environment env,
+        ImmutableArray<CalcValue>.Builder results)
+    {
+        var clause = node.Clauses[clauseIndex];
+        var source = RequireComprehensionSource(clause, env);
+
+        foreach (var element in source.Elements)
+        {
+            var scope = env.Bind(clause.Variable, element);
+
+            if (clauseIndex + 1 < node.Clauses.Length)
+            {
+                // Not the innermost clause: recurse so the inner clause sees the outer var.
+                ExpandClause(node, clauseIndex + 1, scope, results);
+                continue;
+            }
+
+            // Innermost clause: apply the optional filter, then collect the body result.
+            if (node.Filter is { } filter)
+            {
+                var verdict = Evaluate(filter, scope);
+                if (verdict is not BooleanValue predicate)
+                    throw new CalcError(
+                        ErrorKind.Type, filter.Span,
+                        $"comprehension filter must be a boolean, not a {TypeName.Of(verdict)}",
+                        hint: "use a comparison, e.g. [x for x in 1..5 if x > 2]");
+                if (!predicate.Value) continue;
+            }
+
+            results.Add(Evaluate(node.Body, scope));
+        }
+    }
+
+    // The source of a 'for' clause must evaluate to a vector (a range materialises to
+    // one via EvalRange). Any other type is a Type error naming the offending type.
+    private VectorValue RequireComprehensionSource(ComprehensionClause clause, Environment env)
+    {
+        var source = Evaluate(clause.Source, env);
+        if (source is VectorValue vector) return vector;
+        throw new CalcError(
+            ErrorKind.Type, clause.Source.Span,
+            $"comprehension source must be a vector or range, not a {TypeName.Of(source)}",
+            hint: "iterate over a range (1..5) or a vector ([1, 2, 3])");
     }
 
     // Evaluate a postfix indexing expression: collection[index] for a vector, or
