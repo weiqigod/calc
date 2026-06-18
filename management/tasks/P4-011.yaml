@@ -1,6 +1,6 @@
 id: P4-011
 title: "--timeout flag, exit codes 4/5/130, and cross-cutting IO error audit"
-status: backlog
+status: planned
 priority: 3
 created: 2026-06-18
 phase: "P4: I/O, Batch, and Data Import"
