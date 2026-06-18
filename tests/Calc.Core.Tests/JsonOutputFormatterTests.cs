@@ -55,6 +55,18 @@ public class JsonOutputFormatterTests
         Assert.Contains("\"errors\":[]", json);
     }
 
+    [Theory]
+    [InlineData("(3+4i) Ohm", "(3+4i) Ohm")]
+    [InlineData("(5) m", "(5) m")]
+    [InlineData("(2 + 3)", "(2 + 3)")]
+    public void Format_ParenthesizedExpr_RoundTripsCorrectly(string source, string expectedExpr)
+    {
+        // SourceSlice must recover the leading '(' that the parser's grouped-expression
+        // node drops (ParseAtom returns the inner node, so its Span starts after '(').
+        var json = JsonOutputFormatter.Format(Interpreter.TryRunJson(source));
+        Assert.Contains($"\"expr\":\"{expectedExpr}\"", json);
+    }
+
     [Fact]
     public void Format_ShowExpr_FunctionDef_SkipsBinding()
     {

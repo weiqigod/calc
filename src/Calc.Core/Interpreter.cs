@@ -111,6 +111,25 @@ public static class Interpreter
 
         var offset = LineColumnToOffset(source, span.Line, span.Column);
         var length = Math.Min(span.Length, source.Length - offset);
+
+        // ParseAtom's LParen arm returns the inner expression node directly (Parser.cs:772-774),
+        // so a parenthesized expression's span starts just after '(' — the leading '(' is lost.
+        // Recover it: if the char immediately before the computed offset is '(', extend left by one.
+        // When a unit follows the closing ')' (e.g. "(3+4i) Ohm"), the outer statement node's
+        // span.Length already includes ')' and the unit. For a bare "(expr)" with no trailing unit,
+        // the span ends just before ')'; in that case, also extend right over the ')'.
+        if (offset > 0 && source[offset - 1] == '(')
+        {
+            offset--;
+            length = Math.Min(length + 1, source.Length - offset);
+            // If the slice now ends just before ')', include the ')' too.
+            var afterSlice = offset + length;
+            if (afterSlice < source.Length && source[afterSlice] == ')')
+            {
+                length++;
+            }
+        }
+
         return source.Substring(offset, length);
     }
 
