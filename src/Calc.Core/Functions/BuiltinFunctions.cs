@@ -74,6 +74,11 @@ public static class BuiltinFunctions
             ["count"] = Unary("count", Count),
             ["min"] = (args, span) => MinMax(args, span, isMin: true),
             ["max"] = (args, span) => MinMax(args, span, isMin: false),
+            // P3-004: construction functions (spec §7, §17 size limits)
+            ["zeros"] = Unary("zeros", Zeros),
+            ["ones"] = Unary("ones", Ones),
+            ["identity"] = Unary("identity", Identity),
+            ["linspace"] = Ternary("linspace", Linspace),
         };
 
     /// <summary>
@@ -135,6 +140,11 @@ public static class BuiltinFunctions
             ["count"] = new("1", "Number of non-NaN elements (contrast length, which counts all)."),
             ["min"] = new("1 vector or 2 scalars", "Minimum: smallest element of a vector, or the smaller of two scalars."),
             ["max"] = new("1 vector or 2 scalars", "Maximum: largest element of a vector, or the larger of two scalars."),
+            // P3-004: construction
+            ["zeros"] = new("1", "A length-n zero vector. n must be a non-negative integer."),
+            ["ones"] = new("1", "A length-n ones vector. n must be a non-negative integer."),
+            ["identity"] = new("1", "The n×n identity matrix. n must be a non-negative integer (≤ 1000)."),
+            ["linspace"] = new("3", "n evenly-spaced points from a to b inclusive. n must be a non-negative integer."),
         };
 
     /// <summary>
@@ -925,6 +935,111 @@ public static class BuiltinFunctions
         }
 
         return a;
+    }
+
+    // -------------------------------------------------------------------------
+    // P3-004: construction functions — zeros, ones, identity, linspace (spec §7).
+    // Counts are non-negative integers (Domain otherwise). Sizes are bounded by
+    // spec §17: vectors ≤ 1,000,000 elements, matrices ≤ 1000×1000 (Overflow).
+    // -------------------------------------------------------------------------
+
+    // Spec §17 size limits. Duplicated from Evaluator.MaxCollectionElements (which is
+    // private); consolidating into a shared Limits class is a future cleanup.
+    private const long MaxVectorElements = 1_000_000;
+    private const long MaxMatrixDimension = 1_000;
+
+    /// <summary>zeros n — a length-n vector of integer 0 (spec §7). zeros 0 → [].</summary>
+    private static CalcValue Zeros(CalcValue arg, SourceSpan span) =>
+        FilledVector(arg, "zeros", span, new IntegerValue(0));
+
+    /// <summary>ones n — a length-n vector of integer 1 (spec §7). ones 0 → [].</summary>
+    private static CalcValue Ones(CalcValue arg, SourceSpan span) =>
+        FilledVector(arg, "ones", span, new IntegerValue(1));
+
+    /// <summary>Builds a length-n vector whose every element is <paramref name="fill"/>.</summary>
+    private static CalcValue FilledVector(CalcValue arg, string name, SourceSpan span, CalcValue fill)
+    {
+        var n = ToVectorCount(arg, name, span);
+        var builder = ImmutableArray.CreateBuilder<CalcValue>((int)n);
+        for (var i = 0L; i < n; i++)
+        {
+            builder.Add(fill);
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    /// <summary>identity n — the n×n identity matrix (spec §7). identity 0 → an empty
+    /// 0×0 matrix; identity n with n &gt; 1000 → Overflow (spec §17 1000×1000 limit).</summary>
+    private static CalcValue Identity(CalcValue arg, SourceSpan span)
+    {
+        var n = ToNonNegativeInteger(arg, span, "identity");
+        if (n > MaxMatrixDimension)
+        {
+            throw new CalcError(ErrorKind.Overflow, span,
+                $"identity {n} exceeds the maximum matrix dimension of {MaxMatrixDimension}×{MaxMatrixDimension}",
+                hint: "the largest constructible identity matrix is 1000×1000");
+        }
+
+        var zero = new IntegerValue(0);
+        var one = new IntegerValue(1);
+        var builder = ImmutableArray.CreateBuilder<CalcValue>((int)(n * n));
+        for (var r = 0L; r < n; r++)
+        {
+            for (var c = 0L; c < n; c++)
+            {
+                builder.Add(r == c ? one : zero);
+            }
+        }
+
+        return new MatrixValue((int)n, (int)n, builder.MoveToImmutable());
+    }
+
+    /// <summary>linspace a b n — n evenly-spaced points from a to b inclusive (spec §7).
+    /// n == 1 → [a]; n == 0 → []. Element i = a + (b - a)*i/(n - 1); each element
+    /// re-tightens via <see cref="FromDecimal"/> so whole endpoints print bare
+    /// (linspace 0 1 5 → [0, 0.25, 0.5, 0.75, 1]).</summary>
+    private static CalcValue Linspace(CalcValue aArg, CalcValue bArg, CalcValue nArg, SourceSpan span)
+    {
+        var a = ToDecimal(aArg, span);
+        var b = ToDecimal(bArg, span);
+        var n = ToVectorCount(nArg, "linspace", span);
+
+        if (n == 0)
+        {
+            return new VectorValue([]);
+        }
+
+        if (n == 1)
+        {
+            return new VectorValue([FromDecimal(a)]);
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>((int)n);
+        var stepDenominator = n - 1;
+        for (var i = 0L; i < n; i++)
+        {
+            var value = a + (b - a) * i / stepDenominator;
+            builder.Add(FromDecimal(value));
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    /// <summary>Coerces a construction count to a non-negative long bounded by the spec §17
+    /// vector size limit. Raises <see cref="ErrorKind.Domain"/> for negative/fractional values
+    /// and <see cref="ErrorKind.Overflow"/> when the count exceeds 1,000,000.</summary>
+    private static long ToVectorCount(CalcValue arg, string name, SourceSpan span)
+    {
+        var n = ToNonNegativeInteger(arg, span, name);
+        if (n > MaxVectorElements)
+        {
+            throw new CalcError(ErrorKind.Overflow, span,
+                $"{name} {n} exceeds the maximum vector length of {MaxVectorElements}",
+                hint: "the largest constructible vector has 1,000,000 elements");
+        }
+
+        return n;
     }
 
     // -------------------------------------------------------------------------
