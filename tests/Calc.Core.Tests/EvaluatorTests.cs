@@ -2026,4 +2026,56 @@ public class EvaluatorTests
         var ba = ValueFormatter.Format(Evaluate($"{b} .* {a}"));
         return ab == ba;
     }
+
+    // P3-009: List comprehension evaluation tests
+
+    [Theory]
+    [InlineData("[x^2 for x in 1..5]", "[1, 4, 9, 16, 25]")]                     // behavior 1
+    [InlineData("[x^2 for x in 1..10 if x % 2 == 0]", "[4, 16, 36, 64, 100]")]   // behavior 2
+    [InlineData("[a + b for a in 1..3, for b in 1..a]", "[2, 3, 4, 4, 5, 6]")]   // behavior 4
+    [InlineData("[x for x in 1..5 if x > 100]", "[]")]                            // behavior 5 (empty)
+    [InlineData("[x for x in 5..1]", "[]")]                                        // empty source
+    [InlineData("[x for x in 0..2..10]", "[0, 2, 4, 6, 8, 10]")]                  // step-range source
+    [InlineData("[x*x for x in [2, 3, 4]]", "[4, 9, 16]")]                        // vector source
+    [InlineData("[a for a in 1..2, for b in 1..2, for c in 1..1]", "[1, 1, 2, 2]")] // 3 clauses
+    public void Eval_Comprehension_ProducesExpectedVector(string src, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(src)));
+
+    [Fact]
+    public void Eval_Comprehension_NonBooleanFilter_ThrowsType()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("[x for x in 1..5 if x]"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_Comprehension_NonVectorSource_ThrowsType()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("[x for x in 5]"));
+        Assert.Equal(ErrorKind.Type, error.Kind);
+    }
+
+    [Fact]
+    public void Eval_Comprehension_VectorSourceFiltered()
+    {
+        // behavior 7: filter from a vector variable (not a range)
+        var result = EvaluateAll("let prices = [29.99, 85, 12.5]; [p for p in prices if p < 50]");
+        Assert.Equal("[29.99, 12.5]", ValueFormatter.Format(result[^1]));
+    }
+
+    [Fact]
+    public void Eval_Comprehension_LoopVarDoesNotLeak()
+    {
+        // behavior 3: outer x = 10 must be unchanged after the comprehension
+        var values = EvaluateAll("let x = 10; [x^2 for x in 1..3]; x");
+        Assert.Equal(10L, Assert.IsType<IntegerValue>(values[^1]).Value);
+    }
+
+    [Fact]
+    public void Eval_Comprehension_ResultElementsAreIntegerValue()
+    {
+        // x^2 over an integer range produces IntegerValue elements
+        var result = Assert.IsType<VectorValue>(Evaluate("[x^2 for x in 1..3]"));
+        Assert.IsType<IntegerValue>(result.Elements[0]);
+    }
 }
