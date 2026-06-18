@@ -22,6 +22,9 @@ public class JsonOutputFormatterTests
         "{\"results\":[{\"expr\":\"[1,2; 3,4] m\",\"value\":[[1,2],[3,4]],\"unit\":\"m\"}],\"precision\":12,\"angle\":\"rad\",\"errors\":[]}")]
     [InlineData("[]",
         "{\"results\":[{\"expr\":\"[]\",\"value\":[]}],\"precision\":12,\"angle\":\"rad\",\"errors\":[]}")]
+    // Step 1: regression guard — unit-bearing complex emits value + sibling unit key (behavior 2)
+    [InlineData("(3+4i) Ohm",
+        "{\"results\":[{\"expr\":\"(3+4i) Ohm\",\"value\":{\"re\":3,\"im\":4},\"unit\":\"Ohm\"}],\"precision\":12,\"angle\":\"rad\",\"errors\":[]}")]
     public void Format_EnvelopeMatchesSpec(string source, string expected)
         => Assert.Equal(expected, JsonOutputFormatter.Format(Interpreter.TryRunJson(source)));
 
@@ -90,6 +93,24 @@ public class JsonOutputFormatterTests
         var json = JsonOutputFormatter.Format(Interpreter.TryRunJson("let f x = x + 1; f 4", showExpr: true));
         Assert.Contains("\"value\":5", json);
         Assert.DoesNotContain("\"name\":\"f\"", json);
+    }
+
+    // ── Step 4: high-precision dual-emission tests (RED until Step 5) ────────
+
+    [Fact]
+    public void Format_HighPrecisionScalar_EmitsReprBeforeValue()
+    {
+        var json = JsonOutputFormatter.Format(Interpreter.TryRunJson("1.234567890123456789"));
+        // spec §10: lossless "repr" precedes the machine "value"
+        Assert.Contains("\"repr\":\"1.234567890123456789\",\"value\":1.2345678901234567", json);
+    }
+
+    [Fact]
+    public void Format_RepresentableScalar_EmitsNoRepr()
+    {
+        var json = JsonOutputFormatter.Format(Interpreter.TryRunJson("5 / 2"));
+        Assert.DoesNotContain("\"repr\"", json);
+        Assert.Contains("\"value\":2.5", json);
     }
 
     // ── Step 1: multi-error SafeErrors tests (RED first) ────────────────────

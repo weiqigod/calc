@@ -2460,6 +2460,39 @@ public class CliTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(r.Stdout, "\"unit\""));
     }
 
+    // P4-008: unit-bearing matrix and high-precision number integration tests
+
+    [Fact]
+    public void Cli_JsonFormat_UnitMatrix_EmitsValueAndUnit()
+    {
+        var r = RunCli("-e", "[1,2; 3,4] m", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"value\":[[1,2],[3,4]]", r.Stdout);
+        Assert.Contains("\"unit\":\"m\"", r.Stdout);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(r.Stdout, "\"unit\""));
+    }
+
+    [Fact]
+    public void Cli_JsonFormat_HighPrecisionNumber_EmitsReprAndValue()
+    {
+        var r = RunCli("-e", "1.234567890123456789", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"repr\":\"1.234567890123456789\"", r.Stdout);
+        Assert.Contains("\"value\":1.2345678901234567", r.Stdout);
+    }
+
+    // Finding #3 (review): regression guard for near-Decimal.MaxValue float crash in --format json.
+    // Prior to the fix, this exits 3 (OverflowException propagates through CLI safety net) while
+    // text mode exits 0. After fix, exits 0 and emits repr + value.
+    [Fact]
+    public void Cli_JsonFormat_NearDecimalMaxValueFloat_DoesNotCrashExit0()
+    {
+        var r = RunCli("-e", "79228162514264337000000000000 / 1.0", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"repr\":", r.Stdout);
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
     [Fact]
     public void Cli_JsonFormat_Vector_EmitsJsonArray()
     {

@@ -49,7 +49,18 @@ public static class JsonOutputFormatter
                     JsonValueFormatter.FormatValue(new StringValue(item.Expr ?? string.Empty)));
             }
 
-            sb.Append(",\"value\":").Append(JsonValueFormatter.FormatValue(item.Value, result.Precision));
+            // Spec §10: a decimal that loses precision when round-tripped through double emits a
+            // lossless "repr" string BEFORE the machine "value" number. The normal path is unchanged.
+            // ReprOf is computed once and forwarded to MachineValue to avoid a second IsLossyThroughDouble call.
+            if (JsonValueFormatter.ReprOf(item.Value) is { } repr)
+            {
+                sb.Append(",\"repr\":").Append(JsonValueFormatter.FormatValue(new StringValue(repr)));
+                sb.Append(",\"value\":").Append(JsonValueFormatter.MachineValue(item.Value, result.Precision, repr));
+            }
+            else
+            {
+                sb.Append(",\"value\":").Append(JsonValueFormatter.FormatValue(item.Value, result.Precision));
+            }
 
             if (JsonValueFormatter.UnitOf(item.Value) is { } unit)
             {
