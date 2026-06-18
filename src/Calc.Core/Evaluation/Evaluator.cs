@@ -816,7 +816,7 @@ public sealed class Evaluator
                     throw new CalcError(
                         ErrorKind.Arity, span,
                         $"this lambda takes {lambda.Params.Length} arguments, but a 1-argument function is required here",
-                        hint: "map and filter pass one element at a time; use a single-parameter lambda");
+                        hint: "map, filter, and sortBy pass one element at a time; use a single-parameter lambda");
                 }
 
                 return Evaluate(lambda.Body, env.Bind(lambda.Params[0], element));
