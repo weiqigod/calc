@@ -4,6 +4,7 @@ using System.Text;
 using Calc.Core;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
+using Calc.IO;
 
 return Execute(args);
 
@@ -47,15 +48,7 @@ static int Execute(string[] args)
             return Console.IsInputRedirected ? RunStdinScript() : RunRepl();
         }
 
-        // Load file sources and concatenate with -e (if any).
-        if (!TryLoadSources(request, out var source, out var ioExit))
-        {
-            return ioExit;
-        }
-
-        return request.Format == OutputFormat.Json
-            ? RunJson(source, request.Precision, request.ShowExpr)
-            : RunSource(source);
+        return RunBatch(request);
     }
     catch (Exception ex)
     {
@@ -141,71 +134,161 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
     return (new CliRequest(expr, files, format, precision, showExpr), null);
 }
 
-// ─── Source loading ───────────────────────────────────────────────────────────
+// ─── Central exit-code contract ──────────────────────────────────────────────
 
-// Read each -f file (.calc only), concatenate in order, then append -e.
-// Returns false (and sets ioExit) if any file cannot be read.
-static bool TryLoadSources(in CliRequest req, out string source, out int ioExit)
+// Central exit-code contract (spec §3 line 119): IO-family kinds → 4, parse → 2,
+// everything else → 3. CircularLoad cannot arise from CLI -f but is IO-family.
+static int ExitCodeFor(ErrorKind kind) => kind switch
 {
-    ioExit = 0;
-    if (req.Files.Count == 0 && req.Expr is not null)
-    {
-        source = req.Expr;
-        return true;
-    }
+    ErrorKind.Parse => 2,
+    ErrorKind.FileNotFound or ErrorKind.UnsupportedFormat
+        or ErrorKind.CsvParse or ErrorKind.JsonParse or ErrorKind.CircularLoad => 4,
+    _ => 3,
+};
 
-    var sb = new StringBuilder();
+// ─── Batch execution (stateful session model) ─────────────────────────────────
+
+// Drive one shared Session through each -f file in argument order, then apply -e
+// (or piped stdin) last in the same scope (spec §3, §14). Fail-fast: the first
+// error stops the batch and maps to its exit code (--continue is P4-007).
+static int RunBatch(in CliRequest req)
+{
+    var loader = new ScriptLoader();       // real filesystem
+    var session = new Session();
+    var accumulated = new StringBuilder(); // JSON mode: accumulates .calc file texts
+
     foreach (var path in req.Files)
     {
-        // Only .calc files this phase; CSV/JSON import is Phase 4.
-        if (!path.EndsWith(".calc", StringComparison.OrdinalIgnoreCase))
+        var kind = DataImporter.Classify(path);
+
+        if (kind == DataImporter.ImportKind.Unsupported)
         {
-            Console.Error.WriteLine($"Error[unsupported] '{path}': only .calc files are supported");
-            source = string.Empty;
-            ioExit = 4;
-            return false;
+            Console.Error.WriteLine(
+                $"Error[unsupported-format] unsupported file type "
+                + $"'{Path.GetExtension(path)}'; expected .calc, .csv, .tsv, or .json");
+            return 4;
         }
 
-        if (!File.Exists(path))
+        if (kind == DataImporter.ImportKind.Calc)
         {
-            Console.Error.WriteLine($"Error[io] file not found: '{path}'");
-            source = string.Empty;
-            ioExit = 4;
-            return false;
-        }
-
-        try
-        {
-            var content = File.ReadAllText(path, Encoding.UTF8);
-            if (sb.Length > 0)
+            string text;
+            try
             {
-                sb.Append('\n');
+                text = File.ReadAllText(path, Encoding.UTF8);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                Console.Error.WriteLine($"Error[file-not-found] file '{path}' not found");
+                return 4;
+            }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine($"Error[file-not-found] cannot read '{path}': {ex.Message}");
+                return 4;
             }
 
-            sb.Append(content);
+            if (req.Format != OutputFormat.Json)
+            {
+                // Text mode: evaluate + print each .calc file as it runs in the shared session.
+                var exit = RunSessionText(session, text);
+                if (exit != 0) return exit;          // fail-fast
+            }
+            else
+            {
+                // JSON mode: accumulate .calc text for the single-envelope pass at the end.
+                if (accumulated.Length > 0) accumulated.Append('\n');
+                accumulated.Append(text);
+            }
         }
-        catch (IOException ex)
+        else
         {
-            Console.Error.WriteLine($"Error[io] cannot read '{path}': {ex.Message}");
-            source = string.Empty;
-            ioExit = 4;
-            return false;
+            // Data file (.csv/.tsv/.json): bindings/columns only, no stdout, via the IO pipeline.
+            try
+            {
+                var result = loader.Load(path, session);
+                if (result.Error is { } scriptErr)
+                {
+                    Console.Error.WriteLine(ErrorFormatter.Format(scriptErr));
+                    return ExitCodeFor(scriptErr.Kind);
+                }
+
+                foreach (var w in result.SafeWarnings)
+                {
+                    Console.Error.WriteLine(w);
+                }
+            }
+            catch (CalcError e)   // FileNotFound, CsvParse, JsonParse, CircularLoad
+            {
+                Console.Error.WriteLine(ErrorFormatter.Format(e));
+                return ExitCodeFor(e.Kind);
+            }
         }
     }
 
-    // Append the -e expression last (after file sources), so it runs in the file's scope.
-    if (req.Expr is not null)
+    // Apply -e (or piped stdin) last, in the shared scope (spec §3).
+    var trailing = TrailingSource(req);
+
+    if (req.Format == OutputFormat.Json)
     {
-        if (sb.Length > 0)
-        {
-            sb.Append('\n');
-        }
-
-        sb.Append(req.Expr);
+        // JSON mode: one envelope over (accumulated .calc text + trailing -e/stdin).
+        var jsonProgram = CombineForJson(accumulated, trailing);
+        return RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr);
     }
 
-    source = sb.ToString();
-    return true;
+    if (trailing is null) return 0;        // bare -f data file(s): nothing to print
+    return RunSessionText(session, trailing);
+}
+
+// Evaluate a fragment against the shared session, print output, map outcome to
+// exit code (Parse→2, IO-family→4, else→3). Warnings → stderr (non-fatal).
+static int RunSessionText(Session session, string source)
+{
+    var r = session.Evaluate(source);
+    if (r.Error is { } err)
+    {
+        Console.Error.WriteLine(ErrorFormatter.Format(err));
+        return ExitCodeFor(err.Kind);
+    }
+
+    foreach (var w in r.SafeWarnings)
+    {
+        Console.Error.WriteLine(w.ToString());
+    }
+
+    if (r.Output.Length > 0)
+    {
+        Console.Out.WriteLine(r.Output);
+    }
+
+    return 0;
+}
+
+// Evaluate the trailing program in JSON mode against the shared session and emit
+// one spec §10 envelope. Exit code mirrors the captured error kind.
+static int RunSessionJson(Session session, string source, int precision, bool showExpr)
+{
+    var jr = session.EvaluateJson(source, precision, showExpr);
+    Console.Out.WriteLine(JsonOutputFormatter.Format(jr));
+    return jr.Error is { } e ? ExitCodeFor(e.Kind) : 0;
+}
+
+// The trailing program applied after all -f files: -e if present; else piped
+// stdin treated as `-f -` when files are present and stdin is redirected; else null.
+static string? TrailingSource(in CliRequest req)
+{
+    if (req.Expr is not null) return req.Expr;
+    if (req.Files.Count > 0 && Console.IsInputRedirected) return Console.In.ReadToEnd();
+    return null;
+}
+
+// Combine accumulated .calc text with the trailing -e / stdin program for JSON mode.
+// Returns empty when both are empty (→ empty-results envelope).
+static string CombineForJson(StringBuilder accumulated, string? trailing)
+{
+    if (accumulated.Length == 0 && trailing is null) return string.Empty;
+    if (accumulated.Length == 0) return trailing!;
+    if (trailing is null) return accumulated.ToString();
+    return accumulated.Append('\n').Append(trailing).ToString();
 }
 
 // ─── Execution helpers ────────────────────────────────────────────────────────
@@ -223,13 +306,16 @@ static int RunRepl()
     return engine.Run();
 }
 
+// Read all of stdin and evaluate it as a single script (the `-f -` / piped-input
+// semantics, spec section 3). Outcome maps to 0/2/3 via the shared RunSource.
+static int RunStdinScript() => RunSource(Console.In.ReadToEnd());
+
 // Run a source program through the shared text pipeline and map the outcome to
 // an exit code: 0 success, 2 parse error, 3 any other runtime error.
 // Output (one result per line) goes to stdout; a modelled error goes to stderr.
 // Non-fatal warnings (e.g. built-in shadowing) also go to stderr without
 // affecting the exit code (spec §"Reserved Words").
-// This is the single source of truth for the 0/2/3 contract, shared by `-e`,
-// `-f` (text mode), and piped-stdin.
+// Used only by the bare-stdin-no-files path (RunStdinScript).
 static int RunSource(string source)
 {
     var result = Interpreter.TryRun(source);
@@ -252,32 +338,13 @@ static int RunSource(string source)
     return 0;
 }
 
-// Evaluate source in JSON mode and write the spec §10 envelope to stdout.
-// On error, the JSON envelope contains a populated errors array (no stderr message);
-// exit code mirrors the error kind: 2 for parse, 3 for runtime.
-static int RunJson(string source, int precision, bool showExpr)
-{
-    var jr = Interpreter.TryRunJson(source, precision, showExpr: showExpr);
-    Console.Out.WriteLine(JsonOutputFormatter.Format(jr));
-    if (jr.Error is { } e)
-    {
-        return e.Kind == ErrorKind.Parse ? 2 : 3;
-    }
-
-    return 0;
-}
-
-// Read all of stdin and evaluate it as a single script (the `-f -` / piped-input
-// semantics, spec section 3). Outcome maps to 0/2/3 via the shared RunSource.
-static int RunStdinScript() => RunSource(Console.In.ReadToEnd());
-
 static string HelpText() =>
     """
     calc - a command-line calculator
 
     Usage:
       calc -e <expression>    Evaluate <expression> and print the result
-      calc -f FILE            Run a .calc script file (repeatable; sources share scope)
+      calc -f FILE            Load a .calc/.csv/.tsv/.json file (repeatable; shared scope)
       calc --repl             Start the interactive REPL (reads expressions until EOF)
       calc                    Start the REPL at an interactive terminal
       echo "..." | calc       Evaluate piped stdin as a script (one shared scope)
@@ -285,7 +352,9 @@ static string HelpText() =>
 
     Options:
       -e <expression>         Expression to evaluate (may follow -f files)
-      -f FILE                 Run a .calc script; repeat to chain files in one scope
+      -f FILE                 Load a .calc script or .csv/.tsv/.json data file; repeat to
+                              chain files in one shared scope (data files add named columns/
+                              bindings; -e and piped stdin run last in that scope)
       --format text|json      Output format: 'text' (default) or 'json' (spec §10)
       --precision N           Significant digits for decimal output (default: 12)
       --show-expr             In JSON mode, also emit let/function bindings
@@ -304,6 +373,7 @@ static string HelpText() =>
       calc -e "[1, 2, 3]" --format json   # prints JSON envelope with value:[1,2,3]
       calc -f sample/linear-algebra.calc  # runs a script file
       calc -f model.calc -e "result"      # chain a file with a follow-up expression
+      calc -f params.json -e "g * t^2"    # load JSON bindings, evaluate expression
 
     Separate statements with ';' or a newline; '#' starts a comment.
     Use 'let name = expr' to bind a name; later bindings shadow earlier ones.
@@ -351,7 +421,8 @@ static string HelpText() =>
     'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.
     Use '--repl' to force the interactive REPL even when stdin is piped.
 
-    Exit codes: 0 success, 2 parse error, 3 runtime error, 4 IO error (file not found).
+    Exit codes: 0 success, 2 parse error, 3 runtime error,
+                4 IO error (file not found, unsupported format, csv/json parse).
 
     REPL: run `calc --repl` (or just `calc` in a terminal) to evaluate expressions
     interactively. `let` bindings and `ans` persist across lines; errors are printed
