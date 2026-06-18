@@ -2925,6 +2925,20 @@ public class CliTests
     }
 
     /// <summary>
+    /// Behavior 2 (multiple errors): every error in text mode appears on stderr while all
+    /// valid results print to stdout; exit code reflects the runtime-error class.
+    /// </summary>
+    [Fact]
+    public void Cli_ContinueMultipleErrors_AllErrorsOnStderr()
+    {
+        var r = RunCliWithStdin("1+1\nundef1\nundef2\n3+3\n", "--continue");
+        Assert.Equal("2\n6", r.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Contains("undef1", r.Stderr);
+        Assert.Contains("undef2", r.Stderr);
+        Assert.Equal(3, r.ExitCode);
+    }
+
+    /// <summary>
     /// Behavior 1: a .calc file with an error on line 2 still evaluates statements before
     /// and after the error when --continue is given.
     /// </summary>
@@ -2958,6 +2972,29 @@ public class CliTests
     }
 
     /// <summary>
+    /// Behavior 6 (JSON mode): --continue --format json with no errors produces an
+    /// envelope byte-identical to a non-continue --format json run (using -f), with
+    /// exit code 0 and an empty errors array.
+    /// </summary>
+    [Fact]
+    public void Cli_ContinueNoErrors_JsonParity()
+    {
+        var tmp = WriteTemp("1+1\n2+2\n", ".calc");
+        try
+        {
+            var cont = RunCliWithStdin("1+1\n2+2\n", "--continue", "--format", "json");
+            var normal = RunCli("-f", tmp, "--format", "json");
+            Assert.Equal(0, cont.ExitCode);
+            Assert.Equal(0, normal.ExitCode);
+            // --continue adds no noise to JSON output when there are no errors
+            Assert.Contains("\"errors\":[]", cont.Stdout);
+            Assert.Equal(normal.Stdout.Replace("\r\n", "\n"),
+                         cont.Stdout.Replace("\r\n", "\n"));
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    /// <summary>
     /// Behavior 4: default (no --continue) preserves fail-fast semantics unchanged.
     /// </summary>
     [Fact]
@@ -2985,13 +3022,14 @@ public class CliTests
 
     /// <summary>
     /// Parse error mid-script under --continue exits with code 2 (first error is Parse)
-    /// and still evaluates neighbors.
+    /// and still evaluates neighbors. The parse error must appear on stderr (behavior 2).
     /// </summary>
     [Fact]
     public void Cli_ContinueParseErrorMidScript_ContinuesPastIt()
     {
         var r = RunCliWithStdin("1+1\n)bad\n3+3\n", "--continue");
         Assert.Equal("2\n6", r.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Contains("Error[parse]", r.Stderr);
         Assert.Equal(2, r.ExitCode);
     }
 
