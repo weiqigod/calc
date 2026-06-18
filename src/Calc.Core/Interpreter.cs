@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Immutable;
+using System.Linq;
+using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Lexing;
@@ -36,6 +39,100 @@ public static class Interpreter
         // evaluable statements (only comments/separators) yields the empty string,
         // so the CLI prints nothing.
         return string.Join('\n', values.Select(v => ValueFormatter.Format(v)));
+    }
+
+    /// <summary>
+    /// Evaluates <paramref name="source"/> and returns a structured result for JSON output:
+    /// one item per bare expression (and per let/function when <paramref name="showExpr"/> is
+    /// <see langword="true"/>), preserving source text and units. Errors are captured, not thrown.
+    /// </summary>
+    /// <param name="source">The expression or program source to evaluate.</param>
+    /// <param name="precision">Significant digits for decimal scalars (default 12).</param>
+    /// <param name="angle">The angle unit in effect (<c>"rad"</c> or <c>"deg"</c>).</param>
+    /// <param name="showExpr">When <see langword="true"/>, emit let/function bindings as
+    /// <c>{"name":…,"value":…}</c> items; when <see langword="false"/> (default) bindings
+    /// are silent (spec §10 line 1105).</param>
+    /// <returns>A <see cref="JsonRunResult"/> ready for serialisation by <see cref="Evaluation.JsonOutputFormatter"/>.</returns>
+    public static JsonRunResult TryRunJson(
+        string source,
+        int precision = Evaluation.ValueFormatter.DefaultPrecision,
+        string angle = "rad",
+        bool showExpr = false)
+    {
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, angle);
+        }
+
+        try
+        {
+            var units = new UnitRegistry();
+            var tokens = new Lexer(source).Tokenize();
+            var program = new Parser(tokens, units).ParseProgram();
+            var evaluator = new Evaluation.Evaluator(units);
+            var items = ImmutableArray.CreateBuilder<JsonResultItem>();
+
+            foreach (var (node, value, bindingName) in evaluator.EvaluateProgramItems(program))
+            {
+                if (bindingName is not null)
+                {
+                    // A let binding or function definition.
+                    if (showExpr && value is not null)
+                    {
+                        items.Add(new JsonResultItem(bindingName, null, value));
+                    }
+                }
+                else if (value is not null)
+                {
+                    // A bare expression: recover the source text via the statement's span.
+                    items.Add(new JsonResultItem(null, SourceSlice(source, node.Span), value));
+                }
+            }
+
+            return new JsonRunResult(items.ToImmutable(), null, precision, angle, evaluator.Warnings);
+        }
+        catch (CalcError error)
+        {
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, angle);
+        }
+    }
+
+    // Slice the original source for a statement's span (line/col are 1-based; Length is chars).
+    // Falls back to the trimmed source when the span is the None sentinel (line 0 or length 0).
+    private static string SourceSlice(string source, SourceSpan span)
+    {
+        if (span.Line <= 0 || span.Length <= 0)
+        {
+            return source.Trim();
+        }
+
+        var offset = LineColumnToOffset(source, span.Line, span.Column);
+        var length = Math.Min(span.Length, source.Length - offset);
+        return source.Substring(offset, length);
+    }
+
+    // Convert a 1-based line/column position to a zero-based character offset in source.
+    // Builds a per-line start table by scanning newlines. If the line is beyond the last
+    // line (sentinel spans), clamps to the end so Substring does not throw.
+    private static int LineColumnToOffset(string source, int line, int column)
+    {
+        var lineStart = 0;
+        var currentLine = 1;
+        while (currentLine < line && lineStart < source.Length)
+        {
+            var nl = source.IndexOf('\n', lineStart);
+            if (nl < 0)
+            {
+                break;
+            }
+
+            lineStart = nl + 1;
+            currentLine++;
+        }
+
+        // column is 1-based; clamp so we never exceed source length.
+        var offset = lineStart + Math.Max(0, column - 1);
+        return Math.Min(offset, source.Length);
     }
 
     /// <summary>
@@ -81,4 +178,32 @@ public readonly record struct RunResult(
     /// <summary>Warnings as a never-null array (treats the uninitialized default as empty).</summary>
     public ImmutableArray<CalcWarning> SafeWarnings =>
         Warnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : Warnings;
+}
+
+/// <summary>One item in a JSON result array: a let/function binding (Name) or a bare expression (Expr).</summary>
+/// <param name="Name">The bound name when the statement was a <c>let</c> or function definition, otherwise <see langword="null"/>.</param>
+/// <param name="Expr">The source text slice when the statement was a bare expression, otherwise <see langword="null"/>.</param>
+/// <param name="Value">The computed value.</param>
+public readonly record struct JsonResultItem(string? Name, string? Expr, Types.CalcValue Value);
+
+/// <summary>The structured outcome consumed by <see cref="Evaluation.JsonOutputFormatter"/>.</summary>
+/// <param name="Results">The per-statement result items (empty on error).</param>
+/// <param name="Error">The captured failure, or <see langword="null"/> on success.</param>
+/// <param name="Precision">The number of significant digits used for decimal scalars.</param>
+/// <param name="Angle">The angle unit in effect (<c>"rad"</c> or <c>"deg"</c>).</param>
+/// <param name="Warnings">Non-fatal warnings collected during evaluation, or <see langword="default"/>.</param>
+public readonly record struct JsonRunResult(
+    ImmutableArray<JsonResultItem> Results,
+    CalcError? Error,
+    int Precision,
+    string Angle,
+    ImmutableArray<CalcWarning> Warnings = default)
+{
+    /// <summary>Warnings as a never-null array.</summary>
+    public ImmutableArray<CalcWarning> SafeWarnings =>
+        Warnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : Warnings;
+
+    /// <summary>Results as a never-null array.</summary>
+    public ImmutableArray<JsonResultItem> SafeResults =>
+        Results.IsDefault ? ImmutableArray<JsonResultItem>.Empty : Results;
 }
