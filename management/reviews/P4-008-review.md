@@ -5,33 +5,31 @@
 **Date:** 2026-06-18
 **Branch:** feature/P4-006-data-analysis-workflow
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Critical | Correctness | `src/Calc.Core/Evaluation/JsonValueFormatter.cs` | 93–97 | `IsLossyThroughDouble` throws `OverflowException` for certain reachable `ScalarValue{IsFloat:true}` values near `Decimal.MaxValue`. The cast `(decimal)double.Parse(roundtrip, ...)` overflows when the double representation rounds up beyond the decimal range. Reproduced: `79228162514264337000000000000 / 1.0 --format json` → `Error[runtime] Value was either too large or too small for a Decimal.` (exit 3), while the same expression without `--format json` succeeds with exit 0. The root cause is that `double(Decimal.MaxValue - n)` for small n yields `"7.922816251426434E+28"` whose `decimal.Parse` then overflows. | Wrap the `(decimal)double.Parse(...)` cast in `IsLossyThroughDouble` with a `try/catch (OverflowException)`, returning `true` (lossy) when overflow occurs — if the double value can't even fit back into decimal, the round-trip is certainly lossy. |
-| 2 | Medium | Test Quality | `tests/Calc.Core.Tests/JsonValueFormatterTests.cs` | — | No test covers the near-`Decimal.MaxValue` overflow scenario in `IsLossyThroughDouble`. The bug in finding #1 has no failing test to catch it. | Add a regression test: `Assert.Equal("79228162514264337000000000000", JsonValueFormatter.ReprOf(EvaluateLast("79228162514264337000000000000 / 1.0")))` (after the fix, this should return the repr string rather than throwing). |
-| 3 | Medium | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | — | No integration test covers the crash scenario: `--format json` on a near-`Decimal.MaxValue` float expression. Without this, the regression can silently reappear. | Add a test: `RunCli("-e", "79228162514264337000000000000 / 1.0", "--format", "json")` → `Assert.Equal(0, r.ExitCode)` and verify the result contains `"repr"`. |
-| 4 | Low | Code Quality | `src/Calc.Core/Evaluation/JsonValueFormatter.cs` | 93–101 | `IsLossyThroughDouble(s.Value)` is computed twice per high-precision value: once inside `ReprOf` and once inside `MachineValue` (both called from the envelope's `if` branch). This is wasteful for the common non-lossy path as well. | Cache the `ReprOf` result and pass it to a `MachineValueForRepr(repr, value, precision)` overload, or refactor the envelope to call `IsLossyThroughDouble` once and branch on the result. (Minor — correctness is unaffected on the non-crash path.) |
-| 5 | Low | Documentation | `src/Calc.Core/Evaluation/JsonValueFormatter.cs` | 93 | `IsLossyThroughDouble` has no XML doc comment (`///`), and it does not note the `OverflowException` risk in its (missing) doc. After the fix, the doc should note when overflow may arise and how the method handles it. | Add a `///` XML summary explaining the predicate semantics and that the `OverflowException` path is treated as `lossy = true`. |
+_No findings._
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | FAIL | `IsLossyThroughDouble` lets `OverflowException` propagate uncaught, reaching the CLI safety net as an unmodelled runtime error. For expected domain edges (values whose double representation overflows decimal), a `CalcError` or at minimum a guarded `try/catch` is required. The same input should not give exit 0 in text mode and exit 3 in JSON mode. |
-| Input Validation | PASS | All public entry points (`ReprOf`, `MachineValue`, `FormatValue`, `UnitOf`) are non-nullable by type and behave correctly for empty vectors, NaN, booleans, and strings. |
-| Naming | PASS | `PascalCase` for public methods, `camelCase` for locals, `_camelCase` is not needed (no private fields). No stuttering qualifiers. |
-| Code Organization | PASS | No I/O or filesystem imports in `Calc.Core`. Module boundary holds. Dependency flow is intact. `ReprOf` and `MachineValue` are correctly public for the test project to access. |
-| Correctness | FAIL | The lossy-predicate logic is correct for the normal range; the bug is the unguarded near-maximum decimal boundary. All six behaviors from the task YAML are correctly implemented for reachable non-crashing inputs. The spec's last digit discrepancy (`…568` vs `…567`) is acknowledged and golden tests lock the real binary output. |
-| Test Quality | FAIL | Two coverage gaps: (1) no test for the near-max decimal overflow path; (2) no integration test ensuring `--format json` does not exit 3 for valid near-max float expressions. All other behaviors from the task YAML have corresponding test coverage. |
+| Error Handling | PASS | `IsLossyThroughDouble` now catches `OverflowException` (critical fix from iteration 1) and returns `true` (lossy), correctly treating near-`Decimal.MaxValue` floats as high-precision. The only `throw` in the changed files is the defensive `InvalidOperationException` for `FunctionValue`, which is a programmer-bug guard, not a user-facing expected failure — correct per standards. No bare exceptions for expected failures. |
+| Input Validation | PASS | All public entry points (`ReprOf`, `MachineValue`, `FormatValue`, `UnitOf`) are non-nullable by type. `ReprOf` returns null for non-`ScalarValue{IsFloat:true}` inputs (integers, booleans, vectors, matrices, complex, NaN). The `FormatValue` switch handles every `CalcValue` variant including the defensive `FunctionValue` arm. |
+| Naming | PASS | `PascalCase` public methods; `camelCase` locals; no private fields to require `_camelCase`. No stuttering qualifiers. XML doc comments present on all public members. `IsLossyThroughDouble` now has the required `///` doc including the overflow-as-lossy contract. |
+| Code Organization | PASS | No I/O, console, or filesystem imports in `Calc.Core`. Module boundary holds. The 3-arg `MachineValue` overload removes the duplicate `IsLossyThroughDouble` predicate call — envelope computes `ReprOf` once and forwards the result, efficient and correct. |
+| Correctness | PASS | Critical fix verified: `OverflowException` in `IsLossyThroughDouble` is caught and treated as lossy. The `DoubleRoundtrip` helper cannot itself cause overflow (decimal range fits well within double range). The 3-arg `MachineValue` defensive guard (`value is ScalarValue { IsFloat: true }`) is redundant in practice but safe and harmless. All six task YAML behaviors are correctly implemented. The spec last-digit discrepancy (`…568` vs real `…567`) is acknowledged and the real binary output is locked in golden tests. |
+| Test Quality | PASS | All six behaviors from the task YAML have test coverage at unit, golden, and/or integration level. The overflow regression is covered by: `ReprOf_NearDecimalMaxValueFloat_ReturnsExactDecimalStringNotOverflow` (unit) and `Cli_JsonFormat_NearDecimalMaxValueFloat_DoesNotCrashExit0` (integration). Both were written RED-first and turned GREEN by the fix. The `SpecHighPrecisionExample_FullEnvelope_MatchesBinaryOutput` golden test locks the complete JSON envelope byte-for-byte. |
 
 ## Test Coverage
-- Coverage: 94.6% (well above the 80% minimum)
-- Missing coverage: the near-`Decimal.MaxValue` scalar float path through `IsLossyThroughDouble`
+- Coverage: 94.6% (minimum 80%)
+- Missing coverage: none identified in changed files
+
+## Iteration 1 Critical Fix Verified
+
+The `OverflowException` guard in `IsLossyThroughDouble` (lines 114–124 of `JsonValueFormatter.cs`) is correctly implemented: the `try/catch (OverflowException)` block wraps the `(decimal)double.Parse(...)` back-cast, and the catch branch returns `true` (lossy). This means expressions like `79228162514264337000000000000 / 1.0 --format json` now exit 0 and emit a `repr` key, matching the text-mode behaviour. The fix is verified by the CI gate (all 3106 tests pass) and by the two dedicated regression tests added in iteration 1.
 
 ## Summary
 
-The implementation is structurally sound: the dual-emission (`repr` + `value`) feature is correctly implemented for the spec's example values, unit-bearing matrices and complex are properly regression-guarded, and all six task behaviors pass on reachable non-edge inputs. The single correctness defect is a missing `OverflowException` guard in `IsLossyThroughDouble`: decimal values whose IEEE-754 double representation rounds up beyond `Decimal.MaxValue` (e.g. the result of `79228162514264337000000000000 / 1.0`) cause a crash in `--format json` mode while succeeding silently in text mode. Fixing this requires a three-line `try/catch` change in `IsLossyThroughDouble`, accompanied by two new tests (unit + integration).
+The implementation is complete and correct. All five findings from the iteration 1 review have been resolved: the critical `OverflowException` crash is fixed and regression-guarded at both the unit and integration level; the duplicate predicate call is eliminated via the 3-arg overload; and the private helper has full XML documentation. All six task behaviors pass, the golden test locks the spec §10 example output, the definition of done is satisfied in full, and the CI gate is green.
