@@ -2548,6 +2548,27 @@ public class CliTests
         Assert.Equal(string.Empty, r.Stdout.Trim());
     }
 
+    // --- P4-001: CSV :load in the REPL ---
+
+    [Fact]
+    public void Cli_Repl_LoadCsv_ComputesMean_Exit0()
+    {
+        var fixture = FixturePath("sensor_data.csv");
+        var result = RunCliWithStdin($":load {fixture}\nmean temp_celsius\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("loaded 3 columns:", result.Stdout);
+        Assert.Contains("20.725", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadCsv_VectorBinding_Exit0()
+    {
+        var fixture = FixturePath("sensor_data.csv");
+        var result = RunCliWithStdin($":load {fixture}\ntemp_celsius\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("[20.1, 20.5, 21.0, 21.3]", result.Stdout);
+    }
+
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).
     private static string SamplePath(string name)
     {

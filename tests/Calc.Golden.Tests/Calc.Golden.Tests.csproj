@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Calc.Core\Calc.Core.csproj" />
+    <ProjectReference Include="..\..\src\Calc.IO\Calc.IO.csproj" />
   </ItemGroup>
 
   <ItemGroup>
