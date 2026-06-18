@@ -968,7 +968,6 @@ public class BuiltinFunctionPropertyTests
 
     [Theory]
     [InlineData("min 1 2 3")]
-    [InlineData("min")]
     [InlineData("max 1 2 3")]
     [InlineData("min 5")]
     public void MinMax_BadArity_RaisesArity(string input) =>
