@@ -71,7 +71,7 @@ public sealed class ScriptCommands : IDisposable
 
     /// <summary>
     /// Executes <c>:load PATH</c>: loads the file at <paramref name="path"/> (a
-    /// <c>.calc</c> script, or a <c>.csv</c>/<c>.tsv</c> data file) into
+    /// <c>.calc</c> script, or a <c>.csv</c>/<c>.tsv</c>/<c>.json</c> data file) into
     /// <paramref name="session"/> and returns the formatted outcome. Dispatch is by
     /// file extension via <see cref="ScriptLoader"/> — the same pipeline backs all
     /// three entry points (REPL <c>:load</c>, in-script <c>load</c>, CLI <c>-f</c>).
@@ -257,6 +257,24 @@ public sealed class ScriptCommands : IDisposable
     // Format a LoadResult as a CommandOutcome for the REPL.
     private static CommandOutcome FormatLoadResult(LoadResult result)
     {
+        // JSON binding load: render as "loaded N binding[s]: name (descriptor), ..."
+        // Checked before the column path; JSON never sets Columns, CSV never sets Bindings.
+        if (result.IsBindingLoad)
+        {
+            var n = result.SafeBindings.Length;
+            var noun = n == 1 ? "binding" : "bindings";
+            var list = string.Join(", ", result.SafeBindings.Select(b => $"{b.Name} ({b.Descriptor})"));
+            var suffix = n > 0 ? $": {list}" : string.Empty;
+            var sb = new StringBuilder($"loaded {n} {noun}{suffix}");
+            foreach (var warning in result.SafeWarnings)
+            {
+                sb.Append('\n');
+                sb.Append(warning);
+            }
+
+            return CommandOutcome.Ok(sb.ToString());
+        }
+
         // Data load (CSV/TSV): render as "loaded N column[s]: name (k values), ..."
         // Followed by any advisory warnings (skipped non-numeric, renamed, duplicate).
         if (result.IsDataLoad)

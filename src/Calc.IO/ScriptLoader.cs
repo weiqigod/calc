@@ -11,6 +11,7 @@ namespace Calc.IO;
 /// <list type="bullet">
 ///   <item><description><c>.calc</c> — executed statement by statement; names are tracked.</description></item>
 ///   <item><description><c>.csv</c> / <c>.tsv</c> — parsed by <see cref="CsvPipeline"/>; columns are merged into scope.</description></item>
+///   <item><description><c>.json</c> — parsed by <see cref="JsonPipeline"/>; named bindings (scalars, vectors, matrices, complex, boolean) are merged into scope.</description></item>
 /// </list>
 /// Missing files throw <see cref="ErrorKind.FileNotFound"/>; unsupported extensions throw
 /// <see cref="ErrorKind.UnsupportedFormat"/>; a path already on the active load
@@ -70,7 +71,7 @@ public sealed class ScriptLoader
                 ErrorKind.UnsupportedFormat,
                 Calc.Core.Ast.SourceSpan.None,
                 $"unsupported file type '{Path.GetExtension(path)}'",
-                hint: "supported: .calc, .csv, .tsv");
+                hint: "supported: .calc, .csv, .tsv, .json");
         }
 
         if (!_files.Exists(full))
@@ -83,9 +84,12 @@ public sealed class ScriptLoader
 
         var text = _files.ReadAllText(full);
 
-        return kind == DataImporter.ImportKind.Calc
-            ? Execute(text, full, session)   // pass canonical path so resolver can compute script dir
-            : ExecuteData(text, kind, full, session);
+        return kind switch
+        {
+            DataImporter.ImportKind.Calc => Execute(text, full, session),
+            DataImporter.ImportKind.Json => ExecuteJson(text, full, session),
+            _ => ExecuteData(text, kind, full, session),
+        };
     }
 
     // Execute the .calc script, capturing the names that were newly introduced or changed.
@@ -113,7 +117,7 @@ public sealed class ScriptLoader
                     ErrorKind.UnsupportedFormat,
                     Calc.Core.Ast.SourceSpan.None,
                     $"unsupported file type '{Path.GetExtension(resolvedPath)}'",
-                    hint: "supported: .calc, .csv, .tsv");
+                    hint: "supported: .calc, .csv, .tsv, .json");
             }
 
             // Nested `load "other.calc"` from within a .calc script is not yet supported.
@@ -129,7 +133,7 @@ public sealed class ScriptLoader
                     ErrorKind.UnsupportedFormat,
                     Calc.Core.Ast.SourceSpan.None,
                     "nested .calc load from a script is not yet supported",
-                    hint: "load .calc files directly via :load; nested .csv/.tsv loads work");
+                    hint: "load .calc files directly via :load; nested .csv/.tsv/.json loads work");
             }
 
             if (!_files.Exists(full))
@@ -141,13 +145,30 @@ public sealed class ScriptLoader
             }
 
             var text = _files.ReadAllText(full);
-            var parseResult = DataImporter.ProcessData(text, kind);
-            // Advisory warnings (skipped/renamed columns) are dropped on the in-script
-            // load path — there is no warning carrier in ImportResult. Skip/duplicate
-            // detection still applies; only the warning lines are dropped.
-            var bindings = parseResult.Columns
-                .Select(col => (col.Name, (Calc.Core.Types.CalcValue)col.Values))
-                .ToImmutableArray();
+
+            // Route JSON files through JsonPipeline; CSV/TSV through CsvPipeline.
+            // Advisory warnings are dropped on the in-script load path (no warning carrier
+            // in ImportResult), consistent with CSV behaviour.
+            ImmutableArray<(string, Calc.Core.Types.CalcValue)> bindings;
+            if (kind == DataImporter.ImportKind.Json)
+            {
+                var stem = Path.GetFileNameWithoutExtension(resolvedPath);
+                var jsonResult = DataImporter.ProcessJson(text, stem);
+                // Shape 3 results carry columns; shapes 2/4 carry bindings. The in-script
+                // import protocol is a flat (name, value) list, so merge both channels.
+                bindings = jsonResult.Bindings
+                    .Select(b => (b.Name, b.Value))
+                    .Concat(jsonResult.SafeColumns
+                        .Select(c => (c.Name, (Calc.Core.Types.CalcValue)c.Values)))
+                    .ToImmutableArray();
+            }
+            else
+            {
+                var parseResult = DataImporter.ProcessData(text, kind);
+                bindings = parseResult.Columns
+                    .Select(col => (col.Name, (Calc.Core.Types.CalcValue)col.Values))
+                    .ToImmutableArray();
+            }
 
             return new Calc.Core.Evaluation.ImportResult(full, bindings);
         });
@@ -188,5 +209,47 @@ public sealed class ScriptLoader
         session.MergeImport(canonicalPath, bindings);
 
         return new LoadResult(ImmutableArray<string>.Empty, null, parseResult.Columns, parseResult.Warnings);
+    }
+
+    // Parse a JSON data file, merge bindings/columns into the session scope, and return a
+    // LoadResult for the summary line. Shape 3 (tabular) uses the column path so the REPL
+    // renders "loaded N columns: ..." (spec §11 — same as the equivalent CSV).
+    // Shapes 2 and 4 use the bindings path.
+    private static LoadResult ExecuteJson(
+        string text,
+        string canonicalPath,
+        Session session)
+    {
+        var stem = Path.GetFileNameWithoutExtension(canonicalPath);
+        var parsed = DataImporter.ProcessJson(text, stem);
+
+        if (parsed.IsColumnar)
+        {
+            // Shape 3: tabular — route through the column channel (CSV-style summary).
+            var columnBindings = parsed.Columns
+                .Select(c => (c.Name, (Calc.Core.Types.CalcValue)c.Values))
+                .ToImmutableArray();
+
+            session.MergeImport(canonicalPath, columnBindings);
+
+            return new LoadResult(
+                ImmutableArray<string>.Empty,
+                null,
+                Columns: parsed.Columns,
+                Warnings: parsed.Warnings);
+        }
+
+        // Shapes 2 and 4: binding channel.
+        var bindings = parsed.Bindings
+            .Select(b => (b.Name, b.Value))
+            .ToImmutableArray();
+
+        session.MergeImport(canonicalPath, bindings);
+
+        return new LoadResult(
+            ImmutableArray<string>.Empty,
+            null,
+            Warnings: parsed.Warnings,
+            Bindings: parsed.Bindings);
     }
 }

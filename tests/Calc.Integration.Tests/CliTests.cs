@@ -2605,6 +2605,39 @@ public class CliTests
         Assert.Contains("time", result.Stdout);
     }
 
+    // --- P4-003: JSON :load in the REPL ---
+
+    [Fact]
+    public void Cli_Repl_LoadJson_PlainObject_Summary_And_Impedance_Exit0()
+    {
+        var fixture = FixturePath("config.json");
+        var result = RunCliWithStdin($":load {fixture}\nimpedance\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains(
+            "loaded 4 bindings: gravity (scalar), readings (vector, 4 values), transform (matrix, 2×2), impedance (complex)",
+            result.Stdout);
+        Assert.Contains("3+4i", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadJson_NumberArray_NamedAfterStem_Exit0()
+    {
+        var fixture = FixturePath("samples.json");
+        var result = RunCliWithStdin($":load {fixture}\nlength samples\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("loaded 1 binding: samples (vector, 5 values)", result.Stdout);
+        Assert.Contains("5", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadJson_Tabular_Exit0()
+    {
+        var fixture = FixturePath("measurements.json");
+        var result = RunCliWithStdin($":load {fixture}\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("loaded 2 columns: time (4 values), temp (4 values)", result.Stdout);
+    }
+
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).
     private static string SamplePath(string name)
     {

@@ -1,0 +1,425 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text.Json;
+using Calc.Core.Types;
+
+namespace Calc.IO;
+
+/// <summary>
+/// Parses a JSON data file into named <see cref="CalcValue"/> bindings (spec §11).
+/// Handles plain object (Shape 2), tabular array of uniform objects (Shape 3), and
+/// array of bare numbers (Shape 4). The vars-seed shape, unit attachment, and
+/// JSON-parse error modelling are owned by P4-004.
+/// </summary>
+/// <remarks>
+/// Pure over its inputs — no file I/O. Malformed input throws <see cref="JsonException"/>;
+/// modelling that as a json-parse <see cref="Calc.Core.Errors.CalcError"/> is P4-004.
+/// </remarks>
+public static class JsonPipeline
+{
+    /// <summary>Parses <paramref name="text"/> into ordered bindings + warnings.</summary>
+    /// <param name="text">The full JSON file text.</param>
+    /// <param name="fileStem">The file name without extension, for Shape 4 naming.</param>
+    public static JsonParseResult Process(string text, string fileStem = "file")
+    {
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+
+        // Materialise everything into immutable arrays while `doc` is alive —
+        // JsonElement structs become invalid after Dispose.
+        return root.ValueKind switch
+        {
+            JsonValueKind.Object => ProcessObject(root),
+            JsonValueKind.Array => ProcessArray(root, fileStem),
+            _ => WholeFileSkip("skipped JSON: top-level value is not an object or array"),
+        };
+    }
+
+    // ─────────────────────────────────────────────
+    // Object dispatch (Shape 1 seam + Shape 2)
+    // ─────────────────────────────────────────────
+
+    private static JsonParseResult ProcessObject(JsonElement root)
+    {
+        // Shape 1 seam: {"vars":{...}} — deferred to P4-004.
+        if (root.TryGetProperty("vars", out _))
+        {
+            return WholeFileSkip("skipped vars-seed JSON (not yet supported)");
+        }
+
+        // Shape 2: plain object — process per-key.
+        return ProcessPlainObject(root);
+    }
+
+    private static JsonParseResult ProcessPlainObject(JsonElement obj)
+    {
+        var bindings = ImmutableArray.CreateBuilder<ImportedBinding>();
+        var warnings = ImmutableArray.CreateBuilder<string>();
+
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (TryMapValue(prop.Value, out var value, out var skipReason))
+            {
+                bindings.Add(new ImportedBinding(prop.Name, value!));
+            }
+            else
+            {
+                warnings.Add($"skipped key '{prop.Name}': {skipReason}");
+            }
+        }
+
+        return new JsonParseResult(bindings.ToImmutable(), warnings.ToImmutable());
+    }
+
+    // ─────────────────────────────────────────────
+    // Array dispatch (Shape 3 + Shape 4)
+    // ─────────────────────────────────────────────
+
+    private static JsonParseResult ProcessArray(JsonElement arr, string fileStem)
+    {
+        // Empty array → whole-file skip.
+        if (arr.GetArrayLength() == 0)
+        {
+            return WholeFileSkip("empty array — nothing to import");
+        }
+
+        // Sub-classify: tabular > number-array > otherwise skip.
+        if (IsTabularArray(arr))
+        {
+            return ProcessTabularArray(arr);
+        }
+
+        if (IsNumberArray(arr))
+        {
+            return ProcessNumberArray(arr, fileStem);
+        }
+
+        return WholeFileSkip(
+            "skipped array: not a uniform-object table or number array");
+    }
+
+    private static bool IsNumberArray(JsonElement arr)
+    {
+        foreach (var el in arr.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Number)
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsTabularArray(JsonElement arr)
+    {
+        // All elements must be objects with identical key sets.
+        var keySet = (HashSet<string>?)null;
+        foreach (var el in arr.EnumerateArray())
+        {
+            if (el.ValueKind != JsonValueKind.Object)
+                return false;
+
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var prop in el.EnumerateObject())
+            {
+                keys.Add(prop.Name);
+            }
+
+            if (keySet is null)
+            {
+                keySet = keys;
+            }
+            else if (!keySet.SetEquals(keys))
+            {
+                return false;
+            }
+        }
+
+        return keySet is not null;
+    }
+
+    // Shape 3: tabular array — each key becomes a column vector.
+    // Columns with any non-numeric (non-null) cell are skipped with a warning.
+    private static JsonParseResult ProcessTabularArray(JsonElement arr)
+    {
+        // First object defines key order (document order of first row).
+        var firstObj = arr.EnumerateArray().First();
+        var keys = firstObj.EnumerateObject().Select(p => p.Name).ToList();
+        return ProcessTabularArrayClean(arr, keys);
+    }
+
+    private static JsonParseResult ProcessTabularArrayClean(JsonElement arr, List<string> keys)
+    {
+        var rows = arr.EnumerateArray().ToList();
+        // Determine which columns have exclusively numeric (or null) values.
+        var badColumns = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            foreach (var key in keys)
+            {
+                var cell = row.GetProperty(key);
+                if (cell.ValueKind != JsonValueKind.Number && cell.ValueKind != JsonValueKind.Null)
+                {
+                    badColumns.Add(key);
+                }
+            }
+        }
+
+        var columns = ImmutableArray.CreateBuilder<ImportedColumn>();
+        var warnings = ImmutableArray.CreateBuilder<string>();
+
+        foreach (var key in keys)
+        {
+            if (badColumns.Contains(key))
+            {
+                warnings.Add($"skipped column '{key}': contains non-numeric values");
+                continue;
+            }
+
+            var elements = ImmutableArray.CreateBuilder<CalcValue>(rows.Count);
+            foreach (var row in rows)
+            {
+                var cell = row.GetProperty(key);
+                elements.Add(cell.ValueKind == JsonValueKind.Null
+                    ? new NaNValue()
+                    : MapNumber(cell));
+            }
+
+            columns.Add(new ImportedColumn(key, new VectorValue(elements.ToImmutable())));
+        }
+
+        // Shape 3 routes through the column channel so the REPL renders the CSV-style
+        // "loaded N columns: ..." summary (spec §11), not "loaded N bindings: ...".
+        return new JsonParseResult(
+            ImmutableArray<ImportedBinding>.Empty,
+            warnings.ToImmutable(),
+            Columns: columns.ToImmutable());
+    }
+
+    // Shape 4: array of bare numbers → single vector named after the sanitized file stem.
+    private static JsonParseResult ProcessNumberArray(JsonElement arr, string fileStem)
+    {
+        var elements = ImmutableArray.CreateBuilder<CalcValue>(arr.GetArrayLength());
+        foreach (var el in arr.EnumerateArray())
+        {
+            elements.Add(MapNumber(el));
+        }
+
+        var name = HeaderSanitizer.Sanitize(fileStem);
+        if (string.IsNullOrEmpty(name))
+        {
+            name = "data";
+        }
+
+        var binding = new ImportedBinding(name, new VectorValue(elements.ToImmutable()));
+        return new JsonParseResult(
+            ImmutableArray.Create(binding),
+            ImmutableArray<string>.Empty);
+    }
+
+    // ─────────────────────────────────────────────
+    // Per-key value mapping (Shape 2)
+    // ─────────────────────────────────────────────
+
+    private static bool TryMapValue(
+        JsonElement el,
+        out CalcValue? mapped,
+        out string? skipReason)
+    {
+        switch (el.ValueKind)
+        {
+            case JsonValueKind.Number:
+                mapped = MapNumber(el);
+                skipReason = null;
+                return true;
+
+            case JsonValueKind.True:
+                mapped = new BooleanValue(true);
+                skipReason = null;
+                return true;
+
+            case JsonValueKind.False:
+                mapped = new BooleanValue(false);
+                skipReason = null;
+                return true;
+
+            case JsonValueKind.Array:
+                return TryMapArray(el, out mapped, out skipReason);
+
+            case JsonValueKind.Object:
+                return TryMapComplex(el, out mapped, out skipReason);
+
+            case JsonValueKind.String:
+                mapped = null;
+                skipReason = "string values are not supported";
+                return false;
+
+            case JsonValueKind.Null:
+                mapped = null;
+                skipReason = "null values are not supported";
+                return false;
+
+            default:
+                mapped = null;
+                skipReason = $"unsupported JSON kind: {el.ValueKind}";
+                return false;
+        }
+    }
+
+    private static bool TryMapArray(
+        JsonElement arr,
+        out CalcValue? mapped,
+        out string? skipReason)
+    {
+        if (arr.GetArrayLength() == 0)
+        {
+            mapped = null;
+            skipReason = "empty arrays are not supported";
+            return false;
+        }
+
+        // All-number array → VectorValue.
+        if (IsNumberArray(arr))
+        {
+            var elements = ImmutableArray.CreateBuilder<CalcValue>(arr.GetArrayLength());
+            foreach (var el in arr.EnumerateArray())
+            {
+                elements.Add(MapNumber(el));
+            }
+
+            mapped = new VectorValue(elements.ToImmutable());
+            skipReason = null;
+            return true;
+        }
+
+        // All-array inner → try matrix (must be all-number rows of equal length).
+        var firstEl = arr.EnumerateArray().First();
+        if (firstEl.ValueKind == JsonValueKind.Array)
+        {
+            return TryMapMatrix(arr, out mapped, out skipReason);
+        }
+
+        // Mixed (non-number, non-array) → skip.
+        mapped = null;
+        skipReason = "mixed-type array is not supported";
+        return false;
+    }
+
+    private static bool TryMapMatrix(
+        JsonElement arr,
+        out CalcValue? mapped,
+        out string? skipReason)
+    {
+        var rows = arr.EnumerateArray().ToList();
+        var firstRow = rows[0];
+
+        // First row must be all numbers.
+        if (!IsNumberArray(firstRow))
+        {
+            mapped = null;
+            skipReason = "inner array contains non-numeric values";
+            return false;
+        }
+
+        var cols = firstRow.GetArrayLength();
+
+        // All rows must be all-number and same length.
+        var elements = ImmutableArray.CreateBuilder<CalcValue>(rows.Count * cols);
+        foreach (var row in rows)
+        {
+            if (row.ValueKind != JsonValueKind.Array
+                || row.GetArrayLength() != cols
+                || !IsNumberArray(row))
+            {
+                mapped = null;
+                skipReason = "ragged or non-numeric inner arrays (not a matrix)";
+                return false;
+            }
+
+            foreach (var el in row.EnumerateArray())
+            {
+                elements.Add(MapNumber(el));
+            }
+        }
+
+        mapped = new MatrixValue(rows.Count, cols, elements.ToImmutable());
+        skipReason = null;
+        return true;
+    }
+
+    private static bool TryMapComplex(
+        JsonElement obj,
+        out CalcValue? mapped,
+        out string? skipReason)
+    {
+        // Must have exactly two properties: "re" and "im", both numbers.
+        var propCount = 0;
+        var hasRe = false;
+        var hasIm = false;
+        decimal re = 0, im = 0;
+
+        foreach (var prop in obj.EnumerateObject())
+        {
+            propCount++;
+            if (propCount > 2)
+                break;
+
+            if (prop.Name == "re" && prop.Value.ValueKind == JsonValueKind.Number)
+            {
+                hasRe = true;
+                re = ParseDecimal(prop.Value);
+            }
+            else if (prop.Name == "im" && prop.Value.ValueKind == JsonValueKind.Number)
+            {
+                hasIm = true;
+                im = ParseDecimal(prop.Value);
+            }
+        }
+
+        if (propCount == 2 && hasRe && hasIm)
+        {
+            mapped = new ComplexValue(re, im);
+            skipReason = null;
+            return true;
+        }
+
+        mapped = null;
+        skipReason = "nested objects are not supported (did you mean {re, im} for complex?)";
+        return false;
+    }
+
+    // ─────────────────────────────────────────────
+    // Number mapping (spec §1.4 raw-text rule)
+    // ─────────────────────────────────────────────
+
+    private static CalcValue MapNumber(JsonElement number)
+    {
+        var raw = number.GetRawText();
+
+        // If raw text contains '.', 'e', or 'E' → float ScalarValue.
+        if (raw.Contains('.') || raw.Contains('e') || raw.Contains('E'))
+        {
+            return new ScalarValue(ParseDecimal(number), IsFloat: true);
+        }
+
+        // Try Int64 first.
+        if (number.TryGetInt64(out var l))
+        {
+            return new IntegerValue(l);
+        }
+
+        // Overflow: large integer → ScalarValue(IsFloat:false).
+        return new ScalarValue(ParseDecimal(number), IsFloat: false);
+    }
+
+    private static decimal ParseDecimal(JsonElement number) =>
+        decimal.Parse(number.GetRawText(), NumberStyles.Float, CultureInfo.InvariantCulture);
+
+    // ─────────────────────────────────────────────
+    // Helpers
+    // ─────────────────────────────────────────────
+
+    private static JsonParseResult WholeFileSkip(string warning) =>
+        new JsonParseResult(
+            ImmutableArray<ImportedBinding>.Empty,
+            ImmutableArray.Create(warning));
+}
