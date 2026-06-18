@@ -37,10 +37,12 @@ public static class ValueFormatter
     /// <summary>Formats a value for display.</summary>
     /// <param name="value">The value to render.</param>
     /// <param name="precision">Significant digits for decimal scalars.</param>
+    /// <param name="mode">The notation mode (auto, scientific, or engineering).</param>
     /// <returns>The display string.</returns>
-    public static string Format(CalcValue value, int precision = DefaultPrecision)
+    public static string Format(CalcValue value, int precision = DefaultPrecision,
+        NotationMode mode = NotationMode.Auto)
     {
-        var text = FormatMagnitude(value, precision);
+        var text = FormatMagnitude(value, precision, mode);
         if (value.Unit is not { DisplayName: { } unit })
         {
             return text;
@@ -59,17 +61,21 @@ public static class ValueFormatter
     // Format after this method returns. Widened to internal so JsonValueFormatter
     // can reuse the exact same number strings as the text formatter (single source
     // of truth for the .0 rule, bare integers, scientific auto-switch, complex).
-    internal static string FormatMagnitude(CalcValue value, int precision) => value switch
+    internal static string FormatMagnitude(CalcValue value, int precision,
+        NotationMode mode = NotationMode.Auto) => value switch
     {
-        IntegerValue i => i.Value.ToString(CultureInfo.InvariantCulture),
-        ScalarValue { IsFloat: true } s => FormatFloat(s.Value, precision),
-        ScalarValue { IsFloat: false } s => FormatIntegerOriginScalar(s.Value, precision),
+        // Integers stay bare in auto (42, not 4.2e1); route through notation only when explicit.
+        IntegerValue i => mode == NotationMode.Auto
+            ? i.Value.ToString(CultureInfo.InvariantCulture)
+            : FormatNumber((decimal)i.Value, precision, mode, isFloat: false),
+        ScalarValue { IsFloat: true } s => FormatNumber(s.Value, precision, mode, isFloat: true),
+        ScalarValue { IsFloat: false } s => FormatNumber(s.Value, precision, mode, isFloat: false),
         BooleanValue b => b.Value ? "true" : "false",
         NaNValue => "NaN",
         StringValue s => s.Value,
-        Types.ComplexValue c => FormatComplex(c, precision),
-        VectorValue v => FormatVector(v, precision),
-        MatrixValue m => FormatMatrix(m, precision),
+        Types.ComplexValue c => FormatComplex(c, precision, mode),
+        VectorValue v => FormatVector(v, precision, mode),
+        MatrixValue m => FormatMatrix(m, precision, mode),
         // FunctionValue is not printable: a bare function reference must raise an
         // arity error before reaching the formatter. This arm exists as a defensive
         // guard so a leak is an obvious programmer bug rather than a silent fall-through.
@@ -79,6 +85,15 @@ public static class ValueFormatter
         _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
     };
 
+    // Dispatch a scalar magnitude to the right renderer for the notation mode.
+    private static string FormatNumber(decimal value, int precision, NotationMode mode, bool isFloat)
+        => mode switch
+        {
+            NotationMode.Scientific => FormatExplicitScientific(value, precision),
+            NotationMode.Engineering => FormatEngineering(value, precision),
+            _ => isFloat ? FormatFloat(value, precision) : FormatIntegerOriginScalar(value, precision),
+        };
+
     /// <summary>
     /// Renders a vector as comma-space-separated elements inside square brackets.
     /// A homogeneous-unit vector carries its shared unit on the <see cref="VectorValue"/>
@@ -87,14 +102,15 @@ public static class ValueFormatter
     /// (spec §"Vector Display"). A dimensionless vector keeps the existing per-element
     /// rendering. Empty → <c>[]</c> (or <c>[] unit</c> when a unit is present).
     /// </summary>
-    private static string FormatVector(VectorValue value, int precision)
+    private static string FormatVector(VectorValue value, int precision,
+        NotationMode mode = NotationMode.Auto)
     {
         // When the vector carries a shared unit, render each element via FormatMagnitude
         // (suppresses any per-element unit suffix). After Step 2 the elements are always
         // dimensionless, but this is explicit and defensive.
         var renderElement = value.Unit is null
-            ? (Func<CalcValue, string>)(element => Format(element, precision))
-            : element => FormatMagnitude(element, precision);
+            ? (Func<CalcValue, string>)(element => Format(element, precision, mode))
+            : element => FormatMagnitude(element, precision, mode);
         return "[" + string.Join(", ", value.Elements.Select(renderElement)) + "]";
     }
 
@@ -102,7 +118,8 @@ public static class ValueFormatter
     /// Renders a matrix as rows of comma-space-separated elements, rows joined by
     /// <c>"; "</c>, inside square brackets: <c>[1, 2; 3, 4]</c> (spec §7).
     /// </summary>
-    private static string FormatMatrix(MatrixValue m, int precision)
+    private static string FormatMatrix(MatrixValue m, int precision,
+        NotationMode mode = NotationMode.Auto)
     {
         var rows = new string[m.Rows];
         for (var r = 0; r < m.Rows; r++)
@@ -110,7 +127,7 @@ public static class ValueFormatter
             var cells = new string[m.Cols];
             for (var c = 0; c < m.Cols; c++)
             {
-                cells[c] = Format(m.At(r, c), precision);
+                cells[c] = Format(m.At(r, c), precision, mode);
             }
 
             rows[r] = string.Join(", ", cells);
@@ -125,26 +142,30 @@ public static class ValueFormatter
     // prints bare, a fractional one with a decimal point. The imaginary sign is
     // emitted explicitly, and the magnitude of the imaginary coefficient is what
     // follows it (so `3-4i`, not `3+-4i`).
-    private static string FormatComplex(Types.ComplexValue c, int precision)
+    private static string FormatComplex(Types.ComplexValue c, int precision,
+        NotationMode mode = NotationMode.Auto)
     {
         if (c.Imaginary == 0m)
         {
-            return FormatRealComponent(c.Real, precision);
+            return FormatRealComponent(c.Real, precision, mode);
         }
 
-        var real = FormatRealComponent(c.Real, precision);
+        var real = FormatRealComponent(c.Real, precision, mode);
         var sign = c.Imaginary < 0m ? "-" : "+";
-        var imag = FormatRealComponent(Math.Abs(c.Imaginary), precision);
+        var imag = FormatRealComponent(Math.Abs(c.Imaginary), precision, mode);
         return $"{real}{sign}{imag}i";
     }
 
     // Render one real component of a complex value. Integral values print bare
     // (3, 0, 150); non-integral values use the float renderer so they keep a
     // decimal point. This mirrors how IntegerValue vs ScalarValue would render.
-    private static string FormatRealComponent(decimal value, int precision) =>
-        value == Math.Truncate(value)
-            ? FormatIntegerOriginScalar(value, precision)
-            : FormatFloat(value, precision);
+    private static string FormatRealComponent(decimal value, int precision,
+        NotationMode mode = NotationMode.Auto) =>
+        mode != NotationMode.Auto
+            ? FormatNumber(value, precision, mode, isFloat: value != Math.Truncate(value))
+            : value == Math.Truncate(value)
+                ? FormatIntegerOriginScalar(value, precision)
+                : FormatFloat(value, precision);
 
     // Division results: fixed-point at `precision` significant digits with
     // redundant trailing zeros trimmed (2.50 -> "2.5"), but always keeping a
@@ -223,16 +244,15 @@ public static class ValueFormatter
         return text;
     }
 
-    // Render `value` in scientific form: one digit before the decimal point, a
-    // mantissa rounded to ScientificSignificantDigits significant figures with
-    // trailing zeros trimmed, and a bare integer exponent (e.g. 9223372036854775808
-    // → "9.22337e18"). The decimal point is dropped when the rounded mantissa is
-    // whole (1e20 → "1e20", not "1.0e20").
+    // Auto path: render `value` in scientific form using the fixed ScientificSignificantDigits
+    // constant (6). This keeps auto-mode output byte-identical to the pre-P4-009 formatter
+    // (regression guard: `9.22337e18`, `1e26`, `1e13` must not change). The magnitude is
+    // pre-computed by the caller (FormatFloat / FormatIntegerOriginScalar) and passed in.
     private static string FormatScientific(decimal value, int magnitude)
     {
         // Scale the value to [1, 10) by dividing by 10^magnitude. Using exact decimal
         // arithmetic (not double) to avoid precision loss for values within decimal range.
-        var mantissa = value / Pow10(magnitude);
+        var mantissa = value / Pow10Signed(magnitude);
 
         // Round to ScientificSignificantDigits significant figures: since the mantissa
         // is in [1, 10), we need ScientificSignificantDigits - 1 decimal places.
@@ -250,16 +270,74 @@ public static class ValueFormatter
         return $"{text}e{magnitude.ToString(CultureInfo.InvariantCulture)}";
     }
 
-    // Compute 10^n as an exact decimal value. The `magnitude` parameter here is the
-    // floor(log10(abs(value))) of an in-range decimal, so it is always in [0, 28].
-    private static decimal Pow10(int n)
+    // Explicit --notation scientific: one digit before the decimal point, `precision`
+    // significant figures. Delegates to FormatExponential with step=1.
+    private static string FormatExplicitScientific(decimal value, int precision)
+        => FormatExponential(value, precision, exponentStep: 1);
+
+    // Explicit --notation engineering: exponent a multiple of 3 (SI-prefix aligned),
+    // 1-3 digits before the decimal point, `precision` significant figures.
+    private static string FormatEngineering(decimal value, int precision)
+        => FormatExponential(value, precision, exponentStep: 3);
+
+    // Shared exponential renderer. exponentStep=1 => scientific, 3 => engineering.
+    // `precision` is the number of significant figures in the mantissa (spec §10).
+    private static string FormatExponential(decimal value, int precision, int exponentStep)
     {
-        var result = 1m;
-        for (var i = 0; i < n; i++)
+        if (value == 0m)
         {
-            result *= 10m;
+            return "0";
         }
 
-        return result;
+        var negative = value < 0m;
+        var abs = Math.Abs(value);
+        var magnitude = (int)Math.Floor(Math.Log10((double)abs));
+
+        // Snap the exponent DOWN to the nearest multiple of exponentStep. Math.Floor handles
+        // negative magnitudes correctly: -5 -> -6 for step 3 (C# integer -5/3*3 would give -3).
+        var exponent = (int)Math.Floor(magnitude / (double)exponentStep) * exponentStep;
+
+        var mantissa = abs / Pow10Signed(exponent);           // in [1, 10^exponentStep)
+        var leadDigits = (int)Math.Floor(Math.Log10((double)mantissa)) + 1; // 1..exponentStep
+        var places = Math.Max(0, precision - leadDigits);
+        var rounded = Math.Round(mantissa, places, MidpointRounding.ToEven);
+
+        // Rounding may carry into a new order of magnitude (9.999 -> 10, or 999.9 -> 1000):
+        // bump the exponent one full step and re-divide so the mantissa is back in range.
+        if (rounded >= Pow10Signed(exponentStep))
+        {
+            exponent += exponentStep;
+            mantissa = abs / Pow10Signed(exponent);
+            leadDigits = (int)Math.Floor(Math.Log10((double)mantissa)) + 1;
+            places = Math.Max(0, precision - leadDigits);
+            rounded = Math.Round(mantissa, places, MidpointRounding.ToEven);
+        }
+
+        var text = rounded.ToString(
+            "F" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        if (text.Contains('.'))
+        {
+            text = text.TrimEnd('0').TrimEnd('.');
+        }
+
+        if (negative)
+        {
+            text = "-" + text;
+        }
+
+        return $"{text}e{exponent.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    // Compute 10^n as an exact decimal value for any integer n (positive or negative).
+    // Positive: multiply up; negative: divide down. Exact within decimal's range.
+    private static decimal Pow10Signed(int n)
+    {
+        var p = 1m;
+        for (var i = 0; i < Math.Abs(n); i++)
+        {
+            p *= 10m;
+        }
+
+        return n < 0 ? 1m / p : p;
     }
 }
