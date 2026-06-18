@@ -399,4 +399,41 @@ public class SessionTests
         Assert.Null(colResult.Error);
         Assert.Equal("[20.1, 20.5]", colResult.Output);
     }
+
+    [Fact]
+    public void Session_LoadSameFileTwiceViaEvaluate_DropsRemovedColumns()
+    {
+        // Regression for behavior 7 via session.Evaluate path: when the same file is
+        // loaded a second time with fewer columns, the columns dropped from the second
+        // load must not survive. Exercises the EvaluateLoad → _mergeAction → Session.Evaluate
+        // commit chain (the out-of-band Unbind must survive the _environment = next commit).
+        var session = new Session();
+        var v1 = new VectorValue(ImmutableArray.Create<CalcValue>(new IntegerValue(1), new IntegerValue(2)));
+        var v2 = new VectorValue(ImmutableArray.Create<CalcValue>(new IntegerValue(99)));
+
+        var callCount = 0;
+        session.SetImportResolver(path =>
+        {
+            callCount++;
+            // First load: columns a and b. Second load: only column a (b removed).
+            var bindings = callCount == 1
+                ? ImmutableArray.Create<(string, CalcValue)>(("a", v1), ("b", v1))
+                : ImmutableArray.Create<(string, CalcValue)>(("a", v2));
+            return new ImportResult("/data.csv", bindings);
+        });
+
+        // First load — both a and b should be present.
+        var r1 = session.Evaluate("load \"data.csv\"");
+        Assert.Null(r1.Error);
+        Assert.Equal("[1, 2]", session.Evaluate("a").Output);
+        Assert.Equal("[1, 2]", session.Evaluate("b").Output);
+
+        // Second load of the SAME canonical path — b should disappear, a gets new value.
+        var r2 = session.Evaluate("load \"data.csv\"");
+        Assert.Null(r2.Error);
+        Assert.Equal("[99]", session.Evaluate("a").Output);
+        var bResult = session.Evaluate("b");
+        Assert.NotNull(bResult.Error);
+        Assert.Equal(ErrorKind.Undefined, bResult.Error!.Kind);
+    }
 }

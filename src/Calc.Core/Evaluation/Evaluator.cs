@@ -36,10 +36,15 @@ public sealed class Evaluator
     // one-shot Interpreter path). See Session.SetImportResolver.
     private readonly Func<string, ImportResult>? _importResolver;
 
-    // Optional merge-back action: called after the resolver to fold imported bindings
-    // into the Session's per-file provenance map. The Session wires this together with
-    // the import resolver via SetImportResolver / WithImportResolver.
-    private readonly Action<string, ImmutableArray<(string Name, CalcValue Value)>>? _mergeAction;
+    // Optional merge-back function: called after the resolver to fold imported bindings
+    // into the Session's per-file provenance map and return the updated environment.
+    // Takes (currentEnv, canonicalPath, bindings) and returns the environment after
+    // applying unbinds (old file bindings removed) and binds (new columns added).
+    // Returning the environment keeps the functional env→next snapshot discipline intact
+    // and eliminates the dual-write that previously allowed stale bindings to survive
+    // a second load of the same file. The Session wires this together with the import
+    // resolver via SetImportResolver / WithImportResolver.
+    private readonly Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment>? _mergeAction;
 
     /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
     public Evaluator() : this(new UnitRegistry()) { }
@@ -58,13 +63,16 @@ public sealed class Evaluator
     /// <c>-e</c>/<c>stdin</c> path).
     /// </param>
     /// <param name="mergeAction">
-    /// Callback to merge imported bindings back into the session's per-file provenance
-    /// map. Must be non-null when <paramref name="importResolver"/> is non-null.
+    /// Function to merge imported bindings into the session's per-file provenance map
+    /// and return the updated <see cref="Environment"/>. Receives the current environment,
+    /// canonical path, and bindings; applies unbinds for any prior load of the same path
+    /// and binds the fresh columns. Must be non-null when <paramref name="importResolver"/>
+    /// is non-null.
     /// </param>
     public Evaluator(
         UnitRegistry units,
         Func<string, ImportResult>? importResolver,
-        Action<string, ImmutableArray<(string Name, CalcValue Value)>>? mergeAction)
+        Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment>? mergeAction)
     {
         _units = units;
         _importResolver = importResolver;
@@ -78,11 +86,11 @@ public sealed class Evaluator
     /// replacing the shared unit registry.
     /// </summary>
     /// <param name="resolver">The import resolver delegate.</param>
-    /// <param name="mergeAction">The merge-back action.</param>
+    /// <param name="mergeAction">The merge-back function (takes env + path + bindings, returns updated env).</param>
     /// <returns>A new evaluator with the resolver configured.</returns>
     internal Evaluator WithImportResolver(
         Func<string, ImportResult> resolver,
-        Action<string, ImmutableArray<(string Name, CalcValue Value)>> mergeAction) =>
+        Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment> mergeAction) =>
         new(_units, resolver, mergeAction);
 
     /// <summary>
@@ -288,19 +296,17 @@ public sealed class Evaluator
         // Resolve through the injected delegate (Calc.IO wires this).
         var importResult = _importResolver(loadStmt.Path);
 
-        // Merge-back through the action wired by Session.SetImportResolver; this
-        // updates the per-file provenance map and then Bind each column into `env`.
-        // We need to also update the local `env` reference so subsequent statements
-        // in the same program can see the new bindings.
+        // Merge-back through the function wired by Session.SetImportResolver; this
+        // updates the per-file provenance map (unbinding old columns from the prior
+        // load of the same file, binding fresh ones) and returns the new environment.
+        // Using the returned value keeps the functional env→next snapshot discipline
+        // intact: Session.Evaluate commits `_environment = next` where `next` is the
+        // env returned from EvaluateProgramWithWarnings, so the Unbind calls from
+        // MergeImport now survive the commit rather than being overwritten by a stale
+        // `next` derived from `before` (behavior 7 fix).
         // ! justified: _mergeAction is always non-null when _importResolver is non-null
         // (they are set together in WithImportResolver and Session.SetImportResolver).
-        _mergeAction!(importResult.CanonicalPath, importResult.Bindings);
-
-        // Update the local env reference to reflect the merged bindings.
-        foreach (var (name, value) in importResult.Bindings)
-        {
-            env = env.Bind(name, value);
-        }
+        env = _mergeAction!(env, importResult.CanonicalPath, importResult.Bindings);
     }
 
     /// <summary>Evaluates an expression to a runtime value.</summary>

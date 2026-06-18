@@ -44,16 +44,39 @@ public sealed class Session
     /// </summary>
     /// <param name="resolver">The resolver delegate (must not be null).</param>
     public void SetImportResolver(Func<string, ImportResult> resolver) =>
-        _evaluator = _evaluator.WithImportResolver(resolver, MergeImport);
+        _evaluator = _evaluator.WithImportResolver(resolver, MergeImportInto);
 
     /// <summary>
     /// Merges imported column bindings into the current scope, clearing any bindings
     /// previously introduced by <paramref name="canonicalPath"/> (so reloading the
     /// same file replaces rather than accumulates its columns — spec §11 behavior 7).
+    /// Used by the data-only load path (<see cref="ScriptLoader.ExecuteData"/> via
+    /// <c>Calc.IO</c>) which owns the <c>Session._environment</c> field directly.
     /// </summary>
     /// <param name="canonicalPath">The canonical (absolute) path of the data file.</param>
     /// <param name="bindings">The name/value pairs to introduce.</param>
     public void MergeImport(
+        string canonicalPath,
+        ImmutableArray<(string Name, CalcValue Value)> bindings) =>
+        _environment = MergeImportInto(_environment, canonicalPath, bindings);
+
+    /// <summary>
+    /// Pure-ish merge: applies the same unbind-old/bind-new logic as
+    /// <see cref="MergeImport"/> but operates on a passed-in <paramref name="env"/>
+    /// and returns the result instead of mutating the field. Used as the
+    /// <c>mergeAction</c> delegate wired into <see cref="Evaluator.WithImportResolver"/>
+    /// so that the evaluator's functional <c>env → next</c> snapshot pipeline carries
+    /// the Unbind calls through to <c>Session.Evaluate</c>'s commit
+    /// (<c>_environment = next</c>), keeping behavior-7 correct on the in-script/REPL
+    /// <c>load</c> path (the bug was: <c>next</c> derived from <c>before</c> overwrote
+    /// <c>MergeImport</c>'s Unbind changes).
+    /// </summary>
+    /// <param name="env">The environment to merge into.</param>
+    /// <param name="canonicalPath">The canonical (absolute) path of the data file.</param>
+    /// <param name="bindings">The name/value pairs to introduce.</param>
+    /// <returns>The environment after applying the merge.</returns>
+    internal Environment MergeImportInto(
+        Environment env,
         string canonicalPath,
         ImmutableArray<(string Name, CalcValue Value)> bindings)
     {
@@ -62,7 +85,7 @@ public sealed class Session
         {
             foreach (var name in priorNames)
             {
-                _environment = _environment.Unbind(name);
+                env = env.Unbind(name);
             }
         }
 
@@ -70,11 +93,12 @@ public sealed class Session
         var newNames = ImmutableHashSet<string>.Empty;
         foreach (var (name, value) in bindings)
         {
-            _environment = _environment.Bind(name, value);
+            env = env.Bind(name, value);
             newNames = newNames.Add(name);
         }
 
         _fileBindings[canonicalPath] = newNames;
+        return env;
     }
 
     // Undo history: each entry is the environment that existed *before* a committed,
