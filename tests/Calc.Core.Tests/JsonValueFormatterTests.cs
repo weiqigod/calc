@@ -110,6 +110,14 @@ public class JsonValueFormatterTests
             "79228162514264337000000000000",
             JsonValueFormatter.ReprOf(EvaluateLast("79228162514264337000000000000 / 1.0")));
 
+    // P4-009: JSON inherits notation modes (behavior 6)
+    [Theory]
+    [InlineData("1234567890", "1.23457e9")]
+    [InlineData("12345.6", "12.3456e3")]
+    public void FormatValue_Engineering_UsesNotation(string expr, string expected)
+        => Assert.Equal(expected,
+            JsonValueFormatter.FormatValue(EvaluateLast(expr), 6, NotationMode.Engineering));
+
     // Helper: evaluates a calc expression and returns the last result value.
     private static CalcValue EvaluateLast(string source)
     {

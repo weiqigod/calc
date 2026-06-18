@@ -55,11 +55,13 @@ public static class JsonOutputFormatter
             if (JsonValueFormatter.ReprOf(item.Value) is { } repr)
             {
                 sb.Append(",\"repr\":").Append(JsonValueFormatter.FormatValue(new StringValue(repr)));
-                sb.Append(",\"value\":").Append(JsonValueFormatter.MachineValue(item.Value, result.Precision, repr));
+                sb.Append(",\"value\":").Append(
+                    JsonValueFormatter.MachineValue(item.Value, result.Precision, repr, result.Notation));
             }
             else
             {
-                sb.Append(",\"value\":").Append(JsonValueFormatter.FormatValue(item.Value, result.Precision));
+                sb.Append(",\"value\":").Append(
+                    JsonValueFormatter.FormatValue(item.Value, result.Precision, result.Notation));
             }
 
             if (JsonValueFormatter.UnitOf(item.Value) is { } unit)

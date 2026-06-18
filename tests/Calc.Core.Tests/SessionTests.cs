@@ -507,4 +507,17 @@ public class SessionTests
         // FunctionValue is skipped even under showExpr
         Assert.Empty(jr.Results);
     }
+
+    // P4-009: notation and precision threading in text mode
+
+    [Fact]
+    public void Evaluate_EngineeringNotation_FormatsCorrectly()
+        => Assert.Equal("12.3456e3",
+            new Session().Evaluate("12345.6", precision: 12, notation: NotationMode.Engineering).Output);
+
+    [Fact]
+    public void Evaluate_TextPrecision_HonoredInOutput()
+        // text mode now honours --precision (latent bug fix: used to ignore precision entirely)
+        => Assert.Equal("1.414",
+            new Session().Evaluate("sqrt 2", precision: 4).Output);
 }

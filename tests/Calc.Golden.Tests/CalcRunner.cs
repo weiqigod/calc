@@ -32,4 +32,15 @@ public static class CalcRunner
     /// <returns>The spec §10 JSON envelope string with all results and all errors.</returns>
     public static string EvaluateJsonContinue(string input) =>
         JsonOutputFormatter.Format(new Session().EvaluateJsonContinue(input));
+
+    /// <summary>
+    /// Evaluates an expression in text mode with the specified precision and notation mode.
+    /// Used by <see cref="NotationGoldenTests"/> to lock the spec §10 notation-mode table values.
+    /// </summary>
+    /// <param name="input">The expression source.</param>
+    /// <param name="precision">Number of significant digits.</param>
+    /// <param name="mode">The notation mode to apply.</param>
+    /// <returns>The formatted result string.</returns>
+    public static string EvaluateText(string input, int precision, NotationMode mode) =>
+        new Session().Evaluate(input, precision, mode).Output;
 }

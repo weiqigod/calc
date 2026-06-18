@@ -21,9 +21,13 @@ public static class Interpreter
     /// whitespace-only input returns the empty string.
     /// </summary>
     /// <param name="source">The expression to evaluate.</param>
+    /// <param name="precision">Significant digits for decimal scalars (default <see cref="Evaluation.ValueFormatter.DefaultPrecision"/>).</param>
+    /// <param name="notation">Number-formatting notation mode (default <see cref="Evaluation.NotationMode.Auto"/>).</param>
     /// <returns>The formatted result, or the empty string for empty input.</returns>
     /// <exception cref="CalcError">The input could not be lexed, parsed, or evaluated.</exception>
-    public static string Run(string source)
+    public static string Run(string source,
+        int precision = Evaluation.ValueFormatter.DefaultPrecision,
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -38,7 +42,7 @@ public static class Interpreter
         // One formatted result per statement, one per line. A program with no
         // evaluable statements (only comments/separators) yields the empty string,
         // so the CLI prints nothing.
-        return string.Join('\n', values.Select(v => ValueFormatter.Format(v)));
+        return string.Join('\n', values.Select(v => ValueFormatter.Format(v, precision, notation)));
     }
 
     /// <summary>
@@ -52,16 +56,19 @@ public static class Interpreter
     /// <param name="showExpr">When <see langword="true"/>, emit let/function bindings as
     /// <c>{"name":…,"value":…}</c> items; when <see langword="false"/> (default) bindings
     /// are silent (spec §10 line 1105).</param>
+    /// <param name="notation">Number-formatting notation mode (default <see cref="Evaluation.NotationMode.Auto"/>).</param>
     /// <returns>A <see cref="JsonRunResult"/> ready for serialisation by <see cref="Evaluation.JsonOutputFormatter"/>.</returns>
     public static JsonRunResult TryRunJson(
         string source,
         int precision = Evaluation.ValueFormatter.DefaultPrecision,
         string angle = "rad",
-        bool showExpr = false)
+        bool showExpr = false,
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, angle);
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, angle,
+                Notation: notation);
         }
 
         try
@@ -92,11 +99,13 @@ public static class Interpreter
                 }
             }
 
-            return new JsonRunResult(items.ToImmutable(), null, precision, angle, evaluator.Warnings);
+            return new JsonRunResult(items.ToImmutable(), null, precision, angle,
+                evaluator.Warnings, Notation: notation);
         }
         catch (CalcError error)
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, angle);
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, angle,
+                Notation: notation);
         }
     }
 
@@ -163,8 +172,12 @@ public static class Interpreter
     /// in <see cref="RunResult.SafeWarnings"/>.
     /// </summary>
     /// <param name="source">The expression to evaluate.</param>
+    /// <param name="precision">Significant digits for decimal scalars (default <see cref="Evaluation.ValueFormatter.DefaultPrecision"/>).</param>
+    /// <param name="notation">Number-formatting notation mode (default <see cref="Evaluation.NotationMode.Auto"/>).</param>
     /// <returns>The output, any captured error, and any non-fatal warnings.</returns>
-    public static RunResult TryRun(string source)
+    public static RunResult TryRun(string source,
+        int precision = Evaluation.ValueFormatter.DefaultPrecision,
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -178,7 +191,7 @@ public static class Interpreter
             var program = new Parser(tokens, units).ParseProgram();
             var evaluator = new Evaluator(units);
             var (values, _, warnings) = evaluator.EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
-            var output = string.Join('\n', values.Select(v => ValueFormatter.Format(v)));
+            var output = string.Join('\n', values.Select(v => ValueFormatter.Format(v, precision, notation)));
             return new RunResult(output, null, warnings);
         }
         catch (CalcError error)
@@ -216,13 +229,15 @@ public readonly record struct JsonResultItem(string? Name, string? Expr, Types.C
 /// <param name="Warnings">Non-fatal warnings collected during evaluation, or <see langword="default"/>.</param>
 /// <param name="Errors">All errors collected in <c>--continue</c> mode, or <see langword="default"/>
 /// when using fail-fast mode (where <see cref="Error"/> carries the single failure).</param>
+/// <param name="Notation">The number-formatting notation mode in effect.</param>
 public readonly record struct JsonRunResult(
     ImmutableArray<JsonResultItem> Results,
     CalcError? Error,
     int Precision,
     string Angle,
     ImmutableArray<CalcWarning> Warnings = default,
-    ImmutableArray<CalcError> Errors = default)
+    ImmutableArray<CalcError> Errors = default,
+    Evaluation.NotationMode Notation = Evaluation.NotationMode.Auto)
 {
     /// <summary>Warnings as a never-null array.</summary>
     public ImmutableArray<CalcWarning> SafeWarnings =>
