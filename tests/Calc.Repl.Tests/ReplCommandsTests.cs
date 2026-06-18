@@ -43,6 +43,12 @@ public class ReplCommandsTests
         // P3-012: collection ops must appear in :help
         Assert.Contains("take", outcome.Output);
         Assert.Contains("reverse", outcome.Output);
+        // P3-013: new collection ops must appear in :help
+        Assert.Contains("sort", outcome.Output);
+        Assert.Contains("unique", outcome.Output);
+        Assert.Contains("zip", outcome.Output);
+        Assert.Contains("flatten", outcome.Output);
+        Assert.Contains("contains", outcome.Output);
     }
 
     [Fact]
