@@ -1417,4 +1417,88 @@ public class BuiltinFunctionPropertyTests
             ((int)e).ToString(System.Globalization.CultureInfo.InvariantCulture))) + "]";
         return Interpreter.Run($"median {vec}") == Interpreter.Run($"median {reversed}");
     }
+
+    // ─── P3-016: NaN-skipping statistics ───────────────────────────────────────
+
+    [Theory]
+    [InlineData("nansum [1, NaN, 3]", "4")]       // NaN skipped, stays integer
+    [InlineData("nansum [1.5, NaN, 2.5]", "4.0")] // float element → float sum
+    [InlineData("nansum [NaN, NaN]", "0")]         // all-NaN filters to [] → 0
+    [InlineData("nansum []", "0")]
+    public void NanSum_SkipsNaN_ReturnsNaturalType(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("nanmean [1, NaN, 3]", "2.0")]            // mean of [1,3], float-promoted
+    [InlineData("nanmedian [1, NaN, 3]", "2.0")]          // median of [1,3] (even) → float
+    [InlineData("nanstdev [1, NaN, 3]", "1.41421356237")]
+    public void NanStats_SkipsNaN_DelegatesToBase(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("nanmean [NaN, NaN]")]
+    [InlineData("nanmedian [NaN, NaN]")]
+    [InlineData("nanstdev [NaN, NaN]")]
+    public void NanStats_AllNaN_RaisesEmptyCollection(string input) =>
+        Assert.Equal(ErrorKind.EmptyCollection, Interpreter.TryRun(input).Error!.Kind);
+
+    [Fact]
+    public void NanStdev_OneRealElement_RaisesDomain() =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun("nanstdev [1, NaN]").Error!.Kind);
+
+    [Theory]
+    [InlineData("nansum 5")]                 // non-vector
+    [InlineData("nanmean [1, 2; 3, 4]")]     // matrix rejected
+    [InlineData("nansum [true, NaN]")]       // non-numeric survivor
+    public void NanStats_NonVectorOrNonNumeric_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    // ─── P3-016: boolean aggregation (any/all) ─────────────────────────────────
+
+    [Theory]
+    [InlineData("any [true, false, true]", "true")]
+    [InlineData("any [false, false]", "false")]
+    [InlineData("all [true, true, true]", "true")]
+    [InlineData("all [true, false, true]", "false")]
+    public void AnyAll_BooleanVector_Folds(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("any []", "false")]   // OR identity
+    [InlineData("all []", "true")]    // AND identity (vacuous)
+    public void AnyAll_Empty_ReturnsIdentity(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Fact]
+    public void Any_OverMappedPredicate_AggregatesBooleans() =>
+        Assert.Equal("true", Interpreter.Run("any (map (_ > 100) [50, 150, 20])"));
+
+    [Theory]
+    [InlineData("any [true, 1]")]     // non-boolean even though 'true' present
+    [InlineData("all [1, 2]")]
+    [InlineData("any 5")]             // non-vector
+    [InlineData("all [1, 2; 3, 4]")]  // matrix
+    public void AnyAll_NonBooleanOrNonVector_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("any true false")]    // arity 2 via Unary
+    [InlineData("all")]               // arity 0
+    public void AnyAll_BadArity_RaisesArity(string input) =>
+        Assert.Equal(ErrorKind.Arity, Interpreter.TryRun(input).Error!.Kind);
+
+    // ─── P3-016: :info arity metadata ──────────────────────────────────────────
+
+    [Theory]
+    [InlineData("nansum", "1")]
+    [InlineData("nanmean", "1")]
+    [InlineData("nanmedian", "1")]
+    [InlineData("nanstdev", "1")]
+    [InlineData("any", "1")]
+    [InlineData("all", "1")]
+    public void TryGetInfo_NanAndBoolAggregators_ReturnsArity(string name, string arity)
+    {
+        Assert.True(BuiltinFunctions.TryGetInfo(name, out var info));
+        Assert.Equal(arity, info.Arity);
+    }
 }
