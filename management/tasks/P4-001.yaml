@@ -1,0 +1,43 @@
+id: P4-001
+title: "CSV import via load: extension dispatch + named column vectors"
+status: backlog
+priority: 2
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P1-026
+  - P3-019
+observable: |
+  - `printf 'time,temp_celsius,pressure_kpa\n0,20.1,101.3\n1,20.5,101.2\n2,21.0,101.1\n3,21.3,101.0\n' > /tmp/sensor.csv`
+    then `printf ':load /tmp/sensor.csv\nmean temp_celsius\n' | dotnet run --project src/Calc.Cli -- --repl`
+    prints a load summary line and `20.725`.
+  - In a .calc script, `load "sensor.csv"` followed by `temp_celsius` prints `[20.1, 20.5, 21.0, 21.3]`.
+behaviors:
+  - "Given a .csv file with a header row and numeric columns, when `:load data.csv` runs, then one VectorValue binding is created per numeric column, named after the sanitized header."
+  - "Given a CSV column of whole numbers, when loaded, then its vector elements are IntegerValue; given a column containing a decimal point, then those elements are ScalarValue (float)."
+  - "Given a CSV cell that is empty or whitespace, when loaded, then that element is NaNValue (so `count` skips it and `sum`/`mean` propagate NaN)."
+  - "Given the sensor_data.csv example (spec §11), when `:load sensor_data.csv` then `mean temp_celsius`, then output is `20.725` and `temp_celsius` is `[20.1, 20.5, 21.0, 21.3]`."
+  - "Given `:load sensor_data.csv`, when it completes, then the summary line reads `loaded 3 columns: time (4 values), temp_celsius (4 values), pressure_kpa (4 values)`."
+  - "Given an in-script statement `load \"data.csv\"` in a .calc file, when executed, then the same column-vector bindings appear in scope from that point onward."
+  - "Given a load that re-runs the same file (`:reload` or re-executing `load`), when it runs, then prior bindings from that file are cleared before reintroduction (spec §11)."
+scope: |
+  Introduce Calc.IO/CsvPipeline.Process(path) -> Dictionary<string,CalcValue> producing one VectorValue
+  per numeric column (decimal model; empty cell -> NaNValue; integer vs decimal-point distinction). Introduce
+  a shared Calc.IO/DataImporter that dispatches on file extension and is the single internal pipeline behind
+  all three entry points (spec §11: REPL :load, in-script load, CLI -f are equivalent). Extend ScriptLoader
+  to route .csv (and .calc as today) through DataImporter instead of unconditionally throwing
+  UnsupportedFormat. Add a `load "PATH"` AST node + parser arm (string-literal-only argument, spec §11) and
+  an evaluator/Session hook that merges imported bindings into the current scope. Header sanitization,
+  non-numeric-skip, duplicate-name disambiguation, and csv-parse errors are OWNED by P4-002. Reference:
+  CsvPipeline sketch in engineering §9.1. IN: clean numeric CSV happy path + extension dispatch + load
+  statement. OUT: CSV robustness/errors (P4-002), JSON (P4-003/004), CLI -f re-plumb (P4-005).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - REPL `:load` summary text updated for column-vector loads
+  - Golden test added for the spec §11 sensor_data.csv example (load summary + mean)
+  - Integration test exercises the real binary (`:load` a CSV fixture under testdata/ and assert a computed result)
+complexity: high
+estimated_effort: "6-12 hours"

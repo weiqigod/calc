@@ -1,0 +1,36 @@
+id: P4-004
+title: "JSON import: vars-seed shape with unit attachment and json-parse errors"
+status: backlog
+priority: 2
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-001
+  - P4-003
+observable: |
+  - `printf '{"vars":{"g":{"value":9.80665,"unit":"m/s^2"},"t":{"value":2.5,"unit":"s"},"samples":{"value":[1.2,3.4,5.6]}}}' > /tmp/params.json`
+    then `printf ':load /tmp/params.json\ng\n' | dotnet run --project src/Calc.Cli -- --repl`
+    prints `loaded 3 bindings: g (9.80665 m/s^2), t (2.5 s), samples (vector, 3 values)` and `9.80665 m/s^2`.
+behaviors:
+  - "Given a `{\"vars\": {...}}` seed file with value+unit entries, when loaded, then each becomes a binding WITH its declared unit (e.g. `g` = `9.80665 m/s^2`)."
+  - "Given a vars entry with no `unit` key, when loaded, then the binding is dimensionless (e.g. `samples` is a plain vector)."
+  - "Given a vars entry whose value is an array, when loaded, then it becomes a vector binding (with the declared unit if present)."
+  - "Given the params.json seed example (spec §11), when `:load params.json`, then the summary reads `loaded 3 bindings: g (9.80665 m/s^2), t (2.5 s), samples (vector, 3 values)`."
+  - "Given the same data expressed as a plain object vs the vars-seed shape, when each is loaded, then only the vars-seed shape attaches units (spec §11: the vars shape is the only one that declares units)."
+  - "Given a syntactically invalid JSON file, when loaded, then `Error[json-parse] at line 8: unexpected token ']'` is raised with the trailing-comma hint (spec §11)."
+scope: |
+  Extend Calc.IO/JsonPipeline with Shape 1 (the `{"vars": {...}}` seed format): each entry is
+  {value, optional unit}; attach the declared unit by reusing the unit-parsing path (UnitRegistry) used by
+  `withUnit`/unit literals. This is the only JSON shape that attaches units automatically. Add
+  ErrorKind.JsonParse with line number + hint (add to Calc.Core/Errors/ErrorKind if absent) and map
+  System.Text.Json parse failures to it. Update the :load summary to render units in the vars binding list.
+  IN: vars-seed shape, unit attachment, json-parse errors. OUT: CLI -f wiring (P4-005).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §11 params.json vars-seed example (summary with units)
+  - Integration test exercises the real binary (load a vars-seed fixture and assert a unit-bearing binding + a json-parse error case)
+complexity: medium
+estimated_effort: "4-6 hours"

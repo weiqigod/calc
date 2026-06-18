@@ -1,0 +1,37 @@
+id: P4-002
+title: "CSV robustness: header sanitization, skipped columns, duplicates, csv-parse errors"
+status: backlog
+priority: 2
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-001
+observable: |
+  - `printf 'Sensor ID,Temp (\xc2\xb0C),location\n1,20.1,lab-a\n2,20.5,lab-b\n' > /tmp/messy.csv`
+    then `printf ':load /tmp/messy.csv\n' | dotnet run --project src/Calc.Cli -- --repl`
+    prints `loaded 2 columns: sensor_id (2 values), temp_c (2 values)`, a `skipped 1 non-numeric column: location` line, and a `renamed columns:` warning.
+behaviors:
+  - "Given a header `Temp (°C)`, when loaded, then the binding is named `temp_c` and a `renamed columns:` warning is printed (spaces/hyphens -> underscore, non-ASCII stripped)."
+  - "Given a header beginning with a digit (e.g. `3d_pos`), when loaded, then a leading underscore is prepended (`_3d_pos`)."
+  - "Given a column whose cells are non-numeric strings (e.g. `location`), when loaded, then the column is skipped and a `skipped 1 non-numeric column: location` warning is printed."
+  - "Given two headers that sanitize to the same name (`value`, `value`), when loaded, then bindings `value` and `value_2` are created and a duplicate-columns warning is printed."
+  - "Given a data row with a different column count than the header, when loaded, then `Error[csv-parse] at row 15: expected 4 columns, found 3` is raised with the hint about delimiters (spec §11)."
+  - "Given a .tsv file, when loaded, then the tab delimiter is used and the same pipeline applies."
+  - "Given a CSV with quoted fields containing the delimiter, a BOM marker, and mixed CRLF/LF line endings, when loaded, then fields parse correctly (engineering §12 P4 note 1)."
+scope: |
+  Complete Calc.IO/CsvPipeline: SanitizeHeader (engineering §9.1 — spaces/hyphens to underscore, strip
+  non-ASCII, leading-digit underscore), non-numeric-column detection and skip-with-warning, duplicate-name
+  `_2`/`_3` disambiguation, and ErrorKind.CsvParse with row number + hint (add CsvParse to
+  Calc.Core/Errors/ErrorKind if absent). Handle real-world CSV edge cases (quoted fields, escaped delimiters,
+  BOM, mixed line endings) — evaluate the CsvHelper NuGet vs hand-rolled per engineering §12. Warnings flow
+  through the existing LoadResult / REPL warning channel (Session SafeWarnings pattern). .tsv delimiter
+  selection. IN: sanitization, skip, duplicates, csv-parse errors, .tsv, edge cases. OUT: JSON, CLI -f.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §11 header-sanitization warning example
+  - Integration test exercises the real binary (load a messy CSV fixture and assert warnings + csv-parse error)
+complexity: medium
+estimated_effort: "4-6 hours"

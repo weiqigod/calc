@@ -1,0 +1,38 @@
+id: P4-003
+title: "JSON import: plain object, tabular, and number-array shapes with type mapping"
+status: backlog
+priority: 2
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-001
+observable: |
+  - `printf '{"gravity":9.81,"readings":[20.1,20.5,21.0],"transform":[[1,0],[0,1]],"impedance":{"re":3,"im":4}}' > /tmp/config.json`
+    then `printf ':load /tmp/config.json\nimpedance\n' | dotnet run --project src/Calc.Cli -- --repl`
+    prints the 4-binding summary and `3+4i`.
+behaviors:
+  - "Given a plain object, when loaded, then number->scalar, array-of-numbers->vector, array-of-equal-length-number-arrays->matrix, `{re,im}`->complex, boolean->boolean (spec §11 type mapping)."
+  - "Given a plain-object value that is a string, nested object, or mixed-type array, when loaded, then it is skipped with a warning."
+  - "Given an array of uniform objects (tabular shape), when loaded, then each key becomes a column vector — the same result as the equivalent CSV."
+  - "Given an array of bare numbers, when loaded, then a single vector binding named after the file stem is created (e.g. `samples.json` -> `samples`)."
+  - "Given the config.json example (spec §11), when `:load config.json`, then the summary reads `loaded 4 bindings: gravity (scalar), readings (vector, 4 values), transform (matrix, 2×2), impedance (complex)`."
+  - "Given JSON integer numbers, when loaded, then they map to IntegerValue; given numbers with a decimal point, then ScalarValue (float)."
+  - "Given a ragged array of arrays (unequal inner lengths), when loaded, then it is NOT treated as a matrix and is skipped with a warning (engineering §12 P4 note 2)."
+scope: |
+  Add Calc.IO/JsonPipeline.Process(path) -> Dictionary<string,CalcValue> using System.Text.Json with shape
+  dispatch (engineering §9.2 switch) for three of the four shapes: plain object (Shape 2), tabular array of
+  uniform objects (Shape 3), and array of numbers (Shape 4). Implement the spec §11 type-mapping rules
+  (number/array/matrix/complex/boolean; everything else skipped with warning). Wire .json into the existing
+  DataImporter dispatch so :load and in-script load route here. Comprehensive fixtures: empty arrays,
+  mixed-type arrays, ragged arrays (not a matrix), nested objects. decimal model throughout. The vars-seed
+  shape (Shape 1) + unit attachment + json-parse errors are OWNED by P4-004. OUT: units, json-parse error.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - REPL `:load` summary text updated for JSON binding loads
+  - Golden test added for the spec §11 config.json plain-object example
+  - Integration test exercises the real binary (load a JSON fixture and assert a binding value)
+complexity: high
+estimated_effort: "6-12 hours"

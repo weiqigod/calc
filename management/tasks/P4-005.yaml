@@ -1,0 +1,40 @@
+id: P4-005
+title: "CLI -f for .csv/.tsv/.json data files + shared-scope multi-file batch"
+status: backlog
+priority: 2
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-001
+  - P4-004
+observable: |
+  - `printf '{"vars":{"g":{"value":9.80665,"unit":"m/s^2"},"t":{"value":2.5,"unit":"s"}}}' > /tmp/p.json`
+    then `dotnet run --project src/Calc.Cli -- -f /tmp/p.json -e "g * t^2"` prints the computed distance with unit `m`.
+  - `dotnet run --project src/Calc.Cli -- -f /tmp/missing.csv` prints `Error[file-not-found] file '/tmp/missing.csv' not found` and exits 4.
+behaviors:
+  - "Given `calc -f data.csv -f analysis.calc`, when run, then the CSV column vectors are in scope for analysis.calc and the script's result prints (spec §14)."
+  - "Given `calc -f params.json -e \"g * t^2\"`, when run, then bindings from params.json are visible to the -e expression."
+  - "Given multiple -f files of mixed type in order, when run, then they share one scope and execute in argument order, with -e (and piped stdin) applied last (spec §3)."
+  - "Given `calc -f missing.csv`, when run, then `Error[file-not-found] file 'missing.csv' not found` is printed and the exit code is 4."
+  - "Given `calc -f image.png`, when run, then `Error[unsupported-format] unsupported file type '.png'; expected .calc, .csv, .tsv, or .json` is printed and the exit code is 4."
+  - "Given `calc -f malformed.csv`, when run, then the csv-parse error is printed and the exit code is 4 (csv-parse/json-parse map to IO exit 4)."
+  - "Given `calc --help`, when run, then the -f flag documents .csv/.tsv/.json (in addition to .calc) as supported extensions."
+scope: |
+  Re-plumb Calc.Cli/Program.cs TryLoadSources: replace the raw text-concatenation approach with a per-file
+  pass over a single shared Session, routing each -f file through the shared DataImporter (so .csv/.tsv/.json
+  produce bindings and .calc executes), then applying -e and piped stdin last in the same scope (spec §3, §14).
+  Map DataImporter's CalcError kinds (FileNotFound, UnsupportedFormat, CsvParse, JsonParse) to exit code 4.
+  Update the unsupported/file-not-found CLI messages to the spec wording. Update --help to list
+  .csv/.tsv/.json as supported -f extensions. Default batch behaviour remains fail-fast (--continue is P4-007).
+  Ensure existing .calc -f golden/integration tests still pass after the model change from stateless-concat
+  to stateful-session.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`--help` text updated to list .csv/.tsv/.json -f extensions and exit code 4"
+  - Golden test added for the spec §14 mixed -f workflow examples
+  - Integration test exercises the real binary (-f data file + -e, plus file-not-found and unsupported-format exit-4 cases)
+complexity: high
+estimated_effort: "6-12 hours"

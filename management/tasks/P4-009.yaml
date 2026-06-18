@@ -1,0 +1,36 @@
+id: P4-009
+title: "Notation modes: scientific and engineering output formatting"
+status: backlog
+priority: 3
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-008
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "12345.6" --notation engineering` prints `12.3456e3`.
+  - `dotnet run --project src/Calc.Cli -- -e "0.00123" --notation scientific` prints `1.23e-3`.
+behaviors:
+  - "Given scientific notation mode, when formatting `0.00123`, `12345.6`, `1234567890`, then output is `1.23e-3`, `1.23456e4`, `1.23457e9` (spec §10)."
+  - "Given engineering notation mode, when formatting `0.00123`, `12345.6`, `1234567890`, then output is `1.23e-3`, `12.3456e3`, `1.23457e9` (exponents in multiples of 3)."
+  - "Given auto mode (default), when formatting a readable-magnitude value, then fixed notation is used; when magnitude exceeds 10^precision or is below 10^-4, then it switches to scientific (regression guard)."
+  - "Given any notation mode, when formatting, then the --precision significant-digit setting is respected for the mantissa."
+  - "Given a notation mode and a value carrying a unit, when formatted, then the unit suffix is appended after the formatted magnitude (e.g. `1.23457e9 km/h`)."
+  - "Given a notation mode selection, when JSON output is requested, then JSON numbers use the same formatted representation (JsonValueFormatter reuses ValueFormatter)."
+scope: |
+  Implement scientific and engineering notation in Calc.Core/Evaluation/ValueFormatter (FormatNumber switch +
+  FormatScientific/FormatEngineering per engineering §10.1) — auto already exists. Reuse/refactor the existing
+  private FormatScientific path rather than writing a second one, and reconcile its precision wiring (it
+  currently hard-codes significant digits and ignores --precision for the mantissa; spec §10 says all modes
+  respect --precision). Plumb a NotationMode through Format/FormatMagnitude (default auto). Expose selection
+  via a `--notation auto|scientific|engineering` CLI flag (spec §10 leaves this to "config or future CLI flag";
+  the flag keeps the slice runnable now — config integration is P5). JsonValueFormatter inherits the new modes.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help text updated to document --notation"
+  - Golden test added for the spec §10 notation-mode table values
+  - Integration test exercises the real binary (--notation scientific and engineering on the spec table values)
+complexity: medium
+estimated_effort: "4-6 hours"

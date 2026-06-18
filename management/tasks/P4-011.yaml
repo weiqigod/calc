@@ -1,0 +1,36 @@
+id: P4-011
+title: "--timeout flag, exit codes 4/5/130, and cross-cutting IO error audit"
+status: backlog
+priority: 3
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-005
+  - P4-007
+observable: |
+  - `dotnet run --project src/Calc.Cli -- --timeout 1 -e "reduce (x y -> x + y) 0 [1..1000000]"`
+    prints `Error[timeout] ...` and exits 5; the same expression without --timeout completes normally.
+behaviors:
+  - "Given `calc --timeout 500 -e \"<long-running expression>\"`, when evaluation exceeds 500ms, then `Error[timeout] ...` is printed and the exit code is 5."
+  - "Given `--timeout` with a fast expression, when run, then it completes normally with exit code 0."
+  - "Given an invalid `--timeout` argument (non-integer or negative), when parsed, then a usage error is printed and the exit code is 2."
+  - "Given a running evaluation interrupted by SIGINT (Ctrl-C), when caught, then the process exits with code 130."
+  - "Given each data-import error (file-not-found, unsupported-format, csv-parse, json-parse), when triggered via -e/-f/in-script load/piped stdin, then the message and exit code 4 are consistent across all entry points."
+  - "Given `--timeout` is not supplied, when run, then there is no time limit (default, spec §3)."
+scope: |
+  Add --timeout MS to the CLI arg parser (validate positive integer; invalid -> usage error exit 2). Run
+  evaluation under a cancellation/time budget (CancellationTokenSource threaded through evaluation, per the
+  engineering cancellation note) mapping expiry to ErrorKind.Timeout and exit code 5. Install a SIGINT handler
+  mapping to exit code 130. Add ErrorKind.Timeout to Calc.Core/Errors/ErrorKind if absent. Audit and unify all
+  IO/data-import error sites to consistent kinds, messages, and exit code 4 across -e, -f, in-script load, and
+  piped stdin (this capstone slice owns the cross-cutting error consolidation). Update --help exit-code docs.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help text updated for --timeout and the full exit-code table (0/2/3/4/5/130)"
+  - Golden test added for the spec §11 data-import error messages (consistent exit 4)
+  - Integration test exercises the real binary (--timeout expiry exits 5; a data-import error exits 4)
+complexity: high
+estimated_effort: "6-12 hours"
