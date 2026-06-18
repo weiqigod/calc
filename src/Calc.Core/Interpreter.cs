@@ -21,9 +21,13 @@ public static class Interpreter
     /// whitespace-only input returns the empty string.
     /// </summary>
     /// <param name="source">The expression to evaluate.</param>
+    /// <param name="precision">Significant digits for decimal scalars (default <see cref="Evaluation.ValueFormatter.DefaultPrecision"/>).</param>
+    /// <param name="notation">Number-formatting notation mode (default <see cref="Evaluation.NotationMode.Auto"/>).</param>
     /// <returns>The formatted result, or the empty string for empty input.</returns>
     /// <exception cref="CalcError">The input could not be lexed, parsed, or evaluated.</exception>
-    public static string Run(string source)
+    public static string Run(string source,
+        int precision = Evaluation.ValueFormatter.DefaultPrecision,
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -38,7 +42,7 @@ public static class Interpreter
         // One formatted result per statement, one per line. A program with no
         // evaluable statements (only comments/separators) yields the empty string,
         // so the CLI prints nothing.
-        return string.Join('\n', values.Select(v => ValueFormatter.Format(v)));
+        return string.Join('\n', values.Select(v => ValueFormatter.Format(v, precision, notation)));
     }
 
     /// <summary>
@@ -163,8 +167,12 @@ public static class Interpreter
     /// in <see cref="RunResult.SafeWarnings"/>.
     /// </summary>
     /// <param name="source">The expression to evaluate.</param>
+    /// <param name="precision">Significant digits for decimal scalars (default <see cref="Evaluation.ValueFormatter.DefaultPrecision"/>).</param>
+    /// <param name="notation">Number-formatting notation mode (default <see cref="Evaluation.NotationMode.Auto"/>).</param>
     /// <returns>The output, any captured error, and any non-fatal warnings.</returns>
-    public static RunResult TryRun(string source)
+    public static RunResult TryRun(string source,
+        int precision = Evaluation.ValueFormatter.DefaultPrecision,
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -178,7 +186,7 @@ public static class Interpreter
             var program = new Parser(tokens, units).ParseProgram();
             var evaluator = new Evaluator(units);
             var (values, _, warnings) = evaluator.EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
-            var output = string.Join('\n', values.Select(v => ValueFormatter.Format(v)));
+            var output = string.Join('\n', values.Select(v => ValueFormatter.Format(v, precision, notation)));
             return new RunResult(output, null, warnings);
         }
         catch (CalcError error)
