@@ -1286,6 +1286,7 @@ public class BuiltinFunctionPropertyTests
 
     [Theory]
     [InlineData("sort [1] [2]")]           // 2 args to a unary → Arity
+    [InlineData("unique [1] [2]")]         // 2 args to a unary → Arity
     [InlineData("zip [1]")]                // 1 arg to a binary → Arity
     [InlineData("contains [1, 2, 3]")]     // 1 arg to a binary → Arity
     [InlineData("flatten [1] [2]")]        // 2 args to a unary → Arity
