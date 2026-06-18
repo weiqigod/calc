@@ -469,6 +469,7 @@ public class JsonPipelineTests
         var ex = Assert.Throws<CalcError>(() => JsonPipeline.Process("{\n  \"a\": 1,\n]"));
         Assert.Equal(ErrorKind.JsonParse, ex.Kind);
         Assert.StartsWith("at line ", ex.Message);
+        Assert.NotNull(ex.Hint);
         Assert.Contains("trailing commas", ex.Hint);
     }
 }

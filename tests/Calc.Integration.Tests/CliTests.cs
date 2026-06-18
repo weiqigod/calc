@@ -2638,6 +2638,32 @@ public class CliTests
         Assert.Contains("loaded 2 columns: time (4 values), temp (4 values)", result.Stdout);
     }
 
+    // --- P4-004: vars-seed JSON :load and json-parse error ---
+
+    [Fact]
+    public void Cli_Repl_LoadJson_VarsSeed_SummaryWithUnits_And_G_Exit0()
+    {
+        var fixture = FixturePath("params.json");
+        var result = RunCliWithStdin($":load {fixture}\ng\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains(
+            "loaded 3 bindings: g (9.80665 m/s^2), t (2.5 s), samples (vector, 3 values)",
+            result.Stdout);
+        Assert.Contains("9.80665 m/s^2", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadBadJson_PrintsJsonParseError_And_SessionSurvives_Exit0()
+    {
+        var fixture = FixturePath("bad.json");
+        var result = RunCliWithStdin($":load {fixture}\n2 + 2\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);                 // REPL continues after a load error
+        Assert.Contains("Error[json-parse]", result.Stderr);
+        Assert.Contains("at line", result.Stderr);
+        Assert.Contains("hint: check for trailing commas", result.Stderr);
+        Assert.Contains("4", result.Stdout);              // session survived
+    }
+
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).
     private static string SamplePath(string name)
     {
