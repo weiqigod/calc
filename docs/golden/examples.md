@@ -615,6 +615,16 @@ contains [1, 2, 3] 2              #=> true
 contains [1, 2, 3] 9              #=> false
 ```
 
+## Vector display with shared and normalised units (spec §"Vector Display") — P3-017
+
+```calc
+[60, 85, 120] km/h    #=> [60, 85, 120] km/h
+[5 m, 300 cm]         #=> [5, 3] m
+[5 m, 10 m]           #=> [5, 10] m
+[10 m/s, 20 m/s][1]   #=> 20 m/s
+[1, 2, 3]             #=> [1, 2, 3]
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
