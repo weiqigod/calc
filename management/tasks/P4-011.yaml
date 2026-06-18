@@ -1,6 +1,6 @@
 id: P4-011
 title: "--timeout flag, exit codes 4/5/130, and cross-cutting IO error audit"
-status: review
+status: done
 priority: 3
 created: 2026-06-18
 phase: "P4: I/O, Batch, and Data Import"
@@ -34,3 +34,5 @@ definition_of_done:
   - Integration test exercises the real binary (--timeout expiry exits 5; a data-import error exits 4)
 complexity: high
 estimated_effort: "6-12 hours"
+completed_date: 2026-06-18
+verified_by: ai
