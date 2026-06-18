@@ -1,5 +1,7 @@
+using System.Collections.Immutable;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
+using Calc.Core.Types;
 
 namespace Calc.Core.Tests;
 
@@ -300,5 +302,101 @@ public class SessionTests
         var result = session.Evaluate("90 min2 => h");
         Assert.Null(result.Error);
         Assert.Equal("1.5 h", result.Output);
+    }
+
+    // --- P4-001: MergeImport ---
+
+    private static ImmutableArray<(string Name, CalcValue Value)> MakeBindings(
+        params (string Name, CalcValue Value)[] pairs)
+    {
+        return pairs.ToImmutableArray();
+    }
+
+    [Fact]
+    public void MergeImport_BindsColumnsIntoScope()
+    {
+        var session = new Session();
+        var elements = ImmutableArray.Create<CalcValue>(
+            new ScalarValue(20.1m, IsFloat: true),
+            new ScalarValue(20.5m, IsFloat: true),
+            new ScalarValue(21.0m, IsFloat: true),
+            new ScalarValue(21.3m, IsFloat: true));
+        var vector = new VectorValue(elements);
+
+        session.MergeImport("/tmp/sensor.csv", MakeBindings(("temp_celsius", vector)));
+
+        var result = session.Evaluate("temp_celsius");
+        Assert.Null(result.Error);
+        Assert.Equal("[20.1, 20.5, 21.0, 21.3]", result.Output);
+    }
+
+    [Fact]
+    public void MergeImport_SameFileTwice_ClearsPriorFileBindings()
+    {
+        var session = new Session();
+        var v1 = new VectorValue(ImmutableArray.Create<CalcValue>(new IntegerValue(1), new IntegerValue(2)));
+        var v2 = new VectorValue(ImmutableArray.Create<CalcValue>(new IntegerValue(10)));
+
+        // First load: bindings a and b
+        session.MergeImport("/data.csv",
+            MakeBindings(("a", v1), ("b", v1)));
+
+        Assert.Equal("[1, 2]", session.Evaluate("a").Output);
+        Assert.Equal("[1, 2]", session.Evaluate("b").Output);
+
+        // Second load of SAME file: only a, so b should be removed
+        session.MergeImport("/data.csv",
+            MakeBindings(("a", v2)));
+
+        Assert.Equal("[10]", session.Evaluate("a").Output);
+        var bResult = session.Evaluate("b");
+        Assert.NotNull(bResult.Error);
+        Assert.Equal(ErrorKind.Undefined, bResult.Error!.Kind);
+    }
+
+    [Fact]
+    public void MergeImport_DifferentFile_DoesNotClearOtherFilesBindings()
+    {
+        var session = new Session();
+        var va = new VectorValue(ImmutableArray.Create<CalcValue>(new IntegerValue(1)));
+        var vb = new VectorValue(ImmutableArray.Create<CalcValue>(new IntegerValue(2)));
+
+        session.MergeImport("/file_a.csv", MakeBindings(("colA", va)));
+        session.MergeImport("/file_b.csv", MakeBindings(("colB", vb)));
+
+        // Re-loading file_b should not remove colA (from file_a.csv)
+        var vc = new VectorValue(ImmutableArray.Create<CalcValue>(new IntegerValue(3)));
+        session.MergeImport("/file_b.csv", MakeBindings(("colC", vc)));
+
+        Assert.Equal("[1]", session.Evaluate("colA").Output);
+        Assert.Equal("[3]", session.Evaluate("colC").Output);
+        var colBResult = session.Evaluate("colB");
+        Assert.NotNull(colBResult.Error);
+        Assert.Equal(ErrorKind.Undefined, colBResult.Error!.Kind);
+    }
+
+    [Fact]
+    public void Session_SetImportResolver_EnablesLoadStatement()
+    {
+        // A session with an import resolver should evaluate a load statement without error.
+        var session = new Session();
+        var elements = ImmutableArray.Create<CalcValue>(
+            new ScalarValue(20.1m, IsFloat: true),
+            new ScalarValue(20.5m, IsFloat: true));
+        var vector = new VectorValue(elements);
+
+        session.SetImportResolver(path =>
+        {
+            return new ImportResult(path,
+                ImmutableArray.Create<(string, CalcValue)>(("temp_celsius", vector)));
+        });
+
+        // In-script load: evaluate load statement then access the column
+        var loadResult = session.Evaluate("load \"sensor.csv\"");
+        Assert.Null(loadResult.Error);
+
+        var colResult = session.Evaluate("temp_celsius");
+        Assert.Null(colResult.Error);
+        Assert.Equal("[20.1, 20.5]", colResult.Output);
     }
 }
