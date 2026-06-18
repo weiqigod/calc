@@ -3134,4 +3134,173 @@ public class CliTests
         Assert.Contains("\"value\":12.3456e3", r.Stdout);
         Assert.Equal(string.Empty, r.Stderr.Trim());
     }
+
+    // P4-010: -o FILE — write results to a file instead of stdout
+
+    /// <summary>
+    /// Behavior 1, observable 1: -e with -o writes result to file; stdout is empty; exit 0.
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_TextMode_WritesFileAndEmptyStdout_Exit0()
+    {
+        var outPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try
+        {
+            var r = RunCli("-e", "2+2", "-o", outPath);
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal("", r.Stdout.Trim());
+            Assert.Equal("", r.Stderr.Trim());
+            Assert.Equal("4", File.ReadAllText(outPath).Replace("\r\n", "\n").Trim());
+        }
+        finally { if (File.Exists(outPath)) File.Delete(outPath); }
+    }
+
+    /// <summary>
+    /// Behavior 2, observable 2: -f with --format json and -o writes JSON envelope to file; stdout is empty.
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_JsonMode_WritesEnvelope_Exit0()
+    {
+        var outPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try
+        {
+            var r = RunCli("-f", SamplePath("analysis.calc"), "--format", "json", "-o", outPath);
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal("", r.Stdout.Trim());
+            var json = File.ReadAllText(outPath);
+            Assert.Contains("\"results\"", json);
+            Assert.Contains("\"errors\"", json);
+        }
+        finally { if (File.Exists(outPath)) File.Delete(outPath); }
+    }
+
+    /// <summary>
+    /// Behavior 3: -o with a missing parent directory exits 4 with an IO error on stderr.
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_BadDirectory_Exit4()
+    {
+        var outPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "out.txt"); // parent missing
+        var r = RunCli("-e", "2+2", "-o", outPath);
+        Assert.Equal(4, r.ExitCode);
+        Assert.Contains("io", r.Stderr);
+        Assert.False(File.Exists(outPath));
+    }
+
+    /// <summary>
+    /// Behavior 3: -o when the path is a directory (not writable as a file) exits 4.
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_PathIsDirectory_Exit4()
+    {
+        var r = RunCli("-e", "2+2", "-o", Path.GetTempPath());
+        Assert.Equal(4, r.ExitCode);
+        Assert.Contains("io", r.Stderr);
+    }
+
+    /// <summary>
+    /// Behavior 4: --continue with -o writes results to file, errors to stderr, exit reflects error.
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_Continue_WritesResults_ErrorsToStderr()
+    {
+        var outPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try
+        {
+            var r = RunCliWithStdin("1+1\nundefined_name\n3+3\n", "--continue", "-o", outPath);
+            Assert.Equal("", r.Stdout.Trim());
+            Assert.Equal("2\n6", File.ReadAllText(outPath).Replace("\r\n", "\n").Trim());
+            Assert.Contains("undefined", r.Stderr);
+            Assert.Equal(3, r.ExitCode);
+        }
+        finally { if (File.Exists(outPath)) File.Delete(outPath); }
+    }
+
+    /// <summary>
+    /// Behavior 5: when no -o is specified, output goes to stdout (unchanged default behaviour).
+    /// </summary>
+    [Fact]
+    public void Cli_NoOutputFlag_GoesToStdout_Unchanged()
+    {
+        var r = RunCli("-e", "2+2");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal("4", r.Stdout.Trim());
+    }
+
+    /// <summary>
+    /// Behavior 6: in -o text mode, warnings still go to stderr, not the output file.
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_TextMode_WarningsToStderrNotFile()
+    {
+        var outPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try
+        {
+            // Redefining sin (a built-in) emits a shadow warning to stderr.
+            var r = RunCli("-e", "let sin x = x + 1; sin 2", "-o", outPath);
+            Assert.Equal(0, r.ExitCode);
+            var fileText = File.ReadAllText(outPath);
+            Assert.Equal("3", fileText.Replace("\r\n", "\n").Trim());
+            Assert.DoesNotContain("Warning", fileText);
+            Assert.Contains("Warning", r.Stderr);
+        }
+        finally { if (File.Exists(outPath)) File.Delete(outPath); }
+    }
+
+    /// <summary>
+    /// Edge case: existing file is overwritten/truncated (not appended).
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_OverwritesExistingFile()
+    {
+        var outPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try
+        {
+            File.WriteAllText(outPath, "stale stale stale");
+            var r = RunCli("-e", "2+2", "-o", outPath);
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal("4", File.ReadAllText(outPath).Replace("\r\n", "\n").Trim());
+        }
+        finally { if (File.Exists(outPath)) File.Delete(outPath); }
+    }
+
+    /// <summary>
+    /// Edge case: a binding-only program creates an empty file and leaves stdout empty.
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_EmptyResult_CreatesEmptyFile()
+    {
+        var outPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".txt");
+        try
+        {
+            var r = RunCli("-e", "let x = 5", "-o", outPath);
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal("", r.Stdout.Trim());
+            Assert.True(File.Exists(outPath));
+            Assert.Equal("", File.ReadAllText(outPath).Trim());
+        }
+        finally { if (File.Exists(outPath)) File.Delete(outPath); }
+    }
+
+    /// <summary>
+    /// DoD: --help must document -o FILE.
+    /// </summary>
+    [Fact]
+    public void Cli_Help_DocumentsOutputFlag()
+    {
+        var r = RunCli("--help");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("-o", r.Stdout);
+    }
+
+    /// <summary>
+    /// Edge case: -o with no argument should be a parse error (exit 2).
+    /// </summary>
+    [Fact]
+    public void Cli_OutputFile_MissingArgument_Exit2()
+    {
+        var r = RunCli("-e", "2+2", "-o");
+        Assert.Equal(2, r.ExitCode);
+        Assert.Contains("-o", r.Stderr);
+    }
 }
