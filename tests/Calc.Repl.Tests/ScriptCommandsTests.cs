@@ -235,7 +235,7 @@ public class ScriptCommandsTests
         var outcome = cmds.Load("sensor.csv", session);
 
         Assert.False(outcome.Exit);
-        Assert.Null(outcome.Error);
+        Assert.Empty(outcome.Error);
         Assert.Equal(
             "loaded 3 columns: time (4 values), temp_celsius (4 values), pressure_kpa (4 values)",
             outcome.Output);
