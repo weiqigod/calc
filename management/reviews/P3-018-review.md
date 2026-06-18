@@ -4,27 +4,24 @@
 **Reviewer:** AI
 **Date:** 2026-06-18
 **Branch:** feature/P3-018-unit-aware-stats-elementwise
-**Iteration:** 2 (post-improve)
+**Iteration:** 3 (post-improve, final)
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Low | Documentation | `src/Calc.Core/Functions/BuiltinFunctions.cs` | 2027 | `FilterNaN` doc-comment example uses bare `NaN` in a unit vector: `nansum [10 m, NaN, 20 m] → 30 m`. At runtime, constructing `[10 m, NaN, 20 m]` fails with `unit-mismatch` at `NormalizeVectorUnits` because bare `NaN` is dimensionless while the other elements carry a unit. The correct usage is `[10 m, NaN m, 20 m]`. A future maintainer running the example in the REPL would get an error rather than `30 m`. | Change the doc-comment example to `nansum [10 m, NaN m, 20 m] → 30 m` (add the unit to NaN). |
+No findings. All previous findings have been resolved.
 
-## Resolved Findings from Iteration 1
+## Resolved Findings (All Iterations)
 
-All 5 findings from the previous review were resolved:
-
-| # | Severity | Fix | Verified |
-|---|----------|-----|---------|
-| 1 | Critical | Scalar broadcast `+`/`-` now captures `(_, scalarFactor)` from `CombineAdditive` and pre-scales the scalar with `ScaleValue`. `[10 m, 20 m] + 5 cm` → `[10.05, 20.05] m`. | ✓ confirmed by running the binary |
-| 2 | High | `FilterNaN` now preserves the source vector's unit: `v.Unit is { } u ? new VectorValue(kept) { Unit = u } : new VectorValue(kept)`. `nansum [10 m/s, NaN m/s, 30 m/s]` → `40 m/s`. | ✓ confirmed by running the binary |
-| 3 | Medium | Cross-scale broadcast theory added (`Evaluate_UnitBroadcast_CrossScale_PreScalesScalar`, 4 cases). | ✓ passes |
-| 4 | Medium | `NanSum_UnitVector_CarriesUnit` and `NanMean_UnitVector_CarriesUnit` theories added. | ✓ passes |
-| 5 | Low | `ReattachAggregateUnit` and `Sum` comments updated to reflect `sum [1.5 m, 2.5 m] → "4 m"`. | ✓ comments are accurate |
+| Iter | # | Severity | Finding | Fix Verified |
+|------|---|----------|---------|-------------|
+| 1 | 1 | Critical | Scalar broadcast `+`/`-` discarded `rightFactor`; `[10 m, 20 m] + 5 cm` returned `[15, 25] m` instead of `[10.05, 20.05] m` | ✓ binary confirmed |
+| 1 | 2 | High | `FilterNaN` dropped `v.Unit`; `nansum`/`nanmean` on unit vectors silently lost the unit | ✓ binary confirmed |
+| 1 | 3 | Medium | No test for cross-scale scalar broadcast | ✓ `Evaluate_UnitBroadcast_CrossScale_PreScalesScalar` (4 cases) |
+| 1 | 4 | Medium | No test for `nansum`/`nanmean` on unit vectors | ✓ `NanSum_UnitVector_CarriesUnit`, `NanMean_UnitVector_CarriesUnit` |
+| 1 | 5 | Low | Misleading `"4.0 m"` comments in `ReattachAggregateUnit` and `Sum` | ✓ comments accurate |
+| 2 | 1 | Low | `FilterNaN` doc-comment used bare `NaN` in a unit vector (`nansum [10 m, NaN, 20 m]`), which fails at construction | ✓ changed to `NaN m` at line 2027; no sibling instances found |
 
 ## Standards Compliance
 
@@ -32,10 +29,10 @@ All 5 findings from the previous review were resolved:
 |----------|--------|-------|
 | Error Handling | PASS | All expected failures use `CalcError` with correct `ErrorKind`. `UnitMismatch` raised for incompatible dimensions on vector⊕vector and scalar-broadcast `+`/`-`. Hints present and descriptive. |
 | Input Validation | PASS | Empty vector, NaN propagation, incompatible units, dimensionless/unit mixing all handled. |
-| Naming | PASS | `PascalCase` types/members, `camelCase` locals, no stuttering. Helpers named clearly. |
-| Code Organization | PASS | All changes stay within `Calc.Core`. Zero I/O. Module boundary respected. |
-| Correctness | PASS | Broadcast pre-scaling fix verified at runtime; `FilterNaN` unit preservation verified at runtime; all 7 observable YAML behaviors pass. |
-| Test Quality | PASS | Unit-stats, cross-scale broadcast, and nan-* unit theories added; regression guards maintained; integration tests cover all 4 observables plus 2 error/exit-3 cases; 5 golden examples locked. |
+| Naming | PASS | `PascalCase` types/members, `camelCase` locals, no stuttering. Helpers named clearly. All public symbols have XML doc comments. |
+| Code Organization | PASS | All changes stay within `Calc.Core`. Zero I/O. Module boundary respected. `ReattachAggregateUnit` and `FilterNaN` are private helpers. |
+| Correctness | PASS | All 4 YAML observables verified at binary level. Cross-scale pre-scaling (`[10 m, 20 m] + 5 cm → [10.05, 20.05] m`) confirmed. `FilterNaN` preserves unit (`nansum [10 m/s, NaN m/s, 30 m/s] → 40 m/s`). Integer re-tightening on `mean` produces `179 cm` (not `179.0 cm`). |
+| Test Quality | PASS | Unit-stats, cross-scale broadcast, and nan-* unit theories added; regression guards maintained; integration tests cover all 4 observables plus 2 exit-3 error cases; 5 golden examples locked in corpus. |
 
 ## Behavior Coverage (task YAML)
 
@@ -53,7 +50,8 @@ All 5 findings from the previous review were resolved:
 - Coverage: 95.2% (min 80%) — passes gate
 - Golden examples: 5 locked in `golden-examples.tsv`
 - Integration tests: 4 success cases + 2 exit-3 error cases
+- Unit tests: 7 behaviors + regression guards + cross-scale broadcast + nan-* unit theories
 
 ## Summary
 
-All 5 findings from iteration 1 are resolved and verified at the binary level. The implementation is functionally correct: scalar broadcast pre-scaling works (`[10 m, 20 m] + 5 cm → [10.05, 20.05] m`), `FilterNaN` now carries the unit through for `nansum`/`nanmean`, and all 7 task behaviors pass. One new Low finding was introduced: the `FilterNaN` private doc-comment example uses bare `NaN` in a unit vector (which fails at construction), where `NaN m` is the correct form. This is a single-word fix.
+The implementation is sound and complete. All 6 findings across both previous review iterations have been resolved and verified. The iteration 2 Low finding (bare `NaN` in `FilterNaN` doc-comment) was fixed at line 2027 of `BuiltinFunctions.cs` — the example now reads `nansum [10 m, NaN m, 20 m] → 30 m`, and a sweep of all sibling doc-comments and help text found no further instances. All CI gates pass (build clean, 2738 tests pass, 95.2% coverage, format clean, smoke clean). All 7 task YAML behaviors have test coverage at the unit, integration, and golden levels.
