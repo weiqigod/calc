@@ -8,12 +8,14 @@ public class HigherOrderFunctionsTests
     [Theory]
     [InlineData("map")]
     [InlineData("filter")]
+    [InlineData("reduce")]
+    [InlineData("zipWith")]
+    [InlineData("sortBy")]
     public void IsHigherOrder_KnownNames_ReturnsTrue(string name) =>
         Assert.True(HigherOrderFunctions.IsHigherOrder(name));
 
     [Theory]
     [InlineData("sqrt")]
-    [InlineData("reduce")]
     [InlineData("Map")]
     public void IsHigherOrder_UnknownName_ReturnsFalse(string name) =>
         Assert.False(HigherOrderFunctions.IsHigherOrder(name));
