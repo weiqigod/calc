@@ -436,4 +436,75 @@ public class SessionTests
         Assert.NotNull(bResult.Error);
         Assert.Equal(ErrorKind.Undefined, bResult.Error!.Kind);
     }
+
+    // --- P4-005: EvaluateJson ---
+
+    [Fact]
+    public void EvaluateJson_BareExpression_ProducesResultItem()
+    {
+        var s = new Session();
+        var jr = s.EvaluateJson("[1,2,3]");
+        Assert.Null(jr.Error);
+        Assert.Single(jr.Results);          // one bare-expression item
+    }
+
+    [Fact]
+    public void EvaluateJson_SeesPriorBindings_AndCommits()
+    {
+        var s = new Session();
+        s.Evaluate("let x = 5");
+        var jr = s.EvaluateJson("x * 2");   // x must be in scope
+        Assert.Null(jr.Error);
+        Assert.Single(jr.Results);
+        // item value should format to 10
+        Assert.Equal(10L, ((IntegerValue)jr.Results[0].Value).Value);
+    }
+
+    [Fact]
+    public void EvaluateJson_ParseError_CapturedNotThrown()
+    {
+        var jr = new Session().EvaluateJson("1 +");
+        Assert.NotNull(jr.Error);
+        Assert.Equal(ErrorKind.Parse, jr.Error!.Kind);
+    }
+
+    [Fact]
+    public void EvaluateJson_EmptyInput_ReturnsEmptyResults()
+    {
+        var jr = new Session().EvaluateJson("");
+        Assert.Null(jr.Error);
+        Assert.Empty(jr.Results);
+    }
+
+    [Fact]
+    public void EvaluateJson_LetBinding_NotIncludedByDefault()
+    {
+        var s = new Session();
+        var jr = s.EvaluateJson("let y = 99");
+        Assert.Null(jr.Error);
+        Assert.Empty(jr.Results);  // showExpr=false: bindings are silent
+        // but binding should be committed into the session
+        var r = s.Evaluate("y");
+        Assert.Equal("99", r.Output);
+    }
+
+    [Fact]
+    public void EvaluateJson_LetBinding_IncludedWhenShowExpr()
+    {
+        var s = new Session();
+        var jr = s.EvaluateJson("let z = 7", showExpr: true);
+        Assert.Null(jr.Error);
+        Assert.Single(jr.Results);
+        Assert.Equal("z", jr.Results[0].Name);
+    }
+
+    [Fact]
+    public void EvaluateJson_FunctionDefinition_SkippedEvenWithShowExpr()
+    {
+        var s = new Session();
+        var jr = s.EvaluateJson("let f x = x + 1", showExpr: true);
+        Assert.Null(jr.Error);
+        // FunctionValue is skipped even under showExpr
+        Assert.Empty(jr.Results);
+    }
 }

@@ -323,6 +323,118 @@ public sealed class Session
     }
 
     /// <summary>
+    /// Evaluates a trailing fragment in JSON mode against this session's live environment
+    /// and unit registry, committing bindings/<c>ans</c> on success. Used by the CLI
+    /// <c>-f</c> data + <c>-e --format json</c> path so that imported bindings (from
+    /// prior <c>-f</c> data files) are in scope. Mirrors
+    /// <see cref="Interpreter.TryRunJson"/> but uses the session's persistent state
+    /// instead of a fresh environment. Errors are captured into the returned
+    /// <see cref="JsonRunResult"/>, not thrown.
+    /// </summary>
+    /// <param name="source">The fragment to evaluate.</param>
+    /// <param name="precision">Significant digits for decimal scalars.</param>
+    /// <param name="showExpr">When true, emit let/function bindings as items.</param>
+    /// <returns>A <see cref="JsonRunResult"/> ready for JSON serialisation.</returns>
+    public JsonRunResult EvaluateJson(
+        string source,
+        int precision = ValueFormatter.DefaultPrecision,
+        bool showExpr = false)
+    {
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, "rad");
+        }
+
+        try
+        {
+            var tokens = new Lexer(source).Tokenize();
+            var program = new Parser(tokens, _units).ParseProgram();
+            var before = _environment;
+
+            var resultItems = _evaluator.EvaluateProgramItems(program, before, out var next);
+            var items = ImmutableArray.CreateBuilder<JsonResultItem>();
+
+            foreach (var (node, value, bindingName) in resultItems)
+            {
+                if (bindingName is not null)
+                {
+                    // A let binding or function definition. FunctionValue bindings have no
+                    // JSON-serialisable value, so skip them (same guard as Interpreter.TryRunJson).
+                    if (showExpr && value is not null and not FunctionValue)
+                    {
+                        items.Add(new JsonResultItem(bindingName, null, value));
+                    }
+                }
+                else if (value is not null)
+                {
+                    // Bare expression: recover the source text via the statement's span.
+                    items.Add(new JsonResultItem(null, SourceSlice(source, node.Span), value));
+                }
+            }
+
+            // Push undo snapshot only if the environment actually changed.
+            if (!ReferenceEquals(next, before))
+            {
+                _undo.Push(before);
+            }
+
+            _environment = next; // commit only on success
+            return new JsonRunResult(items.ToImmutable(), null, precision, "rad", _evaluator.Warnings);
+        }
+        catch (CalcError error)
+        {
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, "rad");
+        }
+    }
+
+    // Slice the original source for a statement's span (mirrors Interpreter.SourceSlice).
+    // Falls back to the trimmed source when the span is the None sentinel.
+    private static string SourceSlice(string source, Ast.SourceSpan span)
+    {
+        if (span.Line <= 0 || span.Length <= 0)
+        {
+            return source.Trim();
+        }
+
+        var offset = LineColumnToOffset(source, span.Line, span.Column);
+        var length = Math.Min(span.Length, source.Length - offset);
+
+        if (offset > 0 && source[offset - 1] == '(')
+        {
+            offset--;
+            length = Math.Min(length + 1, source.Length - offset);
+            var afterSlice = offset + length;
+            if (afterSlice < source.Length && source[afterSlice] == ')')
+            {
+                length++;
+            }
+        }
+
+        return source.Substring(offset, length);
+    }
+
+    // Convert a 1-based line/column position to a zero-based character offset in source.
+    private static int LineColumnToOffset(string source, int line, int column)
+    {
+        var lineStart = 0;
+        var currentLine = 1;
+        while (currentLine < line && lineStart < source.Length)
+        {
+            var nl = source.IndexOf('\n', lineStart);
+            if (nl < 0)
+            {
+                break;
+            }
+
+            lineStart = nl + 1;
+            currentLine++;
+        }
+
+        var offset = lineStart + Math.Max(0, column - 1);
+        return Math.Min(offset, source.Length);
+    }
+
+    /// <summary>
     /// Clears all user bindings and <c>ans</c> (so referencing any prior name now
     /// raises <see cref="ErrorKind.Undefined"/>). The pre-clear environment is pushed
     /// onto the undo stack, so <c>:undo</c> restores it. Backs the <c>:clear</c> command.

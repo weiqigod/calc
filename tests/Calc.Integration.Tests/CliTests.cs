@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 
 namespace Calc.Integration.Tests;
 
@@ -2537,15 +2538,173 @@ public class CliTests
         Assert.Equal(string.Empty, r.Stderr.Trim());
     }
 
+    // Cli_RunFile_NonCalcExtension_Exit4 is removed (CSV is now supported). Replaced
+    // by Cli_BatchUnsupportedExtension_Exit4 (new wording, real .png) below.
+
+    // --- P4-005: -f for .csv/.tsv/.json data files + shared-scope multi-file batch ---
+
     [Fact]
-    public void Cli_RunFile_NonCalcExtension_Exit4()
+    public void Cli_BatchJsonParamsThenExpr_PrintsDistanceWithUnit_Exit0()
     {
-        // The extension check runs before the existence check, so any non-.calc
-        // path is rejected with Error[unsupported] and exit 4.
-        var r = RunCli("-f", SamplePath("data.csv"));
+        // OBSERVABLE 1: json params seed an expression, distance prints with unit m.
+        var json = "{\"vars\":{\"g\":{\"value\":9.80665,\"unit\":\"m/s^2\"}," +
+                   "\"t\":{\"value\":2.5,\"unit\":\"s\"}}}";
+        var tmp = WriteTemp(json, ".json");
+        try
+        {
+            var r = RunCli("-f", tmp, "-e", "g * t^2");
+            Assert.Equal(0, r.ExitCode);
+            Assert.Contains("m", r.Stdout);              // unit present
+            Assert.Contains("61.29", r.Stdout);          // 9.80665 * 6.25 = 61.2915625
+            Assert.Equal(string.Empty, r.Stderr.Trim());
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    [Fact]
+    public void Cli_BatchMissingFile_FileNotFound_Exit4()
+    {
+        // OBSERVABLE 2 / behavior 4: missing file → file-not-found, exit 4.
+        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".csv");
+        var r = RunCli("-f", missing);
         Assert.Equal(4, r.ExitCode);
-        Assert.Contains("Error[unsupported]", r.Stderr);
+        Assert.Contains($"Error[file-not-found] file '{missing}' not found", r.Stderr);
         Assert.Equal(string.Empty, r.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_BatchUnsupportedExtension_Exit4()
+    {
+        // behavior 5: unsupported extension → single-line message, exit 4.
+        var tmp = WriteTemp("not calc", ".png");
+        try
+        {
+            var r = RunCli("-f", tmp);
+            Assert.Equal(4, r.ExitCode);
+            Assert.Contains(
+                "Error[unsupported-format] unsupported file type '.png'; expected .calc, .csv, .tsv, or .json",
+                r.Stderr);
+            Assert.Equal(string.Empty, r.Stdout.Trim());
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    [Fact]
+    public void Cli_BatchMalformedCsv_CsvParseExit4()
+    {
+        // behavior 6: malformed csv → csv-parse, exit 4.
+        var tmp = WriteTemp("a,b,c\n1,2\n", ".csv");   // ragged
+        try
+        {
+            var r = RunCli("-f", tmp);
+            Assert.Equal(4, r.ExitCode);
+            Assert.Contains("Error[csv-parse]", r.Stderr);
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    [Fact]
+    public void Cli_BatchMalformedJson_JsonParseExit4()
+    {
+        // behavior 6: malformed json → json-parse, exit 4.
+        var tmp = WriteTemp("{ not json", ".json");
+        try
+        {
+            var r = RunCli("-f", tmp);
+            Assert.Equal(4, r.ExitCode);
+            Assert.Contains("Error[json-parse]", r.Stderr);
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    [Fact]
+    public void Cli_BatchCsvThenCalc_SharedScope_Exit0()
+    {
+        // behavior 1: csv columns visible to a following .calc analysis script.
+        var csv = FixturePath("sensor_data.csv");
+        var analysis = WriteTemp("mean temp_celsius", ".calc");
+        try
+        {
+            var r = RunCli("-f", csv, "-f", analysis);
+            Assert.Equal(0, r.ExitCode);
+            Assert.Contains("20.725", r.Stdout);
+        }
+        finally { File.Delete(analysis); }
+    }
+
+    [Fact]
+    public void Cli_BatchFileThenStdin_SharedScope_Exit0()
+    {
+        // spec §3: piped stdin sees prior -f file bindings.
+        // physics.calc binds g = 9.80665
+        var r = RunCliWithStdin("g * 2\n", "-f", FixturePath("physics.calc"));
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("19.6133", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_BatchDataFileOnly_NoStdout_Exit0()
+    {
+        // bare data file, no -e, prints nothing.
+        var r = RunCli("-f", FixturePath("sensor_data.csv"));
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(string.Empty, r.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_BatchLastFileWins_NameCollision_Exit0()
+    {
+        // later file wins on name collision.
+        var a = WriteTemp("let x = 1", ".calc");
+        var b = WriteTemp("let x = 2", ".calc");
+        try
+        {
+            var r = RunCli("-f", a, "-f", b, "-e", "x");
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal("2", r.Stdout.Trim());
+        }
+        finally { File.Delete(a); File.Delete(b); }
+    }
+
+    [Theory]
+    [InlineData("2 + 2", "4")]
+    [InlineData("let x = 5; x ^ 2", "25")]
+    public void Cli_EvalExpression_SessionModel_Regression(string expr, string expected)
+    {
+        // Regression: -e-only path preserved by the session model.
+        var r = RunCli("-e", expr);
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(expected, r.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_BatchJsonParamsThenExpr_JsonEnvelope_Exit0()
+    {
+        // behavior 2 + json: params.json bindings visible to -e in a single envelope.
+        var tmp = WriteTemp(
+            "{\"vars\":{\"g\":{\"value\":9.80665,\"unit\":\"m/s^2\"},"
+            + "\"t\":{\"value\":2.5,\"unit\":\"s\"}}}", ".json");
+        try
+        {
+            var r = RunCli("-f", tmp, "-e", "g * t^2", "--format", "json");
+            Assert.Equal(0, r.ExitCode);
+            Assert.Contains("\"results\":[", r.Stdout);
+            Assert.Contains("\"unit\":", r.Stdout);         // unit dimension present
+            Assert.Contains("61.2915625", r.Stdout);        // correct magnitude
+            Assert.Contains("\"errors\":[]", r.Stdout);
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsDataFileExtensions()
+    {
+        // --help must mention .csv, .tsv, .json alongside .calc for -f
+        var r = RunCli("--help");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains(".csv", r.Stdout);
+        Assert.Contains(".tsv", r.Stdout);
+        Assert.Contains(".json", r.Stdout);
     }
 
     // --- P4-001: CSV :load in the REPL ---
@@ -2662,6 +2821,15 @@ public class CliTests
         Assert.Contains("at line", result.Stderr);
         Assert.Contains("hint: check for trailing commas", result.Stderr);
         Assert.Contains("4", result.Stdout);              // session survived
+    }
+
+    // Write content to a unique temp file with the given extension. Caller is responsible
+    // for deleting the file afterwards (use a try/finally block).
+    private static string WriteTemp(string content, string ext)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ext);
+        File.WriteAllText(path, content);
+        return path;
     }
 
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).

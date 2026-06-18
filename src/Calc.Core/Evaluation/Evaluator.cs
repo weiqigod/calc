@@ -215,6 +215,78 @@ public sealed class Evaluator
         }
     }
 
+    /// <summary>
+    /// Evaluates every statement in <paramref name="program"/> starting from
+    /// <paramref name="env"/>, yielding one item per statement in source order and
+    /// tracking the resulting environment through <paramref name="finalEnv"/>. Used by
+    /// <see cref="Session.EvaluateJson"/> so that imported bindings are in scope and
+    /// new bindings can be committed after success.
+    /// </summary>
+    /// <param name="program">The parsed program.</param>
+    /// <param name="env">The starting environment (imported bindings / session state).</param>
+    /// <param name="finalEnv">Receives the environment after all statements run.</param>
+    /// <returns>Sequence of (node, value-or-null, binding-name-or-null) in source order.</returns>
+    internal IEnumerable<(Ast.Expr Node, CalcValue? Value, string? BindingName)>
+        EvaluateProgramItems(Ast.Program program, Environment env, out Environment finalEnv)
+    {
+        // Enumerate and materialise into an array so we know finalEnv before returning.
+        // This is a session-level path (called once per EvaluateJson, not in a hot loop),
+        // so the extra allocation is not a performance concern.
+        _warnings.Clear();
+        var items = ImmutableArray.CreateBuilder<(Ast.Expr, CalcValue?, string?)>();
+        foreach (var statement in program.Statements)
+        {
+            string? bindingName = null;
+            CalcValue? bindingValue = null;
+
+            if (statement is UnitDefinition unitDef)
+            {
+                RegisterUserUnit(unitDef);
+                items.Add((statement, null, null));
+                continue;
+            }
+
+            if (statement is FunctionDefinition funcDef)
+            {
+                var guardedName = GuardName(funcDef.Name, funcDef.Span);
+                WarnIfShadowsBuiltin(guardedName);
+                var function = new Types.FunctionValue(funcDef.Name, funcDef.Parameters, funcDef.Body, env);
+                env = env.Bind(guardedName, function);
+                bindingName = guardedName;
+                bindingValue = function;
+                items.Add((statement, bindingValue, bindingName));
+                continue;
+            }
+
+            if (statement is LetBinding binding)
+            {
+                var guardedName = GuardName(binding.Name, binding.Span);
+                WarnIfShadowsBuiltin(guardedName);
+                var value = Evaluate(binding.Value, env);
+                env = env.Bind(guardedName, value);
+                bindingName = guardedName;
+                bindingValue = value;
+                items.Add((statement, bindingValue, bindingName));
+                continue;
+            }
+
+            if (statement is LoadStatement loadStmt)
+            {
+                EvaluateLoad(loadStmt, ref env);
+                items.Add((statement, null, null));
+                continue;
+            }
+
+            // Bare expression: evaluate, update ans, add.
+            var result = Evaluate(statement, env);
+            env = env.Bind(AnsName, result);
+            items.Add((statement, result, null));
+        }
+
+        finalEnv = env;
+        return items.ToImmutable();
+    }
+
     /// <summary>Non-fatal warnings collected by the last <see cref="EvaluateProgramItems"/> call.</summary>
     internal ImmutableArray<CalcWarning> Warnings => _warnings.ToImmutable();
 
