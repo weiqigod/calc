@@ -156,8 +156,14 @@ public static class ReplCommands
 
         Enter expressions to evaluate them; `let` bindings and `ans` persist across lines.
 
-        Higher-order functions: map and filter take a lambda (x -> ...), an underscore
-          form (_ * 2), or a named function — e.g. map (_ * 2) [1, 2, 3], filter (_ > 0) v.
+        Higher-order functions (map, filter, reduce, zipWith, sortBy) take a lambda (x -> ...),
+          an underscore form (_ * 2), or a named function — e.g. map (_ * 2) [1, 2, 3], filter (_ > 0) v.
+          reduce folds a 2-argument function over a vector with an initial accumulator
+            (reduce (x y -> x + y) 0 [1, 2, 3, 4] is 10; reduce f init [] is init).
+          zipWith combines two equal-length vectors element-by-element
+            (zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6] is [5, 7, 9]); unequal lengths are an error.
+          sortBy orders a vector ascending by a computed key
+            (sortBy (_ * -1) [3, 1, 4] is [4, 3, 1]).
 
         Multiline input: a continuation prompt (....>) appears when the input is incomplete.
           Press Enter on a blank line to cancel a continuation, or submit an indented body.

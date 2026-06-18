@@ -2089,4 +2089,48 @@ public class CliTests
         Assert.Contains("Error[type]", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
+
+    // ─── P3-011: higher-order reduce/zipWith/sortBy ───────────────────────────
+
+    [Theory]
+    [InlineData("reduce (x y -> x + y) 0 [1, 2, 3, 4]", "10")]
+    [InlineData("reduce (x y -> x * y) 1 [1, 2, 3, 4]", "24")]
+    [InlineData("reduce (x y -> x + y) 0 []", "0")]               // reduce-empty via the real binary
+    [InlineData("zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]", "[5, 7, 9]")]
+    [InlineData("sortBy (_ * -1) [3, 1, 4]", "[4, 3, 1]")]
+    public void Cli_ReduceZipSort_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ZipWithUnequalLengths_WritesDimensionMismatchExit3()
+    {
+        var result = RunCli("-e", "zipWith (x y -> x + y) [1, 2] [4, 5, 6]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[dimension-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ReduceArityOneFunction_WritesArityErrorExit3()
+    {
+        var result = RunCli("-e", "reduce (x -> x) 0 [1, 2, 3]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[arity]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesReduceZipSort()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("reduce", result.Stdout);
+        Assert.Contains("zipWith", result.Stdout);
+        Assert.Contains("sortBy", result.Stdout);
+    }
 }

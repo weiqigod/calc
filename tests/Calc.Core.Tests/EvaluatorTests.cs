@@ -1884,6 +1884,93 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type,
             Assert.Throws<CalcError>(() => EvaluateLast("let x = 5; map x [1, 2, 3]")).Kind);
 
+    // P3-011: higher-order reduce/zipWith/sortBy
+
+    [Theory]
+    [InlineData("reduce (x y -> x + y) 0 [1, 2, 3, 4]", "10")]      // behavior 1: left-fold sum
+    [InlineData("reduce (x y -> x * y) 1 [1, 2, 3, 4]", "24")]      // behavior 2: product
+    [InlineData("reduce (acc x -> acc + x^2) 0 [1, 2, 3]", "14")]   // behavior 3: sum of squares
+    [InlineData("reduce (x y -> x + y) 0 []", "0")]                  // behavior 4: empty → init
+    [InlineData("reduce (x y -> x + y) 5 []", "5")]                  // empty → non-zero init
+    [InlineData("zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]", "[5, 7, 9]")]  // behavior 5
+    [InlineData("zipWith (x y -> x * y) [1, 2, 3] [4, 5, 6]", "[4, 10, 18]")]
+    [InlineData("zipWith (x y -> x + y) [] []", "[]")]               // edge: two empties → empty
+    [InlineData("sortBy (_ * -1) [3, 1, 4]", "[4, 3, 1]")]           // behavior 6: descending via key
+    [InlineData("sortBy (x -> x) [3, 1, 4]", "[1, 3, 4]")]           // ascending identity key
+    [InlineData("sortBy (_ * -1) []", "[]")]                         // edge: empty → empty
+    [InlineData("sortBy (_ * -1) [7]", "[7]")]                       // edge: single element
+    public void Evaluate_HigherOrderReduceZipSort_ProducesExpected(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Fact] // behavior 7: unequal-length zipWith → DimensionMismatch
+    public void Evaluate_ZipWithUnequalLengths_RaisesDimensionMismatch() =>
+        Assert.Equal(ErrorKind.DimensionMismatch,
+            Assert.Throws<CalcError>(() => Evaluate("zipWith (x y -> x + y) [1, 2] [4, 5, 6]")).Kind);
+
+    [Fact] // behavior 8: arity-1 function to reduce → Arity
+    public void Evaluate_ReduceArityOneLambda_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => Evaluate("reduce (x -> x) 0 [1, 2, 3]")).Kind);
+
+    [Fact] // named 2-arg function works with zipWith (parsing note: bare named fn + scalar init
+           // has a parsing ambiguity in reduce; named fns work when followed by bracket args)
+    public void Evaluate_ZipWithNamedFunction_ProducesExpected() =>
+        Assert.Equal("[5, 7, 9]",
+            ValueFormatter.Format(EvaluateLast("let add x y = x + y; zipWith add [1, 2, 3] [4, 5, 6]")));
+
+    [Fact] // named 1-arg function to zipWith → Arity
+    public void Evaluate_ZipWithNamedFunctionArityOne_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => EvaluateLast("let neg x = -x; zipWith neg [1, 2] [3, 4]")).Kind);
+
+    [Fact] // reduce on a non-vector → Type
+    public void Evaluate_ReduceOnScalar_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("reduce (x y -> x + y) 0 5")).Kind);
+
+    [Fact] // zipWith first arg not a vector → Type
+    public void Evaluate_ZipWithScalarOperand_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("zipWith (x y -> x + y) 5 [1, 2]")).Kind);
+
+    [Fact] // sortBy on a non-vector → Type
+    public void Evaluate_SortByOnScalar_RaisesType() =>
+        Assert.Equal(ErrorKind.Type,
+            Assert.Throws<CalcError>(() => Evaluate("sortBy (_ * -1) 5")).Kind);
+
+    [Fact] // sortBy with arity-2 key lambda → Arity (reuses 1-arg ApplyCallable guard)
+    public void Evaluate_SortByArityTwoKey_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => Evaluate("sortBy (x y -> x + y) [3, 1, 4]")).Kind);
+
+    [Fact] // reduce missing the collection (2 args) → Arity
+    public void Evaluate_ReduceMissingCollection_RaisesArity() =>
+        Assert.Equal(ErrorKind.Arity,
+            Assert.Throws<CalcError>(() => Evaluate("reduce (x y -> x + y) 0")).Kind);
+
+    [Fact] // unknown identifier inside reduce lambda body → Undefined (not Type)
+    // Note: bare unknown-identifier in function position (e.g. reduce nope 0 [...]) has a parsing
+    // ambiguity where `nope 0` is greedily parsed as App(nope, 0) before higher-order dispatch.
+    // We test the Undefined path via a lambda that references an undefined name.
+    public void Evaluate_ReduceUnknownIdentifier_RaisesUndefined() =>
+        Assert.Equal(ErrorKind.Undefined,
+            Assert.Throws<CalcError>(() => Evaluate("reduce (x y -> nope x y) 0 [1, 2, 3]")).Kind);
+
+    [Fact] // sortBy is a STABLE sort: equal keys preserve input order
+    public void Evaluate_SortByStable_PreservesInputOrderForEqualKeys() =>
+        Assert.Equal("[3, 1, 4]",
+            ValueFormatter.Format(Evaluate("sortBy (_ * 0) [3, 1, 4]")));
+
+    [Fact] // sortBy with mixed integer/float elements compares by value
+    public void Evaluate_SortByMixedNumeric_OrdersByValue() =>
+        Assert.Equal("[1, 2.5, 4]",
+            ValueFormatter.Format(Evaluate("sortBy (x -> x) [2.5, 4, 1]")));
+
+    [Fact] // property-style: reduce + over a range equals the closed-form sum
+    public void Evaluate_ReduceSumOverRange_EqualsClosedForm() =>
+        Assert.Equal("55",
+            ValueFormatter.Format(Evaluate("reduce (x y -> x + y) 0 [1..10]")));
+
     // P3-003: ranges and step ranges
 
     [Theory]

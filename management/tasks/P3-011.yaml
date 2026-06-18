@@ -1,6 +1,8 @@
 id: P3-011
 title: "Higher-order: reduce, zipWith, sortBy"
-status: backlog
+status: done
+completed_date: 2026-06-18
+verified_by: ai
 priority: 2
 created: 2026-06-17
 phase: "P3: Functions, Collections, and Linear Algebra"

@@ -497,6 +497,19 @@ by a hand-written golden test in `ComprehensionGoldenTests.cs` instead.
 [x for x in 1..5 if x > 100]         #=> []
 ```
 
+## Higher-order: reduce, zipWith, sortBy (spec §7, §16) — P3-011
+
+Left fold, element-wise combine, and stable key-sort.
+
+```calc
+reduce (x y -> x + y) 0 [1, 2, 3, 4]          #=> 10
+reduce (x y -> x * y) 1 [1, 2, 3, 4]          #=> 24
+reduce (acc x -> acc + x^2) 0 [1, 2, 3]       #=> 14
+reduce (x y -> x + y) 0 []                    #=> 0
+zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]    #=> [5, 7, 9]
+sortBy (_ * -1) [3, 1, 4]                      #=> [4, 3, 1]
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

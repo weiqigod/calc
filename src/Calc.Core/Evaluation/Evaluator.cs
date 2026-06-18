@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Functions;
@@ -482,10 +483,10 @@ public sealed class Evaluator
             return ApplyUserFunction(fn, args, app.CalleeSpan, env);
         }
 
-        // Higher-order built-ins (map/filter) receive their FUNCTION argument as a raw
-        // AST node — a lambda is not a value (spec §8a, engineering §5.4). A user
-        // FunctionValue of the same name shadows them (handled above), matching builtin
-        // shadowing semantics.
+        // Higher-order built-ins (map/filter/reduce/zipWith/sortBy) receive their FUNCTION
+        // argument as a raw AST node — a lambda is not a value (spec §8a, engineering §5.4).
+        // A user FunctionValue of the same name shadows them (handled above), matching
+        // builtin shadowing semantics.
         if (HigherOrderFunctions.IsHigherOrder(callee.Name))
         {
             return EvaluateHigherOrder(callee.Name, args, app.CalleeSpan, env);
@@ -596,13 +597,32 @@ public sealed class Evaluator
             $"unexpected body statement node {statement.GetType().Name}");
     }
 
-    // Dispatch a higher-order built-in. Both map and filter take exactly
-    // (function, collection), where `function` is an un-evaluated Expr (an
-    // ArrowLambda or an Identifier naming a FunctionValue) and `collection` is
-    // evaluated normally.
+    // Dispatch a higher-order built-in. reduce/zipWith are ternary (function, X, Y);
+    // map/filter/sortBy are binary (function, collection). The function argument is
+    // always an un-evaluated Expr (ArrowLambda or Identifier naming a FunctionValue).
     private CalcValue EvaluateHigherOrder(
         string name, ImmutableArray<Expr> args, SourceSpan span, Environment env)
     {
+        // reduce/zipWith are ternary: (function, X, Y). Handle them before the binary
+        // path so their arity guard and argument evaluation differ from map/filter/sortBy.
+        if (name is "reduce" or "zipWith")
+        {
+            if (args.Length != 3)
+            {
+                throw new CalcError(
+                    ErrorKind.Arity, span,
+                    $"'{name}' requires 3 arguments (a function and two operands), got {args.Length}");
+            }
+
+            return name switch
+            {
+                "reduce" => EvalReduce(args[0], Evaluate(args[1], env), Evaluate(args[2], env), span, env),
+                "zipWith" => EvalZipWith(args[0], Evaluate(args[1], env), Evaluate(args[2], env), span, env),
+                _ => throw new InvalidOperationException($"'{name}' is not a ternary higher-order built-in"),
+            };
+        }
+
+        // map/filter/sortBy are binary: (function, collection).
         if (args.Length != 2)
         {
             throw new CalcError(
@@ -617,6 +637,7 @@ public sealed class Evaluator
         {
             "map" => EvalMap(fnArg, collection, span, env),
             "filter" => EvalFilter(fnArg, collection, span, env),
+            "sortBy" => EvalSortBy(fnArg, collection, span, env),
             _ => throw new InvalidOperationException($"'{name}' is not a higher-order built-in"),
         };
     }
@@ -692,6 +713,92 @@ public sealed class Evaluator
         return new VectorValue(builder.ToImmutable());
     }
 
+    // reduce f init coll: left fold. acc starts at init; for each element e,
+    // acc = f(acc, e). reduce f init [] → init unchanged (engineering §14.4).
+    private CalcValue EvalReduce(
+        Expr fnArg, CalcValue init, CalcValue collection, SourceSpan span, Environment env)
+    {
+        if (collection is not VectorValue v)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"reduce requires a vector, not a {TypeName.Of(collection)}",
+                hint: "reduce folds a 2-argument function over a vector, e.g. reduce (x y -> x + y) 0 [1, 2, 3]");
+        }
+
+        var acc = init;
+        foreach (var element in v.Elements)
+        {
+            acc = ApplyCallable2(fnArg, acc, element, span, env);
+        }
+
+        return acc;
+    }
+
+    // zipWith f a b: result[i] = f(a[i], b[i]). Unequal lengths → DimensionMismatch.
+    private CalcValue EvalZipWith(
+        Expr fnArg, CalcValue first, CalcValue second, SourceSpan span, Environment env)
+    {
+        if (first is not VectorValue a)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"zipWith requires two vectors; the first argument is a {TypeName.Of(first)}",
+                hint: "zipWith combines two vectors element-by-element, e.g. zipWith (x y -> x + y) [1, 2] [3, 4]");
+        }
+
+        if (second is not VectorValue b)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"zipWith requires two vectors; the second argument is a {TypeName.Of(second)}",
+                hint: "zipWith combines two vectors element-by-element, e.g. zipWith (x y -> x + y) [1, 2] [3, 4]");
+        }
+
+        if (a.Elements.Length != b.Elements.Length)
+        {
+            throw new CalcError(
+                ErrorKind.DimensionMismatch, span,
+                $"zipWith requires equal-length vectors, but got lengths {a.Elements.Length} and {b.Elements.Length}",
+                hint: "both vectors must have the same number of elements");
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(a.Elements.Length);
+        for (var i = 0; i < a.Elements.Length; i++)
+        {
+            builder.Add(ApplyCallable2(fnArg, a.Elements[i], b.Elements[i], span, env));
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    // sortBy keyFn coll: stable ascending sort by the computed key keyFn(element).
+    // Keys are compared with the same unit-aware ordering as `<`. LINQ OrderBy is stable.
+    private CalcValue EvalSortBy(Expr fnArg, CalcValue collection, SourceSpan span, Environment env)
+    {
+        if (collection is not VectorValue v)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"sortBy requires a vector, not a {TypeName.Of(collection)}",
+                hint: "sortBy orders a vector by a computed key, e.g. sortBy (_ * -1) [3, 1, 4]");
+        }
+
+        // Schwartzian transform: compute each key exactly once, then stable-sort.
+        var keyed = new (CalcValue Element, CalcValue Key)[v.Elements.Length];
+        for (var i = 0; i < v.Elements.Length; i++)
+        {
+            keyed[i] = (v.Elements[i], ApplyCallable(fnArg, v.Elements[i], span, env));
+        }
+
+        var sorted = keyed
+            .OrderBy(pair => pair.Key, new SortKeyComparer(this, span))
+            .Select(pair => pair.Element)
+            .ToImmutableArray();
+
+        return new VectorValue(sorted);
+    }
+
     // Apply a 1-argument callable to one element value in a child environment. The
     // callable is one of: an inline ArrowLambda (incl. desugared underscore lambda),
     // or an Identifier resolving to a 1-parameter FunctionValue.
@@ -709,7 +816,7 @@ public sealed class Evaluator
                     throw new CalcError(
                         ErrorKind.Arity, span,
                         $"this lambda takes {lambda.Params.Length} arguments, but a 1-argument function is required here",
-                        hint: "map and filter pass one element at a time; use a single-parameter lambda");
+                        hint: "map, filter, and sortBy pass one element at a time; use a single-parameter lambda");
                 }
 
                 return Evaluate(lambda.Body, env.Bind(lambda.Params[0], element));
@@ -751,8 +858,68 @@ public sealed class Evaluator
                 // All are Type errors here.
                 throw new CalcError(
                     ErrorKind.Type, span,
-                    "the first argument to map/filter must be a function or lambda",
+                    "the first argument to map/filter/sortBy must be a function or lambda",
                     hint: "pass a lambda (x -> ...), an underscore form (_ * 2), or a named function");
+        }
+    }
+
+    // Apply a 2-argument callable to two element values in a child environment.
+    // Mirror of ApplyCallable for the binary callables used by reduce and zipWith.
+    private CalcValue ApplyCallable2(
+        Expr fnArg, CalcValue first, CalcValue second, SourceSpan span, Environment env)
+    {
+        switch (fnArg)
+        {
+            case ArrowLambda lambda:
+                if (lambda.Params.Length != 2)
+                {
+                    throw new CalcError(
+                        ErrorKind.Arity, span,
+                        $"this lambda takes {lambda.Params.Length} arguments, but a 2-argument function is required here",
+                        hint: "reduce and zipWith pass two values; use a two-parameter lambda, e.g. (x y -> x + y)");
+                }
+
+                var lambdaScope = env.Bind(lambda.Params[0], first).Bind(lambda.Params[1], second);
+                return Evaluate(lambda.Body, lambdaScope);
+
+            case Identifier id when env.TryLookup(id.Name, out var bound) && bound is Types.FunctionValue calledFn:
+                if (calledFn.Parameters.Length != 2)
+                {
+                    throw new CalcError(
+                        ErrorKind.Arity, span,
+                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 2-argument function is required here");
+                }
+
+                // Mirror ApplyCallable exactly (closure scope, body statements,
+                // call-frame wrapping) with two bindings instead of one.
+                var scope = calledFn.Closure
+                    .Bind(calledFn.Parameters[0], first)
+                    .Bind(calledFn.Parameters[1], second);
+                try
+                {
+                    foreach (var statement in calledFn.Body.Statements)
+                    {
+                        scope = EvaluateBodyStatement(statement, scope);
+                    }
+
+                    return Evaluate(calledFn.Body.Return, scope);
+                }
+                catch (CalcError error)
+                {
+                    throw error.WithCallSite(new CallFrame(calledFn.Name, span.Line));
+                }
+
+            // Unknown identifier (not in scope): Undefined, not Type.
+            // Reuse the shared did-you-mean machinery so `reduce nope 0 [..]` suggests
+            // a close match. Must precede the default arm.
+            case Identifier id when !env.TryLookup(id.Name, out _):
+                throw BuildUndefinedError(id.Name, span, env);
+
+            default:
+                throw new CalcError(
+                    ErrorKind.Type, span,
+                    "the first argument to reduce/zipWith must be a 2-argument function or lambda",
+                    hint: "pass a lambda (x y -> ...) or a named 2-parameter function");
         }
     }
 
@@ -786,7 +953,7 @@ public sealed class Evaluator
 
     // Build an Undefined CalcError for a name that is neither a user binding, a
     // constant, nor a builtin. The did-you-mean suggestion spans all four namespaces
-    // (user bindings, constants, builtins, and higher-order names like map/filter).
+    // (user bindings, constants, builtins, and higher-order names like map/filter/reduce/zipWith/sortBy).
     private static CalcError BuildUndefinedError(string name, SourceSpan span, Environment env)
     {
         var candidates = env.BoundNames
@@ -2330,4 +2497,25 @@ public sealed class Evaluator
             operatorSpan,
             "cannot compare this type for equality"),
     };
+
+    // Orders sortBy keys with the same unit-aware numeric semantics as `<`. A NaN key is
+    // a Domain error here because ReconcileForComparison is reached directly, bypassing the
+    // NaN short-circuit in EvaluateRelational. Non-numeric keys raise Type via ToComparable.
+    private sealed class SortKeyComparer(Evaluator owner, SourceSpan span) : IComparer<CalcValue>
+    {
+        /// <inheritdoc/>
+        public int Compare(CalcValue? x, CalcValue? y)
+        {
+            if (x is NaNValue || y is NaNValue)
+            {
+                throw new CalcError(
+                    ErrorKind.Domain, span,
+                    "sortBy cannot order a NaN key",
+                    hint: "the key function produced NaN for an element; filter NaNs out first");
+            }
+
+            var (a, b) = owner.ReconcileForComparison(x!, y!, BinaryOperator.Lt, span);
+            return a.CompareTo(b);
+        }
+    }
 }
