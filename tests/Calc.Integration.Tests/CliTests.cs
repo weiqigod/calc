@@ -2359,4 +2359,33 @@ public class CliTests
             Assert.Contains(fn, result.Stdout);
         }
     }
+
+    // P3-017: vector display with shared and normalised units
+
+    [Fact]
+    public void Cli_HomogeneousUnitVector_PrintsSharedUnitOnceExit0()
+    {
+        var result = RunCli("-e", "[5 m, 10 m]");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("[5, 10] m", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_NormalisedUnitVector_ConvertsToFirstUnitExit0()
+    {
+        var result = RunCli("-e", "[5 m, 300 cm]");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("[5, 3] m", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_IncompatibleUnitVector_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "[5 m, 3 kg]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
 }

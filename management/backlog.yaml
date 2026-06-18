@@ -544,7 +544,11 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-017
-        status: backlog
+        status: done
+        planned_date: 2026-06-18
+        completed_date: 2026-06-18
+        verified_by: ai
+        branch: feature/P3-017-vector-display-units
       - id: P3-018
         status: backlog
       - id: P3-019

@@ -2165,4 +2165,66 @@ public class EvaluatorTests
         var result = Assert.IsType<VectorValue>(Evaluate("[x^2 for x in 1..3]"));
         Assert.IsType<IntegerValue>(result.Elements[0]);
     }
+
+    // P3-017: vector construction-time unit normalisation
+
+    [Theory]
+    [InlineData("[5 m, 300 cm]", "[5, 3] m")]        // normalise to first element's unit
+    [InlineData("[5 m, 10 m]", "[5, 10] m")]          // homogeneous, unit once
+    [InlineData("[60 km/h, 85 km/h]", "[60, 85] km/h")]
+    [InlineData("[1 m, 50 cm]", "[1, 0.5] m")]        // non-integral conversion stays "0.5"
+    [InlineData("[1, 2, 3]", "[1, 2, 3]")]            // dimensionless unchanged
+    [InlineData("[]", "[]")]                          // empty unchanged
+    [InlineData("[5 m]", "[5] m")]                    // single-element
+    public void Evaluate_VectorUnitNormalisation_DisplaysSharedUnit(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Theory]
+    [InlineData("[5 m, 3 kg]")]      // incompatible dimensions
+    [InlineData("[1, 2 m]")]         // mixed dimensionless + unit
+    [InlineData("[2 m, 3]")]         // unit then dimensionless
+    [InlineData("[20 degC, 50 degF]")] // absolute temperature — offset units cannot be normalised
+    public void Evaluate_IncompatibleVectorUnits_RaisesUnitMismatch(string input)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(input));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    [Fact]
+    public void Evaluate_NormalisedVector_StoresSharedUnitAndDimensionlessElements()
+    {
+        var v = Assert.IsType<VectorValue>(Evaluate("[5 m, 300 cm]"));
+        Assert.Equal("m", v.Unit!.Value.DisplayName);
+        Assert.All(v.Elements, e => Assert.Null(e.Unit));
+    }
+
+    // P3-017: re-attach shared unit on indexing
+
+    [Theory]
+    [InlineData("[10 m/s, 20 m/s][1]", "20 m/s")]    // per-element form (behavior 4)
+    [InlineData("[5 m, 300 cm][1]", "3 m")]           // normalised element re-attaches unit
+    [InlineData("[1, 2, 3][0]", "1")]                 // dimensionless unchanged
+    public void Evaluate_IndexingUnitVector_ReturnsUnitBearingElement(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Fact]
+    public void Evaluate_IndexingWholeVectorUnitForm_ReattachesUnit()
+    {
+        // Whole-vector form via let to avoid the m/s[1] precedence ambiguity.
+        Assert.Equal("20 m/s", ValueFormatter.Format(EvaluateLast("let v = [10, 20] m/s; v[1]")));
+    }
+
+    // P3-017: NaN element propagation in unit-bearing vectors
+
+    [Theory]
+    [InlineData("[NaN m, 5 m]", "[NaN, 5] m")]   // NaN propagates; shared unit preserved
+    [InlineData("[5 m, NaN m]", "[5, NaN] m")]   // NaN in non-leading position
+    public void Evaluate_VectorWithNaNElement_PropagatesNaNAndSharedUnit(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
 }

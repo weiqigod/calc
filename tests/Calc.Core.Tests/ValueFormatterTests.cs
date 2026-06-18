@@ -239,6 +239,41 @@ public class ValueFormatterTests
         Assert.Equal("[1; 2; 3]", ValueFormatter.Format(new MatrixValue(3, 1,
             [new IntegerValue(1), new IntegerValue(2), new IntegerValue(3)])));
 
+    // P3-017: vector display with shared and normalised units
+
+    [Fact]
+    public void Format_VectorWithSharedUnit_AppendsUnitOnce()
+    {
+        // km/h: L=1, T=1 (hour in denominator gives T exponent usage), scale=1000/3600
+        // For display only we need the correct DisplayName; use arbitrary dimensions.
+        var kmh = new UnitDimension(1, 0, -1, 0, 0, 0, 0, 0, 0, 1000m / 3600m, 0m, "km/h");
+        var v = new VectorValue([new IntegerValue(60), new IntegerValue(85), new IntegerValue(120)]) { Unit = kmh };
+        Assert.Equal("[60, 85, 120] km/h", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Format_NormalisedUnitVector_RendersElementsBare()
+    {
+        var metre = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "m");
+        var v = new VectorValue([new IntegerValue(5), new IntegerValue(3)]) { Unit = metre };
+        Assert.Equal("[5, 3] m", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Format_DimensionlessVector_HasNoUnitSuffix()
+    {
+        var v = new VectorValue([new IntegerValue(1), new IntegerValue(2), new IntegerValue(3)]);
+        Assert.Equal("[1, 2, 3]", ValueFormatter.Format(v));
+    }
+
+    [Fact]
+    public void Format_EmptyVectorWithUnit_StillShowsUnit()
+    {
+        var metre = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "m");
+        var v = new VectorValue([]) { Unit = metre };
+        Assert.Equal("[] m", ValueFormatter.Format(v));
+    }
+
     // P2-012: a unit-bearing complex renders with parentheses around the number.
     [Theory]
     [InlineData("3", "4", "Ohm", "(3+4i) Ohm")]

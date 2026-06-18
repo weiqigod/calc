@@ -2197,7 +2197,8 @@ public sealed class Evaluator
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
-    // Build a VectorValue by evaluating each element of a VectorLiteral.
+    // Build a VectorValue by evaluating each element of a VectorLiteral, then normalise
+    // element units to the first element's unit (spec §"Vector Display").
     private CalcValue EvalVector(VectorLiteral node, Environment env)
     {
         var builder = ImmutableArray.CreateBuilder<CalcValue>(node.Elements.Length);
@@ -2205,8 +2206,100 @@ public sealed class Evaluator
         {
             builder.Add(Evaluate(element, env));
         }
-        return new VectorValue(builder.MoveToImmutable());
+
+        return NormalizeVectorUnits(builder.MoveToImmutable(), node.Span);
     }
+
+    // Spec §"Vector Display"; engineering §14.1. When the FIRST element carries a unit,
+    // every element must carry a dimensionally-compatible unit; each is converted to the
+    // first element's unit, its magnitude stripped to dimensionless, and the shared unit
+    // moved onto the VectorValue. Incompatible units, mixed dimensionless/unit elements,
+    // or absolute-temperature units raise ErrorKind.UnitMismatch anchored at the literal.
+    // An empty or fully dimensionless vector is returned unchanged.
+    private VectorValue NormalizeVectorUnits(ImmutableArray<CalcValue> elements, SourceSpan span)
+    {
+        if (elements.IsEmpty || elements[0].Unit is not { } shared)
+        {
+            // No leading unit: require ALL elements dimensionless (mixed [1, 2 m] → mismatch).
+            foreach (var element in elements)
+            {
+                if (element.Unit is not null)
+                {
+                    throw new CalcError(
+                        ErrorKind.UnitMismatch,
+                        span,
+                        "vector mixes dimensionless and unit-bearing elements",
+                        hint: "give every element a compatible unit, or none");
+                }
+            }
+
+            return new VectorValue(elements);
+        }
+
+        // '=>'-style normalisation is purely multiplicative; an absolute-temperature scale
+        // (degC/degF, Offset != 0) cannot be normalised this way (mirrors EvaluateUnitConversion).
+        if (shared.Offset != 0m)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"cannot normalise a vector of absolute temperatures ({shared.DisplayName})",
+                hint: "use toK, toCelsius, or toFahrenheit before building the vector");
+        }
+
+        var normalized = ImmutableArray.CreateBuilder<CalcValue>(elements.Length);
+        foreach (var element in elements)
+        {
+            if (element.Unit is not { } eu)
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    span,
+                    "vector mixes dimensionless and unit-bearing elements",
+                    hint: "give every element a compatible unit, or none");
+            }
+
+            if (eu.Offset != 0m)
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    span,
+                    $"cannot normalise a vector of absolute temperatures ({eu.DisplayName})",
+                    hint: "use toK, toCelsius, or toFahrenheit before building the vector");
+            }
+
+            if (!_units.AreDimensionsCompatible(shared, eu))
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    span,
+                    $"cannot combine {UnitNaming.CategoryName(shared)} and {UnitNaming.CategoryName(eu)} in a vector",
+                    hint: "all vector elements must share a compatible unit");
+            }
+
+            // NaN propagates through normalisation: a NaN element keeps its NaN-ness and
+            // the shared unit is carried on the VectorValue, not the element (e.g.
+            // [NaN m, 5 m] -> [NaN, 5] m). ToDecimal cannot represent NaN (programmer-bug),
+            // so we guard here and bypass it — consistent with NaN dominance elsewhere.
+            if (element is NaNValue)
+            {
+                normalized.Add(new NaNValue());
+                continue;
+            }
+
+            var magnitude = ToDecimal(element) * (eu.Scale / shared.Scale);
+            normalized.Add(MakeDimensionlessElement(magnitude));
+        }
+
+        return new VectorValue(normalized.MoveToImmutable()) { Unit = shared };
+    }
+
+    // Produce a unit-free numeric element whose display matches an unconverted literal:
+    // an integral magnitude renders bare (300 cm -> 3 m displays "3", not "3.0").
+    private static CalcValue MakeDimensionlessElement(decimal magnitude) =>
+        magnitude == Math.Truncate(magnitude) && magnitude >= long.MinValue && magnitude <= long.MaxValue
+            ? new IntegerValue((long)magnitude)
+            : new ScalarValue(magnitude, IsFloat: false);
 
     // Spec §17: the maximum materialised vector/list size. A range whose length would
     // exceed this raises ErrorKind.Overflow (system-limit) before any allocation.
@@ -2464,7 +2557,12 @@ public sealed class Evaluator
                     : $"valid indices are 0 to {vector.Elements.Length - 1}");
         }
 
-        return vector.Elements[(int)i];
+        var element = vector.Elements[(int)i];
+
+        // A homogeneous-unit vector carries its shared unit on the VectorValue
+        // (set in EvalVector / EvaluateUnitAttachment); re-attach it so indexing
+        // yields a unit-bearing value (spec §"Vector Display", behavior 4).
+        return vector.Unit is { } shared ? element with { Unit = shared } : element;
     }
 
     // Evaluate an index sub-expression and require an IntegerValue. A non-integer
