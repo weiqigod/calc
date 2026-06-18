@@ -533,7 +533,7 @@ capabilities:
         verified_by: ai
         branch: feature/P3-015-statistics-median-variance-stdev
       - id: P3-016
-        status: in_progress
+        status: review
         planned_date: 2026-06-18
         branch: feature/P3-016-nan-statistics-any-all
 
