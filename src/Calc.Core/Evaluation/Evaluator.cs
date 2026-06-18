@@ -31,12 +31,59 @@ public sealed class Evaluator
     // the overload accepts a caller-owned registry that carries user-defined units.
     private readonly UnitRegistry _units;
 
+    // Optional import resolver: called by LoadStatement handling to cross the Core/IO
+    // boundary without a direct dependency. Null when load is not available (the
+    // one-shot Interpreter path). See Session.SetImportResolver.
+    private readonly Func<string, ImportResult>? _importResolver;
+
+    // Optional merge-back action: called after the resolver to fold imported bindings
+    // into the Session's per-file provenance map. The Session wires this together with
+    // the import resolver via SetImportResolver / WithImportResolver.
+    private readonly Action<string, ImmutableArray<(string Name, CalcValue Value)>>? _mergeAction;
+
     /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
     public Evaluator() : this(new UnitRegistry()) { }
 
     /// <summary>Creates an evaluator over a shared unit registry (carries user units).</summary>
     /// <param name="units">The registry shared with the parser for this pipeline.</param>
-    public Evaluator(UnitRegistry units) => _units = units;
+    public Evaluator(UnitRegistry units) : this(units, null, null) { }
+
+    /// <summary>
+    /// Creates an evaluator over a shared unit registry with an optional import resolver.
+    /// </summary>
+    /// <param name="units">The registry shared with the parser for this pipeline.</param>
+    /// <param name="importResolver">
+    /// Delegate to resolve a <c>load</c> path into an <see cref="ImportResult"/>, or
+    /// <see langword="null"/> when the load statement is unavailable (e.g. the one-shot
+    /// <c>-e</c>/<c>stdin</c> path).
+    /// </param>
+    /// <param name="mergeAction">
+    /// Callback to merge imported bindings back into the session's per-file provenance
+    /// map. Must be non-null when <paramref name="importResolver"/> is non-null.
+    /// </param>
+    public Evaluator(
+        UnitRegistry units,
+        Func<string, ImportResult>? importResolver,
+        Action<string, ImmutableArray<(string Name, CalcValue Value)>>? mergeAction)
+    {
+        _units = units;
+        _importResolver = importResolver;
+        _mergeAction = mergeAction;
+    }
+
+    /// <summary>
+    /// Returns a new <see cref="Evaluator"/> identical to this one but with the given
+    /// import resolver and merge-back action wired in. Used by
+    /// <see cref="Session.SetImportResolver"/> to update the session's evaluator without
+    /// replacing the shared unit registry.
+    /// </summary>
+    /// <param name="resolver">The import resolver delegate.</param>
+    /// <param name="mergeAction">The merge-back action.</param>
+    /// <returns>A new evaluator with the resolver configured.</returns>
+    internal Evaluator WithImportResolver(
+        Func<string, ImportResult> resolver,
+        Action<string, ImmutableArray<(string Name, CalcValue Value)>> mergeAction) =>
+        new(_units, resolver, mergeAction);
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
@@ -146,6 +193,13 @@ public sealed class Evaluator
                 continue;
             }
 
+            if (statement is LoadStatement loadStmt)
+            {
+                EvaluateLoad(loadStmt, ref env);
+                yield return (statement, null, null);
+                continue;
+            }
+
             // Bare expression: evaluate, update ans, yield.
             var result = Evaluate(statement, env);
             env = env.Bind(AnsName, result);
@@ -199,11 +253,54 @@ public sealed class Evaluator
             return null;
         }
 
+        if (statement is LoadStatement loadStmt)
+        {
+            // Silent — like LetBinding: advances the scope (via the merge callback)
+            // but returns no value and does not touch `ans`.
+            EvaluateLoad(loadStmt, ref env);
+            return null;
+        }
+
         // A bare expression both yields a value AND becomes the new `ans`, sourced
         // from the environment via normal identifier lookup on subsequent statements.
         var result = Evaluate(statement, env);
         env = env.Bind(AnsName, result);
         return result;
+    }
+
+    // Evaluate a `load "PATH"` statement. Calls the import resolver (if wired) to
+    // fetch bindings from Calc.IO without creating a direct dependency. The merge
+    // callback folds them into the session's per-file provenance map and into `env`.
+    private void EvaluateLoad(LoadStatement loadStmt, ref Environment env)
+    {
+        if (_importResolver is null)
+        {
+            // The one-shot Interpreter path (e.g. -e "load \"x.csv\"") has no resolver.
+            // Raise a modelled error so the feature is invisible-not-broken outside the
+            // REPL/script path (spec: "load is not available in this context").
+            throw new CalcError(
+                ErrorKind.UnsupportedFormat,
+                loadStmt.Span,
+                "load is not available in this context",
+                hint: "use the REPL (:load) or a .calc script to load data files");
+        }
+
+        // Resolve through the injected delegate (Calc.IO wires this).
+        var importResult = _importResolver(loadStmt.Path);
+
+        // Merge-back through the action wired by Session.SetImportResolver; this
+        // updates the per-file provenance map and then Bind each column into `env`.
+        // We need to also update the local `env` reference so subsequent statements
+        // in the same program can see the new bindings.
+        // ! justified: _mergeAction is always non-null when _importResolver is non-null
+        // (they are set together in WithImportResolver and Session.SetImportResolver).
+        _mergeAction!(importResult.CanonicalPath, importResult.Bindings);
+
+        // Update the local env reference to reflect the merged bindings.
+        foreach (var (name, value) in importResult.Bindings)
+        {
+            env = env.Bind(name, value);
+        }
     }
 
     /// <summary>Evaluates an expression to a runtime value.</summary>
@@ -267,6 +364,10 @@ public sealed class Evaluator
         // definitions flow through EvaluateStatement, never the expression path.
         FunctionDefinition => throw new InvalidOperationException(
             "FunctionDefinition must be evaluated via EvaluateStatement, not Evaluate"),
+        // A LoadStatement reaching Evaluate directly is a programmer bug: load statements
+        // flow through EvaluateStatement, never the expression path.
+        LoadStatement => throw new InvalidOperationException(
+            "LoadStatement must be evaluated via EvaluateStatement, not Evaluate"),
         // Program is a container node, not a value-producing expression. It must
         // be evaluated via EvaluateProgram, never passed to Evaluate directly.
         Ast.Program => throw new InvalidOperationException(
