@@ -71,6 +71,36 @@ public class JsonValueFormatterTests
         Assert.Throws<InvalidOperationException>(() => JsonValueFormatter.FormatValue(fv));
     }
 
+    // ── Step 2: ReprOf + MachineValue — high-precision dual emission (RED until Step 3) ──
+
+    [Theory]
+    [InlineData("1.234567890123456789")]  // 19 sig digits -> lossy
+    [InlineData("1.234567890123456")]     // 16 sig digits -> lossy
+    public void ReprOf_HighPrecisionFloat_ReturnsExactDecimalString(string literal)
+        => Assert.Equal(literal, JsonValueFormatter.ReprOf(EvaluateLast(literal)));
+
+    [Theory]
+    [InlineData("1.5")]                   // exact
+    [InlineData("0.1")]                   // round-trips through double
+    [InlineData("1.23456789012345")]      // 15 sig digits -> not lossy
+    [InlineData("42")]                    // integer (IsFloat false)
+    [InlineData("5 / 2")]                 // 2.5 exact
+    public void ReprOf_RepresentableValue_ReturnsNull(string expr)
+        => Assert.Null(JsonValueFormatter.ReprOf(EvaluateLast(expr)));
+
+    [Fact]
+    public void ReprOf_VectorElement_DoesNotReprTopLevel()
+        => Assert.Null(JsonValueFormatter.ReprOf(EvaluateLast("[1.234567890123456789]")));
+
+    [Fact]
+    public void MachineValue_HighPrecisionFloat_EmitsDoubleRoundtrip()
+        => Assert.Equal("1.2345678901234567",
+            JsonValueFormatter.MachineValue(EvaluateLast("1.234567890123456789"), 12));
+
+    [Fact]
+    public void MachineValue_RepresentableValue_FallsBackToFormatValue()
+        => Assert.Equal("2.5", JsonValueFormatter.MachineValue(EvaluateLast("5 / 2"), 12));
+
     // Helper: evaluates a calc expression and returns the last result value.
     private static CalcValue EvaluateLast(string source)
     {
