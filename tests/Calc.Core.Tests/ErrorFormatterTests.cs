@@ -86,6 +86,11 @@ public class ErrorFormatterTests
     public void KindToken_LambdaNotValue_RendersKebabCase() =>
         Assert.Equal("lambda-not-value", ErrorFormatter.KindToken(ErrorKind.LambdaNotValue));
 
+    // P3-014: empty-collection error kind
+    [Fact]
+    public void KindToken_EmptyCollection_IsKebabCased() =>
+        Assert.Equal("empty-collection", ErrorFormatter.KindToken(ErrorKind.EmptyCollection));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {

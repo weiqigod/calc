@@ -510,7 +510,11 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-014
-        status: backlog
+        status: done
+        planned_date: 2026-06-18
+        completed_date: 2026-06-18
+        verified_by: ai
+        branch: feature/P3-014-statistics-functions
       - id: P3-015
         status: backlog
       - id: P3-016

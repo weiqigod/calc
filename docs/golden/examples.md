@@ -510,6 +510,26 @@ zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]    #=> [5, 7, 9]
 sortBy (_ * -1) [3, 1, 4]                      #=> [4, 3, 1]
 ```
 
+## Statistics (spec §7) — P3-014
+
+sum, mean, count, min, max with NaN propagation and the count-vs-length contrast.
+`mean []` is an error (no stdout) and is covered by unit + integration tests instead.
+
+```calc
+sum [1, 2, 3, 4, 5]        #=> 15
+sum []                     #=> 0
+mean [1, 2, 3, 4, 5]       #=> 3.0
+count [1, 2, 3, 4, 5]      #=> 5
+length [1, NaN, 3]         #=> 3
+count [1, NaN, 3]          #=> 2
+min [3, 1, 4, 1, 5]        #=> 1
+max [3, 1, 4, 1, 5]        #=> 5
+min 3 7                    #=> 3
+max 3 7                    #=> 7
+sum [1, NaN, 3]            #=> NaN
+mean [1, NaN, 3]           #=> NaN
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

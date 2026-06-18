@@ -68,6 +68,12 @@ public static class BuiltinFunctions
             ["dot"] = Binary("dot", Dot),
             ["cross"] = Binary("cross", Cross),
             ["solve"] = Binary("solve", Solve),
+            // P3-014: statistics (spec §7)
+            ["sum"] = Unary("sum", Sum),
+            ["mean"] = Unary("mean", Mean),
+            ["count"] = Unary("count", Count),
+            ["min"] = (args, span) => MinMax(args, span, isMin: true),
+            ["max"] = (args, span) => MinMax(args, span, isMin: false),
         };
 
     /// <summary>
@@ -123,6 +129,12 @@ public static class BuiltinFunctions
             ["dot"] = new("2", "Dot product of two equal-length vectors."),
             ["cross"] = new("2", "Cross product of two 3-vectors."),
             ["solve"] = new("2", "Solve the linear system A x = b by Gaussian elimination."),
+            // P3-014: statistics
+            ["sum"] = new("1", "Sum of a vector's elements (0 for an empty vector). Propagates NaN."),
+            ["mean"] = new("1", "Arithmetic mean of a non-empty vector (float-promoted). Propagates NaN."),
+            ["count"] = new("1", "Number of non-NaN elements (contrast length, which counts all)."),
+            ["min"] = new("1 vector or 2 scalars", "Minimum: smallest element of a vector, or the smaller of two scalars."),
+            ["max"] = new("1 vector or 2 scalars", "Maximum: largest element of a vector, or the larger of two scalars."),
         };
 
     /// <summary>
@@ -1328,4 +1340,136 @@ public static class BuiltinFunctions
         ErrorKind.SingularMatrix, span,
         $"matrix is singular (determinant is 0); cannot {(fn == "inv" ? "invert" : "solve")}",
         hint: "a singular matrix has no inverse / unique solution");
+
+    // -------------------------------------------------------------------------
+    // P3-014: statistics — sum, mean, count, min, max (spec §7)
+    // -------------------------------------------------------------------------
+
+    /// <summary>Sum of a vector's elements; <c>sum []</c> = 0; propagates NaN (spec §7).
+    /// Natural type: an all-integer vector sums to an integer; any float element makes
+    /// the sum a float (so <c>sum [1.5, 2.5]</c> → <c>4.0</c>).</summary>
+    private static CalcValue Sum(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "sum", span);
+        if (ContainsNaN(v))
+        {
+            return new NaNValue();
+        }
+
+        decimal total = 0m;
+        var hasFloat = false;
+        foreach (var e in v.Elements)
+        {
+            total += ToDecimal(e, span);
+            if (e is ScalarValue s && s.IsFloat)
+            {
+                hasFloat = true;
+            }
+        }
+
+        // Preserve float nature: if any element was a float, result is a float scalar.
+        if (hasFloat)
+        {
+            return new ScalarValue(total, IsFloat: true);
+        }
+
+        return FromDecimal(total);          // sum [] → 0 (IntegerValue)
+    }
+
+    /// <summary>Arithmetic mean; always float-promoted (mean [1,2,3] → 3.0). Empty →
+    /// <see cref="ErrorKind.EmptyCollection"/>; propagates NaN (spec §7).</summary>
+    private static CalcValue Mean(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "mean", span);
+        if (v.Elements.Length == 0)
+        {
+            throw new CalcError(ErrorKind.EmptyCollection, span,
+                "'mean' requires a non-empty vector");
+        }
+
+        if (ContainsNaN(v))
+        {
+            return new NaNValue();
+        }
+
+        decimal total = 0m;
+        foreach (var e in v.Elements)
+        {
+            total += ToDecimal(e, span);
+        }
+
+        return new ScalarValue(total / v.Elements.Length, IsFloat: true);
+    }
+
+    /// <summary>Count of non-NaN elements; contrast <c>length</c>, which counts all (spec §7).</summary>
+    private static CalcValue Count(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "count", span);
+        return new IntegerValue(v.Elements.Count(e => e is not NaNValue));
+    }
+
+    /// <summary>
+    /// <c>min v</c> / <c>max v</c> — fold over a non-empty vector, returning the selected
+    /// element unchanged (type preserved). <c>min a b</c> / <c>max a b</c> — compare two
+    /// scalars (spec §7). NaN propagates: any NaN operand yields NaN. An empty vector →
+    /// <see cref="ErrorKind.EmptyCollection"/>; any other arity → <see cref="ErrorKind.Arity"/>.
+    /// </summary>
+    private static CalcValue MinMax(ImmutableArray<CalcValue> args, SourceSpan span, bool isMin)
+    {
+        var name = isMin ? "min" : "max";
+
+        if (args.Length == 1 && args[0] is VectorValue v)
+        {
+            if (v.Elements.Length == 0)
+            {
+                throw new CalcError(ErrorKind.EmptyCollection, span,
+                    $"'{name}' requires a non-empty vector");
+            }
+
+            if (ContainsNaN(v))
+            {
+                return new NaNValue();
+            }
+
+            var best = v.Elements[0];
+            var bestKey = ToDecimal(best, span);
+            for (var i = 1; i < v.Elements.Length; i++)
+            {
+                var key = ToDecimal(v.Elements[i], span);
+                if (isMin ? key < bestKey : key > bestKey)
+                {
+                    best = v.Elements[i];
+                    bestKey = key;
+                }
+            }
+
+            return best;                 // original element → type preserved
+        }
+
+        if (args.Length == 2)
+        {
+            if (args[0] is NaNValue || args[1] is NaNValue)
+            {
+                return new NaNValue();
+            }
+
+            var a = ToDecimal(args[0], span);
+            var b = ToDecimal(args[1], span);
+            return (isMin ? a <= b : a >= b) ? args[0] : args[1];
+        }
+
+        throw ArityError(name, expected: "1 vector or 2 scalars", got: args.Length, span);
+    }
+
+    /// <summary>Returns <see langword="true"/> when any element of <paramref name="v"/>
+    /// is a <see cref="NaNValue"/>.</summary>
+    private static bool ContainsNaN(VectorValue v) => v.Elements.Any(e => e is NaNValue);
+
+    /// <summary>Coerces <paramref name="arg"/> to a <see cref="VectorValue"/>; raises
+    /// <see cref="ErrorKind.Type"/> with a helpful hint when it is not a vector.</summary>
+    private static VectorValue RequireVector(CalcValue arg, string fn, SourceSpan span) =>
+        arg as VectorValue ?? throw new CalcError(
+            ErrorKind.Type, span,
+            $"{fn} requires a vector, not a {TypeName.Of(arg)}",
+            hint: $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
 }

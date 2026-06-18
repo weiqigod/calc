@@ -202,6 +202,10 @@ static string HelpText() =>
     Linear algebra: det M, inv M (square matrices), norm v (Euclidean), dot v w,
     cross v w (3-vectors), solve A b (solves A x = b). A singular matrix is an error.
 
+    Statistics: sum v, mean v (float-promoted), count v (non-NaN count) over a vector;
+      min and max take a vector (min [3,1,4] is 1) or two scalars (min 3 7 is 3).
+      sum [] is 0; mean [] is an empty-collection error; sum/mean propagate NaN.
+
     Higher-order: map, filter, reduce, zipWith, and sortBy apply a function to a collection.
     The function may be a lambda (map (x -> x * 2) [1, 2, 3]), an underscore form (map (_ * 2) v),
     or a named function (let double x = x * 2; map double v). filter keeps elements whose
