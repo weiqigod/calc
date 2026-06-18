@@ -224,4 +224,44 @@ public class ScriptCommandsTests
         Assert.Contains("file-not-found", outcome.Error);
         Assert.False(outcome.Exit);
     }
+
+    // --- P4-001: CSV data-load summary ---
+
+    [Fact]
+    public void Load_CsvFile_PrintsColumnSummary()
+    {
+        const string csv = "time,temp_celsius,pressure_kpa\n0,20.1,101.3\n1,20.5,101.2\n2,21.0,101.1\n3,21.3,101.0\n";
+        var (cmds, session) = Over("sensor.csv", csv);
+        var outcome = cmds.Load("sensor.csv", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Null(outcome.Error);
+        Assert.Equal(
+            "loaded 3 columns: time (4 values), temp_celsius (4 values), pressure_kpa (4 values)",
+            outcome.Output);
+    }
+
+    [Fact]
+    public void Load_SingleColumnCsv_SingularWord()
+    {
+        const string csv = "n\n1\n2\n";
+        var (cmds, session) = Over("single.csv", csv);
+        var outcome = cmds.Load("single.csv", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Contains("loaded 1 column:", outcome.Output);
+        Assert.DoesNotContain("columns", outcome.Output);
+    }
+
+    [Fact]
+    public void Load_CsvThenMean_ComputesValue()
+    {
+        const string csv = "time,temp_celsius,pressure_kpa\n0,20.1,101.3\n1,20.5,101.2\n2,21.0,101.1\n3,21.3,101.0\n";
+        var (cmds, session) = Over("sensor.csv", csv);
+        cmds.Load("sensor.csv", session);
+
+        var result = session.Evaluate("mean temp_celsius");
+        Assert.Null(result.Error);
+        Assert.Equal("20.725", result.Output);
+    }
 }
