@@ -1213,6 +1213,12 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
     }
 
+    [Fact]
+    public void Convert_VectorWithNaN_PropagatesNaNElementwise() =>
+        Assert.Equal(
+            "[0.00498, NaN, 0.00502] V",
+            Interpreter.Run("withUnit mV [4.98, NaN, 5.02] => V"));
+
     // Composition guard: mean of a converted unit vector preserves the unit (behavior #5)
     [Theory]
     [InlineData("mean (withUnit mV [4.98, 5.02, 5.01, 4.99, 5.03] => V)", "0.005006 V")]

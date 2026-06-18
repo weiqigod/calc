@@ -2865,6 +2865,32 @@ public class CliTests
         Assert.Equal(string.Empty, r.Stderr.Trim());
     }
 
+    /// <summary>
+    /// Behavior #6: an interactive REPL transcript loads the CSV, then refines a column
+    /// in place — mean before/after attaching a unit, and mean of the converted column.
+    /// Observable verification: the load banner reports the column count and each mean
+    /// prints with the expected unit/value across the evolving scope (spec §11).
+    /// </summary>
+    [Fact]
+    public void Cli_Repl_LoadCsvThenRefineColumn_Transcript_Exit0()
+    {
+        var stdin =
+            $":load {SamplePath("readings.csv")}\n" +
+            "mean voltage_mv\n" +
+            "let voltage_mv = withUnit mV voltage_mv\n" +
+            "mean voltage_mv\n" +
+            "mean voltage_mv => V\n" +
+            ":quit\n";
+
+        var result = RunCliWithStdin(stdin, "--repl");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("loaded 3 columns", result.Stdout);  // CSV import banner
+        Assert.Contains("5.006", result.Stdout);             // mean before unit attach
+        Assert.Contains("5.006 mV", result.Stdout);          // mean after withUnit mV
+        Assert.Contains("0.005006 V", result.Stdout);        // mean of converted column
+    }
+
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).
     private static string SamplePath(string name)
     {
