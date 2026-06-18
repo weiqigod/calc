@@ -1217,4 +1217,85 @@ public class BuiltinFunctionPropertyTests
     [InlineData("drop")]
     public void CollectionOps_HasInfoMetadata(string name) =>
         Assert.True(BuiltinFunctions.TryGetInfo(name, out _));
+
+    // ─── P3-013: collection ops — sort, unique, zip, flatten, contains ──────────
+
+    [Theory]
+    [InlineData("sort [3, 1, 4, 1, 5]", "[1, 1, 3, 4, 5]")]
+    [InlineData("sort [5, 4, 3, 2, 1]", "[1, 2, 3, 4, 5]")]
+    [InlineData("sort []", "[]")]
+    [InlineData("sort [42]", "[42]")]
+    [InlineData("sort [2.5, 1.5, 3.0]", "[1.5, 2.5, 3]")]   // float ordering preserved
+    public void Sort_DimensionlessVector_SortsAscending(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("unique [1, 2, 2, 3, 3, 3]", "[1, 2, 3]")]
+    [InlineData("unique []", "[]")]
+    [InlineData("unique [5, 5, 5]", "[5]")]
+    [InlineData("unique [3, 1, 3, 2, 1]", "[3, 1, 2]")]       // first-occurrence order preserved
+    public void Unique_Vector_KeepsFirstOccurrenceOrder(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("zip [1, 2, 3] [4, 5, 6]", "[1, 4; 2, 5; 3, 6]")]
+    [InlineData("zip [1] [2]", "[1, 2]")]                      // 1×2 matrix
+    public void Zip_EqualLengthVectors_ProducesNx2Matrix(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Fact]
+    public void Zip_EmptyVectors_ProducesEmptyMatrix() =>
+        Assert.Equal("[]", Interpreter.Run("zip [] []"));   // 0×2 matrix renders []
+
+    [Theory]
+    [InlineData("zip [1, 2] [4, 5, 6]")]
+    [InlineData("zip [1, 2, 3] [4, 5]")]
+    [InlineData("zip [] [1]")]
+    public void Zip_UnequalLengths_RaisesDimensionMismatch(string input) =>
+        Assert.Equal(ErrorKind.DimensionMismatch, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("flatten [[1, 4], [2, 5], [3, 6]]", "[1, 4, 2, 5, 3, 6]")]   // vector-of-vectors
+    [InlineData("flatten [1, 4; 2, 5; 3, 6]", "[1, 4, 2, 5, 3, 6]")]         // matrix, row-major
+    [InlineData("flatten []", "[]")]
+    [InlineData("flatten [[1], [2], [3]]", "[1, 2, 3]")]
+    public void Flatten_NestedOrMatrix_ProducesRowMajorFlatVector(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("contains [1, 2, 3] 2", "true")]
+    [InlineData("contains [1, 2, 3] 9", "false")]
+    [InlineData("contains [] 1", "false")]
+    [InlineData("contains [1, 2, 3] 2.0", "true")]            // int/float value equality (2 == 2.0)
+    public void Contains_Vector_ReturnsMembershipBoolean(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Fact]
+    public void Sort_VectorWithNaN_RaisesDomain() =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun("sort [1, nan, 2]").Error!.Kind);
+
+    [Theory]
+    [InlineData("sort 5")]                 // scalar → Type
+    [InlineData("unique true")]            // bool → Type
+    [InlineData("contains 5 2")]           // non-vector collection → Type
+    [InlineData("flatten 5")]              // scalar → Type
+    public void CollectionOps2_NonVector_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("sort [1] [2]")]           // 2 args to a unary → Arity
+    [InlineData("zip [1]")]                // 1 arg to a binary → Arity
+    [InlineData("contains [1, 2, 3]")]     // 1 arg to a binary → Arity
+    [InlineData("flatten [1] [2]")]        // 2 args to a unary → Arity
+    public void CollectionOps2_WrongArity_RaisesArity(string input) =>
+        Assert.Equal(ErrorKind.Arity, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("sort")]
+    [InlineData("unique")]
+    [InlineData("zip")]
+    [InlineData("flatten")]
+    [InlineData("contains")]
+    public void CollectionOps2_HasInfoMetadata(string name) =>
+        Assert.True(BuiltinFunctions.TryGetInfo(name, out _));
 }
