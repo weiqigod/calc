@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Functions;
@@ -46,6 +47,13 @@ public sealed class Evaluator
     // resolver via SetImportResolver / WithImportResolver.
     private readonly Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment>? _mergeAction;
 
+    // Optional cancellation token: checked at the top of Evaluate (the hot-path chokepoint)
+    // and throttled inside EvalRange so that long-running reductions and large range
+    // materialisations can be interrupted by --timeout or SIGINT. On the default (no
+    // --timeout) path, CancellationToken.None means the single IsCancellationRequested
+    // field read is effectively free.
+    private readonly CancellationToken _cancellation;
+
     /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
     public Evaluator() : this(new UnitRegistry()) { }
 
@@ -69,14 +77,20 @@ public sealed class Evaluator
     /// and binds the fresh columns. Must be non-null when <paramref name="importResolver"/>
     /// is non-null.
     /// </param>
+    /// <param name="cancellation">
+    /// Token used to interrupt long-running evaluations (e.g. <c>--timeout</c> or SIGINT).
+    /// Defaults to <see cref="CancellationToken.None"/> (no limit).
+    /// </param>
     public Evaluator(
         UnitRegistry units,
         Func<string, ImportResult>? importResolver,
-        Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment>? mergeAction)
+        Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment>? mergeAction,
+        CancellationToken cancellation = default)
     {
         _units = units;
         _importResolver = importResolver;
         _mergeAction = mergeAction;
+        _cancellation = cancellation;
     }
 
     /// <summary>
@@ -91,7 +105,16 @@ public sealed class Evaluator
     internal Evaluator WithImportResolver(
         Func<string, ImportResult> resolver,
         Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment> mergeAction) =>
-        new(_units, resolver, mergeAction);
+        new(_units, resolver, mergeAction, _cancellation);  // preserve cancellation token across the resolver copy
+
+    /// <summary>
+    /// Returns a copy of this evaluator bound to <paramref name="cancellation"/>,
+    /// preserving the unit registry and any wired import resolver.
+    /// </summary>
+    /// <param name="cancellation">The cancellation token to bind.</param>
+    /// <returns>A new evaluator with the token configured.</returns>
+    internal Evaluator WithCancellation(CancellationToken cancellation) =>
+        new(_units, _importResolver, _mergeAction, cancellation);
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
@@ -385,8 +408,15 @@ public sealed class Evaluator
     /// <param name="expr">The expression to evaluate.</param>
     /// <param name="env">The current environment for name resolution.</param>
     /// <returns>The computed value.</returns>
-    public CalcValue Evaluate(Expr expr, Environment env) => expr switch
+    public CalcValue Evaluate(Expr expr, Environment env)
     {
+        // Cancellation chokepoint: every recursive hot path (reduce/map/filter/zipWith/
+        // comprehension/user-function body, via ApplyCallable) funnels through here, so one
+        // check gives per-operation granularity. On the default (no --timeout) path this is a
+        // single non-volatile field read + branch — effectively free.
+        _cancellation.ThrowIfCancellationRequested();
+        return expr switch
+        {
         // Out-of-decimal-range float literal (e.g. 1e308): raise Overflow before any
         // arithmetic so the error anchors at the literal's span and exits 3.
         NumberLiteral { IsOverflow: true } n => throw new CalcError(
@@ -451,7 +481,8 @@ public sealed class Evaluator
         Ast.Program => throw new InvalidOperationException(
             "Program node must be evaluated via EvaluateProgram, not Evaluate"),
         _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
-    };
+        };
+    }
 
     // Attach the resolved compound dimension to the inner value. The dimension's
     // DisplayName comes from the parsed UnitExpr so output echoes the source spelling.
@@ -2646,6 +2677,10 @@ public sealed class Evaluator
         var value = start;
         for (var k = 0L; k < count; k++)
         {
+            // Throttled check: EvalRange materializes without re-entering Evaluate, so it
+            // needs its own observation point. Check every 16384 elements to keep cancellation
+            // responsive (≤ a few ms at 1M elements) without per-element overhead.
+            if ((k & 0x3FFF) == 0) _cancellation.ThrowIfCancellationRequested();
             builder.Add(new IntegerValue(value));
             value += step;
         }
