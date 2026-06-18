@@ -4,31 +4,34 @@
 **Reviewer:** AI
 **Date:** 2026-06-18
 **Branch:** feature/P3-014-statistics
+**Iteration:** 2 (post-improve)
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Test Quality | `tests/Calc.Core.Tests/BuiltinFunctionsTests.cs` | — | No FsCheck property tests for statistics functions. CLAUDE.md explicitly requires property tests for "arithmetic identities, NaN propagation, empty-collection handling." Clear identities exist: `sum([x]) == x` for numeric x; `min a b == min b a` (commutativity); `count v == length v` when v has no NaN; `mean ([x]) == x` as float. | Add at least 3 `[Property]` tests in `BuiltinFunctionPropertyTests`: sum single-element identity, min commutativity, count-equals-length when NaN-free. |
-| 2 | Low | Test Quality | `tests/Calc.Core.Tests/BuiltinFunctionsTests.cs` | 957–960 | `MinMax_WithNaN_PropagatesNaN` covers `"min 3 NaN"` (NaN in second position) and `"min [1, NaN, 3]"` but never tests NaN in the first position for the two-scalar form (`"min NaN 3"`, `"max NaN 3"`). The implementation is symmetric (`args[0] is NaNValue \|\| args[1] is NaNValue`) but the first-position NaN path is not directly exercised by any test. | Add `[InlineData("min NaN 3", "NaN")]` and `[InlineData("max NaN 3", "NaN")]` to `MinMax_WithNaN_PropagatesNaN`. |
-| 3 | Low | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | 2150–2160 | `Cli_Statistics_PrintsResultExit0` covers only `sum`, `mean`, and `min 3 7` (scalar form). No integration test exercises `count`, `min [...]` (vector form), or `max` via the real binary. The DoD wording ("sum + mean + scalar min + empty-collection error") is met, but count and min/max vector form have no end-to-end binary coverage. | Extend the `[Theory]` with `[InlineData("count [1, NaN, 3]", "2")]` and `[InlineData("min [3, 1, 4, 1, 5]", "1")]`. |
+No findings. All three findings from the first review are confirmed resolved.
+
+| # | Severity | Category | File | Line | Finding | Resolution |
+|---|----------|----------|------|------|---------|------------|
+| ~~1~~ | ~~Medium~~ | ~~Test Quality~~ | — | — | ~~No FsCheck property tests for statistics~~ | Fixed: 4 `[Property]` methods added to `BuiltinFunctionPropertyTests` (`Sum_SingleElement_EqualsElement`, `Mean_SingleElement_EqualsElement`, `ScalarMin_IsCommutative`, `Count_EqualsLength_WhenNoNaN`) |
+| ~~2~~ | ~~Low~~ | ~~Test Quality~~ | — | — | ~~NaN in first position for two-scalar min/max untested~~ | Fixed: `[InlineData("min NaN 3", "NaN")]` and `[InlineData("max NaN 3", "NaN")]` added to `MinMax_WithNaN_PropagatesNaN` |
+| ~~3~~ | ~~Low~~ | ~~Test Quality~~ | — | — | ~~No integration test for count and vector-form min~~ | Fixed: `[InlineData("count [1, NaN, 3]", "2")]` and `[InlineData("min [3, 1, 4, 1, 5]", "1")]` added to `Cli_Statistics_PrintsResultExit0` |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | All expected failures raise `CalcError` with correct `ErrorKind` (`EmptyCollection`, `Type`, `Arity`). Error messages include WHERE (col N) and useful hints. `ErrorKind.EmptyCollection` is correctly appended to the enum without disturbing existing ordinals. |
-| Input Validation | PASS | Empty vector → EmptyCollection for mean/min/max; zero-length vector → 0 for sum/count; non-vector args rejected with `Type`; NaN in elements propagates correctly; non-numeric elements (`true`, complex) raise `Type` via `ToDecimal`. |
-| Naming | PASS | All private helpers use `camelCase` parameters and `PascalCase` method names. XML doc comments present on all new methods (`Sum`, `Mean`, `Count`, `MinMax`, `ContainsNaN`, `RequireVector`). No stuttering. |
-| Code Organization | PASS | All new code is in `Calc.Core/Functions/BuiltinFunctions.cs`. Zero I/O dependencies. `RequireVector` / `ContainsNaN` helpers are private and only used within this file. Dependency flow unchanged. |
-| Correctness | PASS | Float promotion is correct: `mean` always float-promotes; `sum` preserves natural type (float element → float result, integer-only → integer result). `min`/`max` return the original selected element (type preserved). NaN propagation order (early return before `ToDecimal`) is intentional and documented. The `2.0`-as-integer lexer normalization means `sum [1, 2.0, 3] = 6` (not 6.0), which is correct per the lexer's whole-number collapsing behavior. Dual-arity `min`/`max` dispatch is correct: 1-arg non-vector → Arity (not Type), 2-arg → scalar compare. |
-| Test Quality | FAIL | Property tests required by CLAUDE.md are absent (Finding #1). First-position NaN in two-scalar `min`/`max` is untested (Finding #2). Integration test coverage for `count` and vector-form `min`/`max` is absent (Finding #3). |
+| Error Handling | PASS | `CalcError` with correct `ErrorKind` (`EmptyCollection`, `Type`, `Arity`) on every failure path. Error messages include location (`col N`) and helpful hints. `ErrorKind.EmptyCollection` appended correctly without disturbing existing ordinals. `KindToken` renders it `"empty-collection"` (verified by test). |
+| Input Validation | PASS | Empty vector → `EmptyCollection` for `mean`/`min`/`max`; zero-length vector → `0` for `sum`/`count`; non-vector args → `Type` via `RequireVector`; NaN elements propagate correctly; non-numeric elements (`true`, `bool`, `complex`) raise `Type` via `ToDecimal`. |
+| Naming | PASS | `PascalCase` method names; `camelCase` parameters and locals. XML doc comments on all new public-surface additions and private helpers (`Sum`, `Mean`, `Count`, `MinMax`, `ContainsNaN`, `RequireVector`). No stuttering. |
+| Code Organization | PASS | All new production code in `Calc.Core/Functions/BuiltinFunctions.cs`. Zero I/O dependencies. Helpers `RequireVector` and `ContainsNaN` are private. Dependency flow unchanged. |
+| Correctness | PASS | `mean` always float-promotes; `sum` preserves natural type (float element → float, integer-only → integer). `min`/`max` return the original element (type preserved). NaN check precedes `ToDecimal` call so NaN values in mixed vectors do not trigger spurious type errors. Dual-arity dispatch is correct: 1 scalar arg → `Arity`, not `Type`. All six observables verified against the real binary and match the task YAML exactly. |
+| Test Quality | PASS | 4 FsCheck `[Property]` tests cover statistics identities. NaN in both argument positions for 2-scalar min/max is tested. All eight task-YAML behaviors have explicit test coverage. Integration tests exercise the real binary for all five functions including error paths. Golden corpus has 12 locked `#=>` cases. `EveryBuiltin_HasInfoMetadata` guards `:info` completeness. |
 
 ## Test Coverage
 - Coverage: 95.0% (above 80% minimum)
-- Missing coverage: FsCheck property tests for statistics functions; first-position NaN for 2-scalar min/max
+- All behavior tests pass (1695 core tests, 369 integration tests, 264 golden tests; 0 failures)
 
 ## Summary
-The implementation is functionally correct and well-structured: `ErrorKind.EmptyCollection` is correctly introduced, the dual-arity `min`/`max` dispatch handles all edge cases properly, NaN propagation is consistent with the existing semantics, and all observable outputs match the spec. The gate passes cleanly. The FAIL verdict is driven by three test-quality gaps: the absence of FsCheck property tests (which CLAUDE.md explicitly mandates for arithmetic identities and NaN propagation), an untested first-position NaN path in the two-scalar `min`/`max` form, and thin CLI integration coverage for `count` and the vector form of `min`/`max`.
+All three findings from the first review have been addressed with targeted, correct test additions. The implementation was already functionally sound; the improve phase added 4 FsCheck property tests, 3 NaN-first-position inline data cases, and 2 CLI integration theory entries. Code quality is high throughout: error handling is consistent with the project's CalcError model, float-promotion semantics are correct and documented, and the dual-arity min/max dispatch handles every edge case correctly. No new issues were identified.
