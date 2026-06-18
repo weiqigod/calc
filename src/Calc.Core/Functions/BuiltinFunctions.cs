@@ -82,14 +82,21 @@ public static class BuiltinFunctions
             ["solve"] = Binary("solve", Solve),
             // P3-014: statistics (spec §7)
             ["sum"] = Unary("sum", Sum),
-            ["mean"] = Unary("mean", Mean),
+            ["mean"] = Unary("mean", (arg, span) => Mean(arg, span)),
             ["count"] = Unary("count", Count),
             ["min"] = (args, span) => MinMax(args, span, isMin: true),
             ["max"] = (args, span) => MinMax(args, span, isMin: false),
             // P3-015: statistics — median, variance, stdev (spec §7)
-            ["median"] = Unary("median", Median),
+            ["median"] = Unary("median", (arg, span) => Median(arg, span)),
             ["variance"] = Unary("variance", Variance),
-            ["stdev"] = Unary("stdev", Stdev),
+            ["stdev"] = Unary("stdev", (arg, span) => Stdev(arg, span)),
+            // P3-016: NaN-skipping statistics + boolean aggregation (spec §7)
+            ["nansum"] = Unary("nansum", NanSum),
+            ["nanmean"] = Unary("nanmean", NanMean),
+            ["nanmedian"] = Unary("nanmedian", NanMedian),
+            ["nanstdev"] = Unary("nanstdev", NanStdev),
+            ["any"] = Unary("any", Any),
+            ["all"] = Unary("all", All),
             // P3-004: construction functions (spec §7, §17 size limits)
             ["zeros"] = Unary("zeros", Zeros),
             ["ones"] = Unary("ones", Ones),
@@ -172,6 +179,13 @@ public static class BuiltinFunctions
             ["median"] = new("1", "Median of a non-empty vector (middle of the sorted copy; mean of the two middles for even counts). Propagates NaN."),
             ["variance"] = new("1", "Sample variance (divisor n-1) of a vector with >= 2 elements (float-promoted). Propagates NaN."),
             ["stdev"] = new("1", "Sample standard deviation: sqrt(variance). Needs >= 2 elements. Propagates NaN."),
+            // P3-016: NaN-skipping statistics + boolean aggregation
+            ["nansum"] = new("1", "Sum of a vector's non-NaN elements (NaN skipped). nansum [] / all-NaN → 0."),
+            ["nanmean"] = new("1", "Mean of the non-NaN elements (float-promoted). All-NaN → empty-collection error."),
+            ["nanmedian"] = new("1", "Median of the non-NaN elements. All-NaN → empty-collection error."),
+            ["nanstdev"] = new("1", "Sample stdev of the non-NaN elements. Needs >= 2 non-NaN elements; all-NaN → empty-collection error."),
+            ["any"] = new("1", "True when any element of a boolean vector is true (any [] → false). Non-boolean element → type error."),
+            ["all"] = new("1", "True when all elements of a boolean vector are true (all [] → true). Non-boolean element → type error."),
             // P3-004: construction
             ["zeros"] = new("1", "A length-n zero vector. n must be a non-negative integer."),
             ["ones"] = new("1", "A length-n ones vector. n must be a non-negative integer."),
@@ -1762,13 +1776,13 @@ public static class BuiltinFunctions
 
     /// <summary>Arithmetic mean; always float-promoted (mean [1,2,3] → 3.0). Empty →
     /// <see cref="ErrorKind.EmptyCollection"/>; propagates NaN (spec §7).</summary>
-    private static CalcValue Mean(CalcValue arg, SourceSpan span)
+    private static CalcValue Mean(CalcValue arg, SourceSpan span, string fn = "mean")
     {
-        var v = RequireVector(arg, "mean", span);
+        var v = RequireVector(arg, fn, span);
         if (v.Elements.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
-                "'mean' requires a non-empty vector");
+                $"'{fn}' requires a non-empty vector");
         }
 
         if (ContainsNaN(v))
@@ -1798,13 +1812,13 @@ public static class BuiltinFunctions
     /// <see cref="ErrorKind.EmptyCollection"/>; propagates NaN (spec §7). Unit-aware
     /// median is deferred to P3-019; magnitudes are compared dimensionlessly here.
     /// </summary>
-    private static CalcValue Median(CalcValue arg, SourceSpan span)
+    private static CalcValue Median(CalcValue arg, SourceSpan span, string fn = "median")
     {
-        var v = RequireVector(arg, "median", span);
+        var v = RequireVector(arg, fn, span);
         if (v.Elements.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
-                "'median' requires a non-empty vector");
+                $"'{fn}' requires a non-empty vector");
         }
 
         if (ContainsNaN(v))
@@ -1845,10 +1859,10 @@ public static class BuiltinFunctions
     /// mirroring <see cref="Norm"/>. The spec's "1.58" is a rounded note; actual output is
     /// 12 significant digits. Propagates NaN.
     /// </summary>
-    private static CalcValue Stdev(CalcValue arg, SourceSpan span)
+    private static CalcValue Stdev(CalcValue arg, SourceSpan span, string fn = "stdev")
     {
-        var v = RequireVector(arg, "stdev", span);
-        if (TrySampleVariance(v, "stdev", span, out var variance))
+        var v = RequireVector(arg, fn, span);
+        if (TrySampleVariance(v, fn, span, out var variance))
         {
             return new ScalarValue((decimal)Math.Sqrt((double)variance), IsFloat: true);
         }
@@ -1959,6 +1973,90 @@ public static class BuiltinFunctions
     /// <summary>Returns <see langword="true"/> when any element of <paramref name="v"/>
     /// is a <see cref="NaNValue"/>.</summary>
     private static bool ContainsNaN(VectorValue v) => v.Elements.Any(e => e is NaNValue);
+
+    // -------------------------------------------------------------------------
+    // P3-016: NaN-skipping statistics + boolean aggregation (spec §7)
+    // -------------------------------------------------------------------------
+
+    /// <summary>A copy of <paramref name="v"/> with every <see cref="NaNValue"/>
+    /// element removed; surviving elements are preserved unchanged (so the delegate's
+    /// integer/float nature is unaffected). Shared by the nan-* variants.</summary>
+    private static VectorValue FilterNaN(VectorValue v) =>
+        new(v.Elements.Where(e => e is not NaNValue).ToImmutableArray());
+
+    /// <summary><c>nansum v</c> — <see cref="Sum"/> over the non-NaN elements (NaN skipped).
+    /// An all-NaN (or empty) vector filters to <c>[]</c>, so nansum → 0, matching
+    /// <c>sum []</c> (0 is the additive identity). Non-numeric survivors (e.g. booleans)
+    /// raise <see cref="ErrorKind.Type"/> naming <c>nansum</c>. Spec §7.</summary>
+    private static CalcValue NanSum(CalcValue arg, SourceSpan span)
+    {
+        var filtered = FilterNaN(RequireVector(arg, "nansum", span));
+        foreach (var e in filtered.Elements)
+        {
+            if (e is not (IntegerValue or ScalarValue))
+            {
+                throw new CalcError(ErrorKind.Type, span,
+                    $"nansum expects numeric elements, not a {TypeName.Of(e)}");
+            }
+        }
+
+        return Sum(filtered, span);
+    }
+
+    /// <summary><c>nanmean v</c> — <see cref="Mean"/> over the non-NaN elements (float-promoted).
+    /// An all-NaN vector filters to <c>[]</c>, so nanmean raises
+    /// <see cref="ErrorKind.EmptyCollection"/> (no non-NaN elements remain). Spec §7.</summary>
+    private static CalcValue NanMean(CalcValue arg, SourceSpan span) =>
+        Mean(FilterNaN(RequireVector(arg, "nanmean", span)), span, "nanmean");
+
+    /// <summary><c>nanmedian v</c> — <see cref="Median"/> over the non-NaN elements. All-NaN →
+    /// <see cref="ErrorKind.EmptyCollection"/>. Spec §7.</summary>
+    private static CalcValue NanMedian(CalcValue arg, SourceSpan span) =>
+        Median(FilterNaN(RequireVector(arg, "nanmedian", span)), span, "nanmedian");
+
+    /// <summary><c>nanstdev v</c> — <see cref="Stdev"/> over the non-NaN elements. Needs &gt;= 2
+    /// non-NaN elements (else <see cref="ErrorKind.Domain"/>); all-NaN →
+    /// <see cref="ErrorKind.EmptyCollection"/>. Spec §7.</summary>
+    private static CalcValue NanStdev(CalcValue arg, SourceSpan span) =>
+        Stdev(FilterNaN(RequireVector(arg, "nanstdev", span)), span, "nanstdev");
+
+    /// <summary><c>any v</c> — true when any element of a boolean vector is true (logical OR).
+    /// <c>any []</c> → false (the OR identity). Spec §7.</summary>
+    private static CalcValue Any(CalcValue arg, SourceSpan span) =>
+        BoolAggregate(arg, "any", isAny: true, span);
+
+    /// <summary><c>all v</c> — true when every element of a boolean vector is true (logical AND).
+    /// <c>all []</c> → true (the AND identity, vacuously). Spec §7.</summary>
+    private static CalcValue All(CalcValue arg, SourceSpan span) =>
+        BoolAggregate(arg, "all", isAny: false, span);
+
+    /// <summary>
+    /// Boolean fold shared by <see cref="Any"/> and <see cref="All"/>. Every element
+    /// must be a <see cref="BooleanValue"/>; a non-boolean element raises
+    /// <see cref="ErrorKind.Type"/> regardless of position or value (so <c>any [true, 1]</c>
+    /// is a type error, not <c>true</c> — the fold validates all elements, never
+    /// short-circuits). Empty → the fold's identity (false for any, true for all).
+    /// </summary>
+    private static CalcValue BoolAggregate(CalcValue arg, string name, bool isAny, SourceSpan span)
+    {
+        var v = RequireVector(arg, name, span,
+            hint: $"{name} is defined for boolean vectors, e.g. {name} [true, false]");
+
+        var result = !isAny;   // any starts false (OR identity); all starts true (AND identity)
+        foreach (var e in v.Elements)
+        {
+            if (e is not BooleanValue b)
+            {
+                throw new CalcError(ErrorKind.Type, span,
+                    $"{name} requires a boolean vector, but found a {TypeName.Of(e)}",
+                    hint: $"every element must be true or false, e.g. {name} [true, false]");
+            }
+
+            result = isAny ? result || b.Value : result && b.Value;
+        }
+
+        return new BooleanValue(result);
+    }
 
     /// <summary>Coerces <paramref name="arg"/> to a <see cref="VectorValue"/>; raises
     /// <see cref="ErrorKind.Type"/> with a helpful hint when it is not a vector.</summary>
