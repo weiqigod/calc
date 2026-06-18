@@ -1011,8 +1011,15 @@ public sealed class Parser
         // so the filter clause 'if pred' is not accidentally consumed into the source expression.
         var savedSource = _inComprehensionSource;
         _inComprehensionSource = true;
-        var source = ParseExpr(0);
-        _inComprehensionSource = savedSource;
+        Expr source;
+        try
+        {
+            source = ParseExpr(0);
+        }
+        finally
+        {
+            _inComprehensionSource = savedSource;
+        }
         return new ComprehensionClause(varToken.Lexeme, source);
     }
 

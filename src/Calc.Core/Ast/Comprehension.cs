@@ -19,4 +19,6 @@ public sealed record Comprehension(
 /// One <c>for VAR in SOURCE</c> clause of a <see cref="Comprehension"/>.
 /// Not an <see cref="Expr"/> — it is never evaluated standalone.
 /// </summary>
+/// <param name="Variable">The name of the loop variable bound by this clause (e.g. <c>x</c>).</param>
+/// <param name="Source">The source expression that produces the values to iterate over (a range or vector).</param>
 public sealed record ComprehensionClause(string Variable, Expr Source);
