@@ -2907,4 +2907,102 @@ public class CliTests
 
         return Path.Combine(dir.FullName, "sample", name);
     }
+
+    // --- P4-007: --continue batch mode ---
+
+    /// <summary>
+    /// The observable: piped stdin with one error continues past it, printing both
+    /// valid results to stdout and the error to stderr, with a non-zero exit code.
+    /// </summary>
+    [Fact]
+    public void Cli_ContinuePipedStdin_PrintsResultsAndErrorNonZeroExit()
+    {
+        var r = RunCliWithStdin("1 + 1\nundefined_name\n3 + 3\n", "--continue");
+        Assert.Equal("2\n6", r.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Contains("undefined", r.Stderr);
+        Assert.Contains("undefined_name", r.Stderr);
+        Assert.Equal(3, r.ExitCode);
+    }
+
+    /// <summary>
+    /// Behavior 1: a .calc file with an error on line 2 still evaluates statements before
+    /// and after the error when --continue is given.
+    /// </summary>
+    [Fact]
+    public void Cli_ContinueFile_ErrorOnLine2_EvaluatesBeforeAndAfter()
+    {
+        var tmp = WriteTemp("1 + 1\nundefined_name\n3 + 3\n", ".calc");
+        try
+        {
+            var r = RunCli("--continue", "-f", tmp);
+            Assert.Equal("2\n6", r.Stdout.Replace("\r\n", "\n").Trim());
+            Assert.Contains("undefined", r.Stderr);
+            Assert.Equal(3, r.ExitCode);
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    /// <summary>
+    /// Behavior 6: --continue with zero errors is identical to a normal run (exit 0).
+    /// </summary>
+    [Fact]
+    public void Cli_ContinueNoErrors_IdenticalToNormalRunExit0()
+    {
+        var cont   = RunCliWithStdin("1+1\n2+2\n", "--continue");
+        var normal = RunCliWithStdin("1+1\n2+2\n");
+        Assert.Equal(0, cont.ExitCode);
+        Assert.Equal("2\n4", cont.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(string.Empty, cont.Stderr.Trim());
+        Assert.Equal(normal.Stdout.Replace("\r\n", "\n").Trim(),
+                     cont.Stdout.Replace("\r\n", "\n").Trim());
+    }
+
+    /// <summary>
+    /// Behavior 4: default (no --continue) preserves fail-fast semantics unchanged.
+    /// </summary>
+    [Fact]
+    public void Cli_NoContinue_FailFastUnchanged()
+    {
+        var r = RunCliWithStdin("1 + 1\nundefined_name\n3 + 3\n");
+        Assert.Equal(3, r.ExitCode);
+        Assert.DoesNotContain("6", r.Stdout);
+    }
+
+    /// <summary>
+    /// Behavior 3: --continue with --format json puts all results AND every error into
+    /// the spec §10 envelope's errors array.
+    /// </summary>
+    [Fact]
+    public void Cli_ContinueJson_PopulatesErrorsArrayAlongsideResults()
+    {
+        var r = RunCliWithStdin("1 + 1\nundefined_name\n3 + 3\n", "--continue", "--format", "json");
+        Assert.Contains("\"value\":2", r.Stdout);
+        Assert.Contains("\"value\":6", r.Stdout);
+        Assert.Contains("\"errors\":[{", r.Stdout);
+        Assert.Contains("\"kind\":\"undefined\"", r.Stdout);
+        Assert.Equal(3, r.ExitCode);
+    }
+
+    /// <summary>
+    /// Parse error mid-script under --continue exits with code 2 (first error is Parse)
+    /// and still evaluates neighbors.
+    /// </summary>
+    [Fact]
+    public void Cli_ContinueParseErrorMidScript_ContinuesPastIt()
+    {
+        var r = RunCliWithStdin("1+1\n)bad\n3+3\n", "--continue");
+        Assert.Equal("2\n6", r.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(2, r.ExitCode);
+    }
+
+    /// <summary>
+    /// DoD help item: --help must mention --continue.
+    /// </summary>
+    [Fact]
+    public void Cli_Help_DocumentsContinue()
+    {
+        var r = RunCli("--help");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("--continue", r.Stdout);
+    }
 }
