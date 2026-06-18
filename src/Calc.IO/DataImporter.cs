@@ -16,6 +16,8 @@ public static class DataImporter
         Csv,
         /// <summary>A tab-separated values file (<c>.tsv</c>).</summary>
         Tsv,
+        /// <summary>A JSON data file (<c>.json</c>).</summary>
+        Json,
         /// <summary>An extension that has no registered importer (raises UnsupportedFormat).</summary>
         Unsupported,
     }
@@ -34,9 +36,18 @@ public static class DataImporter
             ".calc" => ImportKind.Calc,
             ".csv" => ImportKind.Csv,
             ".tsv" => ImportKind.Tsv,
+            ".json" => ImportKind.Json,
             _ => ImportKind.Unsupported,
         };
     }
+
+    /// <summary>
+    /// Processes a JSON data file's text into named bindings (spec §11).
+    /// </summary>
+    /// <param name="text">The full JSON file text.</param>
+    /// <param name="fileStem">The file name without extension (Shape 4 naming).</param>
+    public static JsonParseResult ProcessJson(string text, string fileStem) =>
+        JsonPipeline.Process(text, fileStem);
 
     /// <summary>
     /// Processes a data file's text content through the appropriate pipeline.
