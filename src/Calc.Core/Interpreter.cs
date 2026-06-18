@@ -210,16 +210,19 @@ public readonly record struct JsonResultItem(string? Name, string? Expr, Types.C
 
 /// <summary>The structured outcome consumed by <see cref="Evaluation.JsonOutputFormatter"/>.</summary>
 /// <param name="Results">The per-statement result items (empty on error).</param>
-/// <param name="Error">The captured failure, or <see langword="null"/> on success.</param>
+/// <param name="Error">The captured failure in fail-fast mode, or <see langword="null"/> on success.</param>
 /// <param name="Precision">The number of significant digits used for decimal scalars.</param>
 /// <param name="Angle">The angle unit in effect (<c>"rad"</c> or <c>"deg"</c>).</param>
 /// <param name="Warnings">Non-fatal warnings collected during evaluation, or <see langword="default"/>.</param>
+/// <param name="Errors">All errors collected in <c>--continue</c> mode, or <see langword="default"/>
+/// when using fail-fast mode (where <see cref="Error"/> carries the single failure).</param>
 public readonly record struct JsonRunResult(
     ImmutableArray<JsonResultItem> Results,
     CalcError? Error,
     int Precision,
     string Angle,
-    ImmutableArray<CalcWarning> Warnings = default)
+    ImmutableArray<CalcWarning> Warnings = default,
+    ImmutableArray<CalcError> Errors = default)
 {
     /// <summary>Warnings as a never-null array.</summary>
     public ImmutableArray<CalcWarning> SafeWarnings =>
@@ -228,4 +231,13 @@ public readonly record struct JsonRunResult(
     /// <summary>Results as a never-null array.</summary>
     public ImmutableArray<JsonResultItem> SafeResults =>
         Results.IsDefault ? ImmutableArray<JsonResultItem>.Empty : Results;
+
+    /// <summary>
+    /// Every collected error. In fail-fast mode this is the single <see cref="Error"/>
+    /// (or empty); in <c>--continue</c> mode it carries all errors collected across statements.
+    /// </summary>
+    public ImmutableArray<CalcError> SafeErrors =>
+        !Errors.IsDefaultOrEmpty ? Errors
+        : Error is { } e ? ImmutableArray.Create(e)
+        : ImmutableArray<CalcError>.Empty;
 }
