@@ -202,9 +202,9 @@ static string HelpText() =>
     Linear algebra: det M, inv M (square matrices), norm v (Euclidean), dot v w,
     cross v w (3-vectors), solve A b (solves A x = b). A singular matrix is an error.
 
-    Higher-order: map and filter apply a function to a collection. The function may
-    be a lambda (map (x -> x * 2) [1, 2, 3]), an underscore form (map (_ * 2) v), or
-    a named function (let double x = x * 2; map double v). filter keeps elements whose
+    Higher-order: map, filter, reduce, zipWith, and sortBy apply a function to a collection.
+    The function may be a lambda (map (x -> x * 2) [1, 2, 3]), an underscore form (map (_ * 2) v),
+    or a named function (let double x = x * 2; map double v). filter keeps elements whose
     predicate is true (filter (_ > 0) [-1, 0, 1] is [1]); no matches gives [].
     map on a matrix applies the function element-wise (map (_ * 2) [1, 2; 3, 4] is [2, 4; 6, 8]).
     reduce folds a 2-argument function over a vector with an initial accumulator
