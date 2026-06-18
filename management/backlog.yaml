@@ -648,7 +648,9 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-008
-        status: backlog
+        status: planned
+        planned_date: 2026-06-18
+        branch: feature/P4-008-json-output-completeness
 
   io_errors_timeout:
     description: "Data-import errors, --timeout, exit codes 4/5/130"
