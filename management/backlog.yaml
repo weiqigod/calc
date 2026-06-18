@@ -582,7 +582,7 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-005
-        status: planned
+        status: in_progress
         planned_date: 2026-06-18
         branch: feature/P4-005-cli-data-file-batch
       - id: P4-007
