@@ -3076,4 +3076,50 @@ public class CliTests
         Assert.Equal(0, r.ExitCode);
         Assert.Contains("--continue", r.Stdout);
     }
+
+    // P4-009: --notation flag integration tests
+
+    [Theory]
+    [InlineData("0.00123", "scientific", "1.23e-3")]
+    [InlineData("12345.6", "scientific", "1.23456e4")]
+    [InlineData("0.00123", "engineering", "1.23e-3")]
+    [InlineData("12345.6", "engineering", "12.3456e3")]  // the observable
+    public void Cli_Notation_PrintsFormatted(string expr, string mode, string expected)
+    {
+        var r = RunCli("-e", expr, "--notation", mode);
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(expected, r.Stdout.Trim());
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
+    [Theory]
+    [InlineData("1234567890", "scientific", "1.23457e9")]
+    [InlineData("1234567890", "engineering", "1.23457e9")]
+    public void Cli_Notation_AtPrecision6_MatchesSpecTable(string expr, string mode, string expected)
+    {
+        var r = RunCli("-e", expr, "--notation", mode, "--precision", "6");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(expected, r.Stdout.Trim());
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_Notation_BadValue_Exit2()
+    {
+        var r = RunCli("-e", "1", "--notation", "bogus");
+        Assert.Equal(2, r.ExitCode);
+        Assert.Contains("unknown --notation value", r.Stderr);
+    }
+
+    [Fact]
+    public void Cli_Notation_MissingArgument_Exit2()
+    {
+        var r = RunCli("-e", "1", "--notation");
+        Assert.Equal(2, r.ExitCode);
+        Assert.Contains("missing argument for --notation", r.Stderr);
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsNotation()
+        => Assert.Contains("--notation", RunCli("--help").Stdout);
 }
