@@ -504,11 +504,12 @@ static int RunRepl()
 }
 
 // Read all of stdin and evaluate it as a single script (the `-f -` / piped-input
-// semantics, spec section 3). Outcome maps to 0/2/3 via the shared RunSource.
+// semantics, spec section 3). Outcome maps via the shared RunSource.
 static int RunStdinScript() => RunSource(Console.In.ReadToEnd());
 
 // Run a source program through the shared text pipeline and map the outcome to
-// an exit code: 0 success, 2 parse error, 3 any other runtime error.
+// an exit code via the central ExitCodeFor contract: 0 success, 2 parse error,
+// 4 IO-family error, 5 timeout, 3 any other runtime error.
 // Output (one result per line) goes to stdout; a modelled error goes to stderr.
 // Non-fatal warnings (e.g. built-in shadowing) also go to stderr without
 // affecting the exit code (spec §"Reserved Words").
@@ -519,7 +520,7 @@ static int RunSource(string source)
     if (result.Error is { } error)
     {
         Console.Error.WriteLine(ErrorFormatter.Format(error));
-        return error.Kind == ErrorKind.Parse ? 2 : 3;
+        return ExitCodeFor(error.Kind);
     }
 
     foreach (var warning in result.SafeWarnings)

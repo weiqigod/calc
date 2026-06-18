@@ -3415,6 +3415,24 @@ public class CliTests
         finally { if (File.Exists(tmp)) File.Delete(tmp); }
     }
 
+    /// <summary>
+    /// Behavior 5 consistency: an in-script <c>load</c> on the bare-stdin path must route
+    /// through <c>ExitCodeFor</c> and return exit 4 (IO-family), not the old hardcoded exit 3.
+    /// The bare-stdin path has no import resolver wired, so <c>load "MISSING"</c> raises
+    /// <c>ErrorKind.UnsupportedFormat</c> ("load is not available in this context") — an IO kind.
+    /// </summary>
+    [Fact]
+    public void Cli_PipedScript_LoadCall_IoErrorExit4()
+    {
+        // Pipe a script that contains a `load` call.  The bare-stdin path (no -f flags) has
+        // no import resolver, so it raises an IO-family CalcError.  ExitCodeFor maps IO kinds
+        // to 4; the old hand-coded `Parse?2:3` wrongly returned 3.
+        var result = RunCliWithStdin("load \"MISSING\"\n");
+        Assert.Equal(4, result.ExitCode);
+        // Accept either unsupported-format (current) or file-not-found (future).
+        Assert.Matches(@"Error\[(unsupported-format|file-not-found)\]", result.Stderr);
+    }
+
     // Pure helper accessible from this test class: mirrors Program.MapCancellation logic.
     private static int CancellationExitCode(bool sigintRequested) => sigintRequested ? 130 : 5;
 }
