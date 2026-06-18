@@ -1672,4 +1672,53 @@ public class ParserTests
         var bin = Assert.IsType<BinaryOp>(Parse(input));
         Assert.Equal(expectedOp, bin.Op);
     }
+
+    // P3-009: List comprehension parsing tests
+
+    [Fact]
+    public void Parse_Comprehension_SingleClause_ProducesComprehension()
+    {
+        var comp = Assert.IsType<Comprehension>(Parse("[x^2 for x in 1..5]"));
+        var clause = Assert.Single(comp.Clauses);
+        Assert.Equal("x", clause.Variable);
+        Assert.IsType<RangeLiteral>(clause.Source);
+        Assert.Null(comp.Filter);
+    }
+
+    [Fact]
+    public void Parse_Comprehension_WithFilter_SetsFilter()
+    {
+        var comp = Assert.IsType<Comprehension>(Parse("[x^2 for x in 1..10 if x % 2 == 0]"));
+        var clause = Assert.Single(comp.Clauses);
+        Assert.Equal("x", clause.Variable);
+        Assert.NotNull(comp.Filter);
+    }
+
+    [Fact]
+    public void Parse_Comprehension_MultiClause_TwoClausesInnerRefsOuter()
+    {
+        var comp = Assert.IsType<Comprehension>(Parse("[a + b for a in 1..3, for b in 1..a]"));
+        Assert.Equal(2, comp.Clauses.Length);
+        Assert.Equal("a", comp.Clauses[0].Variable);
+        Assert.Equal("b", comp.Clauses[1].Variable);
+        Assert.Null(comp.Filter);
+    }
+
+    [Theory]
+    [InlineData("[x for x in 1..5,]")]   // trailing comma not followed by 'for'
+    [InlineData("[x for in 1..5]")]       // missing variable name after 'for'
+    [InlineData("[x for x 1..5]")]        // missing 'in' after variable
+    public void Parse_ComprehensionMalformed_ThrowsParse(string src)
+    {
+        var error = Assert.Throws<CalcError>(() => ParseProgram(src));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void Parse_Comprehension_ReservedLoopVar_ThrowsReservedWord()
+    {
+        // 'for' as the loop variable name must raise ReservedWord, not Parse
+        var error = Assert.Throws<CalcError>(() => ParseProgram("[x for for in 1..5]"));
+        Assert.Equal(ErrorKind.ReservedWord, error.Kind);
+    }
 }
