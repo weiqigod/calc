@@ -483,10 +483,10 @@ public sealed class Evaluator
             return ApplyUserFunction(fn, args, app.CalleeSpan, env);
         }
 
-        // Higher-order built-ins (map/filter) receive their FUNCTION argument as a raw
-        // AST node — a lambda is not a value (spec §8a, engineering §5.4). A user
-        // FunctionValue of the same name shadows them (handled above), matching builtin
-        // shadowing semantics.
+        // Higher-order built-ins (map/filter/reduce/zipWith/sortBy) receive their FUNCTION
+        // argument as a raw AST node — a lambda is not a value (spec §8a, engineering §5.4).
+        // A user FunctionValue of the same name shadows them (handled above), matching
+        // builtin shadowing semantics.
         if (HigherOrderFunctions.IsHigherOrder(callee.Name))
         {
             return EvaluateHigherOrder(callee.Name, args, app.CalleeSpan, env);
@@ -858,7 +858,7 @@ public sealed class Evaluator
                 // All are Type errors here.
                 throw new CalcError(
                     ErrorKind.Type, span,
-                    "the first argument to map/filter must be a function or lambda",
+                    "the first argument to map/filter/sortBy must be a function or lambda",
                     hint: "pass a lambda (x -> ...), an underscore form (_ * 2), or a named function");
         }
     }
@@ -953,7 +953,7 @@ public sealed class Evaluator
 
     // Build an Undefined CalcError for a name that is neither a user binding, a
     // constant, nor a builtin. The did-you-mean suggestion spans all four namespaces
-    // (user bindings, constants, builtins, and higher-order names like map/filter).
+    // (user bindings, constants, builtins, and higher-order names like map/filter/reduce/zipWith/sortBy).
     private static CalcError BuildUndefinedError(string name, SourceSpan span, Environment env)
     {
         var candidates = env.BoundNames

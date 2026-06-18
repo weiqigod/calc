@@ -21,10 +21,13 @@ public class HigherOrderFunctionsTests
         Assert.False(HigherOrderFunctions.IsHigherOrder(name));
 
     [Fact]
-    public void Names_ContainsMapAndFilter()
+    public void Names_ContainsAllHigherOrderBuiltins()
     {
         var names = HigherOrderFunctions.Names.ToHashSet();
         Assert.Contains("map", names);
         Assert.Contains("filter", names);
+        Assert.Contains("reduce", names);
+        Assert.Contains("zipWith", names);
+        Assert.Contains("sortBy", names);
     }
 }
