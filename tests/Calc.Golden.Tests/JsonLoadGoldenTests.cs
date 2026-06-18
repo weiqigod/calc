@@ -107,6 +107,39 @@ public class JsonLoadGoldenTests
     }
 
     // ─────────────────────────────────────────────
+    // params.json: Shape 1 vars-seed with units (spec §11)
+    // ─────────────────────────────────────────────
+
+    [Fact]
+    public void Golden_ParamsJson_VarsSeed_SummaryWithUnits()
+    {
+        var (loader, session) = BuildSession();
+        var result = loader.Load(FixturePath("params.json"), session);
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.IsBindingLoad);
+        Assert.Equal(3, result.SafeBindings.Length);
+
+        Assert.Equal("g", result.SafeBindings[0].Name);
+        Assert.Equal("9.80665 m/s^2", result.SafeBindings[0].Descriptor);
+        Assert.Equal("t", result.SafeBindings[1].Name);
+        Assert.Equal("2.5 s", result.SafeBindings[1].Descriptor);
+        Assert.Equal("samples", result.SafeBindings[2].Name);
+        Assert.Equal("vector, 3 values", result.SafeBindings[2].Descriptor);
+    }
+
+    [Fact]
+    public void Golden_ParamsJson_G_RendersWithUnit()
+    {
+        var (loader, session) = BuildSession();
+        loader.Load(FixturePath("params.json"), session);
+
+        var r = session.Evaluate("g");
+        Assert.Null(r.Error);
+        Assert.Equal("9.80665 m/s^2", r.Output);
+    }
+
+    // ─────────────────────────────────────────────
     // samples.json: Shape 4 number array
     // ─────────────────────────────────────────────
 

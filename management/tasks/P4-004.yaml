@@ -1,8 +1,10 @@
 id: P4-004
 title: "JSON import: vars-seed shape with unit attachment and json-parse errors"
-status: backlog
+status: done
 priority: 2
 created: 2026-06-18
+completed_date: 2026-06-18
+verified_by: ai
 phase: "P4: I/O, Batch, and Data Import"
 dependencies:
   - P4-001

@@ -1214,6 +1214,28 @@ public sealed class Parser
     // the arithmetic infix layer and must not be consumed here. This prevents
     // "5 m * 3" from being parsed as a unit expression and failing with
     // "expected a unit name" at '3' (review finding #2).
+
+    /// <summary>
+    /// Parses a single standalone unit expression (e.g. "m/s^2") from the token stream
+    /// and requires EOF afterwards. Used by callers (data import) that need the same
+    /// unit-resolution path that backs <c>withUnit</c> without a surrounding expression.
+    /// </summary>
+    /// <returns>The parsed <see cref="UnitExpr"/>.</returns>
+    /// <exception cref="CalcError">
+    /// <see cref="ErrorKind.UnknownUnit"/> (unregistered atom) or
+    /// <see cref="ErrorKind.Parse"/> (malformed unit or trailing input).
+    /// </exception>
+    public UnitExpr ParseUnitExpression()
+    {
+        var expr = ParseUnitExpr();
+        if (Current.Kind != TokenKind.Eof)
+        {
+            throw new CalcError(ErrorKind.Parse, Current.Span, "unexpected trailing input after unit");
+        }
+
+        return expr;
+    }
+
     private UnitExpr ParseUnitExpr()
     {
         var factors = ImmutableArray.CreateBuilder<UnitFactor>();

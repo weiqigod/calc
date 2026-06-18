@@ -1,54 +1,140 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Calc.Core.Ast;
+using Calc.Core.Errors;
+using Calc.Core.Evaluation;
 using Calc.Core.Types;
+using Calc.Core.Units;
 
 namespace Calc.IO;
 
 /// <summary>
 /// Parses a JSON data file into named <see cref="CalcValue"/> bindings (spec §11).
-/// Handles plain object (Shape 2), tabular array of uniform objects (Shape 3), and
-/// array of bare numbers (Shape 4). The vars-seed shape, unit attachment, and
-/// JSON-parse error modelling are owned by P4-004.
+/// Handles vars-seed (Shape 1), plain object (Shape 2), tabular array of uniform
+/// objects (Shape 3), and array of bare numbers (Shape 4).
 /// </summary>
 /// <remarks>
-/// Pure over its inputs — no file I/O. Malformed input throws <see cref="JsonException"/>;
-/// modelling that as a json-parse <see cref="Calc.Core.Errors.CalcError"/> is P4-004.
+/// Pure over its inputs — no file I/O. Syntactically invalid JSON is mapped to
+/// a <see cref="CalcError"/> of kind <see cref="ErrorKind.JsonParse"/> (spec §11).
 /// </remarks>
 public static class JsonPipeline
 {
     /// <summary>Parses <paramref name="text"/> into ordered bindings + warnings.</summary>
     /// <param name="text">The full JSON file text.</param>
     /// <param name="fileStem">The file name without extension, for Shape 4 naming.</param>
-    public static JsonParseResult Process(string text, string fileStem = "file")
+    /// <param name="units">
+    /// The unit registry to use when attaching units from vars-seed entries.
+    /// Defaults to a fresh built-in registry — vars-seed only uses standard units.
+    /// </param>
+    /// <exception cref="CalcError">
+    /// <see cref="ErrorKind.JsonParse"/> when the text is not syntactically valid JSON.
+    /// </exception>
+    public static JsonParseResult Process(string text, string fileStem = "file", UnitRegistry? units = null)
     {
-        using var doc = JsonDocument.Parse(text);
-        var root = doc.RootElement;
-
-        // Materialise everything into immutable arrays while `doc` is alive —
-        // JsonElement structs become invalid after Dispose.
-        return root.ValueKind switch
+        JsonDocument doc;
+        try
         {
-            JsonValueKind.Object => ProcessObject(root),
-            JsonValueKind.Array => ProcessArray(root, fileStem),
-            _ => WholeFileSkip("skipped JSON: top-level value is not an object or array"),
-        };
+            doc = JsonDocument.Parse(text);
+        }
+        catch (JsonException ex)
+        {
+            // JsonException.LineNumber is 0-based and null when position is unknown.
+            var line = (ex.LineNumber ?? 0) + 1;
+
+            // System.Text.Json's full message is verbose and culture-variant, so we do not
+            // surface it directly. Its "invalid start of …" family begins with the offending
+            // token in single quotes (e.g. "']' is an invalid start of a property name.").
+            // We extract just that token to align with the spec §11 shape:
+            //   "at line N: unexpected token ']'"
+            // When the message does not start with a quoted token (e.g. the trailing-comma
+            // diagnostic) we fall back to the generic "invalid JSON". Position always comes
+            // from the structured LineNumber field, never from parsing the message text.
+            // The spec §11 error text is NOT an auto-extracted #=> golden (gen-golden.py
+            // only processes ```calc fences), so this close-but-stable approximation is
+            // intentional and documented here.
+            var match = Regex.Match(ex.Message, @"^'(?<tok>[^']*)'");
+            var detail = match.Success
+                ? $"unexpected token '{match.Groups["tok"].Value}'"
+                : "invalid JSON";
+
+            throw new CalcError(
+                ErrorKind.JsonParse,
+                SourceSpan.None,
+                $"at line {line}: {detail}",
+                hint: "check for trailing commas or missing values");
+        }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+
+            // Materialise everything into immutable arrays while `doc` is alive —
+            // JsonElement structs become invalid after Dispose.
+            return root.ValueKind switch
+            {
+                JsonValueKind.Object => ProcessObject(root, units ?? new UnitRegistry()),
+                JsonValueKind.Array => ProcessArray(root, fileStem),
+                _ => WholeFileSkip("skipped JSON: top-level value is not an object or array"),
+            };
+        }
     }
 
     // ─────────────────────────────────────────────
-    // Object dispatch (Shape 1 seam + Shape 2)
+    // Object dispatch (Shape 1 + Shape 2)
     // ─────────────────────────────────────────────
 
-    private static JsonParseResult ProcessObject(JsonElement root)
+    private static JsonParseResult ProcessObject(JsonElement root, UnitRegistry units)
     {
-        // Shape 1 seam: {"vars":{...}} — deferred to P4-004.
-        if (root.TryGetProperty("vars", out _))
+        // Shape 1: {"vars":{...}} seed format (spec §11) — the only shape that attaches units.
+        if (root.TryGetProperty("vars", out var vars) && vars.ValueKind == JsonValueKind.Object)
         {
-            return WholeFileSkip("skipped vars-seed JSON (not yet supported)");
+            return ProcessVarsFormat(vars, units);
         }
 
         // Shape 2: plain object — process per-key.
         return ProcessPlainObject(root);
+    }
+
+    // Shape 1: each entry is {value, optional unit}. Values map via the existing
+    // TryMapValue path; a declared "unit" string is attached via UnitValueOps (the
+    // withUnit path). Entries without a usable "value", or with a bad shape, are
+    // skipped with a warning. An unknown/malformed unit aborts the load (UnknownUnit/
+    // Parse propagate) — matching withUnit behaviour.
+    private static JsonParseResult ProcessVarsFormat(JsonElement vars, UnitRegistry units)
+    {
+        var bindings = ImmutableArray.CreateBuilder<ImportedBinding>();
+        var warnings = ImmutableArray.CreateBuilder<string>();
+
+        foreach (var prop in vars.EnumerateObject())
+        {
+            if (prop.Value.ValueKind != JsonValueKind.Object
+                || !prop.Value.TryGetProperty("value", out var valueEl))
+            {
+                warnings.Add($"skipped var '{prop.Name}': expected an object with a 'value' key");
+                continue;
+            }
+
+            if (!TryMapValue(valueEl, out var mapped, out var skipReason))
+            {
+                warnings.Add($"skipped var '{prop.Name}': {skipReason}");
+                continue;
+            }
+
+            var value = mapped!;
+            if (prop.Value.TryGetProperty("unit", out var unitEl)
+                && unitEl.ValueKind == JsonValueKind.String)
+            {
+                // Propagates UnknownUnit / Parse (aborts the load), matching withUnit.
+                // ! justified: ValueKind == String is checked on line 127; GetString() is non-null for string-kind elements.
+                value = UnitValueOps.AttachUnit(value, unitEl.GetString()!, units);
+            }
+
+            bindings.Add(new ImportedBinding(prop.Name, value));
+        }
+
+        return new JsonParseResult(bindings.ToImmutable(), warnings.ToImmutable());
     }
 
     private static JsonParseResult ProcessPlainObject(JsonElement obj)

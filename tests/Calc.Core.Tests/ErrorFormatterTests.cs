@@ -96,6 +96,11 @@ public class ErrorFormatterTests
     public void KindToken_CsvParse_RendersKebab() =>
         Assert.Equal("csv-parse", ErrorFormatter.KindToken(ErrorKind.CsvParse));
 
+    // P4-004: json-parse error kind
+    [Fact]
+    public void KindToken_JsonParse_RendersKebab() =>
+        Assert.Equal("json-parse", ErrorFormatter.KindToken(ErrorKind.JsonParse));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {

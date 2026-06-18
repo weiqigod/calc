@@ -97,4 +97,9 @@ public enum ErrorKind
     /// count (or is otherwise malformed) during <c>load</c>. Renders as <c>csv-parse</c>
     /// (spec §11). Carries the offending 1-based row number in its message.</summary>
     CsvParse,
+
+    /// <summary>A JSON data file that is not syntactically valid JSON during
+    /// <c>load</c>. Renders as <c>json-parse</c> (spec §11). Carries the offending
+    /// 1-based line number and a trailing-comma hint in its message.</summary>
+    JsonParse,
 }
