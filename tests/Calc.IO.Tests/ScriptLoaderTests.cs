@@ -177,4 +177,87 @@ public class ScriptLoaderTests
         Assert.Contains("x", result.Names);
         Assert.Equal("42", session.Evaluate("x").Output);
     }
+
+    // --- P4-001 review findings: IO-layer wiring + script-relative path resolution ---
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedCsvLoad_BindsColumns()
+    {
+        // Finding #2: exercises the ScriptLoader.Execute → session.SetImportResolver →
+        // DataImporter chain for a .calc file that itself contains `load "sensor.csv"`.
+        // Tests behavior 6 (in-script `load "PATH"` works) through the IO layer.
+        const string csvContent = "time,temp_celsius\n0,20.1\n1,20.5\n2,21.0\n3,21.3\n";
+        const string calcContent = "load \"sensor.csv\"\n";
+
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/analysis.calc", calcContent);
+        fs.Add("/scripts/sensor.csv", csvContent);
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        // Spec §11: relative path resolved from the script's directory (/scripts/)
+        var result = loader.Load("/scripts/analysis.calc", session);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("[20.1, 20.5, 21.0, 21.3]", session.Evaluate("temp_celsius").Output);
+        Assert.Equal("20.725", session.Evaluate("mean temp_celsius").Output);
+    }
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedCsvLoad_NotInCwd_StillFinds()
+    {
+        // Finding #3 (regression test): spec §11 "relative to the script's directory".
+        // The CSV is ONLY beside the script (not at CWD). Before the fix, GetFullPath
+        // resolved relative to CWD → FileNotFound. After the fix, path is combined with
+        // the script's directory first.
+        const string csvContent = "col\n1\n2\n";
+        const string calcContent = "load \"data.csv\"\n";
+
+        var fs = new InMemoryFiles();
+        fs.Add("/data/scripts/analysis.calc", calcContent);
+        // CSV is beside the script, NOT at CWD
+        fs.Add("/data/scripts/data.csv", csvContent);
+        // Deliberately do NOT add Path.GetFullPath("data.csv") — i.e. CWD version absent
+
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        // Should succeed with script-relative resolution
+        var result = loader.Load("/data/scripts/analysis.calc", session);
+
+        Assert.True(result.Succeeded);
+        var colResult = session.Evaluate("col");
+        Assert.Null(colResult.Error);
+        Assert.Equal("[1, 2]", colResult.Output);
+    }
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedCsvLoad_SameFileTwice_DropsRemovedColumns()
+    {
+        // Finding #1 end-to-end (IO-layer wiring for reload + column replacement).
+        // Exercises the ScriptLoader → resolver → MergeImportInto chain for reload semantics.
+        const string calcContent1 = "load \"sensor.csv\"\n";
+        const string csvFirst = "a,b\n1,2\n";
+        const string csvSecond = "a\n99\n";
+
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/run.calc", calcContent1);
+        // First CSV with two columns; second CSV with only 'a'
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        // Load with columns a and b
+        fs.Add("/scripts/sensor.csv", csvFirst);
+        loader.Load("/scripts/run.calc", session);
+        Assert.Equal("[1]", session.Evaluate("a").Output);
+        Assert.Equal("[2]", session.Evaluate("b").Output);
+
+        // Reload the same CSV path but now sensor.csv only has column 'a'
+        fs.Add("/scripts/sensor.csv", csvSecond);
+        loader.Load("/scripts/run.calc", session);
+        Assert.Equal("[99]", session.Evaluate("a").Output);
+        var bResult = session.Evaluate("b");
+        Assert.NotNull(bResult.Error);
+        Assert.Equal(ErrorKind.Undefined, bResult.Error!.Kind);
+    }
 }

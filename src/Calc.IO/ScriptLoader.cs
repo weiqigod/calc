@@ -84,18 +84,28 @@ public sealed class ScriptLoader
         var text = _files.ReadAllText(full);
 
         return kind == DataImporter.ImportKind.Calc
-            ? Execute(text, path, session)
+            ? Execute(text, full, session)   // pass canonical path so resolver can compute script dir
             : ExecuteData(text, kind, full, session);
     }
 
     // Execute the .calc script, capturing the names that were newly introduced or changed.
     // Wires an import resolver so that in-script `load "file.csv"` statements work.
-    private LoadResult Execute(string source, string path, Session session)
+    // scriptFullPath is the canonical (absolute) path of the .calc file being executed;
+    // relative load paths inside the script are resolved against its directory (spec §11).
+    private LoadResult Execute(string source, string scriptFullPath, Session session)
     {
+        // Spec §11: "relative to the script's directory (for scripts)".
+        // Compute once so the closure captures the correct directory.
+        var scriptDir = Path.GetDirectoryName(scriptFullPath) ?? string.Empty;
+
         // Wire the import resolver so in-script `load "file.csv"` calls back here.
         session.SetImportResolver(resolvedPath =>
         {
-            var full = _files.GetFullPath(resolvedPath);
+            // Honour absolute paths as-is; resolve relative paths against the script dir.
+            var target = Path.IsPathRooted(resolvedPath)
+                ? resolvedPath
+                : Path.Combine(scriptDir, resolvedPath);
+            var full = _files.GetFullPath(target);
             var kind = DataImporter.Classify(resolvedPath);
             if (kind == DataImporter.ImportKind.Unsupported)
             {
