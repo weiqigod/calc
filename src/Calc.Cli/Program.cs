@@ -219,7 +219,19 @@ static int RunBatch(in CliRequest req)
             }
             catch (CalcError e)   // FileNotFound, CsvParse, JsonParse, CircularLoad
             {
-                Console.Error.WriteLine(ErrorFormatter.Format(e));
+                // FileNotFound carries SourceSpan.None, so ErrorFormatter would render
+                // "Error[file-not-found]: ..." (colon after the empty location). The spec
+                // observable and the .calc path above both use the no-colon form, so emit
+                // it directly here. Other kinds carry real location info and the colon form
+                // from ErrorFormatter is correct.
+                if (e.Kind == ErrorKind.FileNotFound)
+                {
+                    Console.Error.WriteLine($"Error[file-not-found] {e.Message}");
+                }
+                else
+                {
+                    Console.Error.WriteLine(ErrorFormatter.Format(e));
+                }
                 return ExitCodeFor(e.Kind);
             }
         }

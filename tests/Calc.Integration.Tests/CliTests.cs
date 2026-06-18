@@ -2568,8 +2568,7 @@ public class CliTests
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".csv");
         var r = RunCli("-f", missing);
         Assert.Equal(4, r.ExitCode);
-        Assert.Contains($"Error[file-not-found]", r.Stderr);
-        Assert.Contains($"file '{missing}' not found", r.Stderr);
+        Assert.Contains($"Error[file-not-found] file '{missing}' not found", r.Stderr);
         Assert.Equal(string.Empty, r.Stdout.Trim());
     }
 
