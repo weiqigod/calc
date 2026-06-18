@@ -4,33 +4,50 @@
 **Reviewer:** AI
 **Date:** 2026-06-18
 **Branch:** feature/P4-003-json-import
+**Iteration:** 2 (all iteration-1 findings resolved)
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | High | Spec Compliance | `src/Calc.Repl/ScriptCommands.cs` | 263–276 | Shape 3 (tabular array of objects) outputs `"loaded N bindings: name (vector, K values), ..."` but spec §11 says it should output `"loaded N columns: name (K values), ..."` matching CSV. The integration test at `CliTests.cs:2638` encodes the wrong format, causing test and implementation to agree on wrong behaviour. | Route tabular JSON through the column path (`IsDataLoad` / CSV branch), converting `ImportedBinding` rows to `ImportedColumn`, so the REPL renders `"loaded N columns: ..."` as the spec requires. Alternatively, update the spec interpretation — but the spec explicitly says "produces the same result as loading an equivalent CSV" and the §11 example shows the column format. |
-| 2 | Medium | Naming | `src/Calc.IO/JsonPipeline.cs` | 416 | Private helper is named `WholFileSkip` (missing 'e') — should be `WholeFileSkip`. The typo is used in five call sites (lines 34, 47, 83, 97, 416). | Rename to `WholeFileSkip` at line 416 and all five call sites. |
-| 3 | Medium | Code Quality | `src/Calc.IO/JsonPipeline.cs` | 34 | Unnecessary string interpolation `$"skipped JSON: top-level value is not an object or array"` — no interpolated expressions, so the `$` prefix is dead syntax. | Remove the `$` prefix: `WholFileSkip("skipped JSON: top-level value is not an object or array")`. |
-| 4 | Low | Documentation | `src/Calc.Repl/ScriptCommands.cs` | 78–80 | The XML doc comment for `Load` describes the supported file types as "a `.calc` script, or a `.csv`/`.tsv` data file" — `.json` is not mentioned, despite being added in this slice. | Update the doc comment to include `.json`: "a `.calc` script, or a `.csv`/`.tsv`/`.json` data file". |
+No new findings. All four findings from iteration 1 have been resolved:
+
+| Original # | Severity | Finding (Iteration 1) | Fix Commit | Status |
+|---|----------|---------|------------|--------|
+| 1 | High | Shape 3 tabular used `"loaded N bindings: ..."` instead of spec §11 `"loaded N columns: ..."` | 4e6ad38 | Resolved |
+| 2 | Medium | Private helper `WholFileSkip` misspelled (missing 'e') | a4ebaa5 | Resolved |
+| 3 | Medium | Dead `$` interpolation prefix on non-interpolated string | a4ebaa5 | Resolved |
+| 4 | Low | `Load()` XML doc comment omitted `.json` from supported-format list | a4ebaa5 | Resolved |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | All user-facing failures flow as `CalcError`. `CalcCore` has no I/O. `JsonException` is documented as out-of-scope (P4-004 seam). No swallowed exceptions. |
-| Input Validation | PASS | Empty string, empty arrays, null values, ragged arrays, mixed-type arrays, and unsupported JSON shapes all produce warnings rather than crashes. NaN propagated correctly for null tabular cells. |
-| Naming | FAIL | `WholFileSkip` private helper has a spelling error (missing 'e'). |
-| Code Organization | PASS | Module boundaries respected: `JsonPipeline` is pure over its inputs (no I/O); `ScriptLoader` owns the sole `IFileSystem` seam; `Calc.Core` is I/O-free. `using var doc = JsonDocument.Parse(text)` ensures disposal. All values materialised before `doc` is disposed. |
-| Correctness | FAIL | Shape 3 tabular summary format deviates from spec §11 (`"bindings"` vs `"columns"`, `"vector, N values"` vs `"N values"`). All other type mappings (integer/float detection, complex, vector, matrix, boolean) are correct. Decimal precision preserved (no `double`). |
-| Test Quality | FAIL | Tests for Shape 3 (integration test at `CliTests.cs:2638`, `ScriptCommandsTests.cs` indirectly via the bindings path) encode the incorrect summary format. The correctness of the wrong output is verified, not the spec-required output. |
+| Error Handling | PASS | All user-facing failures flow through `CalcError`. `JsonException` is documented as out-of-scope (P4-004 seam, noted in XML doc). No swallowed exceptions. No bare `Exception` for expected failures. |
+| Input Validation | PASS | Empty object, empty array, null values, ragged arrays, mixed-type arrays, vars-seed shape, and all unsupported JSON shapes produce warnings rather than crashes. NaN propagated for null tabular cells. |
+| Naming | PASS | All public types/members use `PascalCase`; locals use `camelCase`; the `WholFileSkip` typo is corrected to `WholeFileSkip`. No stuttering or redundant qualifiers. |
+| Code Organization | PASS | Module boundaries respected: `JsonPipeline` is pure over text inputs (no file I/O); `ScriptLoader` owns the sole `IFileSystem` seam; `Calc.Core` is I/O-free. `using var doc = JsonDocument.Parse(text)` ensures disposal; all `CalcValue`s materialised before `doc` is disposed. |
+| Correctness | PASS | Shape 3 (tabular) now routes through the column channel and renders `"loaded N columns: name (K values), ..."` matching spec §11 and CSV. Shapes 2 and 4 use the bindings channel. Integer/float detection uses `GetRawText()` + `decimal.Parse`; no `double`. Complex requires exactly `{re, im}` both numbers. Ragged arrays rejected. |
+| Test Quality | PASS | All seven task behaviors have test coverage across unit, golden, and integration tests. Shape 3 tabular format is asserted at all three layers (ScriptCommandsTests, JsonLoadGoldenTests, CliTests). Property `Process_Decimal_PreservesExactValue` guards against double precision creep. U+00D7 multiplication sign checked explicitly. |
+
+## Shape 3 Fix Consistency Verification
+
+The iteration-1 critical finding (Shape 3 format) has been fixed consistently across all layers:
+
+1. **`JsonPipeline.ProcessTabularArrayClean`** — emits `ImportedColumn` objects, not `ImportedBinding`, and returns `JsonParseResult(Bindings: Empty, Columns: columns)`.
+2. **`JsonParseResult.IsColumnar`** — `true` when `Columns` is not the default uninitialized array (Shape 3 result always sets `Columns` via `columns.ToImmutable()`).
+3. **`ScriptLoader.ExecuteJson`** — routes `parsed.IsColumnar` to `LoadResult(Columns: parsed.Columns)`, never sets `Bindings`.
+4. **`ScriptCommands.FormatLoadResult`** — `IsBindingLoad` (false for Shape 3) checked first; falls through to `IsDataLoad` (true) → renders `"loaded N columns: ..."`.
+5. **`ScriptCommandsTests.Load_JsonTabular_PrintsColumnSummary`** — asserts `"loaded 2 columns: time (2 values), temp (2 values)"`.
+6. **`JsonLoadGoldenTests.Golden_MeasurementsJson_TabularColumnVectors`** — asserts `IsDataLoad && !IsBindingLoad`, column count and names.
+7. **`CliTests.Cli_Repl_LoadJson_Tabular_Exit0`** (line 2638) — asserts `"loaded 2 columns: time (4 values), temp (4 values)"`.
+
+All layers are internally consistent and align with spec §11.
 
 ## Test Coverage
-- Coverage: 94.9%
-- All behaviors from the task YAML have test coverage, modulo the Shape 3 summary format issue.
+- Coverage: 94.9% (well above 80% threshold)
+- All behaviors from the task YAML are covered by at least one test at each of the three levels: unit (JsonPipelineTests), integration via ScriptLoader (ScriptLoaderTests), REPL formatting (ScriptCommandsTests), golden (JsonLoadGoldenTests), and real-binary integration (CliTests).
 
 ## Summary
 
-The implementation is architecturally sound — the pure `JsonPipeline`, `ImportedBinding`/`JsonParseResult` types, and `LoadResult.Bindings` channel are well designed. The critical issue is a spec compliance violation: the §11 example for Shape 3 explicitly shows `"loaded N columns: name (K values), ..."` matching CSV output, but the implementation routes Shape 3 through the new bindings channel and renders `"loaded N bindings: name (vector, K values), ..."`. A private helper name has a spelling typo (`WholFileSkip` instead of `WholeFileSkip`) and there is one dead `$` interpolation prefix. The `Load` method XML doc comment omits `.json` from its supported-format list.
+The implementation is complete and correct. The Shape 3 tabular path is now internally consistent across all layers — pipeline, loader, REPL formatter, golden tests, and integration tests all agree on `"loaded N columns: name (K values), ..."`. The three other iteration-1 findings (typo, dead interpolation, doc comment) were also cleanly resolved. No new issues were found.
