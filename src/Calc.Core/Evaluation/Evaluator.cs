@@ -2465,7 +2465,10 @@ public sealed class Evaluator
     {
         var results = ImmutableArray.CreateBuilder<CalcValue>();
         ExpandClause(node, clauseIndex: 0, env, results);
-        return new VectorValue(results.ToImmutable());
+        // Re-collapse unit-bearing body results to shared-unit form (P3-019).
+        // NormalizeVectorUnits is idempotent for dimensionless results and
+        // re-normalises unit-bearing results (e.g. body yields 280 K, 350 K → [..] K).
+        return NormalizeVectorUnits(results.ToImmutable(), node.Span);
     }
 
     // Recurse through comprehension clauses left-to-right. At the innermost clause
@@ -2480,7 +2483,11 @@ public sealed class Evaluator
 
         foreach (var element in source.Elements)
         {
-            var scope = env.Bind(clause.Variable, element);
+            // Re-attach the vector's shared unit to each element before binding. After
+            // P3-017 construction-time normalisation unit-bearing vector elements are stored
+            // dimensionless; unit-aware predicates, keys, and bodies (spec §8a) need the
+            // unit restored so comparisons such as "x > 320 K" work correctly (P3-019).
+            var scope = env.Bind(clause.Variable, ReattachElementUnit(source, element));
 
             if (clauseIndex + 1 < node.Clauses.Length)
             {
@@ -2504,6 +2511,17 @@ public sealed class Evaluator
             results.Add(Evaluate(node.Body, scope));
         }
     }
+
+    // Re-attach a homogeneous-unit vector's shared unit to one element before it is bound
+    // to a comprehension loop variable or lambda parameter. After P3-017 construction-time
+    // normalisation the elements of a unit-bearing vector are stored dimensionless (the unit
+    // rides on VectorValue.Unit); iteration constructs must restore it so unit-aware
+    // predicates, keys, and bodies (spec §8a) see "120 km/h", not bare "120". Mirrors
+    // BuiltinFunctions.ReattachVectorUnit and the indexing path. NaN carries no unit.
+    private static CalcValue ReattachElementUnit(VectorValue source, CalcValue element) =>
+        source.Unit is { } shared && element is not NaNValue
+            ? element with { Unit = shared }
+            : element;
 
     // The source of a 'for' clause must evaluate to a vector (a range materialises to
     // one via EvalRange). Any other type is a Type error naming the offending type.
