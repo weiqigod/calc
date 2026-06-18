@@ -451,4 +451,32 @@ public class ScriptLoaderTests
         Assert.Null(session.Evaluate("time").Error);
         Assert.Null(session.Evaluate("temp").Error);
     }
+
+    // P4-006 Step 3: WireImportResolver wires in-script load relative to scriptDir.
+    // Used by the CLI -f .calc path so that `load "data.csv"` inside the script
+    // resolves relative to the .calc file's directory (spec §11).
+    [Fact]
+    public void WireImportResolver_InScriptLoadResolvesRelativeToScriptDir()
+    {
+        var fs = new InMemoryFiles();
+        // Use numeric columns so the CSV pipeline includes them (string columns are skipped).
+        fs.Add("/project/readings.csv", "x,y\n1.0,2.0\n3.0,4.0\n");
+
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        // Wire the resolver as if the CLI is about to evaluate analysis text whose
+        // "home" directory is /project/.
+        loader.WireImportResolver(session, "/project");
+
+        // Evaluate load statement directly — simulates what RunSessionText does.
+        var evalResult = session.Evaluate("load \"readings.csv\"");
+        Assert.Null(evalResult.Error);
+
+        // The CSV columns should now be in scope.
+        var xResult = session.Evaluate("x");
+        Assert.Null(xResult.Error);
+        var yResult = session.Evaluate("y");
+        Assert.Null(yResult.Error);
+    }
 }

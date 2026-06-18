@@ -92,18 +92,25 @@ public sealed class ScriptLoader
         };
     }
 
-    // Execute the .calc script, capturing the names that were newly introduced or changed.
-    // Wires an import resolver so that in-script `load "file.csv"` statements work.
-    // scriptFullPath is the canonical (absolute) path of the .calc file being executed;
-    // relative load paths inside the script are resolved against its directory (spec §11).
-    private LoadResult Execute(string source, string scriptFullPath, Session session)
-    {
-        // Spec §11: "relative to the script's directory (for scripts)".
-        // Compute once so the closure captures the correct directory.
-        var scriptDir = Path.GetDirectoryName(scriptFullPath) ?? string.Empty;
+    /// <summary>
+    /// Wires an import resolver on <paramref name="session"/> so that in-script
+    /// <c>load "data.csv"</c> statements resolve relative to <paramref name="scriptDir"/>
+    /// (spec §11). Used by the CLI <c>-f file.calc</c> path so it shares the exact
+    /// resolver that the REPL <c>:load</c> and <see cref="Load(string, Session)"/> use.
+    /// </summary>
+    /// <param name="session">The session to wire the resolver on.</param>
+    /// <param name="scriptDir">
+    /// The directory that relative <c>load</c> paths inside the script resolve against.
+    /// Typically the directory of the <c>.calc</c> file being run.
+    /// </param>
+    public void WireImportResolver(Session session, string scriptDir) =>
+        session.SetImportResolver(BuildImportResolver(scriptDir));
 
-        // Wire the import resolver so in-script `load "file.csv"` calls back here.
-        session.SetImportResolver(resolvedPath =>
+    // Build the import-resolver closure that backs both WireImportResolver (CLI -f path)
+    // and Execute (ScriptLoader.Load path). Extracted so both paths share one
+    // implementation — the "single source of truth" for spec §11 relative-path logic.
+    private Func<string, Calc.Core.Evaluation.ImportResult> BuildImportResolver(string scriptDir) =>
+        resolvedPath =>
         {
             // Honour absolute paths as-is; resolve relative paths against the script dir.
             var target = Path.IsPathRooted(resolvedPath)
@@ -171,7 +178,21 @@ public sealed class ScriptLoader
             }
 
             return new Calc.Core.Evaluation.ImportResult(full, bindings);
-        });
+        };
+
+    // Execute the .calc script, capturing the names that were newly introduced or changed.
+    // Wires an import resolver so that in-script `load "file.csv"` statements work.
+    // scriptFullPath is the canonical (absolute) path of the .calc file being executed;
+    // relative load paths inside the script are resolved against its directory (spec §11).
+    private LoadResult Execute(string source, string scriptFullPath, Session session)
+    {
+        // Spec §11: "relative to the script's directory (for scripts)".
+        // Compute once so the closure captures the correct directory.
+        var scriptDir = Path.GetDirectoryName(scriptFullPath) ?? string.Empty;
+
+        // Wire the import resolver using the shared factory so in-script `load "file.csv"`
+        // calls back through the same code path as WireImportResolver (CLI -f .calc path).
+        session.SetImportResolver(BuildImportResolver(scriptDir));
 
         // Snapshot binding names (and their values via BindingSummary) before the load,
         // so we can detect both newly introduced names and re-bound (shadowed) names.
