@@ -1288,6 +1288,19 @@ public class BuiltinFunctionPropertyTests
     public void Sort_VectorWithNaN_RaisesDomain(string input) =>
         Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(input).Error!.Kind);
 
+    // P3-019: unit-aware sort regression locks
+    [Theory]
+    [InlineData("sort [5 m, 300 cm, 1 km]", "[3, 5, 1000] m")]                                              // observable B1, engineering §14.1
+    [InlineData("sort [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]", "[60, 85, 120, 150, 200] km/h")] // homogeneous
+    [InlineData("sort [5 m]", "[5] m")]                                                                      // single unit element
+    [InlineData("sort [2 m, 1 m]", "[1, 2] m")]                                                             // already homogeneous
+    public void Sort_UnitVector_NormalisesAndSortsAscending(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Fact]
+    public void Sort_IncompatibleUnits_RaisesUnitMismatch() =>
+        Assert.Equal(ErrorKind.UnitMismatch, Interpreter.TryRun("sort [5 m, 3 kg]").Error!.Kind);
+
     [Theory]
     [InlineData("sort 5")]                 // scalar → Type
     [InlineData("unique true")]            // bool → Type

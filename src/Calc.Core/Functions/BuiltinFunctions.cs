@@ -157,7 +157,7 @@ public static class BuiltinFunctions
             ["take"] = new("2", "take n v — first n elements of v (clamped; n a non-negative integer)."),
             ["drop"] = new("2", "drop n v — v without its first n elements (clamped; n a non-negative integer)."),
             // P3-013: collection ops
-            ["sort"] = new("1", "A vector sorted ascending (dimensionless; unit-aware sort lands later)."),
+            ["sort"] = new("1", "A vector sorted ascending; unit-bearing vectors normalise to a common unit before comparison."),
             ["unique"] = new("1", "A vector with duplicate elements removed, first-occurrence order preserved."),
             ["zip"] = new("2", "zip a b — pair two equal-length vectors into an N×2 matrix."),
             ["flatten"] = new("1", "Flatten a vector-of-vectors or a matrix into a row-major flat vector."),
@@ -1283,12 +1283,12 @@ public static class BuiltinFunctions
     // P3-013: collection ops — sort, unique, zip, flatten, contains (spec §7)
     // -------------------------------------------------------------------------
 
-    /// <summary>sort v — a vector sorted ascending by numeric value (spec §7).
-    /// Dimensionless / homogeneous-unit only in this slice; P3-019 extends this to
-    /// normalize compatible units to the first element's unit and raise
-    /// <see cref="ErrorKind.UnitMismatch"/> on incompatible dimensions (engineering
-    /// §14.1). sort [] → []. A NaN element raises <see cref="ErrorKind.Domain"/>
-    /// (no defined order), matching sortBy.</summary>
+    /// <summary>sort v — a vector sorted ascending by numeric value (spec §7, engineering §14.1).
+    /// Unit-bearing vectors are normalised to the first element's unit at construction
+    /// (P3-017 NormalizeVectorUnits), so the elements reaching sort are bare magnitudes and
+    /// the shared unit rides on the VectorValue; incompatible dimensions are rejected as
+    /// <see cref="ErrorKind.UnitMismatch"/> before sort ever runs. sort [] → []. A NaN element
+    /// raises <see cref="ErrorKind.Domain"/> (no defined order), matching sortBy.</summary>
     private static CalcValue Sort(CalcValue arg, SourceSpan span)
     {
         var v = RequireVector(arg, "sort", span);
@@ -1308,9 +1308,9 @@ public static class BuiltinFunctions
             return v;   // empty / single — already sorted; unit preserved
         }
 
-        // P3-019 will extend: normalize each element to the first element's unit
-        // before taking the comparison key (engineering §14.1). For now the keys
-        // are bare magnitudes. OrderBy is a stable sort.
+        // Elements are already dimensionless after construction-time unit normalisation
+        // (engineering §14.1/§16.4); we order the bare magnitudes and v with { Elements }
+        // preserves the shared unit. OrderBy is a stable sort.
         var sorted = v.Elements
             .OrderBy(e => ToDecimal(e, span))
             .ToImmutableArray();
