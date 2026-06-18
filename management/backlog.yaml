@@ -511,8 +511,9 @@ capabilities:
         verified_by: ai
         branch: feature/P3-012-collection-ops
       - id: P3-013
-        status: in_progress
+        status: review
         planned_date: 2026-06-18
+        completed_date: 2026-06-18
         branch: feature/P3-013-collection-ops
 
   statistics:
