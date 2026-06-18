@@ -260,26 +260,34 @@ min 3 7	3	docs/golden/examples.md:527
 max 3 7	7	docs/golden/examples.md:528
 sum [1, NaN, 3]	NaN	docs/golden/examples.md:529
 mean [1, NaN, 3]	NaN	docs/golden/examples.md:530
-zeros 5	[0, 0, 0, 0, 0]	docs/golden/examples.md:539
-ones 3	[1, 1, 1]	docs/golden/examples.md:540
-identity 3	[1, 0, 0; 0, 1, 0; 0, 0, 1]	docs/golden/examples.md:541
-linspace 0 1 5	[0, 0.25, 0.5, 0.75, 1]	docs/golden/examples.md:542
-zeros 0	[]	docs/golden/examples.md:543
-linspace 0 1 1	[0]	docs/golden/examples.md:544
-length [1, 2, 3]	3	docs/golden/examples.md:553
-length []	0	docs/golden/examples.md:554
-first [1, 2, 3]	1	docs/golden/examples.md:555
-last [1, 2, 3]	3	docs/golden/examples.md:556
-reverse [1, 2, 3]	[3, 2, 1]	docs/golden/examples.md:557
-take 3 [1, 2, 3, 4, 5]	[1, 2, 3]	docs/golden/examples.md:558
-take 10 [1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:559
-drop 2 [1, 2, 3, 4, 5]	[3, 4, 5]	docs/golden/examples.md:560
-drop 10 [1, 2, 3]	[]	docs/golden/examples.md:561
-sort [3, 1, 4, 1, 5]	[1, 1, 3, 4, 5]	docs/golden/examples.md:571
-sort []	[]	docs/golden/examples.md:572
-unique [1, 2, 2, 3, 3, 3]	[1, 2, 3]	docs/golden/examples.md:573
-unique []	[]	docs/golden/examples.md:574
-zip [1, 2, 3] [4, 5, 6]	[1, 4; 2, 5; 3, 6]	docs/golden/examples.md:575
-flatten [[1, 4], [2, 5], [3, 6]]	[1, 4, 2, 5, 3, 6]	docs/golden/examples.md:576
-contains [1, 2, 3] 2	true	docs/golden/examples.md:577
-contains [1, 2, 3] 9	false	docs/golden/examples.md:578
+median [1, 2, 3, 4, 5]	3	docs/golden/examples.md:540
+median [1, 2, 3, 4]	2.5	docs/golden/examples.md:541
+median [3, 1, 2]	2	docs/golden/examples.md:542
+variance [1, 2, 3, 4, 5]	2.5	docs/golden/examples.md:543
+stdev [1, 2, 3, 4, 5]	1.58113883008	docs/golden/examples.md:544
+median [1, NaN, 3]	NaN	docs/golden/examples.md:545
+variance [1, NaN, 3]	NaN	docs/golden/examples.md:546
+stdev [1, NaN, 3]	NaN	docs/golden/examples.md:547
+zeros 5	[0, 0, 0, 0, 0]	docs/golden/examples.md:556
+ones 3	[1, 1, 1]	docs/golden/examples.md:557
+identity 3	[1, 0, 0; 0, 1, 0; 0, 0, 1]	docs/golden/examples.md:558
+linspace 0 1 5	[0, 0.25, 0.5, 0.75, 1]	docs/golden/examples.md:559
+zeros 0	[]	docs/golden/examples.md:560
+linspace 0 1 1	[0]	docs/golden/examples.md:561
+length [1, 2, 3]	3	docs/golden/examples.md:570
+length []	0	docs/golden/examples.md:571
+first [1, 2, 3]	1	docs/golden/examples.md:572
+last [1, 2, 3]	3	docs/golden/examples.md:573
+reverse [1, 2, 3]	[3, 2, 1]	docs/golden/examples.md:574
+take 3 [1, 2, 3, 4, 5]	[1, 2, 3]	docs/golden/examples.md:575
+take 10 [1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:576
+drop 2 [1, 2, 3, 4, 5]	[3, 4, 5]	docs/golden/examples.md:577
+drop 10 [1, 2, 3]	[]	docs/golden/examples.md:578
+sort [3, 1, 4, 1, 5]	[1, 1, 3, 4, 5]	docs/golden/examples.md:588
+sort []	[]	docs/golden/examples.md:589
+unique [1, 2, 2, 3, 3, 3]	[1, 2, 3]	docs/golden/examples.md:590
+unique []	[]	docs/golden/examples.md:591
+zip [1, 2, 3] [4, 5, 6]	[1, 4; 2, 5; 3, 6]	docs/golden/examples.md:592
+flatten [[1, 4], [2, 5], [3, 6]]	[1, 4, 2, 5, 3, 6]	docs/golden/examples.md:593
+contains [1, 2, 3] 2	true	docs/golden/examples.md:594
+contains [1, 2, 3] 9	false	docs/golden/examples.md:595

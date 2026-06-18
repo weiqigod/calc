@@ -205,6 +205,8 @@ static string HelpText() =>
     Statistics: sum v, mean v (float-promoted), count v (non-NaN count) over a vector;
       min and max take a vector (min [3,1,4] is 1) or two scalars (min 3 7 is 3).
       sum [] is 0; mean [] is an empty-collection error; sum/mean propagate NaN.
+      median v, variance v (sample, n-1), stdev v (= sqrt variance); variance/stdev
+      need >= 2 elements (single element is an error); all three propagate NaN.
 
     Construction: zeros n and ones n build length-n vectors ([0,...] / [1,...]);
       identity n is the n*n identity matrix; linspace a b n gives n evenly-spaced
