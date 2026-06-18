@@ -528,7 +528,9 @@ capabilities:
         verified_by: ai
         branch: feature/P3-014-statistics-functions
       - id: P3-015
-        status: backlog
+        status: planned
+        planned_date: 2026-06-18
+        branch: feature/P3-015-statistics-median-variance-stdev
       - id: P3-016
         status: backlog
 
