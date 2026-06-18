@@ -2198,4 +2198,22 @@ public class EvaluatorTests
         Assert.Equal("m", v.Unit!.Value.DisplayName);
         Assert.All(v.Elements, e => Assert.Null(e.Unit));
     }
+
+    // P3-017: re-attach shared unit on indexing
+
+    [Theory]
+    [InlineData("[10 m/s, 20 m/s][1]", "20 m/s")]    // per-element form (behavior 4)
+    [InlineData("[5 m, 300 cm][1]", "3 m")]           // normalised element re-attaches unit
+    [InlineData("[1, 2, 3][0]", "1")]                 // dimensionless unchanged
+    public void Evaluate_IndexingUnitVector_ReturnsUnitBearingElement(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Fact]
+    public void Evaluate_IndexingWholeVectorUnitForm_ReattachesUnit()
+    {
+        // Whole-vector form via let to avoid the m/s[1] precedence ambiguity.
+        Assert.Equal("20 m/s", ValueFormatter.Format(EvaluateLast("let v = [10, 20] m/s; v[1]")));
+    }
 }
