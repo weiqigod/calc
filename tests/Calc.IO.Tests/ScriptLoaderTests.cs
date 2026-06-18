@@ -63,13 +63,62 @@ public class ScriptLoaderTests
     }
 
     [Fact]
-    public void Load_NonCalcExtension_ThrowsUnsupportedFormat()
+    public void Load_JsonExtension_ThrowsUnsupportedFormat()
+    {
+        // .json is explicitly deferred (P4-003/004); .csv now loads.
+        var fs = new InMemoryFiles();
+        fs.Add("data.json", "{\"x\":1}");
+        var loader = new ScriptLoader(fs);
+        var ex = Assert.Throws<CalcError>(() => loader.Load("data.json", new Session()));
+        Assert.Equal(ErrorKind.UnsupportedFormat, ex.Kind);
+    }
+
+    [Fact]
+    public void Load_UnknownExtension_ThrowsUnsupportedFormat()
     {
         var fs = new InMemoryFiles();
-        fs.Add("data.csv", "a,b\n1,2\n");
+        fs.Add("data.xyz", "content");
         var loader = new ScriptLoader(fs);
-        var ex = Assert.Throws<CalcError>(() => loader.Load("data.csv", new Session()));
+        var ex = Assert.Throws<CalcError>(() => loader.Load("data.xyz", new Session()));
         Assert.Equal(ErrorKind.UnsupportedFormat, ex.Kind);
+    }
+
+    [Fact]
+    public void Load_CsvFile_MergesColumnsAsVectors()
+    {
+        const string csvContent = "time,temp_celsius,pressure_kpa\n0,20.1,101.3\n1,20.5,101.2\n2,21.0,101.1\n3,21.3,101.0\n";
+        var (loader, session) = LoaderOver("sensor.csv", csvContent);
+        var result = loader.Load("sensor.csv", session);
+
+        Assert.True(result.Succeeded);
+        // temp_celsius vector should be accessible
+        Assert.Equal("[20.1, 20.5, 21.0, 21.3]", session.Evaluate("temp_celsius").Output);
+        // mean of temp_celsius should be 20.725
+        Assert.Equal("20.725", session.Evaluate("mean temp_celsius").Output);
+    }
+
+    [Fact]
+    public void Load_CsvFile_ResultCarriesColumnCounts()
+    {
+        const string csvContent = "time,temp_celsius,pressure_kpa\n0,20.1,101.3\n1,20.5,101.2\n2,21.0,101.1\n3,21.3,101.0\n";
+        var (loader, session) = LoaderOver("sensor.csv", csvContent);
+        var result = loader.Load("sensor.csv", session);
+
+        Assert.True(result.IsDataLoad);
+        Assert.Equal(3, result.Columns.Length);
+        Assert.All(result.Columns, col => Assert.Equal(4, col.Count));
+    }
+
+    [Fact]
+    public void Load_TsvFile_UsesTabDelimiter()
+    {
+        const string tsvContent = "a\tb\n1\t2\n3\t4\n";
+        var (loader, session) = LoaderOver("data.tsv", tsvContent);
+        var result = loader.Load("data.tsv", session);
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.IsDataLoad);
+        Assert.Equal("[1, 2, 3, 4]", session.Evaluate("a + b").Output);
     }
 
     [Fact]
