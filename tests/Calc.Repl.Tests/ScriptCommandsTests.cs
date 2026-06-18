@@ -264,4 +264,17 @@ public class ScriptCommandsTests
         Assert.Null(result.Error);
         Assert.Equal("20.725", result.Output);
     }
+
+    [Fact]
+    public void Load_EmptyCsv_NoTrailingColon()
+    {
+        // Review finding #3: an empty .csv yields zero columns; the summary must be
+        // "loaded 0 columns" with no trailing ": " (which was the bug before the fix).
+        var (cmds, session) = Over("empty.csv", "");
+        var outcome = cmds.Load("empty.csv", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Empty(outcome.Error);
+        Assert.Equal("loaded 0 columns", outcome.Output);
+    }
 }
