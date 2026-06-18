@@ -3122,4 +3122,16 @@ public class CliTests
     [Fact]
     public void Cli_Help_DocumentsNotation()
         => Assert.Contains("--notation", RunCli("--help").Stdout);
+
+    // P4-009 review finding #1: JSON output must inherit the notation mode end-to-end through
+    // the real binary (behavior 6). The engineering token for 12345.6 must appear bare after
+    // "value:" — regression would emit "value":12345.6 (notation dropped on the JSON path).
+    [Fact]
+    public void Cli_JsonFormat_InheritsEngineeringNotation()
+    {
+        var r = RunCli("-e", "12345.6", "--format", "json", "--notation", "engineering");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"value\":12.3456e3", r.Stdout);
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
 }
