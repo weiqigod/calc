@@ -611,7 +611,7 @@ capabilities:
         verified_by: ai
         branch: feature/P4-009-notation-modes
       - id: P4-010
-        status: in_progress
+        status: review
         planned_date: 2026-06-18
         branch: feature/P4-010-output-to-file
 
