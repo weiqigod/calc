@@ -1492,6 +1492,20 @@ public class BuiltinFunctionPropertyTests
         Assert.Contains("nansum", error.Message);
     }
 
+    // ─── P3-018: nan-* stats on unit vectors ──────────────────────────────────
+
+    [Theory]
+    [InlineData("nansum [10 m/s, NaN m/s, 30 m/s]", "40 m/s")]
+    [InlineData("nansum [1 km, NaN km, 2 km]", "3 km")]
+    public void NanSum_UnitVector_CarriesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("nanmean [180 cm, NaN cm, 183 cm]", "181.5 cm")]
+    [InlineData("nanmean [10 m, NaN m, 20 m]", "15 m")]
+    public void NanMean_UnitVector_CarriesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
     // ─── P3-016: boolean aggregation (any/all) ─────────────────────────────────
 
     [Theory]

@@ -2018,9 +2018,14 @@ public static class BuiltinFunctions
 
     /// <summary>A copy of <paramref name="v"/> with every <see cref="NaNValue"/>
     /// element removed; surviving elements are preserved unchanged (so the delegate's
-    /// integer/float nature is unaffected). Shared by the nan-* variants.</summary>
-    private static VectorValue FilterNaN(VectorValue v) =>
-        new(v.Elements.Where(e => e is not NaNValue).ToImmutableArray());
+    /// integer/float nature is unaffected) and the shared unit is carried through so
+    /// nan-* aggregates stay unit-aware (e.g. <c>nansum [10 m, NaN, 20 m] → 30 m</c>).
+    /// Shared by the nan-* variants.</summary>
+    private static VectorValue FilterNaN(VectorValue v)
+    {
+        var kept = v.Elements.Where(e => e is not NaNValue).ToImmutableArray();
+        return v.Unit is { } u ? new VectorValue(kept) { Unit = u } : new VectorValue(kept);
+    }
 
     /// <summary><c>nansum v</c> — <see cref="Sum"/> over the non-NaN elements (NaN skipped).
     /// An all-NaN (or empty) vector filters to <c>[]</c>, so nansum → 0, matching
