@@ -3416,6 +3416,32 @@ public class CliTests
     }
 
     /// <summary>
+    /// When <c>--timeout</c> is given with piped stdin (no -e or -f), the piped input should
+    /// be evaluated under the timeout budget, not silently ignored.  A slow expression given
+    /// a 1 ms budget must produce exit 5; without --timeout the same expression completes.
+    /// </summary>
+    [Fact]
+    public void Cli_PipedStdin_WithTimeout_RespectsTimeBudget_Exit5()
+    {
+        // A 1M-element reduce is reliably slow enough to exceed a 1 ms budget.
+        const string slow = "reduce (x y -> x + y) 0 [1..1000000]\n";
+        var result = RunCliWithStdin(slow, "--timeout", "1");
+        Assert.Equal(5, result.ExitCode);
+        Assert.Contains("Error[timeout]", result.Stderr);
+    }
+
+    /// <summary>
+    /// Fast piped-stdin expression with <c>--timeout</c> completes normally (exit 0).
+    /// </summary>
+    [Fact]
+    public void Cli_PipedStdin_WithTimeout_FastExpression_Exit0()
+    {
+        var result = RunCliWithStdin("let x = 5\nx ^ 2\n", "--timeout", "5000");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("25", result.Stdout);
+    }
+
+    /// <summary>
     /// Behavior 5 consistency: an in-script <c>load</c> on the bare-stdin path must route
     /// through <c>ExitCodeFor</c> and return exit 4 (IO-family), not the old hardcoded exit 3.
     /// The bare-stdin path has no import resolver wired, so <c>load "MISSING"</c> raises

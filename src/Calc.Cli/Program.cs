@@ -46,9 +46,10 @@ static int Execute(string[] args)
         // No -e and no -f: fall back to existing no-args / stdin behaviour.
         if (request.Expr is null && request.Files.Count == 0)
         {
-            // --continue + piped stdin with no files: route through the batch path so
-            // the continue-aware logic applies (bare stdin is the trailing source).
-            if (request.Continue && Console.IsInputRedirected)
+            // Route through the batch path (which owns the CTS + SIGINT handler) when
+            // either --continue or --timeout is active so the appropriate machinery
+            // applies to bare piped stdin.
+            if ((request.Continue || request.TimeoutMs is not null) && Console.IsInputRedirected)
             {
                 return RunBatch(request);
             }
@@ -470,12 +471,13 @@ static int RunSessionJsonContinue(Session session, string source, int precision,
 
 // The trailing program applied after all -f files: -e if present; else piped
 // stdin treated as `-f -` when files are present and stdin is redirected; else null.
-// With --continue and no files, bare piped stdin is also consumed here.
+// With --continue or --timeout and no files, bare piped stdin is also consumed here.
 static string? TrailingSource(in CliRequest req)
 {
     if (req.Expr is not null) return req.Expr;
     if (Console.IsInputRedirected
-        && (req.Files.Count > 0 || (req.Continue && req.Expr is null)))
+        && (req.Files.Count > 0
+            || ((req.Continue || req.TimeoutMs is not null) && req.Expr is null)))
     {
         return Console.In.ReadToEnd();
     }
