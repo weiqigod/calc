@@ -55,6 +55,51 @@ public static class JsonValueFormatter
     /// </summary>
     public static string? UnitOf(CalcValue value) => value.Unit?.DisplayName;
 
+    /// <summary>
+    /// Returns the lossless decimal string for a top-level float-origin scalar whose
+    /// exact value is lost when round-tripped through an IEEE-754 double (~15 significant
+    /// digits), or <see langword="null"/> when the value round-trips exactly or is not an
+    /// eligible scalar. Only a top-level <see cref="ScalarValue"/> with <c>IsFloat = true</c>
+    /// is eligible; vector/matrix elements and complex components have no per-element repr
+    /// in the schema (spec §10 high-precision repr).
+    /// </summary>
+    /// <param name="value">The value to inspect.</param>
+    public static string? ReprOf(CalcValue value)
+    {
+        if (value is not ScalarValue { IsFloat: true } s)
+        {
+            return null;
+        }
+
+        return IsLossyThroughDouble(s.Value)
+            ? s.Value.ToString(CultureInfo.InvariantCulture)
+            : null;
+    }
+
+    /// <summary>
+    /// Returns the machine (double round-trippable) JSON number string for a high-precision
+    /// scalar — the decimal cast to <see cref="double"/> and formatted round-trippably.
+    /// On the lossy branch (where <see cref="ReprOf"/> is non-null) this carries more digits
+    /// than <paramref name="precision"/>; otherwise it falls back to the precision-bounded
+    /// <see cref="FormatValue"/> number, leaving every non-high-precision case unchanged.
+    /// </summary>
+    /// <param name="value">The value to serialise.</param>
+    /// <param name="precision">Significant digits for the non-lossy fallback path.</param>
+    public static string MachineValue(CalcValue value, int precision) =>
+        value is ScalarValue { IsFloat: true } s && IsLossyThroughDouble(s.Value)
+            ? DoubleRoundtrip(s.Value)
+            : FormatValue(value, precision);
+
+    private static bool IsLossyThroughDouble(decimal d)
+    {
+        var roundtrip = DoubleRoundtrip(d);
+        var back = (decimal)double.Parse(roundtrip, NumberStyles.Float, CultureInfo.InvariantCulture);
+        return back != d;
+    }
+
+    private static string DoubleRoundtrip(decimal d) =>
+        ((double)d).ToString("R", CultureInfo.InvariantCulture);
+
     private static string FormatMatrix(MatrixValue m, int precision)
     {
         var rows = new string[m.Rows];
