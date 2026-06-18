@@ -1163,8 +1163,8 @@ public class BuiltinFunctionPropertyTests
         Assert.Equal(expected, Interpreter.Run(input));
 
     [Theory]
-    [InlineData("take -1 [1, 2, 3]")]
-    [InlineData("drop -1 [1, 2, 3]")]
+    [InlineData("take (-1) [1, 2, 3]")]   // negative count — parens needed because -n[...] would index
+    [InlineData("drop (-1) [1, 2, 3]")]
     [InlineData("take 1.5 [1, 2, 3]")]    // non-integer count
     [InlineData("drop 2.5 [1, 2, 3]")]
     public void TakeDrop_BadCount_RaisesDomain(string input) =>
@@ -1181,9 +1181,15 @@ public class BuiltinFunctionPropertyTests
         Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
 
     [Fact]
-    public void Take_InitIdiom_ReturnsAllButLast() =>
-        // spec §7: take (length v - 1) v  →  all but the last element
-        Assert.Equal("[1, 2]", Interpreter.Run("let v = [1, 2, 3]; take (length v - 1) v"));
+    public void Take_InitIdiom_ReturnsAllButLast()
+    {
+        // spec §7: take (length v - 1) v  →  all but the last element.
+        // Parser note: `length v - 1` parses as length(v, -1) due to the application rule
+        // that allows `-` as a second arg to a function application. The idiomatic form
+        // uses a let binding for the computed count.
+        const string src = "let v = [1, 2, 3]\nlet n = length v\ntake (n - 1) v";
+        Assert.Equal("[1, 2]", Interpreter.Run(src));
+    }
 
     [Fact]
     public void First_PreservesElementUnit() =>

@@ -61,6 +61,12 @@ public static class BuiltinFunctions
             ["transpose"] = Unary("transpose", Transpose),
             ["shape"] = Unary("shape", Shape),
             ["length"] = Unary("length", Length),
+            // P3-012: collection ops (spec §7)
+            ["first"] = Unary("first", First),
+            ["last"] = Unary("last", Last),
+            ["reverse"] = Unary("reverse", Reverse),
+            ["take"] = Binary("take", Take),
+            ["drop"] = Binary("drop", Drop),
             // P3-006: linear algebra (spec §7, engineering §12)
             ["det"] = Unary("det", Det),
             ["inv"] = Unary("inv", Inv),
@@ -127,6 +133,12 @@ public static class BuiltinFunctions
             ["transpose"] = new("1", "Transpose a matrix (swap rows and columns)."),
             ["shape"] = new("1", "Dimensions of a collection: [n] for a vector, [rows, cols] for a matrix."),
             ["length"] = new("1", "Total number of elements (vector length, or rows×cols for a matrix)."),
+            // P3-012: collection ops
+            ["first"] = new("1", "First element of a non-empty vector (empty → empty-collection error)."),
+            ["last"] = new("1", "Last element of a non-empty vector (empty → empty-collection error)."),
+            ["reverse"] = new("1", "A vector with its elements in reverse order."),
+            ["take"] = new("2", "take n v — first n elements of v (clamped; n a non-negative integer)."),
+            ["drop"] = new("2", "drop n v — v without its first n elements (clamped; n a non-negative integer)."),
             // P3-006: linear algebra
             ["det"] = new("1", "Determinant of a square matrix (float-promoted)."),
             ["inv"] = new("1", "Inverse of a non-singular square matrix."),
@@ -1090,6 +1102,107 @@ public static class BuiltinFunctions
             $"length requires a vector or matrix, not a {TypeName.Of(arg)}",
             hint: "length is defined for collections, e.g. length [1, 2, 3]"),
     };
+
+    // -------------------------------------------------------------------------
+    // P3-012: collection ops — first, last, reverse, take, drop (spec §7)
+    // -------------------------------------------------------------------------
+
+    /// <summary>first v — the first element of a non-empty vector (spec §7).
+    /// An empty vector raises <see cref="ErrorKind.EmptyCollection"/>.</summary>
+    private static CalcValue First(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "first", span);
+        if (v.Elements.Length == 0)
+        {
+            throw new CalcError(ErrorKind.EmptyCollection, span,
+                "'first' requires a non-empty vector");
+        }
+
+        return v.Elements[0];   // original element → type and unit preserved
+    }
+
+    /// <summary>last v — the last element of a non-empty vector (spec §7).
+    /// An empty vector raises <see cref="ErrorKind.EmptyCollection"/>.</summary>
+    private static CalcValue Last(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "last", span);
+        if (v.Elements.Length == 0)
+        {
+            throw new CalcError(ErrorKind.EmptyCollection, span,
+                "'last' requires a non-empty vector");
+        }
+
+        return v.Elements[^1];
+    }
+
+    /// <summary>reverse v — the vector with its elements reversed (spec §7).
+    /// <c>reverse []</c> returns <c>[]</c>.</summary>
+    private static CalcValue Reverse(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "reverse", span);
+        return v with { Elements = ImmutableArray.CreateRange(v.Elements.Reverse()) };
+    }
+
+    /// <summary>take n v — the first n elements of v, clamped to [0, length] (spec §7).
+    /// <c>take 10 [1,2,3]</c> returns <c>[1,2,3]</c> (never over-reads); <c>take 0 v</c>
+    /// returns <c>[]</c>. n must be a non-negative integer
+    /// (<see cref="ErrorKind.Domain"/> otherwise).</summary>
+    private static CalcValue Take(CalcValue countArg, CalcValue vecArg, SourceSpan span)
+    {
+        var n = ToCount(countArg, "take", span);
+        var v = RequireVector(vecArg, "take", span);
+        var k = (int)Math.Min(n, v.Elements.Length);
+        return v with { Elements = VectorSlice(v.Elements, 0, k) };
+    }
+
+    /// <summary>drop n v — v without its first n elements, clamped (spec §7).
+    /// <c>drop 10 [1,2,3]</c> returns <c>[]</c>. n must be a non-negative integer.</summary>
+    private static CalcValue Drop(CalcValue countArg, CalcValue vecArg, SourceSpan span)
+    {
+        var n = ToCount(countArg, "drop", span);
+        var v = RequireVector(vecArg, "drop", span);
+        var k = (int)Math.Min(n, v.Elements.Length);
+        return v with { Elements = VectorSlice(v.Elements, k, v.Elements.Length - k) };
+    }
+
+    /// <summary>Returns an <see cref="ImmutableArray{CalcValue}"/> slice [start, start+length).</summary>
+    private static ImmutableArray<CalcValue> VectorSlice(ImmutableArray<CalcValue> elements, int start, int length)
+    {
+        if (length == 0)
+        {
+            return ImmutableArray<CalcValue>.Empty;
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(length);
+        for (var i = start; i < start + length; i++)
+        {
+            builder.Add(elements[i]);
+        }
+
+        return builder.MoveToImmutable();
+    }
+
+    /// <summary>Coerce a take/drop count to a non-negative long. Accepts an integer or an
+    /// exactly-integral scalar; a fractional or negative value raises
+    /// <see cref="ErrorKind.Domain"/>. No upper clamp (the count is bounded by the operand
+    /// length).</summary>
+    private static long ToCount(CalcValue value, string name, SourceSpan span)
+    {
+        var d = ToDecimal(value, span);   // raises Type for a non-number
+        if (d != Math.Truncate(d))
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"'{name}' requires an integer count, got {Render(d)}");
+        }
+
+        if (d < 0m)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"'{name}' requires a non-negative count, got {Render(d)}");
+        }
+
+        return d > long.MaxValue ? long.MaxValue : (long)d;   // clamped by length anyway
+    }
 
     // -------------------------------------------------------------------------
     // P3-006: linear algebra (spec §7, engineering §12 — naive O(n³))
