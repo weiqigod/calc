@@ -1231,17 +1231,20 @@ public static class BuiltinFunctions
     private static CalcValue Sort(CalcValue arg, SourceSpan span)
     {
         var v = RequireVector(arg, "sort", span);
-        if (v.Elements.Length <= 1)
-        {
-            return v;   // empty / single — already sorted; unit preserved
-        }
 
+        // NaN has no defined order, so reject it before any early-return —
+        // including the single-element case sort [NaN] (matches sortBy).
         if (ContainsNaN(v))
         {
             throw new CalcError(
                 ErrorKind.Domain, span,
                 "'sort' cannot order a vector containing NaN",
                 hint: "filter NaNs out before sorting");
+        }
+
+        if (v.Elements.Length <= 1)
+        {
+            return v;   // empty / single — already sorted; unit preserved
         }
 
         // P3-019 will extend: normalize each element to the first element's unit

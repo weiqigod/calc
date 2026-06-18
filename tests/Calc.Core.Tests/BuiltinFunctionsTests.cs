@@ -1270,9 +1270,11 @@ public class BuiltinFunctionPropertyTests
     public void Contains_Vector_ReturnsMembershipBoolean(string input, string expected) =>
         Assert.Equal(expected, Interpreter.Run(input));
 
-    [Fact]
-    public void Sort_VectorWithNaN_RaisesDomain() =>
-        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun("sort [1, NaN, 2]").Error!.Kind);
+    [Theory]
+    [InlineData("sort [1, NaN, 2]")]   // multi-element with interior NaN
+    [InlineData("sort [NaN]")]         // single-element NaN — must still raise Domain
+    public void Sort_VectorWithNaN_RaisesDomain(string input) =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(input).Error!.Kind);
 
     [Theory]
     [InlineData("sort 5")]                 // scalar → Type
