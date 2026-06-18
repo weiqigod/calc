@@ -1,6 +1,6 @@
 id: P4-005
 title: "CLI -f for .csv/.tsv/.json data files + shared-scope multi-file batch"
-status: in_progress
+status: review
 priority: 2
 created: 2026-06-18
 phase: "P4: I/O, Batch, and Data Import"
