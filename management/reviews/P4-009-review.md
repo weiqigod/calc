@@ -3,32 +3,32 @@
 **Task:** Notation modes: scientific and engineering output formatting
 **Reviewer:** AI
 **Date:** 2026-06-18
-**Branch:** feature/P4-009-notation-modes
+**Branch:** feature/P4-009-data-analysis-workflow
+**Iteration:** 2 (all iteration-1 findings resolved)
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | — | Behavior 6 ("JSON output inherits notation mode") is covered only by a unit test (`JsonValueFormatterTests.FormatValue_Engineering_UsesNotation`), not by a real-binary integration test. The DoD requires an integration test exercising the real binary, and behavior 6 is the one JSON-mode behavior in the task's behavior list. | Add a `Cli_Notation_Json_UsesEngineering` integration test calling `RunCli("-e", "12345.6", "--format", "json", "--notation", "engineering")` and asserting the `"value":12.3456e3` appears in stdout. |
-| 2 | Medium | Completeness | `CHANGELOG.md` | — | `CHANGELOG.md` was not updated. The Definition of Done explicitly lists "CHANGELOG.md updated" and every prior P-series task has a CHANGELOG entry. The diff against `main` shows zero changes to this file. | Add a `### Added` entry under `[Unreleased]` describing `--notation auto\|scientific\|engineering`, `FormatExponential`, the latent text-precision fix, and spec §10 conformance. |
-| 3 | Low | Consistency | `management/tasks/P4-009.yaml` | 4 | `status` field still reads `planned` while `management/backlog.yaml` correctly reads `review` (set by the `chore(task): mark P4-009 as review` commit, which only updated `backlog.yaml`). | Set `status: review` in `management/tasks/P4-009.yaml` to match `backlog.yaml`. |
+No findings. All three findings from iteration 1 were resolved:
+- **Finding #1 (Medium):** JSON+notation integration test added (`Cli_JsonFormat_InheritsEngineeringNotation` in `tests/Calc.Integration.Tests/CliTests.cs`).
+- **Finding #2 (Medium):** CHANGELOG.md updated with a comprehensive `[Unreleased] ### Added` entry covering `--notation`, `FormatExponential`, the latent text-precision fix, and spec §10 conformance.
+- **Finding #3 (Low):** `management/tasks/P4-009.yaml` `status` field corrected to `review`.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | No new user-facing error paths introduced. `FormatExponential` early-returns "0" for zero, and the `FormatNumber` dispatcher handles every `NotationMode` variant. No swallowed exceptions. |
-| Input Validation | PASS | Null cannot arise (non-nullable CalcValue). Zero handled (`value == 0m` early return). Negative values handled (absolute value + sign re-prefixed). NaN handled (routes to "NaN" via the `NaNValue` arm unchanged). Precision ≥ 1 enforced by the CLI arg-parser. |
-| Naming | PASS | `NotationMode`, `FormatExponential`, `FormatExplicitScientific`, `FormatEngineering`, `FormatNumber`, `Pow10Signed` — all PascalCase/camelCase as required. XML `///` docs on all public types and members including the new `Notation` field of `JsonRunResult` and all `Session`/`Interpreter` overloads. |
-| Code Organization | PASS | `Calc.Core` has zero console/I/O dependencies (confirmed via grep). Dependency flow one-way (`Cli → Repl → IO → Core`). `NotationMode` placed in `Calc.Core.Evaluation` per plan decision 1. The old `Pow10` (positive-only) was replaced with `Pow10Signed` (positive and negative) without leaving a dead copy. |
-| Correctness | PASS | Engineering exponent snapping uses `(int)Math.Floor(magnitude / (double)exponentStep) * exponentStep` — correct floor-division for negative magnitudes (`-5 → -6` at step 3). Mantissa-rounding-carries-into-exponent renormalization is correct and cannot double-carry (proved: after one bump, mantissa is in `[1, 10^step)` and cannot round to `10^step` again). AUTO mode is byte-identical to pre-P4-009: the old `FormatScientific(value, magnitude)` is retained as the auto path; the new `FormatExplicitScientific(value, precision)` is used only for the explicit `--notation scientific` mode. Edge cases confirmed: `999.9`→`1e3`, `0.0000994`→`99.4e-6`, negative values, exact powers. Latent text-precision bug (text mode ignoring `--precision`) correctly fixed by threading `precision`/`notation` into `Session.Evaluate`/`Interpreter.Run`. |
-| Test Quality | FAIL | All unit and golden tests are correct and thorough (scientific/engineering column from spec §10, negative magnitudes, rounding renormalization, zero, NaN, unit suffix, integer-origin scalars, session precision threading). Missing: integration test for behavior 6 (JSON + notation). See finding #1. |
+| Error Handling | PASS | No new user-facing error paths added. `FormatExponential` returns `"0"` for zero (no throw). `FormatNumber` dispatcher covers every `NotationMode` variant. CLI `--notation` parse errors emit correct messages and exit 2. No swallowed exceptions. |
+| Input Validation | PASS | Null inputs blocked by non-nullable type system. Zero handled by early return in `FormatExponential`. Negative values handled (absolute value with sign restoration). NaN handled via the `NaNValue` switch arm. CLI validates missing/unknown `--notation` arg with exit 2. |
+| Naming | PASS | `NotationMode` (enum), `FormatExponential`, `FormatExplicitScientific`, `FormatEngineering`, `FormatNumber`, `Pow10Signed` all follow PascalCase conventions. `CliRequest` record extended with `Notation` field (PascalCase). XML `///` doc comments on all new public types, methods, properties, and the `Notation` field of `JsonRunResult`. |
+| Code Organization | PASS | `Calc.Core` has zero I/O dependencies (confirmed). Dependency flow one-way: `Cli → Repl → IO → Core`. `NotationMode` correctly placed in `Calc.Core.Evaluation`. Old positive-only `Pow10` removed; replaced by `Pow10Signed` supporting both signs. Auto path retains the pre-existing `FormatScientific(value, magnitude)` overload for byte-identical output. |
+| Correctness | PASS | Engineering exponent snapping uses `(int)Math.Floor(magnitude / (double)exponentStep) * exponentStep` — correct for negative magnitudes (e.g. `-5 → -6` at step 3, not `-3`). Rounding-carry renormalization is correct and cannot double-carry. Auto mode is byte-identical to pre-P4-009. Latent text-precision bug fixed: `Session.Evaluate` and `Interpreter.Run` now thread precision through. Spec §10 table values confirmed correct by golden and integration tests. |
+| Test Quality | PASS | Scientific and engineering unit tests cover spec §10 table values, precision independence, edge cases (zero, negative, rounding-carry, exact powers). JSON unit test (`FormatValue_Engineering_UsesNotation`) and JSON integration test (`Cli_JsonFormat_InheritsEngineeringNotation`) cover behavior 6. Session precision test (`Evaluate_TextPrecision_HonoredInOutput`) covers the latent-bug fix. `NotationGoldenTests` locks spec §10 table values via the real pipeline. Integration tests cover both observables, the full precision-6 table, bad-value/missing-arg error paths, and `--help` documentation. All 7 behaviors from the task YAML are covered by tests. |
 
 ## Test Coverage
-- Coverage: 94.6% (min 80% — exceeds DoD threshold)
-- Missing coverage: Behavior 6 (JSON + notation) is not exercised end-to-end via the real binary.
+- Coverage: 94.6% (min 80% — well above the DoD threshold)
+- Missing coverage: None identified.
 
 ## Summary
-The implementation is correct and complete: `FormatExponential` handles all edge cases including engineering exponent floor-division for negative magnitudes and mantissa-rounding-carry renormalization; AUTO mode stays byte-identical to pre-P4-009; precision and notation thread correctly through all paths (text, JSON, vector, matrix, complex). The two Medium-severity gaps are mechanical: the CHANGELOG entry is missing and behavior 6 lacks a real-binary integration test. The Low finding is a one-line YAML field mismatch.
+All three findings from iteration 1 have been fully resolved. The implementation is correct and complete: `FormatExponential` handles all edge cases including engineering negative-magnitude floor-division and mantissa-rounding renormalization; AUTO mode remains byte-identical to pre-P4-009; precision and notation thread correctly through all paths (text, JSON, vector, matrix, complex). The test suite is thorough with unit, golden, and real-binary integration tests covering every behavior in the task YAML. Code quality is high with no standard violations found.
