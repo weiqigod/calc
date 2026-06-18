@@ -88,4 +88,8 @@ public enum ErrorKind
     /// from a function, or evaluated standalone. Lambdas are inline-only (spec §8a, §12).
     /// Renders as <c>lambda-not-value</c>.</summary>
     LambdaNotValue,
+
+    /// <summary>An aggregate (mean/median/…) that requires a non-empty collection was
+    /// given an empty one. Renders as <c>empty-collection</c> (spec §7).</summary>
+    EmptyCollection,
 }
