@@ -2948,7 +2948,7 @@ public class CliTests
     [Fact]
     public void Cli_ContinueNoErrors_IdenticalToNormalRunExit0()
     {
-        var cont   = RunCliWithStdin("1+1\n2+2\n", "--continue");
+        var cont = RunCliWithStdin("1+1\n2+2\n", "--continue");
         var normal = RunCliWithStdin("1+1\n2+2\n");
         Assert.Equal(0, cont.ExitCode);
         Assert.Equal("2\n4", cont.Stdout.Replace("\r\n", "\n").Trim());

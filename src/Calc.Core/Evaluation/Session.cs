@@ -282,7 +282,7 @@ public sealed class Session
     public SessionBatchResult EvaluateContinue(string source)
     {
         var outputs = ImmutableArray.CreateBuilder<string>();
-        var errors  = ImmutableArray.CreateBuilder<CalcError>();
+        var errors = ImmutableArray.CreateBuilder<CalcError>();
         var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
 
         foreach (var chunk in SplitStatements(source))
@@ -319,8 +319,8 @@ public sealed class Session
         int precision = ValueFormatter.DefaultPrecision,
         bool showExpr = false)
     {
-        var items    = ImmutableArray.CreateBuilder<JsonResultItem>();
-        var errors   = ImmutableArray.CreateBuilder<CalcError>();
+        var items = ImmutableArray.CreateBuilder<JsonResultItem>();
+        var errors = ImmutableArray.CreateBuilder<CalcError>();
         var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
 
         foreach (var chunk in SplitStatements(source))
