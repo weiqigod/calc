@@ -1,6 +1,8 @@
 id: P4-003
 title: "JSON import: plain object, tabular, and number-array shapes with type mapping"
-status: planned
+status: done
+completed_date: 2026-06-18
+verified_by: ai
 priority: 2
 created: 2026-06-18
 phase: "P4: I/O, Batch, and Data Import"
