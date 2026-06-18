@@ -78,11 +78,23 @@ public static class ValueFormatter
     };
 
     /// <summary>
-    /// Renders a vector as comma-space-separated elements inside square brackets,
-    /// each element formatted via the standard per-value formatter. Empty → <c>[]</c>.
+    /// Renders a vector as comma-space-separated elements inside square brackets.
+    /// A homogeneous-unit vector carries its shared unit on the <see cref="VectorValue"/>
+    /// itself (set at construction in <c>EvalVector</c>); each element is rendered bare
+    /// so <see cref="Format"/> appends the unit exactly once after the closing bracket
+    /// (spec §"Vector Display"). A dimensionless vector keeps the existing per-element
+    /// rendering. Empty → <c>[]</c> (or <c>[] unit</c> when a unit is present).
     /// </summary>
-    private static string FormatVector(VectorValue value, int precision) =>
-        "[" + string.Join(", ", value.Elements.Select(element => Format(element, precision))) + "]";
+    private static string FormatVector(VectorValue value, int precision)
+    {
+        // When the vector carries a shared unit, render each element via FormatMagnitude
+        // (suppresses any per-element unit suffix). After Step 2 the elements are always
+        // dimensionless, but this is explicit and defensive.
+        var renderElement = value.Unit is null
+            ? (Func<CalcValue, string>)(element => Format(element, precision))
+            : element => FormatMagnitude(element, precision);
+        return "[" + string.Join(", ", value.Elements.Select(renderElement)) + "]";
+    }
 
     /// <summary>
     /// Renders a matrix as rows of comma-space-separated elements, rows joined by
