@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
@@ -23,26 +24,35 @@ public static class Interpreter
     /// <param name="source">The expression to evaluate.</param>
     /// <param name="precision">Significant digits for decimal scalars (default <see cref="Evaluation.ValueFormatter.DefaultPrecision"/>).</param>
     /// <param name="notation">Number-formatting notation mode (default <see cref="Evaluation.NotationMode.Auto"/>).</param>
+    /// <param name="cancellation">Token used to interrupt long-running evaluations (default: no limit).</param>
     /// <returns>The formatted result, or the empty string for empty input.</returns>
     /// <exception cref="CalcError">The input could not be lexed, parsed, or evaluated.</exception>
     public static string Run(string source,
         int precision = Evaluation.ValueFormatter.DefaultPrecision,
-        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto,
+        CancellationToken cancellation = default)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
             return string.Empty;
         }
 
-        var units = new UnitRegistry();
-        var tokens = new Lexer(source).Tokenize();
-        var program = new Parser(tokens, units).ParseProgram();
-        var values = new Evaluator(units).EvaluateProgram(program);
+        try
+        {
+            var units = new UnitRegistry();
+            var tokens = new Lexer(source).Tokenize();
+            var program = new Parser(tokens, units).ParseProgram();
+            var values = new Evaluator(units).WithCancellation(cancellation).EvaluateProgram(program);
 
-        // One formatted result per statement, one per line. A program with no
-        // evaluable statements (only comments/separators) yields the empty string,
-        // so the CLI prints nothing.
-        return string.Join('\n', values.Select(v => ValueFormatter.Format(v, precision, notation)));
+            // One formatted result per statement, one per line. A program with no
+            // evaluable statements (only comments/separators) yields the empty string,
+            // so the CLI prints nothing.
+            return string.Join('\n', values.Select(v => ValueFormatter.Format(v, precision, notation)));
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            throw new CalcError(ErrorKind.Timeout, SourceSpan.None, "evaluation timed out");
+        }
     }
 
     /// <summary>
@@ -63,7 +73,8 @@ public static class Interpreter
         int precision = Evaluation.ValueFormatter.DefaultPrecision,
         string angle = "rad",
         bool showExpr = false,
-        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto,
+        CancellationToken cancellation = default)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -76,7 +87,7 @@ public static class Interpreter
             var units = new UnitRegistry();
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens, units).ParseProgram();
-            var evaluator = new Evaluation.Evaluator(units);
+            var evaluator = new Evaluation.Evaluator(units).WithCancellation(cancellation);
             var items = ImmutableArray.CreateBuilder<JsonResultItem>();
 
             foreach (var (node, value, bindingName) in evaluator.EvaluateProgramItems(program))
@@ -106,6 +117,12 @@ public static class Interpreter
         {
             return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, angle,
                 Notation: notation);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty,
+                new CalcError(ErrorKind.Timeout, SourceSpan.None, "evaluation timed out"),
+                precision, angle, Notation: notation);
         }
     }
 
@@ -174,10 +191,12 @@ public static class Interpreter
     /// <param name="source">The expression to evaluate.</param>
     /// <param name="precision">Significant digits for decimal scalars (default <see cref="Evaluation.ValueFormatter.DefaultPrecision"/>).</param>
     /// <param name="notation">Number-formatting notation mode (default <see cref="Evaluation.NotationMode.Auto"/>).</param>
+    /// <param name="cancellation">Token used to interrupt long-running evaluations (default: no limit).</param>
     /// <returns>The output, any captured error, and any non-fatal warnings.</returns>
     public static RunResult TryRun(string source,
         int precision = Evaluation.ValueFormatter.DefaultPrecision,
-        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto,
+        CancellationToken cancellation = default)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -189,7 +208,7 @@ public static class Interpreter
             var units = new UnitRegistry();
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens, units).ParseProgram();
-            var evaluator = new Evaluator(units);
+            var evaluator = new Evaluator(units).WithCancellation(cancellation);
             var (values, _, warnings) = evaluator.EvaluateProgramWithWarnings(program, Evaluation.Environment.Empty);
             var output = string.Join('\n', values.Select(v => ValueFormatter.Format(v, precision, notation)));
             return new RunResult(output, null, warnings);
@@ -197,6 +216,11 @@ public static class Interpreter
         catch (CalcError error)
         {
             return new RunResult(string.Empty, error);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return new RunResult(string.Empty,
+                new CalcError(ErrorKind.Timeout, SourceSpan.None, "evaluation timed out"));
         }
     }
 }
