@@ -1074,7 +1074,8 @@ public sealed class Parser
     private static bool IsReservedKeywordToken(TokenKind kind) => kind switch
     {
         TokenKind.If or TokenKind.Then or TokenKind.Else or
-        TokenKind.True or TokenKind.False or TokenKind.NaN => true,
+        TokenKind.True or TokenKind.False or TokenKind.NaN or
+        TokenKind.For or TokenKind.In => true,
         _ => false,
     };
 
