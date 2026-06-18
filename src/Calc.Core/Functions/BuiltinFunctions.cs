@@ -2024,7 +2024,7 @@ public static class BuiltinFunctions
     /// <summary>A copy of <paramref name="v"/> with every <see cref="NaNValue"/>
     /// element removed; surviving elements are preserved unchanged (so the delegate's
     /// integer/float nature is unaffected) and the shared unit is carried through so
-    /// nan-* aggregates stay unit-aware (e.g. <c>nansum [10 m, NaN, 20 m] → 30 m</c>).
+    /// nan-* aggregates stay unit-aware (e.g. <c>nansum [10 m, NaN m, 20 m] → 30 m</c>).
     /// Shared by the nan-* variants.</summary>
     private static VectorValue FilterNaN(VectorValue v)
     {
