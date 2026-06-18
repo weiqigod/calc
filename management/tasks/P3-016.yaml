@@ -1,6 +1,8 @@
 id: P3-016
 title: "NaN-skipping statistics (nansum/nanmean/nanmedian/nanstdev) and any/all"
-status: backlog
+status: done
+completed_date: 2026-06-18
+verified_by: ai
 priority: 3
 created: 2026-06-17
 phase: "P3: Functions, Collections, and Linear Algebra"
