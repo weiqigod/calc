@@ -2512,6 +2512,42 @@ public class CliTests
     public void Cli_RunFile_Missing_Exit4()
         => Assert.Equal(4, RunCli("-f", SamplePath("does-not-exist.calc")).ExitCode);
 
+    [Fact]
+    public void Cli_JsonFormat_ShowExpr_FunctionDef_DoesNotCrash()
+    {
+        // A function definition under --show-expr must not reach JsonValueFormatter's
+        // FunctionValue guard (which throws). The binding is skipped, so results is
+        // empty and exit is 0 — not 3 (runtime error).
+        var r = RunCli("-e", "let f x = x + 1", "--format", "json", "--show-expr");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"results\":[]", r.Stdout);
+        Assert.Contains("\"errors\":[]", r.Stdout);
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_RunFile_JsonFormat_EmitsJsonEnvelopeExit0()
+    {
+        // -f + --format json is a distinct code path from -e + --format json.
+        var r = RunCli("-f", SamplePath("collections.calc"), "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"results\":[", r.Stdout);
+        Assert.Contains("[2,4,6,8,10]", r.Stdout);
+        Assert.Contains("\"errors\":[]", r.Stdout);
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_RunFile_NonCalcExtension_Exit4()
+    {
+        // The extension check runs before the existence check, so any non-.calc
+        // path is rejected with Error[unsupported] and exit 4.
+        var r = RunCli("-f", SamplePath("data.csv"));
+        Assert.Equal(4, r.ExitCode);
+        Assert.Contains("Error[unsupported]", r.Stderr);
+        Assert.Equal(string.Empty, r.Stdout.Trim());
+    }
+
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).
     private static string SamplePath(string name)
     {
