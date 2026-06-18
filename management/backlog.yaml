@@ -533,7 +533,9 @@ capabilities:
         verified_by: ai
         branch: feature/P3-015-statistics-median-variance-stdev
       - id: P3-016
-        status: backlog
+        status: planned
+        planned_date: 2026-06-18
+        branch: feature/P3-016-nan-statistics-any-all
 
   unit_aware_collections:
     description: "Collections carrying units; JSON output for vectors/matrices"
