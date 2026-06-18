@@ -573,3 +573,55 @@ capabilities:
         completed_date: 2026-06-18
         verified_by: ai
         branch: feature/P3-020-json-vectors-matrices-samples
+
+  batch_mode:
+    description: "-f FILE (repeatable for .calc/.csv/.tsv/.json), --continue, batch error handling"
+    phase: P4
+    tasks:
+      - id: P4-005
+        status: backlog
+      - id: P4-007
+        status: backlog
+
+  output_formats:
+    description: "--format text|json, notation modes (auto/scientific/engineering), -o FILE"
+    phase: P4
+    tasks:
+      - id: P4-009
+        status: backlog
+      - id: P4-010
+        status: backlog
+
+  csv_pipeline:
+    description: "load of CSV/TSV: header parsing, column extraction, sanitization, NaN handling"
+    phase: P4
+    tasks:
+      - id: P4-001
+        status: backlog
+      - id: P4-002
+        status: backlog
+      - id: P4-006
+        status: backlog
+
+  json_pipeline:
+    description: "load of JSON: seed format, plain objects, tabular arrays, type mapping"
+    phase: P4
+    tasks:
+      - id: P4-003
+        status: backlog
+      - id: P4-004
+        status: backlog
+
+  json_output:
+    description: "JSON output schema (scalars, complex, vectors, matrices, units), high-precision serialization"
+    phase: P4
+    tasks:
+      - id: P4-008
+        status: backlog
+
+  io_errors_timeout:
+    description: "Data-import errors, --timeout, exit codes 4/5/130"
+    phase: P4
+    tasks:
+      - id: P4-011
+        status: backlog
