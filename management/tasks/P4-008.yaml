@@ -1,0 +1,35 @@
+id: P4-008
+title: "JSON output completeness: unit-bearing matrices/complex and high-precision repr"
+status: backlog
+priority: 3
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P3-020
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "[1,2; 3,4] m" --format json` emits a result item whose
+    `value` is `[[1,2],[3,4]]` and with a sibling `"unit":"m"` key.
+behaviors:
+  - "Given `[1,2; 3,4] m` with `--format json`, when evaluated, then the result item is value `[[1,2],[3,4]]` with a sibling `\"unit\":\"m\"` key (unit-bearing matrix)."
+  - "Given a complex value carrying a unit (e.g. `(3+4i) Ohm`) with `--format json`, when evaluated, then `value` is `{\"re\":3,\"im\":4}` with a sibling `\"unit\":\"Ohm\"` key."
+  - "Given a decimal whose exact representation exceeds ~15 significant digits with `--format json`, when evaluated, then the item carries BOTH a lossless `\"repr\"` string and a machine `\"value\"` number (spec §10)."
+  - "Given a number representable in <=15 significant digits with `--format json`, when evaluated, then only `\"value\"` is emitted (no `repr`)."
+  - "Given a homogeneous-unit vector with `--format json`, when evaluated, then a single `\"unit\"` key is emitted (regression guard for P3-020)."
+  - "Given a NaN element in a vector with `--format json`, when evaluated, then it serialises as the quoted string `\"NaN\"` (regression guard)."
+scope: |
+  Audit and complete Calc.Core/Evaluation/JsonValueFormatter for full spec §10 type coverage: unit-bearing
+  matrices and unit-bearing complex (confirm UnitOf and the envelope's unit-key emission cover matrices/complex,
+  not just scalars/vectors — write the failing test first to determine whether code change is even needed).
+  Implement the high-precision dual emission (repr + value): when a decimal's round-trip through ~15
+  significant digits is lossy, emit a lossless `repr` string alongside the machine `value`
+  (JsonOutputFormatter envelope + JsonResultItem). This is the json_output work genuinely remaining after
+  P3-020. Pure Calc.Core (the zero-I/O boundary holds). No new flag (--format json already exists).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §10 high-precision repr example
+  - Integration test exercises the real binary (--format json for a unit-bearing matrix and a high-precision number)
+complexity: medium
+estimated_effort: "3-6 hours"

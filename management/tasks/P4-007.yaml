@@ -1,0 +1,35 @@
+id: P4-007
+title: "--continue batch mode: collect results and errors instead of fail-fast"
+status: backlog
+priority: 3
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-005
+observable: |
+  - `printf '1 + 1\nundefined_name\n3 + 3\n' | dotnet run --project src/Calc.Cli -- --continue`
+    prints `2` and `6` to stdout and a runtime error for `undefined_name` to stderr, with a non-zero exit code.
+behaviors:
+  - "Given `calc --continue -f a.calc` where a.calc has an error on line 2, when run, then statements before and after the error still evaluate and their results print."
+  - "Given `--continue` with one or more errors, when run in text mode, then each error is reported on stderr and the process exit code is non-zero."
+  - "Given `--continue` with errors in JSON mode, when run, then the envelope's `errors` array contains every error alongside `results` (spec §10)."
+  - "Given no `--continue` (default), when the first error occurs in a batch, then evaluation stops fail-fast and returns a non-zero exit code (unchanged behaviour)."
+  - "Given `--continue` applied to piped stdin, when the piped script has errors, then it continues past them (spec §3)."
+  - "Given `--continue` with no errors, when run, then behaviour and exit code (0) are identical to a normal successful run."
+scope: |
+  Add --continue to the CLI arg parser and CliRequest. Thread a continue-on-error mode through the shared
+  batch runner so per-statement evaluation collects (result, error) pairs rather than throwing out at the
+  first CalcError. Text mode prints results to stdout and errors to stderr; JSON mode populates the `errors`
+  array in the §10 envelope (currently fail-fast / at-most-one) — extend JsonOutputFormatter/JsonRunResult to
+  carry multiple errors while keeping the empty-errors happy path byte-identical. Define the exit-code policy
+  when errors were collected (non-zero). Default (no flag) preserves current fail-fast semantics exactly.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help text updated to document --continue"
+  - Golden test added for the spec §10 batch-error-handling (JSON errors array) example
+  - Integration test exercises the real binary (--continue over a multi-statement script with one error; assert results + stderr + exit code)
+complexity: medium
+estimated_effort: "4-6 hours"

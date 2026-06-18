@@ -1,0 +1,33 @@
+id: P4-010
+title: "-o FILE: write results (text or JSON) to a file instead of stdout"
+status: backlog
+priority: 3
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-005
+  - P4-008
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "2+2" -o /tmp/out.txt` writes `4` to /tmp/out.txt and prints nothing to stdout.
+  - `dotnet run --project src/Calc.Cli -- -f sample/analysis.calc --format json -o /tmp/out.json` writes the JSON envelope to /tmp/out.json.
+behaviors:
+  - "Given `calc -e \"2+2\" -o /tmp/out.txt`, when run, then /tmp/out.txt contains `4` and stdout is empty."
+  - "Given `calc -f a.calc --format json -o /tmp/out.json`, when run, then the JSON envelope is written to /tmp/out.json (spec §14)."
+  - "Given `-o` to a path whose directory does not exist or is not writable, when run, then an IO error is printed to stderr and the exit code is 4."
+  - "Given `-o` combined with --continue, when run, then collected results and errors are written to the file per the active format."
+  - "Given no `-o`, when run, then output goes to stdout (unchanged default behaviour)."
+  - "Given `-o` in text mode, when results are written, then warnings still go to stderr (not into the output file)."
+scope: |
+  Add -o FILE to the CLI arg parser and CliRequest. Route the final formatted output (text or JSON envelope)
+  to the named file via a TextWriter abstraction instead of Console.Out; keep error and warning messages on
+  stderr. Map file-open/write failures to exit code 4 with an IO error message. This is the CLI-side wiring
+  slice; the formatters themselves are unchanged. Update --help to document -o.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help text updated to document -o FILE"
+  - Integration test exercises the real binary (-o in text and JSON mode writes the file and leaves stdout empty; bad path exits 4)
+complexity: low
+estimated_effort: "2-3 hours"

@@ -1,0 +1,37 @@
+id: P4-006
+title: "End-to-end data-analysis workflow: CSV load, annotate, convert, aggregate"
+status: backlog
+priority: 3
+created: 2026-06-18
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-002
+  - P4-005
+observable: |
+  - With the spec §11 readings.csv and analysis.calc fixtures, `dotnet run --project src/Calc.Cli -- -f sample/analysis.calc`
+    prints `0.005006 V`, `0.010018 A`, and `0.4997 Ohm` (one per line).
+behaviors:
+  - "Given the complete §11 workflow (readings.csv + analysis.calc using in-script `load`), when `calc -f analysis.calc` runs, then the output is `0.005006 V` / `0.010018 A` / `0.4997 Ohm`."
+  - "Given the CLI multi-file form `calc -f readings.csv -f sensor_analysis.calc`, when run, then the CSV columns are in scope for the analysis script and it produces the documented result."
+  - "Given a column vector loaded from CSV, when `withUnit mV col` is applied, then the unit attaches to every element of the vector."
+  - "Given a unit-bearing vector, when `=> V` conversion is applied, then each element is converted elementwise to the target unit."
+  - "Given a unit-bearing vector, when `mean` is computed, then the result preserves the unit (e.g. `5.006 mV`)."
+  - "Given the interactive REPL transcript in spec §11 (`:load readings.csv` then `mean voltage_mv`), when replayed, then the printed values match the documented transcript."
+scope: |
+  Deliver the spec §11 "Complete Data Analysis Workflow" end-to-end as a locked golden, exercising the full
+  data-import pipeline composed with existing units/statistics features: CSV load -> `withUnit` annotation on
+  loaded column vectors -> `=>` conversion on unit-bearing vectors -> `mean` aggregation preserving units ->
+  scalar arithmetic (Ohm's law). Add bundled sample fixtures (sample/readings.csv, sample/analysis.calc) as
+  living documentation + regression fixtures. This slice surfaces and fixes any integration gaps where units
+  do not flow through loaded vectors (elementwise conversion, unit-preserving statistics). IN: end-to-end
+  workflow golden + sample fixtures. OUT: new flags (none); --continue (P4-007), -o/--format already exist.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Bundled sample/readings.csv and sample/analysis.calc fixtures added
+  - Golden test locks the spec §11 workflow output (0.005006 V / 0.010018 A / 0.4997 Ohm)
+  - Integration test runs the real binary against the sample fixtures and asserts the three-line output with exit code 0
+complexity: medium
+estimated_effort: "3-6 hours"
