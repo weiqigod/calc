@@ -417,70 +417,70 @@ public sealed class Evaluator
         _cancellation.ThrowIfCancellationRequested();
         return expr switch
         {
-        // Out-of-decimal-range float literal (e.g. 1e308): raise Overflow before any
-        // arithmetic so the error anchors at the literal's span and exits 3.
-        NumberLiteral { IsOverflow: true } n => throw new CalcError(
-            ErrorKind.Overflow,
-            n.Span,
-            "result exceeds representable range",
-            hint: "the decimal engine caps magnitudes near 7.9e28"),
-        NumberLiteral { IsInteger: true } n => new IntegerValue((long)n.Value),
-        // IsFloat: true for decimal-point literals (3.7) → ScalarValue that renders with
-        // a decimal point. IsFloat: false for oversized integer literals (no decimal
-        // point) → prints bare like a regular integer (existing path).
-        NumberLiteral n => new ScalarValue(n.Value, IsFloat: n.IsFloat),
-        ComplexLiteral c => new ComplexValue(c.Real, c.Imaginary),
-        BooleanLiteral b => new BooleanValue(b.Value),
-        NaNLiteral => new NaNValue(),
-        StringLiteral s => new StringValue(s.Value),
-        Identifier id => ResolveName(id, env),
-        FunctionApplication app => EvaluateApplication(app, env),
-        UnaryOp u => EvaluateUnary(u, env),
-        BinaryOp b => EvaluateBinary(b, env),
-        IfExpr ife => EvaluateIf(ife, env),
-        UnitAttachment ua => EvaluateUnitAttachment(ua, env),
-        UnitConversion uc => EvaluateUnitConversion(uc, env),
-        WithUnit wu => EvaluateWithUnit(wu, env),
-        VectorLiteral vec => EvalVector(vec, env),
-        MatrixLiteral mat => EvalMatrix(mat, env),
-        RangeLiteral range => EvalRange(range, env),
-        Comprehension comp => EvalComprehension(comp, env),
-        Indexing idx => EvalIndexing(idx, env),
-        // An ArrowLambda reaching Evaluate is a user error: lambdas are inline-only and must
-        // only appear as arguments to higher-order functions (P3-010). Evaluating one
-        // standalone, or returning one from a function, raises LambdaNotValue (exit 3).
-        ArrowLambda lambda => throw new CalcError(
-            ErrorKind.LambdaNotValue,
-            lambda.Span,
-            "lambdas are only valid as arguments to higher-order functions",
-            hint: "use a lambda inline, e.g. map (x -> x * 2) [1, 2, 3]"),
+            // Out-of-decimal-range float literal (e.g. 1e308): raise Overflow before any
+            // arithmetic so the error anchors at the literal's span and exits 3.
+            NumberLiteral { IsOverflow: true } n => throw new CalcError(
+                ErrorKind.Overflow,
+                n.Span,
+                "result exceeds representable range",
+                hint: "the decimal engine caps magnitudes near 7.9e28"),
+            NumberLiteral { IsInteger: true } n => new IntegerValue((long)n.Value),
+            // IsFloat: true for decimal-point literals (3.7) → ScalarValue that renders with
+            // a decimal point. IsFloat: false for oversized integer literals (no decimal
+            // point) → prints bare like a regular integer (existing path).
+            NumberLiteral n => new ScalarValue(n.Value, IsFloat: n.IsFloat),
+            ComplexLiteral c => new ComplexValue(c.Real, c.Imaginary),
+            BooleanLiteral b => new BooleanValue(b.Value),
+            NaNLiteral => new NaNValue(),
+            StringLiteral s => new StringValue(s.Value),
+            Identifier id => ResolveName(id, env),
+            FunctionApplication app => EvaluateApplication(app, env),
+            UnaryOp u => EvaluateUnary(u, env),
+            BinaryOp b => EvaluateBinary(b, env),
+            IfExpr ife => EvaluateIf(ife, env),
+            UnitAttachment ua => EvaluateUnitAttachment(ua, env),
+            UnitConversion uc => EvaluateUnitConversion(uc, env),
+            WithUnit wu => EvaluateWithUnit(wu, env),
+            VectorLiteral vec => EvalVector(vec, env),
+            MatrixLiteral mat => EvalMatrix(mat, env),
+            RangeLiteral range => EvalRange(range, env),
+            Comprehension comp => EvalComprehension(comp, env),
+            Indexing idx => EvalIndexing(idx, env),
+            // An ArrowLambda reaching Evaluate is a user error: lambdas are inline-only and must
+            // only appear as arguments to higher-order functions (P3-010). Evaluating one
+            // standalone, or returning one from a function, raises LambdaNotValue (exit 3).
+            ArrowLambda lambda => throw new CalcError(
+                ErrorKind.LambdaNotValue,
+                lambda.Span,
+                "lambdas are only valid as arguments to higher-order functions",
+                hint: "use a lambda inline, e.g. map (x -> x * 2) [1, 2, 3]"),
 
-        // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
-        // AST node that must only appear as UnitAttachment.Unit or UnitConversion.TargetUnit
-        // and must never be evaluated independently.
-        UnitExpr => throw new InvalidOperationException(
-            "UnitExpr is an internal AST node and must only appear as UnitAttachment.Unit; it must not be evaluated directly"),
-        // A UnitDefinition reaching Evaluate directly is a programmer bug: definitions
-        // flow through EvaluateStatement, never the expression path.
-        UnitDefinition => throw new InvalidOperationException(
-            "UnitDefinition must be evaluated via EvaluateStatement, not Evaluate"),
-        // A LetBinding reaching Evaluate directly is a programmer bug: bindings flow
-        // through EvaluateStatement, never the expression path.
-        LetBinding => throw new InvalidOperationException(
-            "LetBinding must be evaluated via EvaluateStatement, not Evaluate"),
-        // A FunctionDefinition reaching Evaluate directly is a programmer bug:
-        // definitions flow through EvaluateStatement, never the expression path.
-        FunctionDefinition => throw new InvalidOperationException(
-            "FunctionDefinition must be evaluated via EvaluateStatement, not Evaluate"),
-        // A LoadStatement reaching Evaluate directly is a programmer bug: load statements
-        // flow through EvaluateStatement, never the expression path.
-        LoadStatement => throw new InvalidOperationException(
-            "LoadStatement must be evaluated via EvaluateStatement, not Evaluate"),
-        // Program is a container node, not a value-producing expression. It must
-        // be evaluated via EvaluateProgram, never passed to Evaluate directly.
-        Ast.Program => throw new InvalidOperationException(
-            "Program node must be evaluated via EvaluateProgram, not Evaluate"),
-        _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
+            // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
+            // AST node that must only appear as UnitAttachment.Unit or UnitConversion.TargetUnit
+            // and must never be evaluated independently.
+            UnitExpr => throw new InvalidOperationException(
+                "UnitExpr is an internal AST node and must only appear as UnitAttachment.Unit; it must not be evaluated directly"),
+            // A UnitDefinition reaching Evaluate directly is a programmer bug: definitions
+            // flow through EvaluateStatement, never the expression path.
+            UnitDefinition => throw new InvalidOperationException(
+                "UnitDefinition must be evaluated via EvaluateStatement, not Evaluate"),
+            // A LetBinding reaching Evaluate directly is a programmer bug: bindings flow
+            // through EvaluateStatement, never the expression path.
+            LetBinding => throw new InvalidOperationException(
+                "LetBinding must be evaluated via EvaluateStatement, not Evaluate"),
+            // A FunctionDefinition reaching Evaluate directly is a programmer bug:
+            // definitions flow through EvaluateStatement, never the expression path.
+            FunctionDefinition => throw new InvalidOperationException(
+                "FunctionDefinition must be evaluated via EvaluateStatement, not Evaluate"),
+            // A LoadStatement reaching Evaluate directly is a programmer bug: load statements
+            // flow through EvaluateStatement, never the expression path.
+            LoadStatement => throw new InvalidOperationException(
+                "LoadStatement must be evaluated via EvaluateStatement, not Evaluate"),
+            // Program is a container node, not a value-producing expression. It must
+            // be evaluated via EvaluateProgram, never passed to Evaluate directly.
+            Ast.Program => throw new InvalidOperationException(
+                "Program node must be evaluated via EvaluateProgram, not Evaluate"),
+            _ => throw new InvalidOperationException($"unhandled expression node {expr.GetType().Name}"),
         };
     }
 
