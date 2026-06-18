@@ -321,11 +321,13 @@ public sealed class Session
     /// <param name="source">The script source to evaluate statement by statement.</param>
     /// <param name="precision">Significant digits for decimal scalars.</param>
     /// <param name="showExpr">When true, emit let/function bindings as items.</param>
+    /// <param name="notation">Number-formatting notation mode (default <see cref="NotationMode.Auto"/>).</param>
     /// <returns>A merged <see cref="JsonRunResult"/> with all results and all errors.</returns>
     public JsonRunResult EvaluateJsonContinue(
         string source,
         int precision = ValueFormatter.DefaultPrecision,
-        bool showExpr = false)
+        bool showExpr = false,
+        NotationMode notation = NotationMode.Auto)
     {
         var items = ImmutableArray.CreateBuilder<JsonResultItem>();
         var errors = ImmutableArray.CreateBuilder<CalcError>();
@@ -333,7 +335,7 @@ public sealed class Session
 
         foreach (var chunk in SplitStatements(source))
         {
-            var jr = EvaluateJson(chunk, precision, showExpr); // commits env on success
+            var jr = EvaluateJson(chunk, precision, showExpr, notation); // commits env on success
             items.AddRange(jr.SafeResults);
             warnings.AddRange(jr.SafeWarnings);
             if (jr.Error is { } err) errors.Add(err);
@@ -342,7 +344,8 @@ public sealed class Session
         return new JsonRunResult(
             items.ToImmutable(), null, precision, "rad",
             warnings.Count == 0 ? default : warnings.ToImmutable(),
-            errors.ToImmutable());
+            errors.ToImmutable(),
+            notation);
     }
 
     // Split a multi-statement source into complete-chunk strings using newline/completeness
@@ -409,15 +412,18 @@ public sealed class Session
     /// <param name="source">The fragment to evaluate.</param>
     /// <param name="precision">Significant digits for decimal scalars.</param>
     /// <param name="showExpr">When true, emit let/function bindings as items.</param>
+    /// <param name="notation">Number-formatting notation mode (default <see cref="NotationMode.Auto"/>).</param>
     /// <returns>A <see cref="JsonRunResult"/> ready for JSON serialisation.</returns>
     public JsonRunResult EvaluateJson(
         string source,
         int precision = ValueFormatter.DefaultPrecision,
-        bool showExpr = false)
+        bool showExpr = false,
+        NotationMode notation = NotationMode.Auto)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, "rad");
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, "rad",
+                Notation: notation);
         }
 
         try
@@ -454,11 +460,13 @@ public sealed class Session
             }
 
             _environment = next; // commit only on success
-            return new JsonRunResult(items.ToImmutable(), null, precision, "rad", _evaluator.Warnings);
+            return new JsonRunResult(items.ToImmutable(), null, precision, "rad",
+                _evaluator.Warnings, Notation: notation);
         }
         catch (CalcError error)
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, "rad");
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, "rad",
+                Notation: notation);
         }
     }
 

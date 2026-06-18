@@ -56,16 +56,19 @@ public static class Interpreter
     /// <param name="showExpr">When <see langword="true"/>, emit let/function bindings as
     /// <c>{"name":…,"value":…}</c> items; when <see langword="false"/> (default) bindings
     /// are silent (spec §10 line 1105).</param>
+    /// <param name="notation">Number-formatting notation mode (default <see cref="Evaluation.NotationMode.Auto"/>).</param>
     /// <returns>A <see cref="JsonRunResult"/> ready for serialisation by <see cref="Evaluation.JsonOutputFormatter"/>.</returns>
     public static JsonRunResult TryRunJson(
         string source,
         int precision = Evaluation.ValueFormatter.DefaultPrecision,
         string angle = "rad",
-        bool showExpr = false)
+        bool showExpr = false,
+        Evaluation.NotationMode notation = Evaluation.NotationMode.Auto)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, angle);
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, angle,
+                Notation: notation);
         }
 
         try
@@ -96,11 +99,13 @@ public static class Interpreter
                 }
             }
 
-            return new JsonRunResult(items.ToImmutable(), null, precision, angle, evaluator.Warnings);
+            return new JsonRunResult(items.ToImmutable(), null, precision, angle,
+                evaluator.Warnings, Notation: notation);
         }
         catch (CalcError error)
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, angle);
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, angle,
+                Notation: notation);
         }
     }
 

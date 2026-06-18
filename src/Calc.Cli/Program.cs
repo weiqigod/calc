@@ -74,6 +74,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
     var files = new List<string>();
     var format = OutputFormat.Text;
     var precision = ValueFormatter.DefaultPrecision;
+    var notation = NotationMode.Auto;
     var showExpr = false;
     var cont = false;
 
@@ -116,6 +117,33 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
 
                 break;
 
+            case "--notation":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --notation; try --help");
+                }
+
+                var notArg = args[++i];
+                if (notArg == "auto")
+                {
+                    notation = NotationMode.Auto;
+                }
+                else if (notArg == "scientific")
+                {
+                    notation = NotationMode.Scientific;
+                }
+                else if (notArg == "engineering")
+                {
+                    notation = NotationMode.Engineering;
+                }
+                else
+                {
+                    return (default,
+                        $"unknown --notation value '{notArg}'; valid values: auto, scientific, engineering");
+                }
+
+                break;
+
             case "--precision":
                 if (args.Length <= i + 1)
                 {
@@ -143,7 +171,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
         }
     }
 
-    return (new CliRequest(expr, files, format, precision, showExpr, cont), null);
+    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont), null);
 }
 
 // ─── Central exit-code contract ──────────────────────────────────────────────
@@ -210,8 +238,8 @@ static int RunBatch(in CliRequest req)
             {
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
                 var exit = req.Continue
-                    ? RunSessionTextContinue(session, text)
-                    : RunSessionText(session, text);
+                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation)
+                    : RunSessionText(session, text, req.Precision, req.Notation);
                 if (!req.Continue && exit != 0) return exit;              // fail-fast (default)
                 if (req.Continue && exit != 0 && batchExit == 0) batchExit = exit; // first error
             }
@@ -270,23 +298,23 @@ static int RunBatch(in CliRequest req)
         // JSON mode: one envelope over (accumulated .calc text + trailing -e/stdin).
         var jsonProgram = CombineForJson(accumulated, trailing);
         return req.Continue
-            ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr)
-            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr);
+            ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation)
+            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation);
     }
 
     if (trailing is null) return req.Continue ? batchExit : 0; // bare -f data file(s)
 
     var trailingExit = req.Continue
-        ? RunSessionTextContinue(session, trailing)
-        : RunSessionText(session, trailing);
+        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation)
+        : RunSessionText(session, trailing, req.Precision, req.Notation);
     return req.Continue ? (batchExit != 0 ? batchExit : trailingExit) : trailingExit;
 }
 
 // Evaluate a fragment against the shared session, print output, map outcome to
 // exit code (Parse→2, IO-family→4, else→3). Warnings → stderr (non-fatal).
-static int RunSessionText(Session session, string source)
+static int RunSessionText(Session session, string source, int precision, NotationMode notation)
 {
-    var r = session.Evaluate(source);
+    var r = session.Evaluate(source, precision, notation);
     if (r.Error is { } err)
     {
         Console.Error.WriteLine(ErrorFormatter.Format(err));
@@ -308,18 +336,19 @@ static int RunSessionText(Session session, string source)
 
 // Evaluate the trailing program in JSON mode against the shared session and emit
 // one spec §10 envelope. Exit code mirrors the captured error kind.
-static int RunSessionJson(Session session, string source, int precision, bool showExpr)
+static int RunSessionJson(Session session, string source, int precision, bool showExpr,
+    NotationMode notation = NotationMode.Auto)
 {
-    var jr = session.EvaluateJson(source, precision, showExpr);
+    var jr = session.EvaluateJson(source, precision, showExpr, notation);
     Console.Out.WriteLine(JsonOutputFormatter.Format(jr));
     return jr.Error is { } e ? ExitCodeFor(e.Kind) : 0;
 }
 
 // Continue mode (text): evaluate every statement, print each success to stdout in
 // source order, print each error to stderr; return ExitCodeFor(firstError), else 0.
-static int RunSessionTextContinue(Session session, string source)
+static int RunSessionTextContinue(Session session, string source, int precision, NotationMode notation)
 {
-    var r = session.EvaluateContinue(source);
+    var r = session.EvaluateContinue(source, precision, notation);
     foreach (var w in r.SafeWarnings) Console.Error.WriteLine(w.ToString());
     foreach (var o in r.Outputs)
     {
@@ -332,9 +361,10 @@ static int RunSessionTextContinue(Session session, string source)
 
 // Continue mode (JSON): one spec §10 envelope carrying all results AND the multi-error
 // array; exit code from the first collected error, or 0.
-static int RunSessionJsonContinue(Session session, string source, int precision, bool showExpr)
+static int RunSessionJsonContinue(Session session, string source, int precision, bool showExpr,
+    NotationMode notation = NotationMode.Auto)
 {
-    var jr = session.EvaluateJsonContinue(source, precision, showExpr);
+    var jr = session.EvaluateJsonContinue(source, precision, showExpr, notation);
     Console.Out.WriteLine(JsonOutputFormatter.Format(jr));
     return jr.SafeErrors.IsDefaultOrEmpty ? 0 : ExitCodeFor(jr.SafeErrors[0].Kind);
 }
@@ -429,6 +459,8 @@ static string HelpText() =>
                               chain files in one shared scope (data files add named columns/
                               bindings; -e and piped stdin run last in that scope)
       --format text|json      Output format: 'text' (default) or 'json' (spec §10)
+      --notation MODE         Number notation: 'auto' (default), 'scientific', or
+                              'engineering' (exponents in multiples of 3) (spec §10)
       --precision N           Significant digits for decimal output (default: 12)
       --show-expr             In JSON mode, also emit let/function bindings
       --continue              Continue after an error in a batch (-f files or piped
@@ -582,5 +614,6 @@ readonly record struct CliRequest(
     List<string> Files,
     OutputFormat Format,
     int Precision,
+    NotationMode Notation,
     bool ShowExpr,
     bool Continue);
