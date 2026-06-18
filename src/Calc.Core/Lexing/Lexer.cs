@@ -741,6 +741,8 @@ public sealed class Lexer
         "if" => TokenKind.If,
         "then" => TokenKind.Then,
         "else" => TokenKind.Else,
+        "for" => TokenKind.For,
+        "in" => TokenKind.In,
         "NaN" => TokenKind.NaN,
         _ => TokenKind.Identifier,
     };
