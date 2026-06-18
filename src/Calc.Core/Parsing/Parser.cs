@@ -894,6 +894,13 @@ public sealed class Parser
             return range with { Span = BracketSpan(openToken, closeRange) };
         }
 
+        // Comprehension: '[' body 'for' IDENT 'in' src {',' 'for' IDENT 'in' src} ['if' pred] ']'
+        // (spec §7, §11; engineering §14.3). The body expr is already parsed above.
+        if (Current.Kind == TokenKind.For)
+        {
+            return ParseComprehension(firstRow[0], openToken);
+        }
+
         while (Current.Kind == TokenKind.Comma)
         {
             Advance(); // consume ','
@@ -936,6 +943,66 @@ public sealed class Parser
         {
             Span = BracketSpan(openToken, closeToken),
         };
+    }
+
+    // comprehension = body 'for' IDENT 'in' src {',' 'for' IDENT 'in' src} ['if' pred] ']'
+    // The leading body expr is already parsed; Current is the first 'for' token.
+    // Each for-clause is parsed in left-to-right order; the first clause is the
+    // slowest-varying outer loop. The optional filter and the body see all loop variables.
+    private Comprehension ParseComprehension(Expr body, Token openToken)
+    {
+        var clauses = ImmutableArray.CreateBuilder<ComprehensionClause>();
+        clauses.Add(ParseForClause());
+
+        while (Current.Kind == TokenKind.Comma)
+        {
+            Advance(); // consume ','
+            if (Current.Kind != TokenKind.For)
+                throw new CalcError(ErrorKind.Parse, Current.Span,
+                    "expected 'for' after ',' in a comprehension",
+                    hint: "each comprehension clause is 'for VAR in SOURCE'");
+            clauses.Add(ParseForClause());
+        }
+
+        Expr? filter = null;
+        if (Current.Kind == TokenKind.If)
+        {
+            Advance(); // consume 'if'
+            filter = ParseExpr(0);
+        }
+
+        var close = Current;
+        Expect(TokenKind.RBracket, "expected ']' to close the comprehension");
+        return new Comprehension(body, clauses.ToImmutable(), filter)
+        {
+            Span = BracketSpan(openToken, close),
+        };
+    }
+
+    // for_clause = 'for' IDENT 'in' src  — Current must be 'for'.
+    // Sources parse at floor 0 so bare range expressions (1..a) bind fully.
+    private ComprehensionClause ParseForClause()
+    {
+        Advance(); // consume 'for'
+
+        // If a reserved keyword token sits where the variable name should be, give a
+        // ReservedWord error so 'let x = [y for for in 1..5]' is correctly diagnosed.
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            if (IsReservedKeywordToken(Current.Kind))
+                throw ReservedWordError(Current.Lexeme, Current.Span);
+            throw new CalcError(ErrorKind.Parse, Current.Span,
+                "expected a loop variable name after 'for'");
+        }
+
+        var varToken = Advance();
+        ReservedWords.Validate(varToken.Lexeme, varToken.Span);
+        Expect(TokenKind.In, "expected 'in' after the comprehension loop variable");
+
+        // Source parses at floor 0: a bare range like '1..a' must be fully captured here,
+        // not broken at '..' before 'if' / ']' / ',' sees it.
+        var source = ParseExpr(0);
+        return new ComprehensionClause(varToken.Lexeme, source);
     }
 
     // Parse the tail of a range given its already-parsed start expression, with the

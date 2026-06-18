@@ -1706,7 +1706,6 @@ public class ParserTests
 
     [Theory]
     [InlineData("[x for x in 1..5,]")]   // trailing comma not followed by 'for'
-    [InlineData("[x for in 1..5]")]       // missing variable name after 'for'
     [InlineData("[x for x 1..5]")]        // missing 'in' after variable
     public void Parse_ComprehensionMalformed_ThrowsParse(string src)
     {
@@ -1714,11 +1713,13 @@ public class ParserTests
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
-    [Fact]
-    public void Parse_Comprehension_ReservedLoopVar_ThrowsReservedWord()
+    [Theory]
+    // Reserved keyword tokens where a loop variable name is expected raise ReservedWord
+    [InlineData("[x for for in 1..5]")]  // 'for' as loop variable
+    [InlineData("[x for in 1..5]")]      // 'in' as loop variable (after 'for', 'in' is reserved)
+    public void Parse_Comprehension_ReservedLoopVar_ThrowsReservedWord(string src)
     {
-        // 'for' as the loop variable name must raise ReservedWord, not Parse
-        var error = Assert.Throws<CalcError>(() => ParseProgram("[x for for in 1..5]"));
+        var error = Assert.Throws<CalcError>(() => ParseProgram(src));
         Assert.Equal(ErrorKind.ReservedWord, error.Kind);
     }
 }
