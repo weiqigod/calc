@@ -1532,6 +1532,41 @@ public class ParserTests
         Assert.IsType<MatrixLiteral>(app.Argument);
     }
 
+    // P3-011: higher-order reduce/zipWith/sortBy parsing (AST-shape facts)
+
+    [Fact]
+    public void Parse_ReduceLambdaInitVector_ProducesThreeArgApplication()
+    {
+        var program = ParseProgram("reduce (x y -> x + y) 0 [1, 2, 3, 4]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[0]);   // arg3 = [v]
+        Assert.IsType<VectorLiteral>(app.Argument);
+        var l2 = Assert.IsType<FunctionApplication>(app.Callee);               // arg2 = 0
+        var l1 = Assert.IsType<FunctionApplication>(l2.Callee);                // arg1 = λ
+        Assert.IsType<ArrowLambda>(l1.Argument);
+        Assert.Equal("reduce", Assert.IsType<Identifier>(l1.Callee).Name);
+    }
+
+    [Fact]
+    public void Parse_ZipWithLambdaTwoVectors_ProducesThreeArgApplication()
+    {
+        var program = ParseProgram("zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[0]);
+        Assert.IsType<VectorLiteral>(app.Argument);                           // arg3 = [4,5,6]
+        var l2 = Assert.IsType<FunctionApplication>(app.Callee);
+        Assert.IsType<VectorLiteral>(l2.Argument);                            // arg2 = [1,2,3]
+    }
+
+    [Fact]
+    public void Parse_SortByUnderscoreVector_DesugarsToOneArgLambda()
+    {
+        var program = ParseProgram("sortBy (_ * -1) [3, 1, 4]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[0]);
+        var inner = Assert.IsType<FunctionApplication>(app.Callee);
+        var lambda = Assert.IsType<ArrowLambda>(inner.Argument);
+        Assert.Single(lambda.Params);
+        Assert.IsType<VectorLiteral>(app.Argument);
+    }
+
     // P3-003: range and step-range parsing
 
     [Fact]
