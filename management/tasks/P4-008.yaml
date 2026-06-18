@@ -1,6 +1,6 @@
 id: P4-008
 title: "JSON output completeness: unit-bearing matrices/complex and high-precision repr"
-status: in_progress
+status: review
 priority: 3
 created: 2026-06-18
 phase: "P4: I/O, Batch, and Data Import"
