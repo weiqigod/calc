@@ -1,6 +1,6 @@
 # Code Review: P4-005
 
-**Task:** CLI `-f` for .csv/.tsv/.json data files + shared-scope multi-file batch
+**Task:** CLI -f for .csv/.tsv/.json data files + shared-scope multi-file batch
 **Reviewer:** AI
 **Date:** 2026-06-18
 **Branch:** feature/P4-005-cli-data-file-batch
@@ -10,25 +10,24 @@
 ## Findings
 
 | # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|----------------|
-| 1 | Medium | Correctness | `src/Calc.Cli/Program.cs` | 181, 186 | `.calc` file-not-found emits `Error[file-not-found] file '...' not found` (no colon) via a hand-rolled message, while `.csv/.tsv/.json` file-not-found routes through `ErrorFormatter.Format` which emits `Error[file-not-found]: file '...' not found` (with colon). The task YAML observable and spec say `Error[file-not-found] file '/tmp/missing.csv' not found` (no colon). Verified: `dotnet run … -f /tmp/missing.calc` → no colon; `dotnet run … -f /tmp/missing.csv` → has colon. | Either (a) hand-roll the `.calc` file-not-found message through `ErrorFormatter` so it gets the colon too, or (b) emit the data-file case directly without `ErrorFormatter` to match the no-colon form. Easiest: in the `catch (CalcError e)` block for data files, use the same `$"Error[file-not-found] file '{path}' not found"` pattern as the `.calc` path (bypassing `ErrorFormatter` for this specific IO case), so both produce the same format. |
-| 2 | Low | Code Organization | `management/tasks/P4-005.yaml` | 3 | `status: backlog` — has not been updated to reflect implementation. | Update to `status: in_progress` (or `review` per the pipeline stage). |
+|---|----------|----------|------|------|---------|---------------|
+| 1 | Low | Code Organization | `src/Calc.Cli/Program.cs` | 303 | `CombineForJson` mutates its `StringBuilder` argument on the last branch: `accumulated.Append('\n').Append(trailing).ToString()` appends `'\n'` and `trailing` to the caller's `StringBuilder` as a side-effect, while every other branch in the same function treats `accumulated` as read-only. Although harmless at the single call site (the variable is discarded after the call), the function signature implies a pure operation and the inconsistency is misleading. | Replace line 303 with `accumulated.ToString() + '\n' + trailing` to eliminate the side-effect and make all branches consistent. |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError` used throughout; `ExitCodeFor` centrally maps IO-family errors to exit 4; no swallowed exceptions; no bare `throw new Exception` for expected failures. One inconsistency in message format noted above (finding #1). |
-| Input Validation | PASS | `string.IsNullOrWhiteSpace` guards on `EvaluateJson` and `Evaluate`; null-safe with non-nullable reference types; file existence checked before reading. |
-| Naming | PASS | `PascalCase` types, `camelCase` locals; no stuttering; XML doc comments on all new public types (`EvaluateJson`, `MultiFileWorkflowGoldenTests`); `_camelCase` private fields. |
-| Code Organization | PASS | `Calc.Core` boundary intact — `EvaluateJson` is pure (no I/O), `EvaluateProgramItems` overload is `internal`; `Calc.Cli` depends on `Calc.IO` and `Calc.Core` as intended; `ScriptLoader` and `Session` signatures unchanged. |
-| Correctness | PASS | `EvaluateJson` commits `_environment = next` only on success (mirroring `Evaluate`); `FunctionValue` items correctly skipped in JSON output (even under `showExpr`); `CombineForJson` handles all empty/non-empty combinations; JSON mode defers .calc evaluation for single-envelope output; fail-fast batch ordering correct. |
-| Test Quality | PASS | All 6 task behaviors have integration tests; `EvaluateJson` has 7 unit tests covering bare expression, prior bindings, error capture, empty input, let binding (silent/showExpr), and function skip; golden tests cover spec §14 examples with `Assert.Contains` guards that acknowledge the unit-simplification limitation; `WriteTemp`/`FixturePath` helpers prevent path collisions. |
+| Error Handling | PASS | CalcError used correctly throughout. FileNotFound special-cased (no-colon form) intentionally to match spec observable; documented with an inline comment. IO error kinds map to exit 4 via central `ExitCodeFor`. No swallowed errors. |
+| Input Validation | PASS | Null/empty guards in `Session.EvaluateJson`, `RunSessionText`, `TrailingSource`. ScriptLoader validates extension and file existence before reading. |
+| Naming | PASS | PascalCase types/members, camelCase locals, `_camelCase` private fields. No stutter. XML doc on all new public members (`EvaluateJson`). |
+| Code Organization | FAIL (one Low finding) | `Calc.Core` has zero I/O dependencies; data-file I/O stays in `Calc.IO`/`Calc.Cli`. Dependency flow one-way. One Low-severity `CombineForJson` side-effect identified. |
+| Correctness | PASS | Session model correct: bindings commit only on success; JSON mode accumulates `.calc` texts and evaluates once for single-envelope; data files merge bindings before the trailing expression; fail-fast ordering maintained. `EvaluateProgramItems` env-seeded overload used correctly in `EvaluateJson`. |
+| Test Quality | PASS | All 6 behaviors from YAML covered by integration tests. Both observables (JSON params + -e; file-not-found) exercised via the real binary. Golden tests cover spec §14 multi-file shared-scope contract. `EvaluateJson` unit tests cover bare expression, prior bindings, parse error capture, empty input, let binding silent/visible, function skipped. Regression tests confirm -e-only path is byte-identical after the session-model migration. |
 
 ## Test Coverage
-- Coverage: 94.5% (min threshold: 80%) — well above the required minimum.
-- Missing coverage: The `IOException` catch arm at line 185 (`"cannot read '{path}': ..."`) is not covered by any test (it fires on permissions errors, not file-not-found); acceptable as a defensive arm.
+- Coverage: 94.5% (min 80%) ✓
+- Missing coverage: The `IOException` defensive arm at Program.cs line 185 (catches permissions errors, not file-not-found) is not covered; this is acceptable as a defensive-programming guard.
 
 ## Summary
 
-The implementation is architecturally sound and nearly complete. The stateful-session model, `ExitCodeFor` centralization, JSON single-envelope path, and `EvaluateJson` commit semantics are all implemented correctly. The primary finding is a **medium correctness inconsistency**: the `file-not-found` error message format differs between `.calc` files (no colon, hand-rolled) and data files (with colon, via `ErrorFormatter`). This directly contradicts the task YAML observable (`Error[file-not-found] file '/tmp/missing.csv' not found`). The task YAML `status` field was not updated during the lifecycle, which is a minor housekeeping gap.
+The implementation is correct and well-structured: the stateful Session-based batch model, `EvaluateJson`, central `ExitCodeFor`, JSON single-envelope path, and help/CHANGELOG updates all match the plan and spec. One Low-severity finding: `CombineForJson` has an unintended side-effect on its `StringBuilder` parameter in the non-null trailing branch. The fix is a one-liner (`accumulated.ToString() + '\n' + trailing`). Under the all-or-nothing rule this is a FAIL; no other substantive issues were found.
