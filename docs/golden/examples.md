@@ -547,6 +547,26 @@ variance [1, NaN, 3]       #=> NaN
 stdev [1, NaN, 3]          #=> NaN
 ```
 
+## NaN-skipping statistics and boolean aggregation (spec §7) — P3-016
+
+nan* variants filter NaN then delegate; the `#=>` values are the ACTUAL render
+(2.0, 1.41421356237), not the spec's rounded `2`/`1.41`. nansum on all-NaN is 0
+(additive identity); nanmean/nanmedian/nanstdev on all-NaN are empty-collection
+errors (no stdout) so they live in unit/integration tests. any/all aggregate
+booleans; empty identities (any [] / all []) are unit-tested.
+
+```calc
+nansum [1, NaN, 3]         #=> 4
+nansum [NaN, NaN]          #=> 0
+nanmean [1, NaN, 3]        #=> 2.0
+nanmedian [1, NaN, 3]      #=> 2.0
+nanstdev [1, NaN, 3]       #=> 1.41421356237
+any [true, false, true]    #=> true
+any [false, false]         #=> false
+all [true, true, true]     #=> true
+all [true, false, true]    #=> false
+```
+
 ## Construction functions (spec §7) — P3-004
 
 zeros/ones build filled integer vectors, identity builds the n×n identity matrix,

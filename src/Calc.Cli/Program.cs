@@ -207,6 +207,10 @@ static string HelpText() =>
       sum [] is 0; mean [] is an empty-collection error; sum/mean propagate NaN.
       median v, variance v (sample, n-1), stdev v (= sqrt variance); variance/stdev
       need >= 2 elements (single element is an error); all three propagate NaN.
+      nansum/nanmean/nanmedian/nanstdev skip NaN elements then apply the base stat
+      (nansum [1, NaN, 3] is 4); nanmean/nanmedian/nanstdev on an all-NaN vector are
+      empty-collection errors. any v / all v aggregate a boolean vector (any [] is
+      false, all [] is true; a non-boolean element is a type error).
 
     Construction: zeros n and ones n build length-n vectors ([0,...] / [1,...]);
       identity n is the n*n identity matrix; linspace a b n gives n evenly-spaced

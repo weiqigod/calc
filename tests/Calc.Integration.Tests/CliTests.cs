@@ -2141,7 +2141,8 @@ public class CliTests
     {
         var result = RunCli("--help");
         Assert.Equal(0, result.ExitCode);
-        foreach (var fn in new[] { "sum", "mean", "count", "min", "max", "median", "variance", "stdev" })
+        foreach (var fn in new[] { "sum", "mean", "count", "min", "max", "median", "variance", "stdev",
+                                   "nansum", "nanmean", "nanmedian", "nanstdev", "any", "all" })
         {
             Assert.Contains(fn, result.Stdout);
         }
@@ -2192,6 +2193,31 @@ public class CliTests
     public void Cli_Stats2Empty_WritesEmptyCollectionExit3(string expr)
     {
         var result = RunCli("-e", expr);
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[empty-collection]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    // ─── P3-016: nan-variant + boolean aggregation integration tests ─────────
+
+    [Theory]
+    [InlineData("nansum [1, NaN, 3]", "4")]
+    [InlineData("nanmean [1, NaN, 3]", "2.0")]
+    [InlineData("any [true, false, true]", "true")]
+    [InlineData("all [true, true, true]", "true")]
+    [InlineData("all [true, false, true]", "false")]
+    public void Cli_NanAndBoolAggregation_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_NanMeanAllNaN_WritesEmptyCollectionExit3()
+    {
+        var result = RunCli("-e", "nanmean [NaN, NaN]");
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("Error[empty-collection]", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
