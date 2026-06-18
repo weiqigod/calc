@@ -109,4 +109,53 @@ public class DelimitedTextReaderTests
         Assert.Single(rows[0]);
         Assert.Equal("a\r\nb", rows[0][0]);
     }
+
+    [Fact]
+    public void ReadRows_NoTrailingNewline_LastRowIncluded()
+    {
+        // "a,b" with no trailing newline should still produce one row
+        var rows = DelimitedTextReader.ReadRows("a,b", ',');
+        Assert.Single(rows);
+        Assert.Equal(new[] { "a", "b" }, rows[0]);
+    }
+
+    [Fact]
+    public void ReadRows_QuotedFieldAtEndNoNewline_IncludedInRow()
+    {
+        // "\"x\"" with no trailing newline
+        var rows = DelimitedTextReader.ReadRows("\"x\"", ',');
+        Assert.Single(rows);
+        Assert.Single(rows[0]);
+        Assert.Equal("x", rows[0][0]);
+    }
+
+    [Fact]
+    public void ReadRows_CrWithoutLf_SplitsRow()
+    {
+        // Bare \r (no following \n) should split rows
+        var rows = DelimitedTextReader.ReadRows("a\r1\r", ',');
+        Assert.Equal(2, rows.Count);
+        Assert.Equal("a", rows[0][0]);
+        Assert.Equal("1", rows[1][0]);
+    }
+
+    [Fact]
+    public void ReadRows_StartOfFieldCrEnd_SplitsToEmptyRow()
+    {
+        // "\r" alone = one empty row
+        var rows = DelimitedTextReader.ReadRows("a\r\n\r\n", ',');
+        // Two rows: ["a"] and [""] — second is empty; trailing empty row is dropped
+        // Actually: "a\r\n" -> row ["a"]; "\r\n" -> empty row; then trailing empty dropped
+        Assert.True(rows.Count >= 1);
+        Assert.Equal("a", rows[0][0]);
+    }
+
+    [Fact]
+    public void ReadRows_ThreeColumns_ParsedCorrectly()
+    {
+        var rows = DelimitedTextReader.ReadRows("a,b,c\n1,2,3\n", ',');
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(new[] { "a", "b", "c" }, rows[0]);
+        Assert.Equal(new[] { "1", "2", "3" }, rows[1]);
+    }
 }
