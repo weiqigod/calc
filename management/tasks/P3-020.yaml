@@ -1,6 +1,6 @@
 id: P3-020
 title: "JSON output for vectors and matrices, and sample scripts"
-status: backlog
+status: review
 priority: 4
 created: 2026-06-17
 phase: "P3: Functions, Collections, and Linear Algebra"
