@@ -625,7 +625,9 @@ capabilities:
         verified_by: ai
         branch: feature/P4-003-json-import
       - id: P4-004
-        status: backlog
+        status: planned
+        planned_date: 2026-06-18
+        branch: feature/P4-004-json-vars-seed-units
 
   json_output:
     description: "JSON output schema (scalars, complex, vectors, matrices, units), high-precision serialization"
