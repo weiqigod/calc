@@ -602,7 +602,7 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-009
-        status: in_progress
+        status: review
         planned_date: 2026-06-18
         branch: feature/P4-009-notation-modes
       - id: P4-010
