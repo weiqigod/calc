@@ -2227,4 +2227,45 @@ public class EvaluatorTests
     {
         Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
     }
+
+    // P3-018: unit-aware elementwise vector⊕vector
+
+    [Theory]
+    [InlineData("[10 m/s, 20 m/s] + [5 m/s, 5 m/s]", "[15, 25] m/s")]
+    [InlineData("[10 m, 20 m] - [3 m, 3 m]", "[7, 17] m")]
+    [InlineData("[1 km, 2 km] + [500 m, 500 m]", "[1.5, 2.5] km")]   // right pre-scaled to left
+    public void Evaluate_UnitElementwise_CarriesUnit(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Theory]
+    [InlineData("[10 m, 20 m] + [5 s, 5 s]")]   // incompatible dimensions
+    [InlineData("[10 m, 20 m] + [5, 5]")]        // unit vs dimensionless
+    public void Evaluate_UnitElementwiseMismatch_RaisesUnitMismatch(string input)
+    {
+        var error = Interpreter.TryRun(input).Error;
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    // P3-018: unit-preserving scalar broadcast
+
+    [Theory]
+    [InlineData("[10 m, 20 m] * 2", "[20, 40] m")]
+    [InlineData("2 * [10 m, 20 m]", "[20, 40] m")]
+    [InlineData("[10 m, 20 m] / 2", "[5.0, 10.0] m")]
+    public void Evaluate_UnitBroadcast_PreservesUnit(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Fact]
+    public void Evaluate_UnitVectorPlusBareScalar_RaisesUnitMismatch()
+    {
+        // "[10 m, 20 m] + 5" → ErrorKind.UnitMismatch (unit vs dimensionless)
+        var error = Interpreter.TryRun("[10 m, 20 m] + 5").Error;
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
 }
