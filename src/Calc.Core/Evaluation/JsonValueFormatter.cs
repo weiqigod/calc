@@ -29,12 +29,14 @@ public static class JsonValueFormatter
     /// </summary>
     /// <param name="value">The value to serialise.</param>
     /// <param name="precision">Significant digits for decimal scalars (default <see cref="ValueFormatter.DefaultPrecision"/>).</param>
-    public static string FormatValue(CalcValue value, int precision = ValueFormatter.DefaultPrecision) =>
+    /// <param name="mode">The notation mode (auto, scientific, or engineering).</param>
+    public static string FormatValue(CalcValue value, int precision = ValueFormatter.DefaultPrecision,
+        NotationMode mode = NotationMode.Auto) =>
         value switch
         {
-            VectorValue v => "[" + string.Join(",", v.Elements.Select(e => FormatValue(e, precision))) + "]",
-            MatrixValue m => FormatMatrix(m, precision),
-            Types.ComplexValue c => FormatComplex(c, precision),
+            VectorValue v => "[" + string.Join(",", v.Elements.Select(e => FormatValue(e, precision, mode))) + "]",
+            MatrixValue m => FormatMatrix(m, precision, mode),
+            Types.ComplexValue c => FormatComplex(c, precision, mode),
             NaNValue => "\"NaN\"",
             StringValue s => JsonString(s.Value),
             BooleanValue b => b.Value ? "true" : "false",
@@ -45,7 +47,7 @@ public static class JsonValueFormatter
                 "a FunctionValue is not JSON-serialisable; a bare function reference must "
                 + "raise an arity error before reaching the formatter"),
             // Integer / scalar (and unit-bearing scalar): bare magnitude is a valid JSON number.
-            _ => ValueFormatter.FormatMagnitude(value, precision),
+            _ => ValueFormatter.FormatMagnitude(value, precision, mode),
         };
 
     /// <summary>
@@ -85,21 +87,25 @@ public static class JsonValueFormatter
     /// </summary>
     /// <param name="value">The value to serialise.</param>
     /// <param name="precision">Significant digits for the non-lossy fallback path.</param>
-    public static string MachineValue(CalcValue value, int precision) =>
-        MachineValue(value, precision, ReprOf(value));
+    /// <param name="mode">The notation mode (auto, scientific, or engineering).</param>
+    public static string MachineValue(CalcValue value, int precision,
+        NotationMode mode = NotationMode.Auto) =>
+        MachineValue(value, precision, ReprOf(value), mode);
 
     /// <summary>
-    /// As <see cref="MachineValue(CalcValue,int)"/>, but reuses an already-computed
+    /// As <see cref="MachineValue(CalcValue,int,NotationMode)"/>, but reuses an already-computed
     /// <paramref name="repr"/> (the result of <see cref="ReprOf"/>) to avoid recomputing the
     /// double round-trip predicate. A non-null <paramref name="repr"/> marks the lossy branch.
     /// </summary>
     /// <param name="value">The value to serialise.</param>
     /// <param name="precision">Significant digits for the non-lossy fallback path.</param>
     /// <param name="repr">The precomputed repr string from <see cref="ReprOf"/>, or <see langword="null"/>.</param>
-    public static string MachineValue(CalcValue value, int precision, string? repr) =>
+    /// <param name="mode">The notation mode (auto, scientific, or engineering).</param>
+    public static string MachineValue(CalcValue value, int precision, string? repr,
+        NotationMode mode = NotationMode.Auto) =>
         repr is not null && value is ScalarValue { IsFloat: true } s
             ? DoubleRoundtrip(s.Value)
-            : FormatValue(value, precision);
+            : FormatValue(value, precision, mode);
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="d"/> does not survive a round-trip
@@ -127,7 +133,8 @@ public static class JsonValueFormatter
     private static string DoubleRoundtrip(decimal d) =>
         ((double)d).ToString("R", CultureInfo.InvariantCulture);
 
-    private static string FormatMatrix(MatrixValue m, int precision)
+    private static string FormatMatrix(MatrixValue m, int precision,
+        NotationMode mode = NotationMode.Auto)
     {
         var rows = new string[m.Rows];
         for (var r = 0; r < m.Rows; r++)
@@ -135,7 +142,7 @@ public static class JsonValueFormatter
             var cells = new string[m.Cols];
             for (var c = 0; c < m.Cols; c++)
             {
-                cells[c] = FormatValue(m.At(r, c), precision);
+                cells[c] = FormatValue(m.At(r, c), precision, mode);
             }
 
             rows[r] = "[" + string.Join(",", cells) + "]";
@@ -144,22 +151,24 @@ public static class JsonValueFormatter
         return "[" + string.Join(",", rows) + "]";
     }
 
-    private static string FormatComplex(Types.ComplexValue c, int precision)
+    private static string FormatComplex(Types.ComplexValue c, int precision,
+        NotationMode mode = NotationMode.Auto)
     {
         // ComponentReal/ComponentImag wrap the decimal in an integer-vs-float-origin
         // scalar so FormatMagnitude renders 3 (not 3.0) for integral components —
         // matching ValueFormatter.FormatRealComponent's behaviour.
-        var re = FormatComponent(c.Real, precision);
-        var im = FormatComponent(c.Imaginary, precision);
+        var re = FormatComponent(c.Real, precision, mode);
+        var im = FormatComponent(c.Imaginary, precision, mode);
         return "{\"re\":" + re + ",\"im\":" + im + "}";
     }
 
-    private static string FormatComponent(decimal d, int precision)
+    private static string FormatComponent(decimal d, int precision,
+        NotationMode mode = NotationMode.Auto)
     {
         var sv = d == Math.Truncate(d)
             ? (CalcValue)new ScalarValue(d, IsFloat: false)
             : new ScalarValue(d, IsFloat: true);
-        return ValueFormatter.FormatMagnitude(sv, precision);
+        return ValueFormatter.FormatMagnitude(sv, precision, mode);
     }
 
     private static string JsonString(string s)

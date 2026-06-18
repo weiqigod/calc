@@ -216,13 +216,15 @@ public readonly record struct JsonResultItem(string? Name, string? Expr, Types.C
 /// <param name="Warnings">Non-fatal warnings collected during evaluation, or <see langword="default"/>.</param>
 /// <param name="Errors">All errors collected in <c>--continue</c> mode, or <see langword="default"/>
 /// when using fail-fast mode (where <see cref="Error"/> carries the single failure).</param>
+/// <param name="Notation">The number-formatting notation mode in effect.</param>
 public readonly record struct JsonRunResult(
     ImmutableArray<JsonResultItem> Results,
     CalcError? Error,
     int Precision,
     string Angle,
     ImmutableArray<CalcWarning> Warnings = default,
-    ImmutableArray<CalcError> Errors = default)
+    ImmutableArray<CalcError> Errors = default,
+    Evaluation.NotationMode Notation = Evaluation.NotationMode.Auto)
 {
     /// <summary>Warnings as a never-null array.</summary>
     public ImmutableArray<CalcWarning> SafeWarnings =>
