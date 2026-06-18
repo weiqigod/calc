@@ -77,6 +77,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
     var notation = NotationMode.Auto;
     var showExpr = false;
     var cont = false;
+    string? output = null;
 
     for (var i = 0; i < args.Length; i++)
     {
@@ -166,12 +167,21 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
                 cont = true;
                 break;
 
+            case "-o":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for -o; try --help");
+                }
+
+                output = args[++i];
+                break;
+
             default:
                 return (default, $"unknown option '{args[i]}'; try --help");
         }
     }
 
-    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont), null);
+    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output), null);
 }
 
 // ─── Central exit-code contract ──────────────────────────────────────────────
@@ -191,7 +201,37 @@ static int ExitCodeFor(ErrorKind kind) => kind switch
 // Drive one shared Session through each -f file in argument order, then apply -e
 // (or piped stdin) last in the same scope (spec §3, §14). Default: fail-fast — the
 // first error stops the batch. With --continue: collect errors and keep evaluating.
+// Resolves the output TextWriter from req.Output (null = Console.Out) and maps
+// file-open failures to exit code 4.
 static int RunBatch(in CliRequest req)
+{
+    if (req.Output is null)
+    {
+        return RunBatchTo(req, Console.Out);   // default: stdout, do NOT dispose
+    }
+
+    StreamWriter writer;
+    try
+    {
+        writer = new StreamWriter(req.Output);   // create/truncate, UTF-8 no BOM
+    }
+    catch (Exception ex) when (ex is DirectoryNotFoundException
+        or UnauthorizedAccessException or IOException
+        or NotSupportedException or System.Security.SecurityException)
+    {
+        Console.Error.WriteLine($"Error[io] cannot write to '{req.Output}': {ex.Message}");
+        return 4;
+    }
+
+    using (writer)                               // flush + dispose on every exit path
+    {
+        return RunBatchTo(req, writer);
+    }
+}
+
+// Batch body: processes -f files and the trailing -e/stdin, writing results through `output`.
+// Errors and warnings always go to Console.Error (not `output`).
+static int RunBatchTo(in CliRequest req, TextWriter output)
 {
     var loader = new ScriptLoader();       // real filesystem
     var session = new Session();
@@ -238,8 +278,8 @@ static int RunBatch(in CliRequest req)
             {
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
                 var exit = req.Continue
-                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation)
-                    : RunSessionText(session, text, req.Precision, req.Notation);
+                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation, output)
+                    : RunSessionText(session, text, req.Precision, req.Notation, output);
                 if (!req.Continue && exit != 0) return exit;              // fail-fast (default)
                 if (req.Continue && exit != 0 && batchExit == 0) batchExit = exit; // first error
             }
@@ -298,21 +338,22 @@ static int RunBatch(in CliRequest req)
         // JSON mode: one envelope over (accumulated .calc text + trailing -e/stdin).
         var jsonProgram = CombineForJson(accumulated, trailing);
         return req.Continue
-            ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation)
-            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation);
+            ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output)
+            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output);
     }
 
     if (trailing is null) return req.Continue ? batchExit : 0; // bare -f data file(s)
 
     var trailingExit = req.Continue
-        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation)
-        : RunSessionText(session, trailing, req.Precision, req.Notation);
+        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation, output)
+        : RunSessionText(session, trailing, req.Precision, req.Notation, output);
     return req.Continue ? (batchExit != 0 ? batchExit : trailingExit) : trailingExit;
 }
 
 // Evaluate a fragment against the shared session, print output, map outcome to
 // exit code (Parse→2, IO-family→4, else→3). Warnings → stderr (non-fatal).
-static int RunSessionText(Session session, string source, int precision, NotationMode notation)
+static int RunSessionText(Session session, string source, int precision, NotationMode notation,
+    TextWriter output)
 {
     var r = session.Evaluate(source, precision, notation);
     if (r.Error is { } err)
@@ -328,7 +369,7 @@ static int RunSessionText(Session session, string source, int precision, Notatio
 
     if (r.Output.Length > 0)
     {
-        Console.Out.WriteLine(r.Output);
+        output.WriteLine(r.Output);
     }
 
     return 0;
@@ -337,22 +378,23 @@ static int RunSessionText(Session session, string source, int precision, Notatio
 // Evaluate the trailing program in JSON mode against the shared session and emit
 // one spec §10 envelope. Exit code mirrors the captured error kind.
 static int RunSessionJson(Session session, string source, int precision, bool showExpr,
-    NotationMode notation = NotationMode.Auto)
+    NotationMode notation, TextWriter output)
 {
     var jr = session.EvaluateJson(source, precision, showExpr, notation);
-    Console.Out.WriteLine(JsonOutputFormatter.Format(jr));
+    output.WriteLine(JsonOutputFormatter.Format(jr));
     return jr.Error is { } e ? ExitCodeFor(e.Kind) : 0;
 }
 
 // Continue mode (text): evaluate every statement, print each success to stdout in
 // source order, print each error to stderr; return ExitCodeFor(firstError), else 0.
-static int RunSessionTextContinue(Session session, string source, int precision, NotationMode notation)
+static int RunSessionTextContinue(Session session, string source, int precision, NotationMode notation,
+    TextWriter output)
 {
     var r = session.EvaluateContinue(source, precision, notation);
     foreach (var w in r.SafeWarnings) Console.Error.WriteLine(w.ToString());
     foreach (var o in r.Outputs)
     {
-        if (o.Length > 0) Console.Out.WriteLine(o);
+        if (o.Length > 0) output.WriteLine(o);
     }
 
     foreach (var e in r.Errors) Console.Error.WriteLine(ErrorFormatter.Format(e));
@@ -362,10 +404,10 @@ static int RunSessionTextContinue(Session session, string source, int precision,
 // Continue mode (JSON): one spec §10 envelope carrying all results AND the multi-error
 // array; exit code from the first collected error, or 0.
 static int RunSessionJsonContinue(Session session, string source, int precision, bool showExpr,
-    NotationMode notation = NotationMode.Auto)
+    NotationMode notation, TextWriter output)
 {
     var jr = session.EvaluateJsonContinue(source, precision, showExpr, notation);
-    Console.Out.WriteLine(JsonOutputFormatter.Format(jr));
+    output.WriteLine(JsonOutputFormatter.Format(jr));
     return jr.SafeErrors.IsDefaultOrEmpty ? 0 : ExitCodeFor(jr.SafeErrors[0].Kind);
 }
 
@@ -448,6 +490,7 @@ static string HelpText() =>
     Usage:
       calc -e <expression>    Evaluate <expression> and print the result
       calc -f FILE            Load a .calc/.csv/.tsv/.json file (repeatable; shared scope)
+      calc -o FILE            Write results to FILE instead of stdout
       calc --repl             Start the interactive REPL (reads expressions until EOF)
       calc                    Start the REPL at an interactive terminal
       echo "..." | calc       Evaluate piped stdin as a script (one shared scope)
@@ -458,6 +501,8 @@ static string HelpText() =>
       -f FILE                 Load a .calc script or .csv/.tsv/.json data file; repeat to
                               chain files in one shared scope (data files add named columns/
                               bindings; -e and piped stdin run last in that scope)
+      -o FILE                 Write results to FILE instead of stdout (text or JSON per
+                              --format); warnings and errors still go to stderr
       --format text|json      Output format: 'text' (default) or 'json' (spec §10)
       --notation MODE         Number notation: 'auto' (default), 'scientific', or
                               'engineering' (exponents in multiples of 3) (spec §10)
@@ -616,4 +661,5 @@ readonly record struct CliRequest(
     int Precision,
     NotationMode Notation,
     bool ShowExpr,
-    bool Continue);
+    bool Continue,
+    string? Output);   // -o target; null = stdout
