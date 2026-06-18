@@ -2166,6 +2166,18 @@ public class EvaluatorTests
         Assert.IsType<IntegerValue>(result.Elements[0]);
     }
 
+    // P3-019: unit-aware comprehensions / filter / sortBy / map
+
+    [Fact] // observable B4
+    public void Eval_Comprehension_UnitPredicate_KeepsMatching() =>
+        Assert.Equal("[350] K",
+            ValueFormatter.Format(EvaluateLast("let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]")));
+
+    [Fact] // unfiltered body re-attaches unit; result re-normalises
+    public void Eval_Comprehension_UnitVectorNoFilter_PreservesUnit() =>
+        Assert.Equal("[280, 350, 300] K",
+            ValueFormatter.Format(EvaluateLast("let r = [280 K, 350 K, 300 K]; [x for x in r]")));
+
     // P3-017: vector construction-time unit normalisation
 
     [Theory]
