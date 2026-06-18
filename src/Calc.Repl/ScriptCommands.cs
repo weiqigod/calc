@@ -70,8 +70,11 @@ public sealed class ScriptCommands : IDisposable
     // ───────────────────────────────────────────────
 
     /// <summary>
-    /// Executes <c>:load PATH</c>: loads the <c>.calc</c> file at <paramref name="path"/>
-    /// into <paramref name="session"/> and returns the formatted outcome.
+    /// Executes <c>:load PATH</c>: loads the file at <paramref name="path"/> (a
+    /// <c>.calc</c> script, or a <c>.csv</c>/<c>.tsv</c> data file) into
+    /// <paramref name="session"/> and returns the formatted outcome. Dispatch is by
+    /// file extension via <see cref="ScriptLoader"/> — the same pipeline backs all
+    /// three entry points (REPL <c>:load</c>, in-script <c>load</c>, CLI <c>-f</c>).
     /// </summary>
     public CommandOutcome Load(string path, Session session)
     {
