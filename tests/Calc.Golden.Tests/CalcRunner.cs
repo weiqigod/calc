@@ -22,4 +22,14 @@ public static class CalcRunner
     /// <returns>The spec §10 JSON envelope string.</returns>
     public static string EvaluateJson(string input) =>
         JsonOutputFormatter.Format(Interpreter.TryRunJson(input));
+
+    /// <summary>
+    /// Evaluates a multi-statement program in <c>--continue</c> JSON mode and returns the
+    /// spec §10 envelope with the multi-error <c>errors</c> array. Locks the batch
+    /// error-handling example (spec §10).
+    /// </summary>
+    /// <param name="input">The multi-statement source.</param>
+    /// <returns>The spec §10 JSON envelope string with all results and all errors.</returns>
+    public static string EvaluateJsonContinue(string input) =>
+        JsonOutputFormatter.Format(new Session().EvaluateJsonContinue(input));
 }
