@@ -1,8 +1,10 @@
 id: P3-009
 title: "List comprehensions with local scope and filtering"
-status: backlog
+status: done
 priority: 2
 created: 2026-06-17
+completed_date: 2026-06-18
+verified_by: ai
 phase: "P3: Functions, Collections, and Linear Algebra"
 dependencies:
   - P3-001

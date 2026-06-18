@@ -9,7 +9,8 @@ namespace Calc.Core.Lexing;
 /// (<c>&amp;&amp; || !</c>), grouping parentheses, statement separators
 /// (<c>;</c> and newline), identifiers, the <c>let</c> keyword, boolean literal
 /// keywords (<c>true</c>/<c>false</c>), conditional keywords (<c>if</c>/<c>then</c>/<c>else</c>),
-/// the <c>NaN</c> not-a-number literal keyword, double-quoted string literals (<c>"..."</c>),
+/// the <c>NaN</c> not-a-number literal keyword, comprehension keywords (<c>for</c>/<c>in</c>),
+/// double-quoted string literals (<c>"..."</c>),
 /// the assignment <c>=</c>, synthetic
 /// indentation markers (<c>Indent</c>/<c>Dedent</c>), and the synthetic
 /// end-of-input marker. Single-line <c>#</c> comments are stripped by the lexer
@@ -152,6 +153,12 @@ public enum TokenKind
     /// <summary>The <c>-&gt;</c> lambda arrow (spec §8a). Valid only inside a
     /// parenthesized lambda; binds the entire body up to the closing ')'.</summary>
     Arrow,
+
+    /// <summary>The <c>for</c> comprehension keyword (spec §7).</summary>
+    For,
+
+    /// <summary>The <c>in</c> comprehension keyword (spec §7).</summary>
+    In,
 
     /// <summary>A bare <c>_</c> lambda placeholder (spec §8a, §"Identifiers"). Distinct
     /// from an identifier; underscores inside identifiers (<c>my_var</c>) are unaffected.</summary>

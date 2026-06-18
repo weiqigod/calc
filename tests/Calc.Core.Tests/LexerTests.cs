@@ -220,13 +220,15 @@ public class LexerTests
         Assert.Equal(TokenKind.Identifier, two[1].Kind);
     }
 
-    // P1-006: boolean literals and if/then/else keywords
+    // P1-006: boolean literals and if/then/else keywords; P3-009: for/in comprehension keywords
     [Theory]
     [InlineData("true", TokenKind.True)]
     [InlineData("false", TokenKind.False)]
     [InlineData("if", TokenKind.If)]
     [InlineData("then", TokenKind.Then)]
     [InlineData("else", TokenKind.Else)]
+    [InlineData("for", TokenKind.For)]
+    [InlineData("in", TokenKind.In)]
     public void Tokenize_Keyword_ProducesExpectedKind(string src, TokenKind kind)
     {
         var tokens = new Lexer(src).Tokenize();
@@ -239,6 +241,9 @@ public class LexerTests
     [InlineData("iffy")]     // keyword is a prefix of the identifier
     [InlineData("trueish")]
     [InlineData("then_")]
+    [InlineData("forward")]  // P3-009: 'for' is a prefix of 'forward'
+    [InlineData("index")]    // P3-009: 'in' is a prefix of 'index'
+    [InlineData("inner")]    // P3-009: 'in' is a prefix of 'inner'
     public void Tokenize_KeywordPrefixIdentifier_IsIdentifier(string src)
     {
         var tokens = new Lexer(src).Tokenize();
@@ -548,10 +553,10 @@ public class LexerTests
     [Fact]
     public void Tokenize_IdentifierAfterDigit_NotMistakenForImaginary()
     {
-        // "3in" is Integer(3) then identifier "in", never Complex.
+        // "3in" is Integer(3) then keyword "in" (P3-009: 'in' is now a hard keyword), never Complex.
         var tokens = new Lexer("3in").Tokenize();
         Assert.Equal(TokenKind.Integer, tokens[0].Kind);
-        Assert.Equal(TokenKind.Identifier, tokens[1].Kind);
+        Assert.Equal(TokenKind.In, tokens[1].Kind);  // P3-009: 'in' promoted to hard keyword
         Assert.Equal("in", tokens[1].Lexeme);
     }
 

@@ -484,6 +484,19 @@ Inclusive integer ranges, step ranges, the bare infix form, empty ranges, descen
 [3..3]          #=> [3]
 ```
 
+## List comprehensions (spec §7, §11) — P3-009
+
+Single-clause, filtered, and multi-clause comprehensions. The scoping example
+(`let x = 10; [x^2 for x in 1..3]; x`) produces two output lines so it is covered
+by a hand-written golden test in `ComprehensionGoldenTests.cs` instead.
+
+```calc
+[x^2 for x in 1..5]                  #=> [1, 4, 9, 16, 25]
+[x^2 for x in 1..10 if x % 2 == 0]   #=> [4, 16, 36, 64, 100]
+[a + b for a in 1..3, for b in 1..a] #=> [2, 3, 4, 4, 5, 6]
+[x for x in 1..5 if x > 100]         #=> []
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

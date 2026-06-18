@@ -22,6 +22,10 @@ public sealed class Parser
     // true, TokenKind.Underscore in ParsePrefix becomes Identifier("_"); when false,
     // a bare `_` outside a lambda context is a parse error.
     private bool _inUnderscoreLambdaBody;
+    // Tracks whether the parser is currently parsing a comprehension source expression.
+    // When true, 'if' is NOT treated as a function argument so that the comprehension
+    // filter clause 'if pred' is not accidentally consumed as part of the source.
+    private bool _inComprehensionSource;
 
     /// <summary>Initializes a parser over a tokenized source.</summary>
     /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
@@ -657,6 +661,9 @@ public sealed class Parser
         // therefore a valid argument starter (`(abs _)`, `(sqrt _)` => App(fn, Identifier("_"))).
         // Outside the body it stays a parse error, handled by the Underscore case in ParsePrefix.
         TokenKind.Underscore => _inUnderscoreLambdaBody,
+        // Inside a comprehension source ('for x in <SOURCE>') the 'if' keyword
+        // must not be swallowed as an argument — it belongs to the filter clause.
+        TokenKind.If when _inComprehensionSource => false,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
             TokenKind.LParen or
@@ -894,6 +901,13 @@ public sealed class Parser
             return range with { Span = BracketSpan(openToken, closeRange) };
         }
 
+        // Comprehension: '[' body 'for' IDENT 'in' src {',' 'for' IDENT 'in' src} ['if' pred] ']'
+        // (spec §7, §11; engineering §14.3). The body expr is already parsed above.
+        if (Current.Kind == TokenKind.For)
+        {
+            return ParseComprehension(firstRow[0], openToken);
+        }
+
         while (Current.Kind == TokenKind.Comma)
         {
             Advance(); // consume ','
@@ -936,6 +950,77 @@ public sealed class Parser
         {
             Span = BracketSpan(openToken, closeToken),
         };
+    }
+
+    // comprehension = body 'for' IDENT 'in' src {',' 'for' IDENT 'in' src} ['if' pred] ']'
+    // The leading body expr is already parsed; Current is the first 'for' token.
+    // Each for-clause is parsed in left-to-right order; the first clause is the
+    // slowest-varying outer loop. The optional filter and the body see all loop variables.
+    private Comprehension ParseComprehension(Expr body, Token openToken)
+    {
+        var clauses = ImmutableArray.CreateBuilder<ComprehensionClause>();
+        clauses.Add(ParseForClause());
+
+        while (Current.Kind == TokenKind.Comma)
+        {
+            Advance(); // consume ','
+            if (Current.Kind != TokenKind.For)
+                throw new CalcError(ErrorKind.Parse, Current.Span,
+                    "expected 'for' after ',' in a comprehension",
+                    hint: "each comprehension clause is 'for VAR in SOURCE'");
+            clauses.Add(ParseForClause());
+        }
+
+        Expr? filter = null;
+        if (Current.Kind == TokenKind.If)
+        {
+            Advance(); // consume 'if'
+            filter = ParseExpr(0);
+        }
+
+        var close = Current;
+        Expect(TokenKind.RBracket, "expected ']' to close the comprehension");
+        return new Comprehension(body, clauses.ToImmutable(), filter)
+        {
+            Span = BracketSpan(openToken, close),
+        };
+    }
+
+    // for_clause = 'for' IDENT 'in' src  — Current must be 'for'.
+    // Sources parse at floor 0 so bare range expressions (1..a) bind fully.
+    private ComprehensionClause ParseForClause()
+    {
+        Advance(); // consume 'for'
+
+        // If a reserved keyword token sits where the variable name should be, give a
+        // ReservedWord error so 'let x = [y for for in 1..5]' is correctly diagnosed.
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            if (IsReservedKeywordToken(Current.Kind))
+                throw ReservedWordError(Current.Lexeme, Current.Span);
+            throw new CalcError(ErrorKind.Parse, Current.Span,
+                "expected a loop variable name after 'for'");
+        }
+
+        var varToken = Advance();
+        ReservedWords.Validate(varToken.Lexeme, varToken.Span);
+        Expect(TokenKind.In, "expected 'in' after the comprehension loop variable");
+
+        // Source parses at floor 0: a bare range like '1..a' must be fully captured here.
+        // _inComprehensionSource=true prevents 'if' from being treated as a function argument
+        // so the filter clause 'if pred' is not accidentally consumed into the source expression.
+        var savedSource = _inComprehensionSource;
+        _inComprehensionSource = true;
+        Expr source;
+        try
+        {
+            source = ParseExpr(0);
+        }
+        finally
+        {
+            _inComprehensionSource = savedSource;
+        }
+        return new ComprehensionClause(varToken.Lexeme, source);
     }
 
     // Parse the tail of a range given its already-parsed start expression, with the
@@ -1074,7 +1159,8 @@ public sealed class Parser
     private static bool IsReservedKeywordToken(TokenKind kind) => kind switch
     {
         TokenKind.If or TokenKind.Then or TokenKind.Else or
-        TokenKind.True or TokenKind.False or TokenKind.NaN => true,
+        TokenKind.True or TokenKind.False or TokenKind.NaN or
+        TokenKind.For or TokenKind.In => true,
         _ => false,
     };
 
