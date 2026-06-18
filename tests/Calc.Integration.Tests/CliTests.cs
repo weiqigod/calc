@@ -2460,6 +2460,27 @@ public class CliTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(r.Stdout, "\"unit\""));
     }
 
+    // P4-008: unit-bearing matrix and high-precision number integration tests
+
+    [Fact]
+    public void Cli_JsonFormat_UnitMatrix_EmitsValueAndUnit()
+    {
+        var r = RunCli("-e", "[1,2; 3,4] m", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"value\":[[1,2],[3,4]]", r.Stdout);
+        Assert.Contains("\"unit\":\"m\"", r.Stdout);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(r.Stdout, "\"unit\""));
+    }
+
+    [Fact]
+    public void Cli_JsonFormat_HighPrecisionNumber_EmitsReprAndValue()
+    {
+        var r = RunCli("-e", "1.234567890123456789", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"repr\":\"1.234567890123456789\"", r.Stdout);
+        Assert.Contains("\"value\":1.2345678901234567", r.Stdout);
+    }
+
     [Fact]
     public void Cli_JsonFormat_Vector_EmitsJsonArray()
     {
