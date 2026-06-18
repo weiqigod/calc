@@ -305,3 +305,8 @@ contains [1, 2, 3] 9	false	docs/golden/examples.md:615
 [5 m, 10 m]	[5, 10] m	docs/golden/examples.md:623
 [10 m/s, 20 m/s][1]	20 m/s	docs/golden/examples.md:624
 [1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:625
+mean [180 cm, 175 cm, 183 cm, 178 cm]	179 cm	docs/golden/examples.md:631
+sum [10 m/s, 20 m/s, 30 m/s]	60 m/s	docs/golden/examples.md:632
+mean [5 m, 300 cm]	4 m	docs/golden/examples.md:633
+[10 m/s, 20 m/s] + [5 m/s, 5 m/s]	[15, 25] m/s	docs/golden/examples.md:634
+[10 m, 20 m] * 2	[20, 40] m	docs/golden/examples.md:635
