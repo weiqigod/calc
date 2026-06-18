@@ -101,6 +101,11 @@ public class ErrorFormatterTests
     public void KindToken_JsonParse_RendersKebab() =>
         Assert.Equal("json-parse", ErrorFormatter.KindToken(ErrorKind.JsonParse));
 
+    // P4-011: timeout error kind
+    [Fact]
+    public void KindToken_Timeout_RendersKebab() =>
+        Assert.Equal("timeout", ErrorFormatter.KindToken(ErrorKind.Timeout));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {
