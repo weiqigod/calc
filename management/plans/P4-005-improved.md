@@ -8,8 +8,7 @@
 
 | # | Severity | Finding | Fix Applied | Verified |
 |---|----------|---------|------------|----------|
-| 1 | Medium | `.calc` file-not-found used no-colon format (hand-rolled), while data-file `.csv/.tsv/.json` file-not-found routed through `ErrorFormatter.Format` which always emits `Error[file-not-found]: ...` (with colon). Task YAML observable requires no-colon: `Error[file-not-found] file '...' not found`. | Split the `catch (CalcError e)` block in `Program.cs:RunBatch` so `FileNotFound` is emitted directly as `Error[file-not-found] {e.Message}` (no colon), while `CsvParse`/`JsonParse`/`CircularLoad` continue to use `ErrorFormatter.Format` (correct for errors with location info). Tightened `Cli_BatchMissingFile_FileNotFound_Exit4` to assert the full exact string (no colon) instead of two separate loose `Contains` calls. | ✓ tests pass |
-| 2 | Low | `management/tasks/P4-005.yaml` `status: backlog` not updated to reflect implementation state. | Updated to `status: in_progress`. | ✓ tests pass |
+| 1 | Low | `CombineForJson` at `src/Calc.Cli/Program.cs` line 303 mutated its `StringBuilder` argument as a side-effect: `accumulated.Append('\n').Append(trailing).ToString()` appended to the caller's `StringBuilder`, while all other branches treated `accumulated` as read-only. | Replaced with the non-mutating expression `accumulated.ToString() + '\n' + trailing`, making all branches consistent. | ✓ tests pass |
 
 ## Out of Scope (Deferred)
 
@@ -28,7 +27,7 @@ No findings deferred. All findings resolved.
 
 | Commit | Message | Findings Resolved |
 |--------|---------|-------------------|
-| 7bfadb9 | fix(cli): emit file-not-found without colon for data-file batch path | #1, #2 |
+| 5d49959 | fix(cli): eliminate CombineForJson StringBuilder side-effect | #1 |
 
 ## Summary
-2/2 findings resolved. 0 deferred.
+1/1 findings resolved. 0 deferred.
