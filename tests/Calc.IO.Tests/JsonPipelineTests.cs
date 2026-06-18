@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
+using Calc.Core.Errors;
 using Calc.Core.Types;
+using Calc.Core.Units;
 using Calc.IO;
 
 namespace Calc.IO.Tests;
@@ -377,5 +379,106 @@ public class JsonPipelineTests
         Assert.Equal("g", result.Bindings[0].Name);
         Assert.Equal("h", result.Bindings[1].Name);
         Assert.Single(result.Warnings);
+    }
+
+    // ─────────────────────────────────────────────
+    // P4-004: Shape 1 vars-seed tests
+    // ─────────────────────────────────────────────
+
+    private static readonly UnitRegistry Reg = new();
+
+    [Fact]
+    public void Process_VarsSeed_ScalarWithUnit_AttachesUnit()
+    {
+        var r = JsonPipeline.Process("{\"vars\":{\"g\":{\"value\":9.80665,\"unit\":\"m/s^2\"}}}", units: Reg);
+        Assert.Single(r.Bindings);
+        Assert.Equal("g", r.Bindings[0].Name);
+        Assert.Equal("m/s^2", r.Bindings[0].Value.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_NoUnit_IsDimensionless()
+    {
+        var r = JsonPipeline.Process("{\"vars\":{\"n\":{\"value\":5}}}", units: Reg);
+        Assert.Single(r.Bindings);
+        Assert.Null(r.Bindings[0].Value.Unit);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_ArrayValue_IsVector()
+    {
+        var r = JsonPipeline.Process("{\"vars\":{\"samples\":{\"value\":[1.2,3.4,5.6]}}}", units: Reg);
+        var vec = Assert.IsType<VectorValue>(r.Bindings[0].Value);
+        Assert.Equal(3, vec.Elements.Length);
+        Assert.Null(vec.Unit);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_ArrayValueWithUnit_IsUnitBearingVector()
+    {
+        var r = JsonPipeline.Process("{\"vars\":{\"xs\":{\"value\":[1,2],\"unit\":\"s\"}}}", units: Reg);
+        Assert.Equal("s", Assert.IsType<VectorValue>(r.Bindings[0].Value).Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_IntegerWithUnit_AttachesUnit()
+    {
+        var r = JsonPipeline.Process("{\"vars\":{\"d\":{\"value\":3,\"unit\":\"m\"}}}", units: Reg);
+        Assert.Equal("m", r.Bindings[0].Value.Unit!.Value.DisplayName);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_FullExample_ThreeBindings()
+    {
+        var r = JsonPipeline.Process(
+            "{\"vars\":{\"g\":{\"value\":9.80665,\"unit\":\"m/s^2\"}," +
+            "\"t\":{\"value\":2.5,\"unit\":\"s\"}," +
+            "\"samples\":{\"value\":[1.2,3.4,5.6]}}}", units: Reg);
+        Assert.Equal(3, r.Bindings.Length);
+        Assert.Equal(new[] { "g", "t", "samples" }, r.Bindings.Select(b => b.Name).ToArray());
+        Assert.Equal("9.80665 m/s^2", r.Bindings[0].Descriptor);
+        Assert.Equal("2.5 s", r.Bindings[1].Descriptor);
+        Assert.Equal("vector, 3 values", r.Bindings[2].Descriptor);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_Empty_NoBindingsNoWarnings()
+    {
+        var r = JsonPipeline.Process("{\"vars\":{}}", units: Reg);
+        Assert.Empty(r.Bindings);
+        Assert.Empty(r.Warnings);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_EntryWithoutValueKey_SkippedWithWarning()
+    {
+        var r = JsonPipeline.Process("{\"vars\":{\"bad\":{\"unit\":\"m\"}}}", units: Reg);
+        Assert.Empty(r.Bindings);
+        Assert.Single(r.Warnings);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_UnknownUnit_Throws()
+    {
+        var ex = Assert.Throws<CalcError>(() =>
+            JsonPipeline.Process("{\"vars\":{\"g\":{\"value\":1,\"unit\":\"zorp\"}}}", units: Reg));
+        Assert.Equal(ErrorKind.UnknownUnit, ex.Kind);
+    }
+
+    [Fact]
+    public void Process_PlainObject_DoesNotAttachUnits()
+    {
+        // Behavior 5: same data as a plain object → no units.
+        var r = JsonPipeline.Process("{\"g\":9.80665}");
+        Assert.Null(r.Bindings[0].Value.Unit);
+    }
+
+    [Fact]
+    public void Process_MalformedJson_ThrowsJsonParse()
+    {
+        var ex = Assert.Throws<CalcError>(() => JsonPipeline.Process("{\n  \"a\": 1,\n]"));
+        Assert.Equal(ErrorKind.JsonParse, ex.Kind);
+        Assert.StartsWith("at line ", ex.Message);
+        Assert.Contains("trailing commas", ex.Hint);
     }
 }
