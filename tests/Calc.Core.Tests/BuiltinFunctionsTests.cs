@@ -1483,7 +1483,7 @@ public class BuiltinFunctionPropertyTests
 
     [Theory]
     [InlineData("any true false")]    // arity 2 via Unary
-    [InlineData("all")]               // arity 0
+    [InlineData("all true false")]    // arity 2 via Unary
     public void AnyAll_BadArity_RaisesArity(string input) =>
         Assert.Equal(ErrorKind.Arity, Interpreter.TryRun(input).Error!.Kind);
 
