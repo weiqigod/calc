@@ -423,15 +423,17 @@ public class ScriptLoaderTests
     }
 
     [Fact]
-    public void Load_UnknownExtension_HintListsJson()
+    public void Load_UnknownExtension_MessageContainsExpectedExtensions()
     {
+        // P4-011: spec §11 shows no hint for unsupported-format; the expected extensions
+        // are now embedded in the message itself ("expected .calc, .csv, .tsv, or .json").
         var fs = new InMemoryFiles();
         fs.Add("data.xyz", "content");
         var loader = new ScriptLoader(fs);
         var ex = Assert.Throws<CalcError>(() => loader.Load("data.xyz", new Session()));
         Assert.Equal(ErrorKind.UnsupportedFormat, ex.Kind);
-        Assert.NotNull(ex.Hint);
-        Assert.Contains(".json", ex.Hint!);
+        Assert.Contains(".json", ex.Message);
+        Assert.Null(ex.Hint);   // hint removed; expected extensions are now in the message
     }
 
     [Fact]

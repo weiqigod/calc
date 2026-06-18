@@ -127,4 +127,25 @@ public class InterpreterTests
         var result = Interpreter.TryRun("let f x = x + 1; f 2");
         Assert.Empty(result.SafeWarnings);
     }
+
+    // --- P4-011: CancellationToken threading ---
+
+    [Fact]
+    public void TryRun_WithCanceledToken_ReturnsTimeoutError()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        var result = Interpreter.TryRun("[1..1000000]", cancellation: cts.Token);
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.Timeout, result.Error!.Kind);
+    }
+
+    [Fact]
+    public void TryRun_FastExpression_WithToken_Succeeds()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        var result = Interpreter.TryRun("2 + 2", cancellation: cts.Token);
+        Assert.Null(result.Error);
+        Assert.Equal("4", result.Output);
+    }
 }

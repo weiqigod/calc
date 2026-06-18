@@ -102,4 +102,8 @@ public enum ErrorKind
     /// <c>load</c>. Renders as <c>json-parse</c> (spec §11). Carries the offending
     /// 1-based line number and a trailing-comma hint in its message.</summary>
     JsonParse,
+
+    /// <summary>Evaluation exceeded the <c>--timeout</c> budget (spec §3, §13).
+    /// Renders as <c>timeout</c>; the CLI maps it to exit code 5.</summary>
+    Timeout,
 }

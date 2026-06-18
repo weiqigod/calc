@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using Calc.Core;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
@@ -45,9 +46,10 @@ static int Execute(string[] args)
         // No -e and no -f: fall back to existing no-args / stdin behaviour.
         if (request.Expr is null && request.Files.Count == 0)
         {
-            // --continue + piped stdin with no files: route through the batch path so
-            // the continue-aware logic applies (bare stdin is the trailing source).
-            if (request.Continue && Console.IsInputRedirected)
+            // Route through the batch path (which owns the CTS + SIGINT handler) when
+            // either --continue or --timeout is active so the appropriate machinery
+            // applies to bare piped stdin.
+            if ((request.Continue || request.TimeoutMs is not null) && Console.IsInputRedirected)
             {
                 return RunBatch(request);
             }
@@ -56,6 +58,17 @@ static int Execute(string[] args)
         }
 
         return RunBatch(request);
+    }
+    catch (OperationCanceledException)
+    {
+        // Belt-and-suspenders: most cancellations are converted to CalcError(Timeout) at
+        // the Session/Interpreter seam before reaching here. This arm handles any that leak
+        // through (e.g. a SIGINT that fires before the session catches it).
+        // We don't have access to the sigintRequested flag here (it lives in RunBatch),
+        // so we can only return 5 as a safe fallback. The SIGINT-130 discriminator is
+        // exercised via RunBatch's dedicated OperationCanceledException handling.
+        Console.Error.WriteLine("Error[timeout] evaluation timed out");
+        return 5;
     }
     catch (Exception ex)
     {
@@ -78,6 +91,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
     var showExpr = false;
     var cont = false;
     string? output = null;
+    int? timeoutMs = null;
 
     for (var i = 0; i < args.Length; i++)
     {
@@ -176,25 +190,43 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
                 output = args[++i];
                 break;
 
+            case "--timeout":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --timeout; try --help");
+                }
+
+                if (!int.TryParse(args[++i], out var ms) || ms < 1)
+                {
+                    return (default, "--timeout must be a positive integer");
+                }
+
+                timeoutMs = ms;
+                break;
+
             default:
                 return (default, $"unknown option '{args[i]}'; try --help");
         }
     }
 
-    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output), null);
+    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs), null);
 }
 
 // ─── Central exit-code contract ──────────────────────────────────────────────
 
-// Central exit-code contract (spec §3 line 119): IO-family kinds → 4, parse → 2,
-// everything else → 3. CircularLoad cannot arise from CLI -f but is IO-family.
+// Central exit-code contract (spec §3): parse → 2, IO-family → 4, timeout → 5, else → 3.
 static int ExitCodeFor(ErrorKind kind) => kind switch
 {
     ErrorKind.Parse => 2,
     ErrorKind.FileNotFound or ErrorKind.UnsupportedFormat
         or ErrorKind.CsvParse or ErrorKind.JsonParse or ErrorKind.CircularLoad => 4,
+    ErrorKind.Timeout => 5,
     _ => 3,
 };
+
+// Pure, unit-testable discriminator: SIGINT wins (130); otherwise an expired --timeout (5).
+// Exposed as internal so integration tests can cover the 130 path without a flaky real signal.
+static int MapCancellation(bool sigintRequested) => sigintRequested ? 130 : 5;
 
 // ─── Batch execution (stateful session model) ─────────────────────────────────
 
@@ -205,9 +237,30 @@ static int ExitCodeFor(ErrorKind kind) => kind switch
 // file-open failures to exit code 4.
 static int RunBatch(in CliRequest req)
 {
+    // Set up the cancellation token source: auto-fires after TimeoutMs (if set), or never.
+    using var cts = req.TimeoutMs is int ms
+        ? new CancellationTokenSource(ms)
+        : new CancellationTokenSource();
+
+    // SIGINT / Ctrl-C: set a flag so we can distinguish signal (130) from timeout (5).
+    // Written by the CancelKeyPress handler (a different thread) and read on the main
+    // thread; Volatile.Write/Read provide the required cross-thread visibility barrier
+    // without the overhead of Interlocked (a one-way latch — never reset).
+    var sigintRequested = false;
+    Console.CancelKeyPress += (_, e) =>
+    {
+        e.Cancel = true;   // we own the exit code, not the runtime
+        Volatile.Write(ref sigintRequested, true);
+        cts.Cancel();
+    };
+
     if (req.Output is null)
     {
-        return RunBatchTo(req, Console.Out);   // default: stdout, do NOT dispose
+        var exit = RunBatchTo(req, Console.Out, cts.Token, ref sigintRequested);
+        // If the evaluation was cancelled (exit 5 from a Timeout CalcError), and
+        // the cancellation came from SIGINT rather than --timeout, remap to 130.
+        var sigint = Volatile.Read(ref sigintRequested);
+        return exit == 5 && sigint ? MapCancellation(sigint) : exit;
     }
 
     StreamWriter writer;
@@ -225,13 +278,16 @@ static int RunBatch(in CliRequest req)
 
     using (writer)                               // flush + dispose on every exit path
     {
-        return RunBatchTo(req, writer);
+        var exit = RunBatchTo(req, writer, cts.Token, ref sigintRequested);
+        var sigint = Volatile.Read(ref sigintRequested);
+        return exit == 5 && sigint ? MapCancellation(sigint) : exit;
     }
 }
 
 // Batch body: processes -f files and the trailing -e/stdin, writing results through `output`.
 // Errors and warnings always go to Console.Error (not `output`).
-static int RunBatchTo(in CliRequest req, TextWriter output)
+static int RunBatchTo(in CliRequest req, TextWriter output,
+    CancellationToken cancellation, ref bool sigintRequested)
 {
     var loader = new ScriptLoader();       // real filesystem
     var session = new Session();
@@ -244,9 +300,13 @@ static int RunBatchTo(in CliRequest req, TextWriter output)
 
         if (kind == DataImporter.ImportKind.Unsupported)
         {
-            Console.Error.WriteLine(
-                $"Error[unsupported-format] unsupported file type "
-                + $"'{Path.GetExtension(path)}'; expected .calc, .csv, .tsv, or .json");
+            // Route through ErrorFormatter so the message is byte-identical to the
+            // ScriptLoader / REPL / in-script paths (spec §11, no colon for None-span).
+            var unsupErr = new CalcError(
+                ErrorKind.UnsupportedFormat,
+                Calc.Core.Ast.SourceSpan.None,
+                $"unsupported file type '{Path.GetExtension(path)}'; expected .calc, .csv, .tsv, or .json");
+            Console.Error.WriteLine(ErrorFormatter.Format(unsupErr));
             return 4;
         }
 
@@ -259,12 +319,20 @@ static int RunBatchTo(in CliRequest req, TextWriter output)
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                Console.Error.WriteLine($"Error[file-not-found] file '{path}' not found");
+                var fnfErr = new CalcError(
+                    ErrorKind.FileNotFound,
+                    Calc.Core.Ast.SourceSpan.None,
+                    $"file '{path}' not found");
+                Console.Error.WriteLine(ErrorFormatter.Format(fnfErr));
                 return 4;
             }
             catch (IOException ex)
             {
-                Console.Error.WriteLine($"Error[file-not-found] cannot read '{path}': {ex.Message}");
+                var ioErr = new CalcError(
+                    ErrorKind.FileNotFound,
+                    Calc.Core.Ast.SourceSpan.None,
+                    $"cannot read '{path}': {ex.Message}");
+                Console.Error.WriteLine(ErrorFormatter.Format(ioErr));
                 return 4;
             }
 
@@ -278,8 +346,8 @@ static int RunBatchTo(in CliRequest req, TextWriter output)
             {
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
                 var exit = req.Continue
-                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation, output)
-                    : RunSessionText(session, text, req.Precision, req.Notation, output);
+                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation, output, cancellation)
+                    : RunSessionText(session, text, req.Precision, req.Notation, output, cancellation);
                 if (!req.Continue && exit != 0) return exit;              // fail-fast (default)
                 if (req.Continue && exit != 0 && batchExit == 0) batchExit = exit; // first error
             }
@@ -312,19 +380,9 @@ static int RunBatchTo(in CliRequest req, TextWriter output)
             }
             catch (CalcError e)   // FileNotFound, CsvParse, JsonParse, CircularLoad
             {
-                // FileNotFound carries SourceSpan.None, so ErrorFormatter would render
-                // "Error[file-not-found]: ..." (colon after the empty location). The spec
-                // observable and the .calc path above both use the no-colon form, so emit
-                // it directly here. Other kinds carry real location info and the colon form
-                // from ErrorFormatter is correct.
-                if (e.Kind == ErrorKind.FileNotFound)
-                {
-                    Console.Error.WriteLine($"Error[file-not-found] {e.Message}");
-                }
-                else
-                {
-                    Console.Error.WriteLine(ErrorFormatter.Format(e));
-                }
+                // ErrorFormatter now renders None-span errors without the colon (spec §11),
+                // so every IO kind routes through one path.
+                Console.Error.WriteLine(ErrorFormatter.Format(e));
                 return ExitCodeFor(e.Kind);
             }
         }
@@ -338,24 +396,24 @@ static int RunBatchTo(in CliRequest req, TextWriter output)
         // JSON mode: one envelope over (accumulated .calc text + trailing -e/stdin).
         var jsonProgram = CombineForJson(accumulated, trailing);
         return req.Continue
-            ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output)
-            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output);
+            ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation)
+            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation);
     }
 
     if (trailing is null) return req.Continue ? batchExit : 0; // bare -f data file(s)
 
     var trailingExit = req.Continue
-        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation, output)
-        : RunSessionText(session, trailing, req.Precision, req.Notation, output);
+        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation, output, cancellation)
+        : RunSessionText(session, trailing, req.Precision, req.Notation, output, cancellation);
     return req.Continue ? (batchExit != 0 ? batchExit : trailingExit) : trailingExit;
 }
 
 // Evaluate a fragment against the shared session, print output, map outcome to
-// exit code (Parse→2, IO-family→4, else→3). Warnings → stderr (non-fatal).
+// exit code (Parse→2, IO-family→4, timeout→5, else→3). Warnings → stderr (non-fatal).
 static int RunSessionText(Session session, string source, int precision, NotationMode notation,
-    TextWriter output)
+    TextWriter output, CancellationToken cancellation = default)
 {
-    var r = session.Evaluate(source, precision, notation);
+    var r = session.Evaluate(source, precision, notation, cancellation);
     if (r.Error is { } err)
     {
         Console.Error.WriteLine(ErrorFormatter.Format(err));
@@ -378,9 +436,9 @@ static int RunSessionText(Session session, string source, int precision, Notatio
 // Evaluate the trailing program in JSON mode against the shared session and emit
 // one spec §10 envelope. Exit code mirrors the captured error kind.
 static int RunSessionJson(Session session, string source, int precision, bool showExpr,
-    NotationMode notation, TextWriter output)
+    NotationMode notation, TextWriter output, CancellationToken cancellation = default)
 {
-    var jr = session.EvaluateJson(source, precision, showExpr, notation);
+    var jr = session.EvaluateJson(source, precision, showExpr, notation, cancellation);
     output.WriteLine(JsonOutputFormatter.Format(jr));
     return jr.Error is { } e ? ExitCodeFor(e.Kind) : 0;
 }
@@ -388,9 +446,9 @@ static int RunSessionJson(Session session, string source, int precision, bool sh
 // Continue mode (text): evaluate every statement, print each success to stdout in
 // source order, print each error to stderr; return ExitCodeFor(firstError), else 0.
 static int RunSessionTextContinue(Session session, string source, int precision, NotationMode notation,
-    TextWriter output)
+    TextWriter output, CancellationToken cancellation = default)
 {
-    var r = session.EvaluateContinue(source, precision, notation);
+    var r = session.EvaluateContinue(source, precision, notation, cancellation);
     foreach (var w in r.SafeWarnings) Console.Error.WriteLine(w.ToString());
     foreach (var o in r.Outputs)
     {
@@ -404,21 +462,22 @@ static int RunSessionTextContinue(Session session, string source, int precision,
 // Continue mode (JSON): one spec §10 envelope carrying all results AND the multi-error
 // array; exit code from the first collected error, or 0.
 static int RunSessionJsonContinue(Session session, string source, int precision, bool showExpr,
-    NotationMode notation, TextWriter output)
+    NotationMode notation, TextWriter output, CancellationToken cancellation = default)
 {
-    var jr = session.EvaluateJsonContinue(source, precision, showExpr, notation);
+    var jr = session.EvaluateJsonContinue(source, precision, showExpr, notation, cancellation);
     output.WriteLine(JsonOutputFormatter.Format(jr));
     return jr.SafeErrors.IsDefaultOrEmpty ? 0 : ExitCodeFor(jr.SafeErrors[0].Kind);
 }
 
 // The trailing program applied after all -f files: -e if present; else piped
 // stdin treated as `-f -` when files are present and stdin is redirected; else null.
-// With --continue and no files, bare piped stdin is also consumed here.
+// With --continue or --timeout and no files, bare piped stdin is also consumed here.
 static string? TrailingSource(in CliRequest req)
 {
     if (req.Expr is not null) return req.Expr;
     if (Console.IsInputRedirected
-        && (req.Files.Count > 0 || (req.Continue && req.Expr is null)))
+        && (req.Files.Count > 0
+            || ((req.Continue || req.TimeoutMs is not null) && req.Expr is null)))
     {
         return Console.In.ReadToEnd();
     }
@@ -452,11 +511,12 @@ static int RunRepl()
 }
 
 // Read all of stdin and evaluate it as a single script (the `-f -` / piped-input
-// semantics, spec section 3). Outcome maps to 0/2/3 via the shared RunSource.
+// semantics, spec section 3). Outcome maps via the shared RunSource.
 static int RunStdinScript() => RunSource(Console.In.ReadToEnd());
 
 // Run a source program through the shared text pipeline and map the outcome to
-// an exit code: 0 success, 2 parse error, 3 any other runtime error.
+// an exit code via the central ExitCodeFor contract: 0 success, 2 parse error,
+// 4 IO-family error, 5 timeout, 3 any other runtime error.
 // Output (one result per line) goes to stdout; a modelled error goes to stderr.
 // Non-fatal warnings (e.g. built-in shadowing) also go to stderr without
 // affecting the exit code (spec §"Reserved Words").
@@ -467,7 +527,7 @@ static int RunSource(string source)
     if (result.Error is { } error)
     {
         Console.Error.WriteLine(ErrorFormatter.Format(error));
-        return error.Kind == ErrorKind.Parse ? 2 : 3;
+        return ExitCodeFor(error.Kind);
     }
 
     foreach (var warning in result.SafeWarnings)
@@ -511,6 +571,9 @@ static string HelpText() =>
       --continue              Continue after an error in a batch (-f files or piped
                               stdin): evaluate every statement, print results to stdout
                               and errors to stderr; exit code reflects the first error.
+      --timeout MS            Abort evaluation after MS milliseconds (default: no limit;
+                              bounds non-interactive -e / -f / piped evaluation). On
+                              expiry prints Error[timeout] and exits 5.
 
     Examples:
       calc -e "2 + 3 * 4"            # prints 14
@@ -574,8 +637,9 @@ static string HelpText() =>
     'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.
     Use '--repl' to force the interactive REPL even when stdin is piped.
 
-    Exit codes: 0 success, 2 parse error, 3 runtime error,
-                4 IO error (file not found, unsupported format, csv/json parse).
+    Exit codes: 0 success, 2 parse/usage error, 3 runtime error,
+                4 IO error (file not found, unsupported format, csv/json parse),
+                5 timeout (--timeout exceeded), 130 interrupted (SIGINT / Ctrl-C).
 
     REPL: run `calc --repl` (or just `calc` in a terminal) to evaluate expressions
     interactively. `let` bindings and `ans` persist across lines; errors are printed
@@ -662,4 +726,5 @@ readonly record struct CliRequest(
     NotationMode Notation,
     bool ShowExpr,
     bool Continue,
-    string? Output);   // -o target; null = stdout
+    string? Output,          // -o target; null = stdout
+    int? TimeoutMs);         // --timeout N; null = no limit (spec §3 default)

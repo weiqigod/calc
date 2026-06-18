@@ -70,8 +70,7 @@ public sealed class ScriptLoader
             throw new CalcError(
                 ErrorKind.UnsupportedFormat,
                 Calc.Core.Ast.SourceSpan.None,
-                $"unsupported file type '{Path.GetExtension(path)}'",
-                hint: "supported: .calc, .csv, .tsv, .json");
+                $"unsupported file type '{Path.GetExtension(path)}'; expected .calc, .csv, .tsv, or .json");
         }
 
         if (!_files.Exists(full))
@@ -123,8 +122,7 @@ public sealed class ScriptLoader
                 throw new Calc.Core.Errors.CalcError(
                     ErrorKind.UnsupportedFormat,
                     Calc.Core.Ast.SourceSpan.None,
-                    $"unsupported file type '{Path.GetExtension(resolvedPath)}'",
-                    hint: "supported: .calc, .csv, .tsv, .json");
+                    $"unsupported file type '{Path.GetExtension(resolvedPath)}'; expected .calc, .csv, .tsv, or .json");
             }
 
             // Nested `load "other.calc"` from within a .calc script is not yet supported.

@@ -2389,4 +2389,42 @@ public class EvaluatorTests
         Assert.NotNull(result.Error);
         Assert.Equal(ErrorKind.UnsupportedFormat, result.Error!.Kind);
     }
+
+    // --- P4-011: CancellationToken threading ---
+
+    [Fact]
+    public void Evaluate_WithAlreadyCanceledToken_ThrowsOperationCanceled()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        var units = new Calc.Core.Units.UnitRegistry();
+        var evaluator = new Evaluator(units, null, null, cts.Token);
+        var tokens = new Lexer("1 + 1").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        Assert.Throws<System.OperationCanceledException>(() => evaluator.EvaluateProgram(program));
+    }
+
+    [Fact]
+    public void Evaluate_FastExpression_NotCanceled_Succeeds()
+    {
+        var units = new Calc.Core.Units.UnitRegistry();
+        var evaluator = new Evaluator(units, null, null, System.Threading.CancellationToken.None);
+        var tokens = new Lexer("2 + 2").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        var values = evaluator.EvaluateProgram(program);
+        Assert.Single(values);
+        Assert.Equal(4L, Assert.IsType<IntegerValue>(values[0]).Value);
+    }
+
+    [Fact]
+    public void EvalRange_LongRange_WithCanceledToken_ObservesCancellation()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        var units = new Calc.Core.Units.UnitRegistry();
+        var evaluator = new Evaluator(units, null, null, cts.Token);
+        var tokens = new Lexer("[1..1000000]").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        Assert.Throws<System.OperationCanceledException>(() => evaluator.EvaluateProgram(program));
+    }
 }
