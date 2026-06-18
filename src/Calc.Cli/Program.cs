@@ -300,7 +300,7 @@ static string CombineForJson(StringBuilder accumulated, string? trailing)
     if (accumulated.Length == 0 && trailing is null) return string.Empty;
     if (accumulated.Length == 0) return trailing!;
     if (trailing is null) return accumulated.ToString();
-    return accumulated.Append('\n').Append(trailing).ToString();
+    return accumulated.ToString() + '\n' + trailing;
 }
 
 // ─── Execution helpers ────────────────────────────────────────────────────────
