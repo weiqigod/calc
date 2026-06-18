@@ -2185,6 +2185,7 @@ public class EvaluatorTests
     [InlineData("[5 m, 3 kg]")]      // incompatible dimensions
     [InlineData("[1, 2 m]")]         // mixed dimensionless + unit
     [InlineData("[2 m, 3]")]         // unit then dimensionless
+    [InlineData("[20 degC, 50 degF]")] // absolute temperature — offset units cannot be normalised
     public void Evaluate_IncompatibleVectorUnits_RaisesUnitMismatch(string input)
     {
         var error = Assert.Throws<CalcError>(() => Evaluate(input));
