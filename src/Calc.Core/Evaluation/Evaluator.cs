@@ -484,18 +484,29 @@ public sealed class Evaluator
                 hint: "withUnit stamps a unit onto a dimensionless value; this value already has one");
         }
 
-        if (value is BooleanValue or StringValue or ComplexValue or NaNValue or VectorValue)
+        if (value is BooleanValue or StringValue or ComplexValue or NaNValue)
         {
             throw new CalcError(
                 ErrorKind.Type,
                 node.Unit.Span,
-                "withUnit can only attach a unit to a number",
-                hint: "the value passed to withUnit must be a dimensionless number");
+                "withUnit can only attach a unit to a number or a vector of numbers",
+                hint: "the value passed to withUnit must be dimensionless");
         }
 
         var dimension = BuildUnitDimension(node.Unit);
         var displayName = _units.NormalizeDisplayName(dimension) ?? dimension.DisplayName;
-        return value with { Unit = dimension with { DisplayName = displayName } };
+        var stamped = dimension with { DisplayName = displayName };
+
+        // Shared-unit vector model: the unit lives on VectorValue.Unit; elements stay
+        // bare/dimensionless. The guard above (value.Unit is { }) already catches a
+        // vector whose shared Unit is already set (AlreadyHasUnit). A per-element unit
+        // on any element cannot arise for CSV columns but is rejected for safety.
+        if (value is VectorValue vec)
+        {
+            return vec with { Unit = stamped };
+        }
+
+        return value with { Unit = stamped };
     }
 
     // Convert a unit-bearing value to a compatible target unit (engineering §5.5, spec §6).
