@@ -1442,9 +1442,28 @@ public class BuiltinFunctionPropertyTests
     public void NanStats_AllNaN_RaisesEmptyCollection(string input) =>
         Assert.Equal(ErrorKind.EmptyCollection, Interpreter.TryRun(input).Error!.Kind);
 
+    [Theory]
+    [InlineData("nanmean [NaN, NaN]", "nanmean")]
+    [InlineData("nanmedian [NaN, NaN]", "nanmedian")]
+    [InlineData("nanstdev [NaN, NaN]", "nanstdev")]
+    public void NanStats_AllNaN_ErrorNamesNanVariant(string input, string fn)
+    {
+        var error = Interpreter.TryRun(input).Error!;
+        Assert.Equal(ErrorKind.EmptyCollection, error.Kind);
+        Assert.Contains(fn, error.Message);
+    }
+
     [Fact]
     public void NanStdev_OneRealElement_RaisesDomain() =>
         Assert.Equal(ErrorKind.Domain, Interpreter.TryRun("nanstdev [1, NaN]").Error!.Kind);
+
+    [Fact]
+    public void NanStdev_OneRealElement_ErrorNamesNanStdev()
+    {
+        var error = Interpreter.TryRun("nanstdev [1, NaN]").Error!;
+        Assert.Equal(ErrorKind.Domain, error.Kind);
+        Assert.Contains("nanstdev", error.Message);
+    }
 
     [Theory]
     [InlineData("nansum 5")]                 // non-vector
@@ -1452,6 +1471,14 @@ public class BuiltinFunctionPropertyTests
     [InlineData("nansum [true, NaN]")]       // non-numeric survivor
     public void NanStats_NonVectorOrNonNumeric_RaisesType(string input) =>
         Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Fact]
+    public void NanSum_NonNumericSurvivor_ErrorNamesNanSum()
+    {
+        var error = Interpreter.TryRun("nansum [true, NaN]").Error!;
+        Assert.Equal(ErrorKind.Type, error.Kind);
+        Assert.Contains("nansum", error.Message);
+    }
 
     // ─── P3-016: boolean aggregation (any/all) ─────────────────────────────────
 
