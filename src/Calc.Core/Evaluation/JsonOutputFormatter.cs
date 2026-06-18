@@ -11,8 +11,8 @@ namespace Calc.Core.Evaluation;
 /// Per-result items are <c>{"expr":"…","value":…}</c> for bare expressions (with an optional
 /// <c>"unit"</c> key for homogeneous-unit vectors/matrices) and
 /// <c>{"name":"…","value":…}</c> for let/function bindings (only when the caller requests
-/// <c>showExpr</c>). An error appears as at most one element in the <c>errors</c> array
-/// (fail-fast evaluation → at most one error per run).
+/// <c>showExpr</c>). In fail-fast mode the <c>errors</c> array contains at most one element;
+/// under <c>--continue</c> it may carry multiple error objects (one per failing statement).
 /// Pure string production — no I/O — so the <c>Calc.Core</c> zero-I/O boundary holds.
 /// </summary>
 public static class JsonOutputFormatter
@@ -65,9 +65,11 @@ public static class JsonOutputFormatter
         sb.Append(",\"angle\":").Append(JsonValueFormatter.FormatValue(new StringValue(result.Angle)));
 
         sb.Append(",\"errors\":[");
-        if (result.Error is { } err)
+        var firstErr = true;
+        foreach (var err in result.SafeErrors)
         {
-            // Fail-fast → at most one error. Emit a minimal error object: kind + message.
+            if (!firstErr) sb.Append(',');
+            firstErr = false;
             sb.Append("{\"kind\":")
               .Append(JsonValueFormatter.FormatValue(new StringValue(ErrorFormatter.KindToken(err.Kind))))
               .Append(",\"message\":")
