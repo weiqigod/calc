@@ -27,7 +27,7 @@ internal static class DelimitedTextReader
     /// <param name="text">The full file text (may begin with a BOM, any line endings).</param>
     /// <param name="delimiter">Field separator character (e.g. <c>','</c> or <c>'\t'</c>).</param>
     /// <returns>List of rows; each row is an array of unescaped field strings.</returns>
-    public static List<string[]> ReadRows(string text, char delimiter)
+    internal static List<string[]> ReadRows(string text, char delimiter)
     {
         if (string.IsNullOrEmpty(text))
             return [];

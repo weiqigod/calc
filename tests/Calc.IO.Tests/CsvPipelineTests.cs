@@ -92,11 +92,10 @@ public class CsvPipelineTests
         Assert.All(result.Columns, col => Assert.Equal(4, col.Count));
     }
 
-    [Theory]
-    [InlineData('\t')]
-    public void Process_TsvDelimiter_SplitsOnTab(char delimiter)
+    [Fact]
+    public void Process_TsvDelimiter_SplitsOnTab()
     {
-        var result = CsvPipeline.Process("a\tb\n1\t2\n", delimiter);
+        var result = CsvPipeline.Process("a\tb\n1\t2\n", '\t');
 
         Assert.Equal(2, result.Columns.Length);
         Assert.Equal("a", result.Columns[0].Name);

@@ -17,7 +17,7 @@ internal static class HeaderSanitizer
     /// </summary>
     /// <param name="raw">The raw header cell text from the CSV/TSV file.</param>
     /// <returns>A valid calc identifier, or an empty string if no ASCII characters survived.</returns>
-    public static string Sanitize(string raw)
+    internal static string Sanitize(string raw)
     {
         var trimmed = raw.Trim();
         var sb = new StringBuilder(trimmed.Length);
