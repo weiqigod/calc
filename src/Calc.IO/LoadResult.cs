@@ -10,7 +10,8 @@ namespace Calc.IO;
 /// "loaded N bindings: ..." line), and — on a partial load — the first
 /// <see cref="CalcError"/> that stopped execution.
 /// For a data load: carries the imported <see cref="Columns"/> (each with a name and
-/// element count) and no <see cref="Error"/> in the happy path.
+/// element count), advisory <see cref="Warnings"/> (renamed/skipped/duplicate columns),
+/// and no <see cref="Error"/> in the happy path.
 /// Pure data: the REPL decides how to render it.
 /// </summary>
 /// <param name="Names">
@@ -22,10 +23,16 @@ namespace Calc.IO;
 /// Columns imported from a data file (CSV/TSV), or the default (empty) array for a
 /// <c>.calc</c> script load.
 /// </param>
+/// <param name="Warnings">
+/// Non-fatal advisory lines from a data load (renamed headers, skipped non-numeric
+/// columns, duplicate-name disambiguation), or the default array for a script load.
+/// Use <see cref="SafeWarnings"/> to avoid null-checking the default state.
+/// </param>
 public sealed record LoadResult(
     ImmutableArray<string> Names,
     CalcError? Error,
-    ImmutableArray<ImportedColumn> Columns = default)
+    ImmutableArray<ImportedColumn> Columns = default,
+    ImmutableArray<string> Warnings = default)
 {
     /// <summary>Whether the load completed without any script error.</summary>
     public bool Succeeded => Error is null;
@@ -37,4 +44,11 @@ public sealed record LoadResult(
     // zero-column data load still renders with the "columns" noun rather than falling through
     // to the script-load branch.
     public bool IsDataLoad => !Columns.IsDefault;
+
+    /// <summary>
+    /// Non-fatal advisories from a data load (renamed/skipped/duplicate columns),
+    /// or an empty array for a script load. Never the default (uninitialized) array.
+    /// </summary>
+    public ImmutableArray<string> SafeWarnings =>
+        Warnings.IsDefault ? ImmutableArray<string>.Empty : Warnings;
 }

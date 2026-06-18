@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 namespace Calc.IO;
 
 /// <summary>
@@ -48,8 +46,15 @@ public static class DataImporter
     /// </summary>
     /// <param name="text">The full file text.</param>
     /// <param name="kind">The data kind (must be Csv or Tsv).</param>
-    /// <returns>The imported columns.</returns>
-    public static ImmutableArray<ImportedColumn> ProcessData(string text, ImportKind kind)
+    /// <returns>
+    /// A <see cref="CsvParseResult"/> carrying the imported columns and any advisory
+    /// warnings (renamed headers, skipped non-numeric columns, duplicate disambiguation).
+    /// </returns>
+    /// <exception cref="CalcError">
+    /// Thrown with <see cref="Calc.Core.Errors.ErrorKind.CsvParse"/> when the file has
+    /// ragged rows.
+    /// </exception>
+    public static CsvParseResult ProcessData(string text, ImportKind kind)
     {
         var delimiter = kind switch
         {
