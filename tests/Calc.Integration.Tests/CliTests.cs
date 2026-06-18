@@ -2141,7 +2141,7 @@ public class CliTests
     {
         var result = RunCli("--help");
         Assert.Equal(0, result.ExitCode);
-        foreach (var fn in new[] { "sum", "mean", "count", "min", "max" })
+        foreach (var fn in new[] { "sum", "mean", "count", "min", "max", "median", "variance", "stdev" })
         {
             Assert.Contains(fn, result.Stdout);
         }
@@ -2165,6 +2165,33 @@ public class CliTests
     public void Cli_MeanEmpty_WritesEmptyCollectionExit3()
     {
         var result = RunCli("-e", "mean []");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[empty-collection]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    // ─── P3-015: statistics (median/variance/stdev) integration tests ────────
+
+    [Theory]
+    [InlineData("median [1, 2, 3, 4, 5]", "3")]
+    [InlineData("median [1, 2, 3, 4]", "2.5")]
+    [InlineData("variance [1, 2, 3, 4, 5]", "2.5")]
+    [InlineData("stdev [1, 2, 3, 4, 5]", "1.58113883008")]
+    public void Cli_Statistics2_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Theory]
+    [InlineData("median []")]
+    [InlineData("variance []")]
+    [InlineData("stdev []")]
+    public void Cli_Stats2Empty_WritesEmptyCollectionExit3(string expr)
+    {
+        var result = RunCli("-e", expr);
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("Error[empty-collection]", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
