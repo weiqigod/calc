@@ -242,11 +242,14 @@ static int RunBatch(in CliRequest req)
         : new CancellationTokenSource();
 
     // SIGINT / Ctrl-C: set a flag so we can distinguish signal (130) from timeout (5).
+    // Written by the CancelKeyPress handler (a different thread) and read on the main
+    // thread; Volatile.Write/Read provide the required cross-thread visibility barrier
+    // without the overhead of Interlocked (a one-way latch — never reset).
     var sigintRequested = false;
     Console.CancelKeyPress += (_, e) =>
     {
         e.Cancel = true;   // we own the exit code, not the runtime
-        sigintRequested = true;
+        Volatile.Write(ref sigintRequested, true);
         cts.Cancel();
     };
 
@@ -255,7 +258,8 @@ static int RunBatch(in CliRequest req)
         var exit = RunBatchTo(req, Console.Out, cts.Token, ref sigintRequested);
         // If the evaluation was cancelled (exit 5 from a Timeout CalcError), and
         // the cancellation came from SIGINT rather than --timeout, remap to 130.
-        return exit == 5 && sigintRequested ? MapCancellation(sigintRequested) : exit;
+        var sigint = Volatile.Read(ref sigintRequested);
+        return exit == 5 && sigint ? MapCancellation(sigint) : exit;
     }
 
     StreamWriter writer;
@@ -274,7 +278,8 @@ static int RunBatch(in CliRequest req)
     using (writer)                               // flush + dispose on every exit path
     {
         var exit = RunBatchTo(req, writer, cts.Token, ref sigintRequested);
-        return exit == 5 && sigintRequested ? MapCancellation(sigintRequested) : exit;
+        var sigint = Volatile.Read(ref sigintRequested);
+        return exit == 5 && sigint ? MapCancellation(sigint) : exit;
     }
 }
 
