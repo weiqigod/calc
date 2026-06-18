@@ -597,6 +597,18 @@ public sealed class Evaluator
                 hint: "convert only between units of the same dimension");
         }
 
+        // Unit-bearing vector: convert each element, pass NaN through unchanged
+        // (mirrors NormalizeVectorUnits). The offset and AreDimensionsCompatible
+        // guards above apply to vectors identically via the shared VectorValue.Unit.
+        if (value is VectorValue vec)
+        {
+            var factor = source.Scale / target.Scale;
+            var converted = vec.Elements
+                .Select(e => e is NaNValue ? e : MakeDimensionlessElement(ToDecimal(e) * factor))
+                .ToImmutableArray();
+            return vec with { Elements = converted, Unit = target };
+        }
+
         var magnitude = ToDecimal(value) * (source.Scale / target.Scale);
         return new ScalarValue(magnitude, IsFloat: true) { Unit = target };
     }
