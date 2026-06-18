@@ -457,7 +457,7 @@ public class SessionTests
         Assert.Null(jr.Error);
         Assert.Single(jr.Results);
         // item value should format to 10
-        Assert.Equal(10m, ((ScalarValue)jr.Results[0].Value).Number);
+        Assert.Equal(10L, ((IntegerValue)jr.Results[0].Value).Value);
     }
 
     [Fact]
