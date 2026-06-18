@@ -22,6 +22,9 @@ public class JsonOutputFormatterTests
         "{\"results\":[{\"expr\":\"[1,2; 3,4] m\",\"value\":[[1,2],[3,4]],\"unit\":\"m\"}],\"precision\":12,\"angle\":\"rad\",\"errors\":[]}")]
     [InlineData("[]",
         "{\"results\":[{\"expr\":\"[]\",\"value\":[]}],\"precision\":12,\"angle\":\"rad\",\"errors\":[]}")]
+    // Step 1: regression guard — unit-bearing complex emits value + sibling unit key (behavior 2)
+    [InlineData("(3+4i) Ohm",
+        "{\"results\":[{\"expr\":\"(3+4i) Ohm\",\"value\":{\"re\":3,\"im\":4},\"unit\":\"Ohm\"}],\"precision\":12,\"angle\":\"rad\",\"errors\":[]}")]
     public void Format_EnvelopeMatchesSpec(string source, string expected)
         => Assert.Equal(expected, JsonOutputFormatter.Format(Interpreter.TryRunJson(source)));
 

@@ -27,6 +27,8 @@ public class JsonValueFormatterTests
     [InlineData("3+4i", "{\"re\":3,\"im\":4}")]
     [InlineData("[60, 85, 120] km/h", "[60,85,120]")]
     [InlineData("[1,2; 3,4] m", "[[1,2],[3,4]]")]
+    // Step 1: regression guard — unit-bearing complex value shape is unaffected by unit (behavior 2)
+    [InlineData("(3+4i) Ohm", "{\"re\":3,\"im\":4}")]
     public void FormatValue_MatchesSpec(string expr, string expectedJson)
         => Assert.Equal(expectedJson, JsonValueFormatter.FormatValue(EvaluateLast(expr)));
 
@@ -36,12 +38,20 @@ public class JsonValueFormatterTests
     [InlineData("[1, 2, 3]", null)]
     [InlineData("42", null)]
     [InlineData("5 m", "m")]
+    // Step 1: regression guard — unit-bearing complex emits the unit as a sibling key (behavior 2)
+    [InlineData("(3+4i) Ohm", "Ohm")]
     public void UnitOf_ReturnsSharedUnitOrNull(string expr, string? expected)
         => Assert.Equal(expected, JsonValueFormatter.UnitOf(EvaluateLast(expr)));
 
     [Fact]
     public void FormatValue_NaN_EmitsQuotedNaN()
         => Assert.Equal("\"NaN\"", JsonValueFormatter.FormatValue(new NaNValue()));
+
+    // Step 1: regression guard — NaN element inside a vector serialises as quoted "NaN" (behavior 6)
+    [Fact]
+    public void FormatValue_NaNInVector_SerialisesQuotedNaN()
+        => Assert.Equal("[\"NaN\",5]", JsonValueFormatter.FormatValue(
+            new VectorValue(System.Collections.Immutable.ImmutableArray.Create<CalcValue>(new NaNValue(), new IntegerValue(5)))));
 
     [Fact]
     public void FormatValue_StringValue_EmitsJsonString()
