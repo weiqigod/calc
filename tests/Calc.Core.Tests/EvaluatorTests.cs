@@ -2334,4 +2334,17 @@ public class EvaluatorTests
         Assert.NotNull(error);
         Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
     }
+
+    // --- P4-001: load statement ---
+
+    [Fact]
+    public void EvaluateLoad_NoResolver_RaisesUnsupportedFormat()
+    {
+        // A Session without an import resolver should raise UnsupportedFormat when
+        // evaluating a load statement, not crash with an exception.
+        var session = new Session();
+        var result = session.Evaluate("load \"sensor.csv\"");
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.UnsupportedFormat, result.Error!.Kind);
+    }
 }

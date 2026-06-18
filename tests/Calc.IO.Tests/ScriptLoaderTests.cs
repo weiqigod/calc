@@ -63,13 +63,66 @@ public class ScriptLoaderTests
     }
 
     [Fact]
-    public void Load_NonCalcExtension_ThrowsUnsupportedFormat()
+    public void Load_JsonExtension_ThrowsUnsupportedFormat()
+    {
+        // .json is explicitly deferred (P4-003/004); .csv now loads.
+        var fs = new InMemoryFiles();
+        fs.Add("data.json", "{\"x\":1}");
+        var loader = new ScriptLoader(fs);
+        var ex = Assert.Throws<CalcError>(() => loader.Load("data.json", new Session()));
+        Assert.Equal(ErrorKind.UnsupportedFormat, ex.Kind);
+    }
+
+    [Fact]
+    public void Load_UnknownExtension_ThrowsUnsupportedFormat()
     {
         var fs = new InMemoryFiles();
-        fs.Add("data.csv", "a,b\n1,2\n");
+        fs.Add("data.xyz", "content");
         var loader = new ScriptLoader(fs);
-        var ex = Assert.Throws<CalcError>(() => loader.Load("data.csv", new Session()));
+        var ex = Assert.Throws<CalcError>(() => loader.Load("data.xyz", new Session()));
         Assert.Equal(ErrorKind.UnsupportedFormat, ex.Kind);
+    }
+
+    [Fact]
+    public void Load_CsvFile_MergesColumnsAsVectors()
+    {
+        const string csvContent = "time,temp_celsius,pressure_kpa\n0,20.1,101.3\n1,20.5,101.2\n2,21.0,101.1\n3,21.3,101.0\n";
+        var (loader, session) = LoaderOver("sensor.csv", csvContent);
+        var result = loader.Load("sensor.csv", session);
+
+        Assert.True(result.Succeeded);
+        // temp_celsius vector should be accessible
+        Assert.Equal("[20.1, 20.5, 21.0, 21.3]", session.Evaluate("temp_celsius").Output);
+        // mean of temp_celsius should be 20.725
+        Assert.Equal("20.725", session.Evaluate("mean temp_celsius").Output);
+    }
+
+    [Fact]
+    public void Load_CsvFile_ResultCarriesColumnCounts()
+    {
+        const string csvContent = "time,temp_celsius,pressure_kpa\n0,20.1,101.3\n1,20.5,101.2\n2,21.0,101.1\n3,21.3,101.0\n";
+        var (loader, session) = LoaderOver("sensor.csv", csvContent);
+        var result = loader.Load("sensor.csv", session);
+
+        Assert.True(result.IsDataLoad);
+        Assert.Equal(3, result.Columns.Length);
+        Assert.All(result.Columns, col => Assert.Equal(4, col.Count));
+    }
+
+    [Fact]
+    public void Load_TsvFile_UsesTabDelimiter()
+    {
+        const string tsvContent = "a\tb\n1\t2\n3\t4\n";
+        var (loader, session) = LoaderOver("data.tsv", tsvContent);
+        var result = loader.Load("data.tsv", session);
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.IsDataLoad);
+        Assert.Equal(2, result.Columns.Length);
+        Assert.Equal("a", result.Columns[0].Name);
+        Assert.Equal("b", result.Columns[1].Name);
+        Assert.Equal("[1, 3]", session.Evaluate("a").Output);
+        Assert.Equal("[2, 4]", session.Evaluate("b").Output);
     }
 
     [Fact]
@@ -123,5 +176,115 @@ public class ScriptLoaderTests
         Assert.True(result.Succeeded);
         Assert.Contains("x", result.Names);
         Assert.Equal("42", session.Evaluate("x").Output);
+    }
+
+    // --- P4-001 review findings: IO-layer wiring + script-relative path resolution ---
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedCalcLoad_ReturnsUnsupportedFormat()
+    {
+        // Review finding #1: in-script `load "other.calc"` previously crashed with an
+        // InvalidOperationException from DataImporter.ProcessData (which only handles
+        // Csv/Tsv). After the fix it surfaces a modelled CalcError(UnsupportedFormat).
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/main.calc", "load \"constants.calc\"\n");
+        // Use a name that is NOT a built-in constant (pi IS a built-in, so avoid it).
+        fs.Add("/scripts/constants.calc", "let myspecialconstant = 42\n");
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        var result = loader.Load("/scripts/main.calc", session);
+
+        // The load must fail with a user-facing UnsupportedFormat error, not an exception.
+        Assert.False(result.Succeeded);
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.UnsupportedFormat, result.Error.Kind);
+        // No bindings introduced (the error stopped execution before any binding).
+        Assert.Empty(result.Names);
+        // The nested .calc binding must NOT have leaked into scope.
+        var leakResult = session.Evaluate("myspecialconstant");
+        Assert.NotNull(leakResult.Error);
+        Assert.Equal(ErrorKind.Undefined, leakResult.Error.Kind);
+    }
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedCsvLoad_BindsColumns()
+    {
+        // Finding #2: exercises the ScriptLoader.Execute → session.SetImportResolver →
+        // DataImporter chain for a .calc file that itself contains `load "sensor.csv"`.
+        // Tests behavior 6 (in-script `load "PATH"` works) through the IO layer.
+        const string csvContent = "time,temp_celsius\n0,20.1\n1,20.5\n2,21.0\n3,21.3\n";
+        const string calcContent = "load \"sensor.csv\"\n";
+
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/analysis.calc", calcContent);
+        fs.Add("/scripts/sensor.csv", csvContent);
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        // Spec §11: relative path resolved from the script's directory (/scripts/)
+        var result = loader.Load("/scripts/analysis.calc", session);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("[20.1, 20.5, 21.0, 21.3]", session.Evaluate("temp_celsius").Output);
+        Assert.Equal("20.725", session.Evaluate("mean temp_celsius").Output);
+    }
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedCsvLoad_NotInCwd_StillFinds()
+    {
+        // Finding #3 (regression test): spec §11 "relative to the script's directory".
+        // The CSV is ONLY beside the script (not at CWD). Before the fix, GetFullPath
+        // resolved relative to CWD → FileNotFound. After the fix, path is combined with
+        // the script's directory first.
+        const string csvContent = "col\n1\n2\n";
+        const string calcContent = "load \"data.csv\"\n";
+
+        var fs = new InMemoryFiles();
+        fs.Add("/data/scripts/analysis.calc", calcContent);
+        // CSV is beside the script, NOT at CWD
+        fs.Add("/data/scripts/data.csv", csvContent);
+        // Deliberately do NOT add Path.GetFullPath("data.csv") — i.e. CWD version absent
+
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        // Should succeed with script-relative resolution
+        var result = loader.Load("/data/scripts/analysis.calc", session);
+
+        Assert.True(result.Succeeded);
+        var colResult = session.Evaluate("col");
+        Assert.Null(colResult.Error);
+        Assert.Equal("[1, 2]", colResult.Output);
+    }
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedCsvLoad_SameFileTwice_DropsRemovedColumns()
+    {
+        // Finding #1 end-to-end (IO-layer wiring for reload + column replacement).
+        // Exercises the ScriptLoader → resolver → MergeImportInto chain for reload semantics.
+        const string calcContent1 = "load \"sensor.csv\"\n";
+        const string csvFirst = "a,b\n1,2\n";
+        const string csvSecond = "a\n99\n";
+
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/run.calc", calcContent1);
+        // First CSV with two columns; second CSV with only 'a'
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        // Load with columns a and b
+        fs.Add("/scripts/sensor.csv", csvFirst);
+        loader.Load("/scripts/run.calc", session);
+        Assert.Equal("[1]", session.Evaluate("a").Output);
+        Assert.Equal("[2]", session.Evaluate("b").Output);
+
+        // Reload the same CSV path but now sensor.csv only has column 'a'
+        fs.Add("/scripts/sensor.csv", csvSecond);
+        loader.Load("/scripts/run.calc", session);
+        Assert.Equal("[99]", session.Evaluate("a").Output);
+        var bResult = session.Evaluate("b");
+        Assert.NotNull(bResult.Error);
+        Assert.Equal(ErrorKind.Undefined, bResult.Error!.Kind);
     }
 }

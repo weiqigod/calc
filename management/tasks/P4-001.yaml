@@ -1,8 +1,10 @@
 id: P4-001
 title: "CSV import via load: extension dispatch + named column vectors"
-status: backlog
+status: done
 priority: 2
 created: 2026-06-18
+completed_date: 2026-06-18
+verified_by: ai
 phase: "P4: I/O, Batch, and Data Import"
 dependencies:
   - P1-026

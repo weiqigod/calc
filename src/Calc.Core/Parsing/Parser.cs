@@ -73,6 +73,9 @@ public sealed class Parser
     // The soft keyword string for the `unit` statement (lexes as Identifier).
     private const string UnitKeyword = "unit";
 
+    // The soft keyword string for the `load` statement (lexes as Identifier).
+    private const string LoadKeyword = "load";
+
     // The soft keyword string for the `withUnit` special form (lexes as Identifier).
     private const string WithUnitKeyword = "withUnit";
 
@@ -81,7 +84,8 @@ public sealed class Parser
     // cannot collide with any name in scope. A future invocation pass (P3-010) binds to this name.
     private const string SyntheticLambdaParam = "_";
 
-    // A statement is a 'let' binding, a 'unit' definition, or a bare expression.
+    // A statement is a 'let' binding, a 'unit' definition, a 'load' statement,
+    // or a bare expression.
     private Expr ParseStatement()
     {
         if (Current.Kind == TokenKind.Let)
@@ -96,7 +100,37 @@ public sealed class Parser
             return ParseUnitDefinition();
         }
 
+        // `load` is a soft keyword (lexes as Identifier). At top-level statement
+        // position it introduces a data-file load (spec §11).
+        if (Current.Kind == TokenKind.Identifier && Current.Lexeme == LoadKeyword)
+        {
+            return ParseLoad();
+        }
+
         return ParseExpr(0);
+    }
+
+    // loadstmt = 'load' STRING        (string-literal-only argument, spec §11)
+    private Expr ParseLoad()
+    {
+        var loadToken = Advance(); // consume the `load` soft keyword
+
+        if (Current.Kind != TokenKind.String)
+        {
+            throw new CalcError(
+                ErrorKind.Parse,
+                Current.Span,
+                "load requires a string-literal path",
+                hint: "use load \"file.csv\"");
+        }
+
+        var pathToken = Advance();
+        return new Ast.LoadStatement(pathToken.Lexeme)
+        {
+            Span = new Ast.SourceSpan(loadToken.Span.Line, loadToken.Span.Column,
+                pathToken.Span.Column + pathToken.Span.Length - loadToken.Span.Column,
+                loadToken.Span.FileName),
+        };
     }
 
     // unitdef = 'unit' NAME '=' [ NUMBER ] UnitExpr      (top-level only, spec §6)

@@ -5,12 +5,15 @@ using Calc.Core.Evaluation;
 namespace Calc.IO;
 
 /// <summary>
-/// Loads a <c>.calc</c> script into a live <see cref="Session"/>: reads the file (its
-/// only I/O), executes each top-level statement against the session scope, and reports
-/// which names were introduced or changed. A syntax/runtime error stops at the first
-/// failing statement and is returned (not thrown) so the REPL can show it inline.
-/// Missing files throw <see cref="ErrorKind.FileNotFound"/>; a non-<c>.calc</c> extension
-/// throws <see cref="ErrorKind.UnsupportedFormat"/>; a path already on the active load
+/// Loads a script or data file into a live <see cref="Session"/>: reads the file (its
+/// only I/O), executes or parses it, and returns a <see cref="LoadResult"/>. Dispatch
+/// is based on file extension via <see cref="DataImporter.Classify"/>:
+/// <list type="bullet">
+///   <item><description><c>.calc</c> — executed statement by statement; names are tracked.</description></item>
+///   <item><description><c>.csv</c> / <c>.tsv</c> — parsed by <see cref="CsvPipeline"/>; columns are merged into scope.</description></item>
+/// </list>
+/// Missing files throw <see cref="ErrorKind.FileNotFound"/>; unsupported extensions throw
+/// <see cref="ErrorKind.UnsupportedFormat"/>; a path already on the active load
 /// stack throws <see cref="ErrorKind.CircularLoad"/>.
 /// </summary>
 public sealed class ScriptLoader
@@ -27,8 +30,8 @@ public sealed class ScriptLoader
     /// or circular-load conditions; returns a non-succeeded <see cref="LoadResult"/>
     /// for script errors (so the REPL can print the error inline and continue).
     /// </summary>
-    /// <param name="path">Relative or absolute path to the <c>.calc</c> file.</param>
-    /// <param name="session">The session to execute the file into.</param>
+    /// <param name="path">Relative or absolute path to the file to load.</param>
+    /// <param name="session">The session to execute or merge the file into.</param>
     /// <returns>The result of the load.</returns>
     /// <exception cref="CalcError">File not found, unsupported format, or circular load.</exception>
     public LoadResult Load(string path, Session session) =>
@@ -60,13 +63,14 @@ public sealed class ScriptLoader
                 $"circular load detected: '{path}' is already being loaded");
         }
 
-        if (!HasCalcExtension(path))
+        var kind = DataImporter.Classify(path);
+        if (kind == DataImporter.ImportKind.Unsupported)
         {
             throw new CalcError(
                 ErrorKind.UnsupportedFormat,
                 Calc.Core.Ast.SourceSpan.None,
-                $"unsupported file type '{Path.GetExtension(path)}'; only .calc files are supported",
-                hint: "CSV and JSON loading arrives in a later release");
+                $"unsupported file type '{Path.GetExtension(path)}'",
+                hint: "supported: .calc, .csv, .tsv");
         }
 
         if (!_files.Exists(full))
@@ -77,13 +81,74 @@ public sealed class ScriptLoader
                 $"file '{path}' not found");
         }
 
-        var source = _files.ReadAllText(full);
-        return Execute(source, path, session);
+        var text = _files.ReadAllText(full);
+
+        return kind == DataImporter.ImportKind.Calc
+            ? Execute(text, full, session)   // pass canonical path so resolver can compute script dir
+            : ExecuteData(text, kind, full, session);
     }
 
-    // Execute the script, capturing the names that were newly introduced or changed.
-    private static LoadResult Execute(string source, string path, Session session)
+    // Execute the .calc script, capturing the names that were newly introduced or changed.
+    // Wires an import resolver so that in-script `load "file.csv"` statements work.
+    // scriptFullPath is the canonical (absolute) path of the .calc file being executed;
+    // relative load paths inside the script are resolved against its directory (spec §11).
+    private LoadResult Execute(string source, string scriptFullPath, Session session)
     {
+        // Spec §11: "relative to the script's directory (for scripts)".
+        // Compute once so the closure captures the correct directory.
+        var scriptDir = Path.GetDirectoryName(scriptFullPath) ?? string.Empty;
+
+        // Wire the import resolver so in-script `load "file.csv"` calls back here.
+        session.SetImportResolver(resolvedPath =>
+        {
+            // Honour absolute paths as-is; resolve relative paths against the script dir.
+            var target = Path.IsPathRooted(resolvedPath)
+                ? resolvedPath
+                : Path.Combine(scriptDir, resolvedPath);
+            var full = _files.GetFullPath(target);
+            var kind = DataImporter.Classify(resolvedPath);
+            if (kind == DataImporter.ImportKind.Unsupported)
+            {
+                throw new Calc.Core.Errors.CalcError(
+                    ErrorKind.UnsupportedFormat,
+                    Calc.Core.Ast.SourceSpan.None,
+                    $"unsupported file type '{Path.GetExtension(resolvedPath)}'",
+                    hint: "supported: .calc, .csv, .tsv");
+            }
+
+            // Nested `load "other.calc"` from within a .calc script is not yet supported.
+            // The resolver/ImportResult protocol only carries data-column bindings, and the
+            // evaluator unconditionally runs MergeImport on the returned result, so routing
+            // a .calc script through here would bypass the circular-load guard (which lives
+            // in Load, not Execute) and corrupt per-file provenance. Spec §11 allows it;
+            // wiring it safely is deferred to a later task. Return a modelled user-facing
+            // error rather than the InvalidOperationException that ProcessData would throw.
+            if (kind == DataImporter.ImportKind.Calc)
+            {
+                throw new Calc.Core.Errors.CalcError(
+                    ErrorKind.UnsupportedFormat,
+                    Calc.Core.Ast.SourceSpan.None,
+                    "nested .calc load from a script is not yet supported",
+                    hint: "load .calc files directly via :load; nested .csv/.tsv loads work");
+            }
+
+            if (!_files.Exists(full))
+            {
+                throw new Calc.Core.Errors.CalcError(
+                    ErrorKind.FileNotFound,
+                    Calc.Core.Ast.SourceSpan.None,
+                    $"file '{resolvedPath}' not found");
+            }
+
+            var text = _files.ReadAllText(full);
+            var columns = DataImporter.ProcessData(text, kind);
+            var bindings = columns
+                .Select(col => (col.Name, (Calc.Core.Types.CalcValue)col.Values))
+                .ToImmutableArray();
+
+            return new Calc.Core.Evaluation.ImportResult(full, bindings);
+        });
+
         // Snapshot binding names (and their values via BindingSummary) before the load,
         // so we can detect both newly introduced names and re-bound (shadowed) names.
         var summariesBefore = session.Bindings
@@ -102,6 +167,23 @@ public sealed class ScriptLoader
         return new LoadResult(loadedNames, error);
     }
 
-    private static bool HasCalcExtension(string path) =>
-        string.Equals(Path.GetExtension(path), ".calc", StringComparison.OrdinalIgnoreCase);
+    // Parse a data file (CSV/TSV), merge column vectors into the session scope, and
+    // return a LoadResult carrying the imported columns for the summary line.
+    private static LoadResult ExecuteData(
+        string text,
+        DataImporter.ImportKind kind,
+        string canonicalPath,
+        Session session)
+    {
+        var columns = DataImporter.ProcessData(text, kind);
+
+        // Build bindings: one VectorValue per column.
+        var bindings = columns
+            .Select(col => (col.Name, (Calc.Core.Types.CalcValue)col.Values))
+            .ToImmutableArray();
+
+        session.MergeImport(canonicalPath, bindings);
+
+        return new LoadResult(ImmutableArray<string>.Empty, null, columns);
+    }
 }

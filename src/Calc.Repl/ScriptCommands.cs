@@ -70,8 +70,11 @@ public sealed class ScriptCommands : IDisposable
     // ───────────────────────────────────────────────
 
     /// <summary>
-    /// Executes <c>:load PATH</c>: loads the <c>.calc</c> file at <paramref name="path"/>
-    /// into <paramref name="session"/> and returns the formatted outcome.
+    /// Executes <c>:load PATH</c>: loads the file at <paramref name="path"/> (a
+    /// <c>.calc</c> script, or a <c>.csv</c>/<c>.tsv</c> data file) into
+    /// <paramref name="session"/> and returns the formatted outcome. Dispatch is by
+    /// file extension via <see cref="ScriptLoader"/> — the same pipeline backs all
+    /// three entry points (REPL <c>:load</c>, in-script <c>load</c>, CLI <c>-f</c>).
     /// </summary>
     public CommandOutcome Load(string path, Session session)
     {
@@ -254,17 +257,29 @@ public sealed class ScriptCommands : IDisposable
     // Format a LoadResult as a CommandOutcome for the REPL.
     private static CommandOutcome FormatLoadResult(LoadResult result)
     {
+        // Data load (CSV/TSV): render as "loaded N column[s]: name (k values), ..."
+        if (result.IsDataLoad)
+        {
+            var n = result.Columns.Length;
+            var noun = n == 1 ? "column" : "columns";
+            var list = string.Join(", ", result.Columns.Select(c => $"{c.Name} ({c.Count} values)"));
+            var suffix = n > 0 ? $": {list}" : string.Empty;
+            // Data loads always succeed in the clean CSV path (errors are P4-002 territory).
+            return CommandOutcome.Ok($"loaded {n} {noun}{suffix}");
+        }
+
+        // Script load: render as "loaded N binding[s]: name, ..."
         var count = result.Names.Length;
-        var noun = count == 1 ? "binding" : "bindings";
+        var bindingNoun = count == 1 ? "binding" : "bindings";
         var nameList = count > 0 ? $": {string.Join(", ", result.Names)}" : string.Empty;
 
         if (result.Succeeded)
         {
-            return CommandOutcome.Ok($"loaded {count} {noun}{nameList}");
+            return CommandOutcome.Ok($"loaded {count} {bindingNoun}{nameList}");
         }
 
         // Partial load: report what loaded plus the error.
-        var ok = $"loaded {count} {noun}{nameList} (stopped at first error)";
+        var ok = $"loaded {count} {bindingNoun}{nameList} (stopped at first error)";
         var err = result.Error is { } e ? ErrorFormatter.Format(e) : string.Empty;
         return new CommandOutcome(ok, err, false);
     }

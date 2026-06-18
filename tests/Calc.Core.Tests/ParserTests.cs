@@ -1757,4 +1757,38 @@ public class ParserTests
         var error = Assert.Throws<CalcError>(() => ParseProgram(src));
         Assert.Equal(ErrorKind.ReservedWord, error.Kind);
     }
+
+    // --- P4-001: load statement ---
+
+    [Fact]
+    public void ParseLoad_StringArgument_ProducesLoadStatement()
+    {
+        var stmt = ParseProgram("load \"sensor.csv\"").Statements.Single();
+        var load = Assert.IsType<LoadStatement>(stmt);
+        Assert.Equal("sensor.csv", load.Path);
+    }
+
+    [Fact]
+    public void ParseLoad_NonStringArgument_RaisesParse()
+    {
+        // load x (identifier, not string) → Parse error
+        var error = Assert.Throws<CalcError>(() => ParseProgram("load x"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void ParseLoad_NumberArgument_RaisesParse()
+    {
+        // load 5 → Parse error
+        var error = Assert.Throws<CalcError>(() => ParseProgram("load 5"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void ParseLoad_MissingArgument_RaisesParse()
+    {
+        // bare `load` with no argument
+        var error = Assert.Throws<CalcError>(() => ParseProgram("load"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
 }

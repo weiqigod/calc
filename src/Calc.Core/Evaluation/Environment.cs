@@ -30,6 +30,17 @@ public sealed record Environment
     public Environment Bind(string name, CalcValue value) =>
         new(_bindings.SetItem(name, value));
 
+    /// <summary>
+    /// Returns a new environment with <paramref name="name"/> removed. If the name is
+    /// not currently bound, the environment is returned unchanged.
+    /// Used by <see cref="Session.MergeImport"/> to clear per-file bindings before
+    /// re-introducing fresh ones (spec §11: reload replaces, not accumulates).
+    /// </summary>
+    /// <param name="name">The name to remove.</param>
+    /// <returns>A new environment without the binding for <paramref name="name"/>.</returns>
+    public Environment Unbind(string name) =>
+        _bindings.ContainsKey(name) ? new(_bindings.Remove(name)) : this;
+
     /// <summary>The names currently bound in this environment (for did-you-mean).</summary>
     public IEnumerable<string> BoundNames => _bindings.Keys;
 
