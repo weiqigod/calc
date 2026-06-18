@@ -2169,4 +2169,47 @@ public class CliTests
         Assert.Contains("Error[empty-collection]", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
+
+    // ─── P3-004: construction functions integration tests ─────────────────────
+
+    [Theory]
+    [InlineData("zeros 5", "[0, 0, 0, 0, 0]")]
+    [InlineData("ones 3", "[1, 1, 1]")]
+    [InlineData("linspace 0 1 5", "[0, 0.25, 0.5, 0.75, 1]")]
+    [InlineData("identity 3", "[1, 0, 0; 0, 1, 0; 0, 0, 1]")]
+    public void Cli_Construction_PrintsResultExit0(string input, string expected)
+    {
+        var result = RunCli("-e", input);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ZerosNegative_WritesDomainErrorExit3()
+    {
+        var result = RunCli("-e", "zeros -1");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[domain]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_IdentityOverLimit_WritesOverflowErrorExit3()
+    {
+        var result = RunCli("-e", "identity 1001");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[overflow]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesConstruction()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("zeros", result.Stdout);
+        Assert.Contains("linspace", result.Stdout);
+        Assert.Contains("identity", result.Stdout);
+    }
 }
