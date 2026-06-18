@@ -5,32 +5,36 @@
 **Date:** 2026-06-18
 **Branch:** feature/P3-012-collection-ops-first-last-reverse-take-drop
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|----------------|
-| 1 | Medium | Error Handling / UX | `src/Calc.Core/Functions/BuiltinFunctions.cs` | 1699–1702 | `RequireVector` generates a misleading hint for `take` and `drop`. When `take 1 5` or `drop 1 true` raises a type error, the hint reads `"take is defined for vectors, e.g. take [1, 2, 3]"` — omitting the required count argument. A user following the hint would type `take [1, 2, 3]` and get an arity error. The hint should reflect the two-argument signature. | Change the hint to read `$"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]"` only for unary ops; for `take`/`drop` pass a custom hint to the `CalcError`, e.g. `"take is defined for vectors with a count, e.g. take 3 [1, 2, 3]"`. |
-| 2 | Low | Spec Compliance | `management/tasks/P3-012.yaml` | behavior #7 | Task YAML behavior #7 states `"Given take -1 [1,2,3], when evaluated, then a CalcError with ErrorKind.Domain is raised"`. In practice, `take -1 [1, 2, 3]` (without parentheses) fails with a **parse error** (exit 2), not a domain error (exit 3), because the parser interprets `-1` as `take`'s count and then tries to index into the result with `[1, 2, 3]`. The correct form `take (-1) [1, 2, 3]` does raise Domain. The implementation is correct; the task YAML and (by extension, the `:help` text) mislead users who try the bare form. | Update task YAML behavior #7 to use `take (-1) [1,2,3]` (with parentheses). Optionally add a note to the `:help` text that negative counts require parentheses: `take (-n) v`. |
-| 3 | Low | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | 2235–2242 | Integration tests cover `first []` → empty-collection exit 3, but do not cover `last []`. Task behavior #3 states both raise `EmptyCollection`. The unit test covers both; the integration seam has a gap. | Add `Cli_LastEmpty_WritesEmptyCollectionExit3` matching the existing `Cli_FirstEmpty_*` pattern. |
-| 4 | Low | Test Quality | `tests/Calc.Core.Tests/BuiltinFunctionsTests.cs` | ~1126 | No test for unit preservation of `take`, `drop`, or `reverse` on unit-bearing vectors (e.g., `take 2 [1, 2, 3] cm` → `[1, 2] cm`). `First_PreservesElementUnit` covers element units; the vector-unit case for the other ops is untested. The plan acknowledges this risk and the implementation is correct (verified manually), but the test gap leaves the unit-preservation contract unenforced. | Add `[InlineData("take 2 [1, 2, 3] cm", "[1, 2] cm")]` and `[InlineData("drop 1 [1, 2, 3] cm", "[2, 3] cm")]` to the happy-path Theory, or add a dedicated `TakeDropReverse_PreservesVectorUnit` Fact. |
+No findings. All four issues from the previous review have been resolved and verified:
+
+| Previous # | Severity | Finding (prior review) | Status |
+|------------|----------|------------------------|--------|
+| 1 | Medium | `RequireVector` hint for `take`/`drop` omitted the count argument | Fixed: `hint` parameter added to `RequireVector`; `Take` passes `"take is defined for vectors with a count, e.g. take 3 [1, 2, 3]"` and `Drop` similarly. Verified with `take 1 5` → hint correctly shows count-argument form. |
+| 2 | Low | Task YAML behavior #7 used `take -1 [1,2,3]` (bare, parses as index) | Fixed: updated to `take (-1) [1,2,3]` in `management/tasks/P3-012.yaml`. |
+| 3 | Low | Missing `Cli_LastEmpty_WritesEmptyCollectionExit3` integration test | Fixed: test added at `CliTests.cs:2245`; passes. |
+| 4 | Low | No test for vector-unit preservation on `take`/`drop`/`reverse` | Fixed: `TakeDropReverse_PreservesVectorUnit` `[Theory]` added at `BuiltinFunctionsTests.cs:1198–1203`, covering `take 2 [1,2,3] cm`, `drop 1 [1,2,3] cm`, `reverse [1,2,3] cm`. |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | FAIL | Finding #1: `RequireVector` hint is misleading for binary ops `take`/`drop`; it omits the count argument from the example, leading users toward an arity error when they follow the hint. All `CalcError` instances carry `ErrorKind` and `SourceSpan`; no swallowed exceptions. |
-| Input Validation | PASS | Empty vector, zero count, count > length, fractional count, negative count, matrix/scalar/bool argument all handled and tested. `take 0 []` → `[]`, `drop 0 []` → `[]`, `take 99999999999999999 [1,2,3]` → `[1,2,3]` — all correct. |
-| Naming | PASS | `PascalCase` types/members, `camelCase` locals. `VectorSlice`, `ToCount`, `RequireVector` follow convention. XML doc comments on all new private methods. No stuttering. |
-| Code Organization | PASS | `Calc.Core` has no I/O dependencies. New functions are in the P3-012 region of `BuiltinFunctions.cs`. `VectorSlice` helper is private and correctly scoped. Dependency flow respected. |
-| Correctness | PASS | Slice bounds are correct: `Take` uses `VectorSlice(0, k)`, `Drop` uses `VectorSlice(k, len-k)`. `v with { Elements = ... }` pattern preserves vector unit. `first`/`last` return the original element (type and unit preserved). NaN flows through all ops transparently. Clamping via `Math.Min(n, v.Elements.Length)` is correct. `ToCount` fractional-integer check uses `d != Math.Truncate(d)` which is correct for decimal. |
-| Test Quality | FAIL | Findings #3 and #4: integration gap for `last []`; no test for unit preservation on `take`/`drop`/`reverse`. |
+| Error Handling | PASS | All five ops raise `CalcError` with the correct `ErrorKind` and a `SourceSpan`. `first`/`last` on empty → `EmptyCollection` with message. `take`/`drop` negative or fractional count → `Domain` with message naming the value. Non-vector argument → `Type` with actionable hint (binary ops now include the count argument in their hint). No bare exceptions, no swallowed errors. |
+| Input Validation | PASS | Empty vector, zero count, count > length (clamped), fractional count, negative count, boolean/scalar/matrix argument, NaN elements — all handled and tested. |
+| Naming | PASS | `PascalCase` for methods (`First`, `Last`, `Reverse`, `Take`, `Drop`, `VectorSlice`, `ToCount`), `camelCase` for locals. XML doc comments on all five implementations plus helpers. No stuttering. |
+| Code Organization | PASS | `Calc.Core` has no I/O or console dependencies. New functions are grouped in a named P3-012 region within `BuiltinFunctions.cs`. `VectorSlice` and `ToCount` are private helpers with appropriate scope. Dependency flow respected. |
+| Correctness | PASS | `Take` uses `VectorSlice(0, k)`, `Drop` uses `VectorSlice(k, len-k)`. `(int)Math.Min(n, v.Elements.Length)` safely bounds the cast because `Math.Min` clamps to `Length` (an `int`). `v with { Elements = ... }` preserves vector unit on `reverse`/`take`/`drop`. `first`/`last` return the original element (type and unit preserved). NaN propagates transparently. `d != Math.Truncate(d)` for decimal is correct and consistent with `round`'s existing use of the same idiom at line 456. |
+| Test Quality | PASS | All task behaviors covered at unit level (BuiltinFunctionsTests) and integration level (CliTests). Golden corpus has 9 entries for P3-012 ops. Arity, type, domain, empty-collection error paths all covered. Vector-unit preservation covered. Init-idiom covered. REPL `:help` asserted. |
 
 ## Test Coverage
 - Coverage: 95.1% (min 80%) — PASS
-- Missing coverage: `last []` at integration level (unit tests cover it); `take`/`drop`/`reverse` unit preservation for vector-level units.
+- All 2,517 tests pass (1768 Core + 388 Integration + 279 Golden + 73 Repl + 9 IO)
+- 12 P3-012-specific integration tests pass
+- 14 P3-012 `CollectionOps` unit tests + 6 `FirstLast` + 3 `TakeDropReverse` tests pass
 
 ## Summary
 
-The implementation is functionally correct and well-structured. All five operations (`first`, `last`, `reverse`, `take`, `drop`) produce correct results across the full range of edge cases (empty vectors, clamping, NaN flow-through, large counts, unit preservation, matrix/scalar rejections). The pre-audit gate (CI) passes cleanly at 95.1% coverage. There are four findings: one Medium (misleading error hint for binary ops that inherits a unary-shaped hint from `RequireVector`), and three Low-severity issues (inaccurate task YAML behavior description, missing `last []` integration test, missing vector-unit preservation tests for `take`/`drop`/`reverse`). Per the all-or-nothing rule these must be addressed before the task is marked done.
+The implementation is correct, complete, and well-tested. All five operations (`first`, `last`, `reverse`, `take`, `drop`) produce correct results across the full edge-case space: empty vectors, clamping, NaN flow-through, large counts, unit preservation at both element and vector level, matrix/scalar/boolean rejection, fractional and negative count rejection. The four findings from the previous review are all verified fixed — most notably, the `take`/`drop` error hints now correctly show the two-argument signature so users following the hint don't immediately hit an arity error.
