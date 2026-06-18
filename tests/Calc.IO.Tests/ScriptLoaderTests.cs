@@ -62,16 +62,7 @@ public class ScriptLoaderTests
         Assert.Equal(ErrorKind.FileNotFound, ex.Kind);
     }
 
-    [Fact]
-    public void Load_JsonExtension_ThrowsUnsupportedFormat()
-    {
-        // .json is explicitly deferred (P4-003/004); .csv now loads.
-        var fs = new InMemoryFiles();
-        fs.Add("data.json", "{\"x\":1}");
-        var loader = new ScriptLoader(fs);
-        var ex = Assert.Throws<CalcError>(() => loader.Load("data.json", new Session()));
-        Assert.Equal(ErrorKind.UnsupportedFormat, ex.Kind);
-    }
+    // (Load_JsonExtension_ThrowsUnsupportedFormat deleted — .json now loads as of P4-003)
 
     [Fact]
     public void Load_UnknownExtension_ThrowsUnsupportedFormat()
@@ -313,5 +304,132 @@ public class ScriptLoaderTests
         var bResult = session.Evaluate("b");
         Assert.NotNull(bResult.Error);
         Assert.Equal(ErrorKind.Undefined, bResult.Error!.Kind);
+    }
+
+    // --- P4-003: JSON data-load via ScriptLoader ---
+
+    private const string ConfigJson = """
+        {"gravity":9.81,"readings":[20.1,20.5,21.0,21.3],"transform":[[1,0],[0,1]],"impedance":{"re":3.0,"im":4.0}}
+        """;
+
+    [Fact]
+    public void Load_JsonPlainObject_MergesBindings()
+    {
+        var (loader, session) = LoaderOver("config.json", ConfigJson);
+        var result = loader.Load("config.json", session);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("3+4i", session.Evaluate("impedance").Output);
+        Assert.Null(session.Evaluate("gravity").Error);
+        Assert.Null(session.Evaluate("readings").Error);
+        Assert.Null(session.Evaluate("transform").Error);
+    }
+
+    [Fact]
+    public void Load_JsonPlainObject_ResultCarriesBindings()
+    {
+        var (loader, session) = LoaderOver("config.json", ConfigJson);
+        var result = loader.Load("config.json", session);
+
+        Assert.True(result.IsDataLoad);
+        Assert.True(result.IsBindingLoad);
+        Assert.Equal(4, result.SafeBindings.Length);
+        Assert.Equal("gravity", result.SafeBindings[0].Name);
+        Assert.Equal("scalar", result.SafeBindings[0].Descriptor);
+        Assert.Equal("readings", result.SafeBindings[1].Name);
+        Assert.Equal("vector, 4 values", result.SafeBindings[1].Descriptor);
+        Assert.Equal("transform", result.SafeBindings[2].Name);
+        Assert.Equal("matrix, 2×2", result.SafeBindings[2].Descriptor);
+        Assert.Equal("impedance", result.SafeBindings[3].Name);
+        Assert.Equal("complex", result.SafeBindings[3].Descriptor);
+    }
+
+    [Fact]
+    public void Load_JsonNumberArray_NamedAfterStem()
+    {
+        var (loader, session) = LoaderOver("samples.json", "[1.5,2.3]");
+        var result = loader.Load("samples.json", session);
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.IsBindingLoad);
+        Assert.Single(result.SafeBindings);
+        Assert.Equal("samples", result.SafeBindings[0].Name);
+    }
+
+    [Fact]
+    public void Load_JsonTabular_MergesColumnVectors()
+    {
+        const string json = "[{\"time\":0,\"temp\":20.1},{\"time\":1,\"temp\":20.5}]";
+        var (loader, session) = LoaderOver("measurements.json", json);
+        var result = loader.Load("measurements.json", session);
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.IsBindingLoad);
+        Assert.Equal(2, result.SafeBindings.Length);
+        Assert.Null(session.Evaluate("time").Error);
+        Assert.Null(session.Evaluate("temp").Error);
+    }
+
+    [Fact]
+    public void Load_JsonSkippedKey_CarriesWarning()
+    {
+        const string json = "{\"name\":\"lab\",\"g\":9.81}";
+        var (loader, session) = LoaderOver("data.json", json);
+        var result = loader.Load("data.json", session);
+
+        Assert.True(result.Succeeded);
+        Assert.Single(result.SafeBindings);
+        Assert.Equal("g", result.SafeBindings[0].Name);
+        Assert.Single(result.SafeWarnings);
+        Assert.Contains("name", result.SafeWarnings[0]);
+    }
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedJsonLoad_BindsBindings()
+    {
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/analysis.calc", "load \"config.json\"\n");
+        fs.Add("/scripts/config.json", ConfigJson);
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        var result = loader.Load("/scripts/analysis.calc", session);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("3+4i", session.Evaluate("impedance").Output);
+    }
+
+    [Fact]
+    public void Load_JsonReload_ReplacesBindings()
+    {
+        var fs = new InMemoryFiles();
+        fs.Add("data.json", "{\"x\":1,\"y\":2}");
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        loader.Load("data.json", session);
+        Assert.Null(session.Evaluate("x").Error);
+        Assert.Null(session.Evaluate("y").Error);
+
+        // Reload with only x.
+        fs.Add("data.json", "{\"x\":99}");
+        loader.Load("data.json", session);
+        Assert.Equal("99", session.Evaluate("x").Output);
+        // y was bound by the first load under this path; reload replaces the import.
+        var yResult = session.Evaluate("y");
+        Assert.NotNull(yResult.Error);
+        Assert.Equal(ErrorKind.Undefined, yResult.Error!.Kind);
+    }
+
+    [Fact]
+    public void Load_UnknownExtension_HintListsJson()
+    {
+        var fs = new InMemoryFiles();
+        fs.Add("data.xyz", "content");
+        var loader = new ScriptLoader(fs);
+        var ex = Assert.Throws<CalcError>(() => loader.Load("data.xyz", new Session()));
+        Assert.Equal(ErrorKind.UnsupportedFormat, ex.Kind);
+        Assert.NotNull(ex.Hint);
+        Assert.Contains(".json", ex.Hint!);
     }
 }
