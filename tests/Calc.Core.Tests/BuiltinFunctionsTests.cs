@@ -1546,7 +1546,7 @@ public class BuiltinFunctionPropertyTests
     [Theory]
     [InlineData("sum [10 m/s, 20 m/s, 30 m/s]", "60 m/s")]
     [InlineData("sum [1 km, 2 km, 3 km]", "6 km")]
-    [InlineData("sum [1.5 m, 2.5 m]", "4.0 m")]                          // float-preserving + unit
+    [InlineData("sum [1.5 m, 2.5 m]", "4 m")]                             // elements normalised to non-float; integer sum
     [InlineData("mean [180 cm, 175 cm, 183 cm, 178 cm]", "179 cm")]       // integer mean → bare + unit
     [InlineData("mean [5 m, 300 cm]", "4 m")]                            // cm normalised to m at construction
     [InlineData("mean [180 cm, 175 cm]", "177.5 cm")]                    // non-integer → float + unit

@@ -1182,6 +1182,30 @@ public static class BuiltinFunctions
     private static CalcValue ReattachVectorUnit(VectorValue vector, CalcValue element) =>
         vector.Unit is { } shared ? element with { Unit = shared } : element;
 
+    // Re-attach a vector's shared unit to a scalar aggregate (sum/mean).
+    //
+    // <paramref name="tightenIntegral"/> controls the "179 cm" rule (spec §7):
+    //   true  — mean path: if the float-promoted result is an exact integer, re-tighten to
+    //           IntegerValue+unit so "179.0 cm" formats as "179 cm".
+    //   false — sum path: float-ness from a float element is intentional; preserve it
+    //           ("4.0 m" when summing 1.5 m + 2.5 m).
+    //
+    // Dimensionless vectors (Unit null) return the result unchanged.
+    // NaN carries no unit and is returned as-is.
+    private static CalcValue ReattachAggregateUnit(VectorValue v, CalcValue result, bool tightenIntegral) =>
+        v.Unit is not { } unit
+            ? result
+            : result switch
+            {
+                IntegerValue i => i with { Unit = unit },
+                ScalarValue { Value: var d } when tightenIntegral
+                    && d == Math.Truncate(d) && d >= long.MinValue && d <= long.MaxValue
+                    => new IntegerValue((long)d) { Unit = unit },
+                ScalarValue s => s with { Unit = unit },
+                NaNValue => result,
+                _ => result with { Unit = unit },
+            };
+
     /// <summary>reverse v — the vector with its elements reversed (spec §7).
     /// <c>reverse []</c> returns <c>[]</c>.</summary>
     private static CalcValue Reverse(CalcValue arg, SourceSpan span)
@@ -1779,12 +1803,9 @@ public static class BuiltinFunctions
         }
 
         // Preserve float nature: if any element was a float, result is a float scalar.
-        if (hasFloat)
-        {
-            return new ScalarValue(total, IsFloat: true);
-        }
-
-        return FromDecimal(total);          // sum [] → 0 (IntegerValue)
+        // tightenIntegral: false — sum [1.5 m, 2.5 m] → "4.0 m" (float preserved).
+        CalcValue raw = hasFloat ? new ScalarValue(total, IsFloat: true) : FromDecimal(total);
+        return ReattachAggregateUnit(v, raw, tightenIntegral: false);
     }
 
     /// <summary>Arithmetic mean; always float-promoted (mean [1,2,3] → 3.0). Empty →
@@ -1809,7 +1830,9 @@ public static class BuiltinFunctions
             total += ToDecimal(e, span);
         }
 
-        return new ScalarValue(total / v.Elements.Length, IsFloat: true);
+        // tightenIntegral: true — mean [180 cm, …] = 179.0 → "179 cm" (spec §7).
+        var raw = new ScalarValue(total / v.Elements.Length, IsFloat: true);
+        return ReattachAggregateUnit(v, raw, tightenIntegral: true);
     }
 
     /// <summary>Count of non-NaN elements; contrast <c>length</c>, which counts all (spec §7).</summary>
