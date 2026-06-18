@@ -2260,6 +2260,18 @@ public class EvaluatorTests
         Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
     }
 
+    // P3-018: cross-scale scalar broadcast (finding #1 — must pre-scale the scalar)
+
+    [Theory]
+    [InlineData("[10 m, 20 m] + 5 cm",   "[10.05, 20.05] m")]  // scalar pre-scaled 0.05 m
+    [InlineData("[10 m, 20 m] - 50 cm",  "[9.5, 19.5] m")]     // 50 cm → 0.5 m, then subtract
+    [InlineData("50 cm + [10 m, 20 m]",  "[10.5, 20.5] m")]    // scalar on left, vector unit wins
+    [InlineData("[1 m] + 100 cm",        "[2] m")]              // integer-clean result stays integer
+    public void Evaluate_UnitBroadcast_CrossScale_PreScalesScalar(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
     [Fact]
     public void Evaluate_UnitVectorPlusBareScalar_RaisesUnitMismatch()
     {

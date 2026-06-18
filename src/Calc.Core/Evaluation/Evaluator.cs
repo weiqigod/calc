@@ -1501,13 +1501,22 @@ public sealed class Evaluator
             : ((VectorValue)right, left, false);
 
         // For + and -, a broadcast scalar must be unit-compatible with the vector (spec §6):
-        // [10 m] + 5 → unit-mismatch, exactly like 10 m + 5. * and / scale the magnitude and
-        // keep the vector's unit (bare-scalar broadcast; a unit-bearing scalar under * / is a
-        // known limitation deferred with sort, P3-019).
+        // [10 m] + 5 → unit-mismatch, exactly like 10 m + 5. We anchor the additive combine
+        // on the vector's unit so the returned factor always pre-scales the SCALAR into the
+        // vector's scale (elements are stored dimensionless at the vector's scale). The result
+        // keeps the vector's unit regardless of operand order, matching the * / contract.
+        // * and / scale the magnitude and keep the vector's unit (bare-scalar broadcast;
+        // a unit-bearing scalar under * / is a known limitation deferred with sort, P3-019).
+        var effectiveScalar = scalar;
         if (op is BinaryOperator.Add or BinaryOperator.Sub)
         {
-            var (lu, ru) = vectorOnLeft ? (vector.Unit, scalar.Unit) : (scalar.Unit, vector.Unit);
-            Units.UnitArithmetic.CombineAdditive(lu, ru, isAdd: op == BinaryOperator.Add, operatorSpan);
+            var (_, scalarFactor) = Units.UnitArithmetic.CombineAdditive(
+                vector.Unit, scalar.Unit, isAdd: op == BinaryOperator.Add, operatorSpan);
+            // NaN dominates regardless; skip scaling it (ToDecimal(NaN) would throw).
+            if (scalarFactor != 1m && scalar is not NaNValue)
+            {
+                effectiveScalar = ScaleValue(scalar, scalarFactor);
+            }
         }
 
         var outBuilder = ImmutableArray.CreateBuilder<CalcValue>(vector.Elements.Length);
@@ -1515,7 +1524,7 @@ public sealed class Evaluator
         {
             // Preserve operand order so non-commutative ops (-, /) broadcast correctly:
             //   [a] - s → a - s ;  s - [a] → s - a.
-            var (l, r) = vectorOnLeft ? (element, scalar) : (scalar, element);
+            var (l, r) = vectorOnLeft ? (element, effectiveScalar) : (effectiveScalar, element);
             outBuilder.Add(ApplyScalarBinary(l, r, op, operatorSpan));
         }
 
