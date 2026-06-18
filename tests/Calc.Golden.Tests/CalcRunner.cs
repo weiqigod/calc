@@ -1,4 +1,5 @@
 using Calc.Core;
+using Calc.Core.Evaluation;
 
 namespace Calc.Golden.Tests;
 
@@ -12,4 +13,13 @@ public static class CalcRunner
     /// <param name="input">The expression source.</param>
     /// <returns>The formatted result, exactly as the CLI prints it.</returns>
     public static string Evaluate(string input) => Interpreter.Run(input);
+
+    /// <summary>
+    /// Evaluates an expression and returns its JSON envelope (the CLI's <c>--format json</c> path).
+    /// Used by <see cref="JsonOutputGoldenTests"/> to lock the spec §10 JSON vector/matrix shapes.
+    /// </summary>
+    /// <param name="input">The expression source.</param>
+    /// <returns>The spec §10 JSON envelope string.</returns>
+    public static string EvaluateJson(string input) =>
+        JsonOutputFormatter.Format(Interpreter.TryRunJson(input));
 }

@@ -2445,4 +2445,123 @@ public class CliTests
         Assert.Contains("Error[unit-mismatch]", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
+
+    // ─── P3-020: JSON output + -f file execution ───────────────────────────────
+
+    [Fact]
+    public void Cli_JsonFormat_UnitVector_EmitsSingleUnitKey()
+    {
+        var r = RunCli("-e", "[60, 85, 120] km/h", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"value\":[60,85,120]", r.Stdout);
+        Assert.Contains("\"unit\":\"km/h\"", r.Stdout);
+        // Exactly one "unit" key (not one per element)
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(r.Stdout, "\"unit\""));
+    }
+
+    [Fact]
+    public void Cli_JsonFormat_Vector_EmitsJsonArray()
+    {
+        var r = RunCli("-e", "[1, 2, 3]", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"value\":[1,2,3]", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_JsonFormat_Matrix_EmitsNestedArray()
+    {
+        var r = RunCli("-e", "[1,2; 3,4]", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"value\":[[1,2],[3,4]]", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_JsonFormat_EmptyVector_EmitsEmptyArray()
+    {
+        var r = RunCli("-e", "[]", "--format", "json");
+        Assert.Contains("\"value\":[]", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_JsonFormat_ParseError_EmitsErrorsArrayExit2()
+    {
+        var r = RunCli("-e", "1 +", "--format", "json");
+        Assert.Equal(2, r.ExitCode);
+        Assert.Contains("\"errors\":[{", r.Stdout);
+        Assert.Contains("\"results\":[]", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_RunFile_LinearAlgebraSample_Exit0()
+    {
+        var r = RunCli("-f", SamplePath("linear-algebra.calc"));
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("-2.0", r.Stdout);
+        Assert.Contains("[5, -6]", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_RunFile_CollectionsSample_Exit0()
+    {
+        var r = RunCli("-f", SamplePath("collections.calc"));
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("[2, 4, 6, 8, 10]", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_RunFile_Missing_Exit4()
+        => Assert.Equal(4, RunCli("-f", SamplePath("does-not-exist.calc")).ExitCode);
+
+    [Fact]
+    public void Cli_JsonFormat_ShowExpr_FunctionDef_DoesNotCrash()
+    {
+        // A function definition under --show-expr must not reach JsonValueFormatter's
+        // FunctionValue guard (which throws). The binding is skipped, so results is
+        // empty and exit is 0 — not 3 (runtime error).
+        var r = RunCli("-e", "let f x = x + 1", "--format", "json", "--show-expr");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"results\":[]", r.Stdout);
+        Assert.Contains("\"errors\":[]", r.Stdout);
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_RunFile_JsonFormat_EmitsJsonEnvelopeExit0()
+    {
+        // -f + --format json is a distinct code path from -e + --format json.
+        var r = RunCli("-f", SamplePath("collections.calc"), "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"results\":[", r.Stdout);
+        Assert.Contains("[2,4,6,8,10]", r.Stdout);
+        Assert.Contains("\"errors\":[]", r.Stdout);
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_RunFile_NonCalcExtension_Exit4()
+    {
+        // The extension check runs before the existence check, so any non-.calc
+        // path is rejected with Error[unsupported] and exit 4.
+        var r = RunCli("-f", SamplePath("data.csv"));
+        Assert.Equal(4, r.ExitCode);
+        Assert.Contains("Error[unsupported]", r.Stderr);
+        Assert.Equal(string.Empty, r.Stdout.Trim());
+    }
+
+    // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).
+    private static string SamplePath(string name)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Calc.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        if (dir is null)
+        {
+            throw new InvalidOperationException("could not locate the repo root (Calc.sln)");
+        }
+
+        return Path.Combine(dir.FullName, "sample", name);
+    }
 }

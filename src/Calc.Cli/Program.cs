@@ -1,10 +1,14 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using Calc.Core;
 using Calc.Core.Errors;
+using Calc.Core.Evaluation;
 
 return Execute(args);
 
 // Dispatch the command-line arguments. Returns the process exit code:
-// 0 ok, 2 parse error / bad usage, 3 runtime error (spec section 3).
+// 0 ok, 2 parse error / bad usage, 3 runtime error, 4 IO error (spec §3 line 119).
 static int Execute(string[] args)
 {
     try
@@ -24,27 +28,187 @@ static int Execute(string[] args)
             return PrintHelp();
         }
 
-        if (args[0] == "-e")
-        {
-            return EvaluateExpression(args.Length > 1 ? args[1] : string.Empty);
-        }
-
         if (args[0] == "--repl")
         {
             return RunRepl();
         }
 
-        Console.Error.WriteLine($"unknown option '{args[0]}'; try --help");
-        return 2;
+        // Parse structured options; all other flags are dispatched from the request.
+        var (request, parseError) = ParseArgs(args);
+        if (parseError is { } msg)
+        {
+            Console.Error.WriteLine(msg);
+            return 2;
+        }
+
+        // No -e and no -f: fall back to existing no-args / stdin behaviour.
+        if (request.Expr is null && request.Files.Count == 0)
+        {
+            return Console.IsInputRedirected ? RunStdinScript() : RunRepl();
+        }
+
+        // Load file sources and concatenate with -e (if any).
+        if (!TryLoadSources(request, out var source, out var ioExit))
+        {
+            return ioExit;
+        }
+
+        return request.Format == OutputFormat.Json
+            ? RunJson(source, request.Precision, request.ShowExpr)
+            : RunSource(source);
     }
     catch (Exception ex)
     {
-        // Safety net: never dump a stack trace. Modeled failures are caught as
+        // Safety net: never dump a stack trace. Modelled failures are caught as
         // CalcError well before here; anything else maps to a clean runtime error.
         Console.Error.WriteLine($"Error[runtime] {ex.Message}");
         return 3;
     }
 }
+
+// ─── Argument parser ─────────────────────────────────────────────────────────
+
+static (CliRequest, string? Error) ParseArgs(string[] args)
+{
+    string? expr = null;
+    var files = new List<string>();
+    var format = OutputFormat.Text;
+    var precision = ValueFormatter.DefaultPrecision;
+    var showExpr = false;
+
+    for (var i = 0; i < args.Length; i++)
+    {
+        switch (args[i])
+        {
+            case "-e":
+                expr = args.Length > i + 1 ? args[++i] : string.Empty;
+                break;
+
+            case "-f":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for -f; try --help");
+                }
+
+                files.Add(args[++i]);
+                break;
+
+            case "--format":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --format; try --help");
+                }
+
+                var fmtArg = args[++i];
+                if (fmtArg == "json")
+                {
+                    format = OutputFormat.Json;
+                }
+                else if (fmtArg == "text")
+                {
+                    format = OutputFormat.Text;
+                }
+                else
+                {
+                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json");
+                }
+
+                break;
+
+            case "--precision":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --precision; try --help");
+                }
+
+                if (!int.TryParse(args[++i], out var p) || p < 1)
+                {
+                    return (default, $"--precision must be a positive integer");
+                }
+
+                precision = p;
+                break;
+
+            case "--show-expr":
+                showExpr = true;
+                break;
+
+            default:
+                return (default, $"unknown option '{args[i]}'; try --help");
+        }
+    }
+
+    return (new CliRequest(expr, files, format, precision, showExpr), null);
+}
+
+// ─── Source loading ───────────────────────────────────────────────────────────
+
+// Read each -f file (.calc only), concatenate in order, then append -e.
+// Returns false (and sets ioExit) if any file cannot be read.
+static bool TryLoadSources(in CliRequest req, out string source, out int ioExit)
+{
+    ioExit = 0;
+    if (req.Files.Count == 0 && req.Expr is not null)
+    {
+        source = req.Expr;
+        return true;
+    }
+
+    var sb = new StringBuilder();
+    foreach (var path in req.Files)
+    {
+        // Only .calc files this phase; CSV/JSON import is Phase 4.
+        if (!path.EndsWith(".calc", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine($"Error[unsupported] '{path}': only .calc files are supported");
+            source = string.Empty;
+            ioExit = 4;
+            return false;
+        }
+
+        if (!File.Exists(path))
+        {
+            Console.Error.WriteLine($"Error[io] file not found: '{path}'");
+            source = string.Empty;
+            ioExit = 4;
+            return false;
+        }
+
+        try
+        {
+            var content = File.ReadAllText(path, Encoding.UTF8);
+            if (sb.Length > 0)
+            {
+                sb.Append('\n');
+            }
+
+            sb.Append(content);
+        }
+        catch (IOException ex)
+        {
+            Console.Error.WriteLine($"Error[io] cannot read '{path}': {ex.Message}");
+            source = string.Empty;
+            ioExit = 4;
+            return false;
+        }
+    }
+
+    // Append the -e expression last (after file sources), so it runs in the file's scope.
+    if (req.Expr is not null)
+    {
+        if (sb.Length > 0)
+        {
+            sb.Append('\n');
+        }
+
+        sb.Append(req.Expr);
+    }
+
+    source = sb.ToString();
+    return true;
+}
+
+// ─── Execution helpers ────────────────────────────────────────────────────────
 
 static int PrintHelp()
 {
@@ -59,15 +223,13 @@ static int RunRepl()
     return engine.Run();
 }
 
-static int EvaluateExpression(string source) => RunSource(source);
-
-// Run a complete source program through the shared pipeline and map the outcome
-// to an exit code: 0 success, 2 parse error, 3 any other runtime error.
+// Run a source program through the shared text pipeline and map the outcome to
+// an exit code: 0 success, 2 parse error, 3 any other runtime error.
 // Output (one result per line) goes to stdout; a modelled error goes to stderr.
 // Non-fatal warnings (e.g. built-in shadowing) also go to stderr without
 // affecting the exit code (spec §"Reserved Words").
-// This is the single source of truth for the 0/2/3 contract, shared by `-e`
-// and piped-stdin (`-f -` semantics, spec section 3).
+// This is the single source of truth for the 0/2/3 contract, shared by `-e`,
+// `-f` (text mode), and piped-stdin.
 static int RunSource(string source)
 {
     var result = Interpreter.TryRun(source);
@@ -77,8 +239,6 @@ static int RunSource(string source)
         return error.Kind == ErrorKind.Parse ? 2 : 3;
     }
 
-    // Non-fatal warnings (e.g. shadowing a built-in) go to stderr and do NOT
-    // change the exit code (spec §"Reserved Words").
     foreach (var warning in result.SafeWarnings)
     {
         Console.Error.WriteLine(warning.ToString());
@@ -87,6 +247,21 @@ static int RunSource(string source)
     if (result.Output.Length > 0)
     {
         Console.Out.WriteLine(result.Output);
+    }
+
+    return 0;
+}
+
+// Evaluate source in JSON mode and write the spec §10 envelope to stdout.
+// On error, the JSON envelope contains a populated errors array (no stderr message);
+// exit code mirrors the error kind: 2 for parse, 3 for runtime.
+static int RunJson(string source, int precision, bool showExpr)
+{
+    var jr = Interpreter.TryRunJson(source, precision, showExpr: showExpr);
+    Console.Out.WriteLine(JsonOutputFormatter.Format(jr));
+    if (jr.Error is { } e)
+    {
+        return e.Kind == ErrorKind.Parse ? 2 : 3;
     }
 
     return 0;
@@ -102,10 +277,18 @@ static string HelpText() =>
 
     Usage:
       calc -e <expression>    Evaluate <expression> and print the result
+      calc -f FILE            Run a .calc script file (repeatable; sources share scope)
       calc --repl             Start the interactive REPL (reads expressions until EOF)
       calc                    Start the REPL at an interactive terminal
       echo "..." | calc       Evaluate piped stdin as a script (one shared scope)
       calc --help, -h         Show this help
+
+    Options:
+      -e <expression>         Expression to evaluate (may follow -f files)
+      -f FILE                 Run a .calc script; repeat to chain files in one scope
+      --format text|json      Output format: 'text' (default) or 'json' (spec §10)
+      --precision N           Significant digits for decimal output (default: 12)
+      --show-expr             In JSON mode, also emit let/function bindings
 
     Examples:
       calc -e "2 + 3 * 4"            # prints 14
@@ -118,6 +301,9 @@ static string HelpText() =>
       calc -e "abs -42"               # prints 42 (space-separated argument)
       calc -e "3 < 5"                 # prints true (comparison operator)
       calc -e "let f x y = x + y; f 2 3"  # prints 5 (user-defined function)
+      calc -e "[1, 2, 3]" --format json   # prints JSON envelope with value:[1,2,3]
+      calc -f sample/linear-algebra.calc  # runs a script file
+      calc -f model.calc -e "result"      # chain a file with a follow-up expression
 
     Separate statements with ';' or a newline; '#' starts a comment.
     Use 'let name = expr' to bind a name; later bindings shadow earlier ones.
@@ -165,7 +351,7 @@ static string HelpText() =>
     'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.
     Use '--repl' to force the interactive REPL even when stdin is piped.
 
-    Exit codes: 0 success, 2 parse error, 3 runtime error.
+    Exit codes: 0 success, 2 parse error, 3 runtime error, 4 IO error (file not found).
 
     REPL: run `calc --repl` (or just `calc` in a terminal) to evaluate expressions
     interactively. `let` bindings and `ans` persist across lines; errors are printed
@@ -237,3 +423,16 @@ static string HelpText() =>
     sortBy orders a vector ascending by a computed key
       (sortBy (_ * -1) [3, 1, 4] is [4, 3, 1]).
     """;
+
+// ─── Option types (must follow all top-level code in a top-level-statements file) ──
+
+/// <summary>The requested output format for evaluation results.</summary>
+enum OutputFormat { Text, Json }
+
+/// <summary>Structured parsed options for a single CLI invocation.</summary>
+readonly record struct CliRequest(
+    string? Expr,
+    List<string> Files,
+    OutputFormat Format,
+    int Precision,
+    bool ShowExpr);

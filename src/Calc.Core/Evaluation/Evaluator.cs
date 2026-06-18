@@ -94,6 +94,68 @@ public sealed class Evaluator
     public ImmutableArray<CalcValue> EvaluateProgram(Ast.Program program) =>
         EvaluateProgram(program, Environment.Empty).Values;
 
+    /// <summary>
+    /// Evaluates every statement in <paramref name="program"/> starting from an empty
+    /// environment, yielding one item per statement in source order. Each item carries
+    /// the statement node, the value it produced (null for bindings and unit definitions),
+    /// and the binding name if the statement was a <c>let</c> or function definition.
+    /// Warnings are collected into <see cref="Warnings"/> after the iteration completes.
+    /// Used by <see cref="Interpreter.TryRunJson"/> to pair values with their source text
+    /// while preserving per-statement metadata (name-vs-expr, ordering).
+    /// </summary>
+    /// <param name="program">The parsed program.</param>
+    /// <returns>Sequence of (node, value-or-null, binding-name-or-null) in source order.</returns>
+    internal IEnumerable<(Ast.Expr Node, CalcValue? Value, string? BindingName)>
+        EvaluateProgramItems(Ast.Program program)
+    {
+        _warnings.Clear();
+        var env = Environment.Empty;
+        foreach (var statement in program.Statements)
+        {
+            string? bindingName = null;
+            CalcValue? bindingValue = null;
+
+            if (statement is UnitDefinition unitDef)
+            {
+                RegisterUserUnit(unitDef);
+                yield return (statement, null, null);
+                continue;
+            }
+
+            if (statement is FunctionDefinition funcDef)
+            {
+                var guardedName = GuardName(funcDef.Name, funcDef.Span);
+                WarnIfShadowsBuiltin(guardedName);
+                var function = new Types.FunctionValue(funcDef.Name, funcDef.Parameters, funcDef.Body, env);
+                env = env.Bind(guardedName, function);
+                bindingName = guardedName;
+                bindingValue = function;
+                yield return (statement, bindingValue, bindingName);
+                continue;
+            }
+
+            if (statement is LetBinding binding)
+            {
+                var guardedName = GuardName(binding.Name, binding.Span);
+                WarnIfShadowsBuiltin(guardedName);
+                var value = Evaluate(binding.Value, env);
+                env = env.Bind(guardedName, value);
+                bindingName = guardedName;
+                bindingValue = value;
+                yield return (statement, bindingValue, bindingName);
+                continue;
+            }
+
+            // Bare expression: evaluate, update ans, yield.
+            var result = Evaluate(statement, env);
+            env = env.Bind(AnsName, result);
+            yield return (statement, result, null);
+        }
+    }
+
+    /// <summary>Non-fatal warnings collected by the last <see cref="EvaluateProgramItems"/> call.</summary>
+    internal ImmutableArray<CalcWarning> Warnings => _warnings.ToImmutable();
+
     /// <summary>The reserved last-result name. Updated by every bare expression;
     /// never bindable by the user (spec §11, §12 "ans Semantics").</summary>
     private const string AnsName = "ans";
