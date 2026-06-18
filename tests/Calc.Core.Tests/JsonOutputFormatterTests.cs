@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using Calc.Core;
+using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 
 namespace Calc.Core.Tests;
@@ -88,5 +90,38 @@ public class JsonOutputFormatterTests
         var json = JsonOutputFormatter.Format(Interpreter.TryRunJson("let f x = x + 1; f 4", showExpr: true));
         Assert.Contains("\"value\":5", json);
         Assert.DoesNotContain("\"name\":\"f\"", json);
+    }
+
+    // ── Step 1: multi-error SafeErrors tests (RED first) ────────────────────
+
+    [Fact]
+    public void Format_MultipleErrors_EmitsEveryErrorObject()
+    {
+        var err1 = new CalcError(ErrorKind.Undefined, default, "undefined name 'a'");
+        var err2 = new CalcError(ErrorKind.DivisionByZero, default, "division by zero");
+        var result = new JsonRunResult(
+            ImmutableArray<JsonResultItem>.Empty, null, 12, "rad",
+            default, ImmutableArray.Create(err1, err2));
+        var json = JsonOutputFormatter.Format(result);
+        Assert.Contains("\"kind\":\"undefined\"", json);
+        Assert.Contains("\"kind\":\"division-by-zero\"", json);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(json, "\"kind\":").Count);
+    }
+
+    [Fact]
+    public void Format_SingleErrorField_StillEmitsOneObject()
+    {
+        var err = new CalcError(ErrorKind.Undefined, default, "undefined name 'x'");
+        var result = new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, err, 12, "rad");
+        var json = JsonOutputFormatter.Format(result);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(json, "\"kind\":"));
+    }
+
+    [Fact]
+    public void Format_NoErrors_StaysByteIdentical()
+    {
+        var result = new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, 12, "rad");
+        var json = JsonOutputFormatter.Format(result);
+        Assert.EndsWith("\"angle\":\"rad\",\"errors\":[]}", json);
     }
 }
