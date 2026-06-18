@@ -1301,4 +1301,118 @@ public class BuiltinFunctionPropertyTests
     [InlineData("contains")]
     public void CollectionOps2_HasInfoMetadata(string name) =>
         Assert.True(BuiltinFunctions.TryGetInfo(name, out _));
+
+    // ─── P3-015: median / variance / stdev ────────────────────────────────────
+
+    [Theory]
+    [InlineData("median [1, 2, 3, 4, 5]", "3")]        // odd → middle element (bare int)
+    [InlineData("median [1, 2, 3, 4]", "2.5")]         // even → mean of two middles
+    [InlineData("median [3, 1, 2]", "2")]              // unsorted → sorted copy
+    [InlineData("median [42]", "42")]                  // single element
+    [InlineData("median [1, 2, 3, 4, 5, 6]", "3.5")]   // even, 6 elements
+    [InlineData("median [2, 4, 6, 8]", "5.0")]         // even, integral mean → float
+    [InlineData("median [-5, -1, -2]", "-2")]          // negatives, unsorted
+    public void Median_Vector(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("variance [1, 2, 3, 4, 5]", "2.5")]    // sample variance (n-1)
+    [InlineData("variance [2, 4]", "2.0")]             // ((2-3)^2+(4-3)^2)/(2-1)=2, float-promoted
+    public void Variance_Sample(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Fact]
+    public void Stdev_IsSqrtOfSampleVariance() =>
+        Assert.Equal("1.58113883008", Interpreter.Run("stdev [1, 2, 3, 4, 5]"));
+
+    [Theory]
+    [InlineData("median []")]
+    [InlineData("variance []")]
+    [InlineData("stdev []")]
+    public void Stats2_Empty_RaisesEmptyCollection(string input) =>
+        Assert.Equal(ErrorKind.EmptyCollection, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("median [1, NaN, 3]")]
+    [InlineData("variance [1, NaN, 3]")]
+    [InlineData("stdev [1, NaN, 3]")]
+    public void Stats2_WithNaN_PropagatesNaN(string input) =>
+        Assert.Equal("NaN", Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("variance [5]")]   // n-1 = 0 → Domain
+    [InlineData("stdev [5]")]
+    public void Stats2_SingleElement_RaisesDomain(string input) =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("median 5")]                // not a vector
+    [InlineData("variance [1, 2; 3, 4]")]   // matrix rejected
+    [InlineData("stdev [true, false]")]     // non-numeric element
+    public void Stats2_NonVectorOrNonNumeric_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    // stdev v ≈ sqrt(variance v) — numeric identity.
+    [Property]
+    public bool Stdev_EqualsSqrtVariance(byte[] elems)
+    {
+        // Use ≥ 2 NaN-free elements; small byte values keep magnitudes exact on decimal.
+        if (elems.Length < 2)
+        {
+            return true;   // vacuously true — skip degenerate case
+        }
+
+        var items = string.Join(", ", elems.Select(e =>
+            ((int)e).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var vec = "[" + items + "]";
+        var stdevStr = Interpreter.Run($"stdev {vec}");
+        var varStr = Interpreter.Run($"variance {vec}");
+        if (stdevStr == "NaN" || varStr == "NaN")
+        {
+            return true;   // NaN propagation path; not the identity we test here
+        }
+
+        var stdev = decimal.Parse(stdevStr, System.Globalization.CultureInfo.InvariantCulture);
+        var variance = decimal.Parse(varStr, System.Globalization.CultureInfo.InvariantCulture);
+        // Compare within a small tolerance for decimal sqrt rounding
+        return Math.Abs(stdev * stdev - variance) < 1e-10m;
+    }
+
+    // variance v >= 0 — variance is never negative.
+    [Property]
+    public bool Variance_IsNonNegative(byte[] elems)
+    {
+        if (elems.Length < 2)
+        {
+            return true;   // vacuously true — skip degenerate case
+        }
+
+        var items = string.Join(", ", elems.Select(e =>
+            ((int)e).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var vec = "[" + items + "]";
+        var varStr = Interpreter.Run($"variance {vec}");
+        if (varStr == "NaN")
+        {
+            return true;   // NaN propagation — not the property we test
+        }
+
+        return decimal.Parse(varStr, System.Globalization.CultureInfo.InvariantCulture) >= 0m;
+    }
+
+    // median is order-independent: median (shuffle v) == median v.
+    [Property]
+    public bool Median_OrderIndependent(byte[] elems)
+    {
+        if (elems.Length == 0)
+        {
+            return true;   // vacuously true — skip empty case
+        }
+
+        var items = string.Join(", ", elems.Select(e =>
+            ((int)e).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var vec = "[" + items + "]";
+        var reversed = "[" + string.Join(", ", elems.Reverse().Select(e =>
+            ((int)e).ToString(System.Globalization.CultureInfo.InvariantCulture))) + "]";
+        return Interpreter.Run($"median {vec}") == Interpreter.Run($"median {reversed}");
+    }
 }
