@@ -1,6 +1,6 @@
 id: P4-010
 title: "-o FILE: write results (text or JSON) to a file instead of stdout"
-status: backlog
+status: review
 priority: 3
 created: 2026-06-18
 phase: "P4: I/O, Batch, and Data Import"
