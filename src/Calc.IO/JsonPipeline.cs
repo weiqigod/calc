@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
@@ -41,10 +42,27 @@ public static class JsonPipeline
         {
             // JsonException.LineNumber is 0-based and null when position is unknown.
             var line = (ex.LineNumber ?? 0) + 1;
+
+            // System.Text.Json's full message is verbose and culture-variant, so we do not
+            // surface it directly. Its "invalid start of …" family begins with the offending
+            // token in single quotes (e.g. "']' is an invalid start of a property name.").
+            // We extract just that token to align with the spec §11 shape:
+            //   "at line N: unexpected token ']'"
+            // When the message does not start with a quoted token (e.g. the trailing-comma
+            // diagnostic) we fall back to the generic "invalid JSON". Position always comes
+            // from the structured LineNumber field, never from parsing the message text.
+            // The spec §11 error text is NOT an auto-extracted #=> golden (gen-golden.py
+            // only processes ```calc fences), so this close-but-stable approximation is
+            // intentional and documented here.
+            var match = Regex.Match(ex.Message, @"^'(?<tok>[^']*)'");
+            var detail = match.Success
+                ? $"unexpected token '{match.Groups["tok"].Value}'"
+                : "invalid JSON";
+
             throw new CalcError(
                 ErrorKind.JsonParse,
                 SourceSpan.None,
-                $"at line {line}: invalid JSON",
+                $"at line {line}: {detail}",
                 hint: "check for trailing commas or missing values");
         }
 

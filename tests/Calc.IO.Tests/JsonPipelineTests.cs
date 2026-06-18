@@ -466,10 +466,35 @@ public class JsonPipelineTests
     [Fact]
     public void Process_MalformedJson_ThrowsJsonParse()
     {
+        // Input: "{\n  \"a\": 1,\n]"  — LineNumber 2 (0-based) → line 3; offending token ']'.
+        // Asserts the precise format (kind + line-number prefix + extracted token detail)
+        // rather than a loose Contains. The spec §11 error shape is "at line N: unexpected
+        // token T"; this is a close-but-stable approximation using structured STJ fields.
         var ex = Assert.Throws<CalcError>(() => JsonPipeline.Process("{\n  \"a\": 1,\n]"));
         Assert.Equal(ErrorKind.JsonParse, ex.Kind);
-        Assert.StartsWith("at line ", ex.Message);
+        Assert.Equal("at line 3: unexpected token ']'", ex.Message);
         Assert.NotNull(ex.Hint);
         Assert.Contains("trailing commas", ex.Hint);
+    }
+
+    [Fact]
+    public void Process_MalformedJson_TrailingComma_FallsBackToGenericDetail()
+    {
+        // STJ's trailing-comma diagnostic does not start with a quoted token, so the
+        // extraction regex produces no match and we fall back to "invalid JSON".
+        var ex = Assert.Throws<CalcError>(() => JsonPipeline.Process("[1, 2,]"));
+        Assert.Equal(ErrorKind.JsonParse, ex.Kind);
+        Assert.Equal("at line 1: invalid JSON", ex.Message);
+    }
+
+    [Fact]
+    public void Process_VarsSeed_MalformedUnit_ThrowsParse()
+    {
+        // Review finding #2: ErrorKind.Parse must propagate from a bad unit string through
+        // ProcessVarsFormat (parallel to the existing UnknownUnit test). The unit string
+        // "m/" reaches the unit parser, which throws Parse for the missing denominator atom.
+        var ex = Assert.Throws<CalcError>(() =>
+            JsonPipeline.Process("{\"vars\":{\"g\":{\"value\":1,\"unit\":\"m/\"}}}", units: Reg));
+        Assert.Equal(ErrorKind.Parse, ex.Kind);
     }
 }
