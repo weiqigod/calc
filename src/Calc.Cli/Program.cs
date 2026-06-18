@@ -187,6 +187,12 @@ static int RunBatch(in CliRequest req)
                 return 4;
             }
 
+            // Spec §11: in-script `load "data.csv"` resolves relative to the script's
+            // directory. Wire the same resolver the REPL :load and ScriptLoader.Load use
+            // so `calc -f analysis.calc` can contain `load "readings.csv"` without error.
+            var scriptDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
+            loader.WireImportResolver(session, scriptDir);
+
             if (req.Format != OutputFormat.Json)
             {
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
@@ -196,6 +202,8 @@ static int RunBatch(in CliRequest req)
             else
             {
                 // JSON mode: accumulate .calc text for the single-envelope pass at the end.
+                // The resolver is already wired on the session and persists for the accumulated
+                // JSON evaluation at the end.
                 if (accumulated.Length > 0) accumulated.Append('\n');
                 accumulated.Append(text);
             }

@@ -1,0 +1,15 @@
+# Sensor data analysis — calc sample (P4-006)
+# Assumes CSV columns are already in scope (via `calc -f readings.csv -f sensor_analysis.calc`)
+# Spec §11 behavior #2: multi-file shared scope
+
+# Annotate and convert in one step
+let voltage = (withUnit mV voltage_mv) => V
+let current = (withUnit mA current_ma) => A
+
+# Ohm's law
+let resistance = (mean voltage) / (mean current)
+
+# Output
+mean voltage                       # 0.005006 V
+mean current                       # 0.010018 A
+round (resistance => Ohm) 4        # 0.4997 Ohm

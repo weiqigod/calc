@@ -2832,6 +2832,65 @@ public class CliTests
         return path;
     }
 
+    // --- P4-006: end-to-end data-analysis workflow ---
+
+    /// <summary>
+    /// Behavior #1: <c>calc -f sample/analysis.calc</c> runs the spec §11 workflow via
+    /// in-script <c>load "readings.csv"</c> and prints the three locked output lines.
+    /// Observable verification: exit 0, stdout = "0.005006 V\n0.010018 A\n0.4997 Ohm".
+    /// </summary>
+    [Fact]
+    public void Cli_RunFile_AnalysisSample_PrintsThreeLines_Exit0()
+    {
+        var r = RunCli("-f", SamplePath("analysis.calc"));
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(
+            "0.005006 V\n0.010018 A\n0.4997 Ohm",
+            r.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
+    /// <summary>
+    /// Behavior #2: <c>calc -f readings.csv -f sensor_analysis.calc</c> loads CSV columns
+    /// into a shared scope then runs the analysis script (which uses those columns).
+    /// </summary>
+    [Fact]
+    public void Cli_BatchCsvThenSensorAnalysis_SharedScope_Exit0()
+    {
+        var r = RunCli("-f", SamplePath("readings.csv"), "-f", SamplePath("sensor_analysis.calc"));
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(
+            "0.005006 V\n0.010018 A\n0.4997 Ohm",
+            r.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
+    /// <summary>
+    /// Behavior #6: an interactive REPL transcript loads the CSV, then refines a column
+    /// in place — mean before/after attaching a unit, and mean of the converted column.
+    /// Observable verification: the load banner reports the column count and each mean
+    /// prints with the expected unit/value across the evolving scope (spec §11).
+    /// </summary>
+    [Fact]
+    public void Cli_Repl_LoadCsvThenRefineColumn_Transcript_Exit0()
+    {
+        var stdin =
+            $":load {SamplePath("readings.csv")}\n" +
+            "mean voltage_mv\n" +
+            "let voltage_mv = withUnit mV voltage_mv\n" +
+            "mean voltage_mv\n" +
+            "mean voltage_mv => V\n" +
+            ":quit\n";
+
+        var result = RunCliWithStdin(stdin, "--repl");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("loaded 3 columns", result.Stdout);  // CSV import banner
+        Assert.Contains("5.006", result.Stdout);             // mean before unit attach
+        Assert.Contains("5.006 mV", result.Stdout);          // mean after withUnit mV
+        Assert.Contains("0.005006 V", result.Stdout);        // mean of converted column
+    }
+
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).
     private static string SamplePath(string name)
     {

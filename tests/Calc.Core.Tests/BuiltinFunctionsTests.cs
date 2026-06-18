@@ -357,6 +357,15 @@ public class BuiltinFunctionsTests
     public void Evaluate_VariadicAndNewBuiltins_ReturnExpected(string src, string expected) =>
         Assert.Equal(expected, Interpreter.Run(src));
 
+    // P4-006: round preserves the unit channel
+    [Theory]
+    [InlineData("round (0.49970053903 Ohm) 4", "0.4997 Ohm")]
+    [InlineData("round (5.006 mV) 2", "5.01 mV")]
+    [InlineData("round (3.7 m)", "4 m")]
+    [InlineData("round (1.5 kg) 0", "2 kg")]
+    public void Round_WithUnitValue_PreservesUnit(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
+
     // P1-012: factorial / nCr / nPr
 
     [Theory]

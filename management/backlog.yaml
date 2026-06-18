@@ -616,7 +616,11 @@ capabilities:
         verified_by: ai
         branch: feature/P4-002-csv-robustness
       - id: P4-006
-        status: backlog
+        status: done
+        planned_date: 2026-06-18
+        completed_date: 2026-06-18
+        verified_by: ai
+        branch: feature/P4-006-data-analysis-workflow
 
   json_pipeline:
     description: "load of JSON: seed format, plain objects, tabular arrays, type mapping"
