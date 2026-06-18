@@ -582,9 +582,10 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-005
-        status: review
+        status: done
         planned_date: 2026-06-18
         completed_date: 2026-06-18
+        verified_by: ai
         branch: feature/P4-005-cli-data-file-batch
       - id: P4-007
         status: backlog
