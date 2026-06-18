@@ -1,0 +1,41 @@
+# Improvement Report: P3-018
+
+**Task:** Unit-aware statistics and elementwise vector ops
+**Date:** 2026-06-18
+**Review:** management/reviews/P3-018-review.md
+
+## Resolved Findings
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Critical | Scalar broadcast `+`/`-` discards the `rightFactor` from `CombineAdditive`; `[10 m, 20 m] + 5 cm` returns `[15, 25] m` instead of `[10.05, 20.05] m` | Captured `(_, scalarFactor)` from `CombineAdditive` anchored on the vector's unit; pre-scales the scalar with `ScaleValue` before the elementwise loop. Guards NaN scalars. Added `Evaluate_UnitBroadcast_CrossScale_PreScalesScalar` theory. | ✓ tests pass |
+| 2 | High | `FilterNaN` constructed bare `new VectorValue(...)` dropping `v.Unit`; `nansum`/`nanmean` on unit vectors silently lost the unit | Changed `FilterNaN` to copy `v.Unit` onto the filtered vector using the `v.Unit is { } u ? new VectorValue(kept) { Unit = u } : new VectorValue(kept)` pattern. Added `NanSum_UnitVector_CarriesUnit` and `NanMean_UnitVector_CarriesUnit` theories. | ✓ tests pass |
+| 3 | Medium | No test for unit-bearing scalar broadcast with differing scales | Covered by the theory added for finding #1 (`Evaluate_UnitBroadcast_CrossScale_PreScalesScalar` — 4 cases). | ✓ tests pass |
+| 4 | Medium | No test for `nansum`/`nanmean` on unit vectors | Covered by the theories added for finding #2. | ✓ tests pass |
+| 5 | Low | Misleading `"4.0 m"` comments in `ReattachAggregateUnit` and `Sum` | Updated both comment sites to explain that unit-vector elements are normalised to non-float at construction, so `sum [1.5 m, 2.5 m] → "4 m"`; the float path applies only to dimensionless float vectors. | ✓ build passes |
+
+## Out of Scope (Deferred)
+
+No findings deferred. All findings resolved.
+
+## Quality Gate
+
+| Check | Result |
+|-------|--------|
+| `dotnet build` | PASS |
+| `dotnet test` | PASS (2738 tests) |
+| `dotnet format --verify-no-changes` | PASS |
+| Coverage (Calc.Core) | 96.5% |
+
+## Fix Commits
+
+| Commit | Message | Findings Resolved |
+|--------|---------|-------------------|
+| `472bd3e` | fix(functions): preserve unit through FilterNaN for nan-* stats | #2, #4 |
+| `d83e3f8` | fix(eval): pre-scale scalar in unit-bearing +/- broadcast | #1, #3 |
+| `002d320` | docs(functions): fix misleading "4.0 m" comments in Sum/ReattachAggregateUnit | #5 |
+| `d652907` | chore(tests): fix whitespace in EvaluatorTests after dotnet format | — |
+
+## Summary
+
+5/5 findings resolved. 0 deferred.
