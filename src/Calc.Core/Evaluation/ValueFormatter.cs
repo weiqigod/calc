@@ -55,9 +55,11 @@ public static class ValueFormatter
         return $"{body} {unit}";
     }
 
-    // The existing per-type magnitude renderer, unchanged. The unit suffix (if any)
-    // is appended by Format after this method returns.
-    private static string FormatMagnitude(CalcValue value, int precision) => value switch
+    // The per-type magnitude renderer. The unit suffix (if any) is appended by
+    // Format after this method returns. Widened to internal so JsonValueFormatter
+    // can reuse the exact same number strings as the text formatter (single source
+    // of truth for the .0 rule, bare integers, scientific auto-switch, complex).
+    internal static string FormatMagnitude(CalcValue value, int precision) => value switch
     {
         IntegerValue i => i.Value.ToString(CultureInfo.InvariantCulture),
         ScalarValue { IsFloat: true } s => FormatFloat(s.Value, precision),
