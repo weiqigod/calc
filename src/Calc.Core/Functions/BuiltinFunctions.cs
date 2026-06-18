@@ -86,6 +86,10 @@ public static class BuiltinFunctions
             ["count"] = Unary("count", Count),
             ["min"] = (args, span) => MinMax(args, span, isMin: true),
             ["max"] = (args, span) => MinMax(args, span, isMin: false),
+            // P3-015: statistics — median, variance, stdev (spec §7)
+            ["median"] = Unary("median", Median),
+            ["variance"] = Unary("variance", Variance),
+            ["stdev"] = Unary("stdev", Stdev),
             // P3-004: construction functions (spec §7, §17 size limits)
             ["zeros"] = Unary("zeros", Zeros),
             ["ones"] = Unary("ones", Ones),
@@ -164,6 +168,10 @@ public static class BuiltinFunctions
             ["count"] = new("1", "Number of non-NaN elements (contrast length, which counts all)."),
             ["min"] = new("1 vector or 2 scalars", "Minimum: smallest element of a vector, or the smaller of two scalars."),
             ["max"] = new("1 vector or 2 scalars", "Maximum: largest element of a vector, or the larger of two scalars."),
+            // P3-015: statistics
+            ["median"] = new("1", "Median of a non-empty vector (middle of the sorted copy; mean of the two middles for even counts). Propagates NaN."),
+            ["variance"] = new("1", "Sample variance (divisor n-1) of a vector with >= 2 elements (float-promoted). Propagates NaN."),
+            ["stdev"] = new("1", "Sample standard deviation: sqrt(variance). Needs >= 2 elements. Propagates NaN."),
             // P3-004: construction
             ["zeros"] = new("1", "A length-n zero vector. n must be a non-negative integer."),
             ["ones"] = new("1", "A length-n ones vector. n must be a non-negative integer."),
@@ -1782,6 +1790,117 @@ public static class BuiltinFunctions
     {
         var v = RequireVector(arg, "count", span);
         return new IntegerValue(v.Elements.Count(e => e is not NaNValue));
+    }
+
+    /// <summary>
+    /// <c>median v</c> — middle of a sorted copy of a non-empty vector (odd count),
+    /// or the mean of the two middle elements (even count, float-promoted). Empty →
+    /// <see cref="ErrorKind.EmptyCollection"/>; propagates NaN (spec §7). Unit-aware
+    /// median is deferred to P3-019; magnitudes are compared dimensionlessly here.
+    /// </summary>
+    private static CalcValue Median(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "median", span);
+        if (v.Elements.Length == 0)
+        {
+            throw new CalcError(ErrorKind.EmptyCollection, span,
+                "'median' requires a non-empty vector");
+        }
+
+        if (ContainsNaN(v))
+        {
+            return new NaNValue();
+        }
+
+        var sorted = v.Elements.Select(e => ToDecimal(e, span)).OrderBy(d => d).ToArray();
+        var n = sorted.Length;
+        if (n % 2 == 1)
+        {
+            return FromDecimal(sorted[n / 2]);   // integer middle prints bare
+        }
+
+        return new ScalarValue((sorted[n / 2 - 1] + sorted[n / 2]) / 2m, IsFloat: true);
+    }
+
+    /// <summary>
+    /// <c>variance v</c> — sample variance (divisor n-1) of a vector with &gt;= 2 elements
+    /// (spec §7: <c>variance [1,2,3,4,5] = 2.5</c>, float-promoted). Empty →
+    /// <see cref="ErrorKind.EmptyCollection"/>; single element → <see cref="ErrorKind.Domain"/>
+    /// (n-1 = 0); propagates NaN.
+    /// </summary>
+    private static CalcValue Variance(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "variance", span);
+        if (TrySampleVariance(v, "variance", span, out var variance))
+        {
+            return new ScalarValue(variance, IsFloat: true);
+        }
+
+        return new NaNValue();   // NaN element propagated
+    }
+
+    /// <summary>
+    /// <c>stdev v</c> — sample standard deviation: sqrt of the sample variance (spec §7).
+    /// Same domain rules as <see cref="Variance"/>; sqrt computed in double then re-decimal,
+    /// mirroring <see cref="Norm"/>. The spec's "1.58" is a rounded note; actual output is
+    /// 12 significant digits. Propagates NaN.
+    /// </summary>
+    private static CalcValue Stdev(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "stdev", span);
+        if (TrySampleVariance(v, "stdev", span, out var variance))
+        {
+            return new ScalarValue((decimal)Math.Sqrt((double)variance), IsFloat: true);
+        }
+
+        return new NaNValue();
+    }
+
+    /// <summary>
+    /// Sample variance (divisor n-1) shared by <see cref="Variance"/> and <see cref="Stdev"/>,
+    /// so <c>stdev == sqrt(variance)</c> is structurally guaranteed. Ordering: empty →
+    /// <see cref="ErrorKind.EmptyCollection"/>; any NaN → returns <see langword="false"/>
+    /// (caller yields NaN); single element → <see cref="ErrorKind.Domain"/>. Otherwise sets
+    /// <paramref name="result"/> and returns <see langword="true"/>.
+    /// </summary>
+    private static bool TrySampleVariance(VectorValue v, string fn, SourceSpan span, out decimal result)
+    {
+        result = 0m;
+        if (v.Elements.Length == 0)
+        {
+            throw new CalcError(ErrorKind.EmptyCollection, span,
+                $"'{fn}' requires a non-empty vector");
+        }
+
+        if (ContainsNaN(v))
+        {
+            return false;   // caller returns NaNValue
+        }
+
+        if (v.Elements.Length < 2)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"'{fn}' requires at least 2 elements for sample variance",
+                hint: "sample variance divides by n-1, which is 0 for a single element");
+        }
+
+        decimal mean = 0m;
+        foreach (var e in v.Elements)
+        {
+            mean += ToDecimal(e, span);
+        }
+
+        mean /= v.Elements.Length;
+
+        decimal sumSq = 0m;
+        foreach (var e in v.Elements)
+        {
+            var d = ToDecimal(e, span) - mean;
+            sumSq += d * d;
+        }
+
+        result = sumSq / (v.Elements.Length - 1);
+        return true;
     }
 
     /// <summary>

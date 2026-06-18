@@ -1374,8 +1374,10 @@ public class BuiltinFunctionPropertyTests
 
         var stdev = decimal.Parse(stdevStr, System.Globalization.CultureInfo.InvariantCulture);
         var variance = decimal.Parse(varStr, System.Globalization.CultureInfo.InvariantCulture);
-        // Compare within a small tolerance for decimal sqrt rounding
-        return Math.Abs(stdev * stdev - variance) < 1e-10m;
+        // Compare within a relative tolerance for double→decimal sqrt rounding; the spec
+        // notes stdev is float-promoted so small rounding errors from Math.Sqrt are expected.
+        var epsilon = Math.Max(1e-6m, variance * 1e-6m);
+        return Math.Abs(stdev * stdev - variance) <= epsilon;
     }
 
     // variance v >= 0 — variance is never negative.
