@@ -721,6 +721,48 @@ public class BuiltinFunctionPropertyTests
         return npr == ncr * rfac;
     }
 
+    // --- P3-014: statistics identities ---
+
+    // sum [x] == x — a one-element sum is the element itself, type-preserved.
+    [Property]
+    public bool Sum_SingleElement_EqualsElement(int x)
+    {
+        var src = string.Format(System.Globalization.CultureInfo.InvariantCulture, "sum [{0}]", x);
+        // sum preserves type: for integer x the result is the bare integer string.
+        return Interpreter.Run(src) == x.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // mean [x] == x — a one-element mean equals the element (float-promoted, compared numerically).
+    [Property]
+    public bool Mean_SingleElement_EqualsElement(int x)
+    {
+        var src = string.Format(System.Globalization.CultureInfo.InvariantCulture, "mean [{0}]", x);
+        // mean is always float-promoted (mean [5] -> "5.0"); compare numerically so the
+        // integer/float formatting difference does not cause a spurious failure.
+        var result = decimal.Parse(Interpreter.Run(src), System.Globalization.CultureInfo.InvariantCulture);
+        return result == x;
+    }
+
+    // min a b == min b a — commutativity of the two-scalar form.
+    [Property]
+    public bool ScalarMin_IsCommutative(int a, int b)
+    {
+        var ab = string.Format(System.Globalization.CultureInfo.InvariantCulture, "min {0} {1}", a, b);
+        var ba = string.Format(System.Globalization.CultureInfo.InvariantCulture, "min {0} {1}", b, a);
+        return Interpreter.Run(ab) == Interpreter.Run(ba);
+    }
+
+    // count v == length v when v has no NaN — count only diverges from length on NaN elements.
+    [Property]
+    public bool Count_EqualsLength_WhenNoNaN(byte[] elems)
+    {
+        // byte[] produces NaN-free small non-negative integers; empty array covers count [] == length [].
+        var items = string.Join(", ", elems.Select(e =>
+            ((int)e).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var vec = "[" + items + "]";
+        return Interpreter.Run($"count {vec}") == Interpreter.Run($"length {vec}");
+    }
+
     // --- P1-025: :info metadata ---
 
     [Fact]
@@ -957,6 +999,9 @@ public class BuiltinFunctionPropertyTests
     [InlineData("min [1, NaN, 3]", "NaN")]
     [InlineData("max [1, NaN, 3]", "NaN")]
     [InlineData("min 3 NaN", "NaN")]
+    [InlineData("min NaN 3", "NaN")]   // NaN in first position, two-scalar form
+    [InlineData("max NaN 3", "NaN")]   // NaN in first position, two-scalar form
+    [InlineData("max 3 NaN", "NaN")]   // max scalar form, NaN in second position
     public void MinMax_WithNaN_PropagatesNaN(string input, string expected) =>
         Assert.Equal(expected, Interpreter.Run(input));
 

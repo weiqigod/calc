@@ -2151,6 +2151,8 @@ public class CliTests
     [InlineData("sum [1, 2, 3, 4, 5]", "15")]
     [InlineData("mean [1, 2, 3, 4, 5]", "3.0")]
     [InlineData("min 3 7", "3")]
+    [InlineData("count [1, NaN, 3]", "2")]        // count excludes NaN
+    [InlineData("min [3, 1, 4, 1, 5]", "1")]      // vector-form min
     public void Cli_Statistics_PrintsResultExit0(string expr, string expected)
     {
         var result = RunCli("-e", expr);
