@@ -2056,4 +2056,37 @@ public class CliTests
         Assert.Contains("Error[dimension-mismatch]", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
+
+    // ─── P3-009: list comprehensions ─────────────────────────────────────────
+
+    [Theory]
+    [InlineData("[x^2 for x in 1..5]", "[1, 4, 9, 16, 25]")]                     // observable 1
+    [InlineData("[x^2 for x in 1..10 if x % 2 == 0]", "[4, 16, 36, 64, 100]")]   // observable 2
+    [InlineData("[a + b for a in 1..3, for b in 1..a]", "[2, 3, 4, 4, 5, 6]")]   // observable 4
+    public void Cli_Comprehension_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ComprehensionScoping_LoopVarDoesNotLeakExit0()
+    {
+        // observable 3: the loop variable must not overwrite the outer binding
+        var result = RunCli("-e", "let x = 10; [x^2 for x in 1..3]; x");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("[1, 4, 9]\n10", result.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ComprehensionNonBooleanFilter_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "[x for x in 1..5 if x]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[type]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
 }
