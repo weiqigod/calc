@@ -2547,7 +2547,12 @@ public sealed class Evaluator
                     : $"valid indices are 0 to {vector.Elements.Length - 1}");
         }
 
-        return vector.Elements[(int)i];
+        var element = vector.Elements[(int)i];
+
+        // A homogeneous-unit vector carries its shared unit on the VectorValue
+        // (set in EvalVector / EvaluateUnitAttachment); re-attach it so indexing
+        // yields a unit-bearing value (spec §"Vector Display", behavior 4).
+        return vector.Unit is { } shared ? element with { Unit = shared } : element;
     }
 
     // Evaluate an index sub-expression and require an IntegerValue. A non-integer
