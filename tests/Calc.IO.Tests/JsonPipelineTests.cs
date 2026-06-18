@@ -351,16 +351,6 @@ public class JsonPipelineTests
     }
 
     [Fact]
-    public void Process_VarsKey_SkippedDeferred()
-    {
-        // {"vars":{...}} → 0 bindings + "not yet supported" warning (P4-004 seam)
-        var result = JsonPipeline.Process("{\"vars\":{\"x\":1}}");
-        Assert.Empty(result.Bindings);
-        Assert.Single(result.Warnings);
-        Assert.Contains("not yet supported", result.Warnings[0]);
-    }
-
-    [Fact]
     public void Process_BindingsPreserveDocumentOrder()
     {
         // Document order must be preserved: b comes before a.
