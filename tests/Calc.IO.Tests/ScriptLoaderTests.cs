@@ -118,7 +118,11 @@ public class ScriptLoaderTests
 
         Assert.True(result.Succeeded);
         Assert.True(result.IsDataLoad);
-        Assert.Equal("[1, 2, 3, 4]", session.Evaluate("a + b").Output);
+        Assert.Equal(2, result.Columns.Length);
+        Assert.Equal("a", result.Columns[0].Name);
+        Assert.Equal("b", result.Columns[1].Name);
+        Assert.Equal("[1, 3]", session.Evaluate("a").Output);
+        Assert.Equal("[2, 4]", session.Evaluate("b").Output);
     }
 
     [Fact]

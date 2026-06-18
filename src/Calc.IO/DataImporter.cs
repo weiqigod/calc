@@ -1,0 +1,64 @@
+using System.Collections.Immutable;
+
+namespace Calc.IO;
+
+/// <summary>
+/// Routes a file to the correct import pipeline based on its extension.
+/// The single internal entry point behind REPL <c>:load</c>, in-script <c>load</c>,
+/// and (in a later phase) CLI <c>-f</c> re-plumb.
+/// </summary>
+public static class DataImporter
+{
+    /// <summary>Supported import kinds, keyed by file extension.</summary>
+    public enum ImportKind
+    {
+        /// <summary>A <c>.calc</c> script file — evaluated statement by statement.</summary>
+        Calc,
+        /// <summary>A comma-separated values file (<c>.csv</c>).</summary>
+        Csv,
+        /// <summary>A tab-separated values file (<c>.tsv</c>).</summary>
+        Tsv,
+        /// <summary>An extension that has no registered importer (raises UnsupportedFormat).</summary>
+        Unsupported,
+    }
+
+    /// <summary>
+    /// Returns the <see cref="ImportKind"/> for <paramref name="path"/> based solely on
+    /// its file extension. Case-insensitive.
+    /// </summary>
+    /// <param name="path">The file path (extension only is inspected).</param>
+    /// <returns>The matching <see cref="ImportKind"/>.</returns>
+    public static ImportKind Classify(string path)
+    {
+        var ext = Path.GetExtension(path);
+        return ext.ToLowerInvariant() switch
+        {
+            ".calc" => ImportKind.Calc,
+            ".csv" => ImportKind.Csv,
+            ".tsv" => ImportKind.Tsv,
+            _ => ImportKind.Unsupported,
+        };
+    }
+
+    /// <summary>
+    /// Processes a data file's text content through the appropriate pipeline.
+    /// Only handles data kinds (<see cref="ImportKind.Csv"/> and
+    /// <see cref="ImportKind.Tsv"/>); calling with <see cref="ImportKind.Calc"/> or
+    /// <see cref="ImportKind.Unsupported"/> is a programmer bug.
+    /// </summary>
+    /// <param name="text">The full file text.</param>
+    /// <param name="kind">The data kind (must be Csv or Tsv).</param>
+    /// <returns>The imported columns.</returns>
+    public static ImmutableArray<ImportedColumn> ProcessData(string text, ImportKind kind)
+    {
+        var delimiter = kind switch
+        {
+            ImportKind.Csv => ',',
+            ImportKind.Tsv => '\t',
+            _ => throw new InvalidOperationException(
+                $"ProcessData only handles CSV/TSV; got {kind}"),
+        };
+
+        return CsvPipeline.Process(text, delimiter);
+    }
+}

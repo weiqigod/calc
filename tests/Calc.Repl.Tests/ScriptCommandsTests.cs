@@ -71,8 +71,9 @@ public class ScriptCommandsTests
     [Fact]
     public void Load_NonCalcExtension_PrintsUnsupportedFormatAndContinues()
     {
+        // .json is still unsupported (P4-003/004 deferred); .csv now loads.
         var cmds = OverEmpty();
-        var outcome = cmds.Load("data.csv", new Session());
+        var outcome = cmds.Load("data.json", new Session());
         Assert.False(outcome.Exit);
         Assert.Contains("unsupported-format", outcome.Error);
     }
