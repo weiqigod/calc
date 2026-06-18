@@ -85,6 +85,9 @@ completed:
   - id: P4-003
     completed_date: 2026-06-18
     verified_by: ai
+  - id: P4-008
+    completed_date: 2026-06-18
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -648,8 +651,10 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-008
-        status: review
+        status: done
         planned_date: 2026-06-18
+        completed_date: 2026-06-18
+        verified_by: ai
         branch: feature/P4-008-json-output-completeness
 
   io_errors_timeout:
