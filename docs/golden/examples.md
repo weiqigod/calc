@@ -625,6 +625,16 @@ contains [1, 2, 3] 9              #=> false
 [1, 2, 3]             #=> [1, 2, 3]
 ```
 
+## Unit-aware statistics and elementwise vector ops (spec §7) — P3-018
+
+```calc
+mean [180 cm, 175 cm, 183 cm, 178 cm]  #=> 179 cm
+sum [10 m/s, 20 m/s, 30 m/s]           #=> 60 m/s
+mean [5 m, 300 cm]                     #=> 4 m
+[10 m/s, 20 m/s] + [5 m/s, 5 m/s]     #=> [15, 25] m/s
+[10 m, 20 m] * 2                       #=> [20, 40] m
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

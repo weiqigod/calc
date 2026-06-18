@@ -1492,6 +1492,20 @@ public class BuiltinFunctionPropertyTests
         Assert.Contains("nansum", error.Message);
     }
 
+    // ─── P3-018: nan-* stats on unit vectors ──────────────────────────────────
+
+    [Theory]
+    [InlineData("nansum [10 m/s, NaN m/s, 30 m/s]", "40 m/s")]
+    [InlineData("nansum [1 km, NaN km, 2 km]", "3 km")]
+    public void NanSum_UnitVector_CarriesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("nanmean [180 cm, NaN cm, 183 cm]", "181.5 cm")]
+    [InlineData("nanmean [10 m, NaN m, 20 m]", "15 m")]
+    public void NanMean_UnitVector_CarriesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
     // ─── P3-016: boolean aggregation (any/all) ─────────────────────────────────
 
     [Theory]
@@ -1540,4 +1554,32 @@ public class BuiltinFunctionPropertyTests
         Assert.True(BuiltinFunctions.TryGetInfo(name, out var info));
         Assert.Equal(arity, info.Arity);
     }
+
+    // ─── P3-018: unit-aware sum/mean ─────────────────────────────────────────
+
+    [Theory]
+    [InlineData("sum [10 m/s, 20 m/s, 30 m/s]", "60 m/s")]
+    [InlineData("sum [1 km, 2 km, 3 km]", "6 km")]
+    [InlineData("sum [1.5 m, 2.5 m]", "4 m")]                             // elements normalised to non-float; integer sum
+    [InlineData("mean [180 cm, 175 cm, 183 cm, 178 cm]", "179 cm")]       // integer mean → bare + unit
+    [InlineData("mean [5 m, 300 cm]", "4 m")]                            // cm normalised to m at construction
+    [InlineData("mean [180 cm, 175 cm]", "177.5 cm")]                    // non-integer → float + unit
+    [InlineData("mean [180 cm]", "180 cm")]                              // single element
+    public void Stats_UnitVector_CarriesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    // Regression guards: dimensionless vectors must remain unchanged
+    [Theory]
+    [InlineData("sum [1, 2, 3, 4, 5]", "15")]
+    [InlineData("mean [1, 2, 3, 4, 5]", "3.0")]
+    [InlineData("sum []", "0")]
+    [InlineData("sum [1, NaN, 3]", "NaN")]
+    [InlineData("mean [1, NaN, 3]", "NaN")]
+    public void Stats_DimensionlessVector_Unchanged(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("sum [5 m, 3 kg]")]
+    public void Stats_IncompatibleUnitVector_RaisesUnitMismatch(string input) =>
+        Assert.Equal(ErrorKind.UnitMismatch, Interpreter.TryRun(input).Error!.Kind);
 }

@@ -1182,6 +1182,32 @@ public static class BuiltinFunctions
     private static CalcValue ReattachVectorUnit(VectorValue vector, CalcValue element) =>
         vector.Unit is { } shared ? element with { Unit = shared } : element;
 
+    // Re-attach a vector's shared unit to a scalar aggregate (sum/mean).
+    //
+    // <paramref name="tightenIntegral"/> controls the "179 cm" rule (spec §7):
+    //   true  — mean path: if the float-promoted result is an exact integer, re-tighten to
+    //           IntegerValue+unit so "179.0 cm" formats as "179 cm".
+    //   false — sum path: float-ness from a genuinely-float element is intentional; preserve
+    //           it. Unit-vector elements are normalised to non-float at construction, so
+    //           sum [1.5 m, 2.5 m] → "4 m" (not "4.0 m"); the float path applies only to
+    //           dimensionless float vectors (e.g. sum [1.5, 2.5] → "4.0").
+    //
+    // Dimensionless vectors (Unit null) return the result unchanged.
+    // NaN carries no unit and is returned as-is.
+    private static CalcValue ReattachAggregateUnit(VectorValue v, CalcValue result, bool tightenIntegral) =>
+        v.Unit is not { } unit
+            ? result
+            : result switch
+            {
+                IntegerValue i => i with { Unit = unit },
+                ScalarValue { Value: var d } when tightenIntegral
+                    && d == Math.Truncate(d) && d >= long.MinValue && d <= long.MaxValue
+                    => new IntegerValue((long)d) { Unit = unit },
+                ScalarValue s => s with { Unit = unit },
+                NaNValue => result,
+                _ => result with { Unit = unit },
+            };
+
     /// <summary>reverse v — the vector with its elements reversed (spec §7).
     /// <c>reverse []</c> returns <c>[]</c>.</summary>
     private static CalcValue Reverse(CalcValue arg, SourceSpan span)
@@ -1779,12 +1805,12 @@ public static class BuiltinFunctions
         }
 
         // Preserve float nature: if any element was a float, result is a float scalar.
-        if (hasFloat)
-        {
-            return new ScalarValue(total, IsFloat: true);
-        }
-
-        return FromDecimal(total);          // sum [] → 0 (IntegerValue)
+        // tightenIntegral: false — float-ness is preserved when an element is genuinely a
+        // float. Unit-vector elements are normalised to non-float (spec §"Vector Display"),
+        // so sum [1.5 m, 2.5 m] → "4 m"; the float path applies to dimensionless vectors
+        // only (sum [1.5, 2.5] → "4.0").
+        CalcValue raw = hasFloat ? new ScalarValue(total, IsFloat: true) : FromDecimal(total);
+        return ReattachAggregateUnit(v, raw, tightenIntegral: false);
     }
 
     /// <summary>Arithmetic mean; always float-promoted (mean [1,2,3] → 3.0). Empty →
@@ -1809,7 +1835,9 @@ public static class BuiltinFunctions
             total += ToDecimal(e, span);
         }
 
-        return new ScalarValue(total / v.Elements.Length, IsFloat: true);
+        // tightenIntegral: true — mean [180 cm, …] = 179.0 → "179 cm" (spec §7).
+        var raw = new ScalarValue(total / v.Elements.Length, IsFloat: true);
+        return ReattachAggregateUnit(v, raw, tightenIntegral: true);
     }
 
     /// <summary>Count of non-NaN elements; contrast <c>length</c>, which counts all (spec §7).</summary>
@@ -1995,9 +2023,14 @@ public static class BuiltinFunctions
 
     /// <summary>A copy of <paramref name="v"/> with every <see cref="NaNValue"/>
     /// element removed; surviving elements are preserved unchanged (so the delegate's
-    /// integer/float nature is unaffected). Shared by the nan-* variants.</summary>
-    private static VectorValue FilterNaN(VectorValue v) =>
-        new(v.Elements.Where(e => e is not NaNValue).ToImmutableArray());
+    /// integer/float nature is unaffected) and the shared unit is carried through so
+    /// nan-* aggregates stay unit-aware (e.g. <c>nansum [10 m, NaN m, 20 m] → 30 m</c>).
+    /// Shared by the nan-* variants.</summary>
+    private static VectorValue FilterNaN(VectorValue v)
+    {
+        var kept = v.Elements.Where(e => e is not NaNValue).ToImmutableArray();
+        return v.Unit is { } u ? new VectorValue(kept) { Unit = u } : new VectorValue(kept);
+    }
 
     /// <summary><c>nansum v</c> — <see cref="Sum"/> over the non-NaN elements (NaN skipped).
     /// An all-NaN (or empty) vector filters to <c>[]</c>, so nansum → 0, matching

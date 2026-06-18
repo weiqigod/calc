@@ -2388,4 +2388,37 @@ public class CliTests
         Assert.Contains("Error[unit-mismatch]", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
+
+    // ─── P3-018: unit-aware statistics and elementwise vector ops ─────────────
+
+    [Theory]
+    [InlineData("mean [180 cm, 175 cm, 183 cm, 178 cm]", "179 cm")]
+    [InlineData("sum [10 m/s, 20 m/s, 30 m/s]", "60 m/s")]
+    [InlineData("[10 m/s, 20 m/s] + [5 m/s, 5 m/s]", "[15, 25] m/s")]
+    [InlineData("[10 m, 20 m] * 2", "[20, 40] m")]
+    public void Cli_UnitStatsAndElementwise_Succeeds(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_SumIncompatibleElementUnits_Exit3()
+    {
+        var result = RunCli("-e", "sum [5 m, 3 kg]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_VectorAddMismatchedUnits_Exit3()
+    {
+        var result = RunCli("-e", "[10 m, 20 m] + [5 s, 5 s]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
 }
