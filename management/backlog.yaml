@@ -588,7 +588,7 @@ capabilities:
         verified_by: ai
         branch: feature/P4-005-cli-data-file-batch
       - id: P4-007
-        status: in_progress
+        status: review
         planned_date: 2026-06-18
         branch: feature/P4-007-continue-batch-mode
 
