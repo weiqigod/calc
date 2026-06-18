@@ -101,6 +101,15 @@ public class JsonValueFormatterTests
     public void MachineValue_RepresentableValue_FallsBackToFormatValue()
         => Assert.Equal("2.5", JsonValueFormatter.MachineValue(EvaluateLast("5 / 2"), 12));
 
+    // Finding #2 (review): regression guard for near-Decimal.MaxValue overflow path in IsLossyThroughDouble.
+    // Prior to the fix, this throws OverflowException because (double)(~Decimal.MaxValue) rounds up
+    // beyond the decimal range, and (decimal)double.Parse(roundtrip) then overflows.
+    [Fact]
+    public void ReprOf_NearDecimalMaxValueFloat_ReturnsExactDecimalStringNotOverflow()
+        => Assert.Equal(
+            "79228162514264337000000000000",
+            JsonValueFormatter.ReprOf(EvaluateLast("79228162514264337000000000000 / 1.0")));
+
     // Helper: evaluates a calc expression and returns the last result value.
     private static CalcValue EvaluateLast(string source)
     {

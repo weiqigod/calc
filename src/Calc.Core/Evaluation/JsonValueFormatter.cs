@@ -86,15 +86,42 @@ public static class JsonValueFormatter
     /// <param name="value">The value to serialise.</param>
     /// <param name="precision">Significant digits for the non-lossy fallback path.</param>
     public static string MachineValue(CalcValue value, int precision) =>
-        value is ScalarValue { IsFloat: true } s && IsLossyThroughDouble(s.Value)
+        MachineValue(value, precision, ReprOf(value));
+
+    /// <summary>
+    /// As <see cref="MachineValue(CalcValue,int)"/>, but reuses an already-computed
+    /// <paramref name="repr"/> (the result of <see cref="ReprOf"/>) to avoid recomputing the
+    /// double round-trip predicate. A non-null <paramref name="repr"/> marks the lossy branch.
+    /// </summary>
+    /// <param name="value">The value to serialise.</param>
+    /// <param name="precision">Significant digits for the non-lossy fallback path.</param>
+    /// <param name="repr">The precomputed repr string from <see cref="ReprOf"/>, or <see langword="null"/>.</param>
+    public static string MachineValue(CalcValue value, int precision, string? repr) =>
+        repr is not null && value is ScalarValue { IsFloat: true } s
             ? DoubleRoundtrip(s.Value)
             : FormatValue(value, precision);
 
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="d"/> does not survive a round-trip
+    /// through an IEEE-754 <see cref="double"/> — i.e. when carrying the value through
+    /// <c>double</c> and back loses precision. A value whose double representation rounds beyond
+    /// <see cref="decimal.MaxValue"/> (so the back-cast would throw <see cref="OverflowException"/>)
+    /// is, by definition, not preserved and is therefore reported as lossy.
+    /// </summary>
     private static bool IsLossyThroughDouble(decimal d)
     {
         var roundtrip = DoubleRoundtrip(d);
-        var back = (decimal)double.Parse(roundtrip, NumberStyles.Float, CultureInfo.InvariantCulture);
-        return back != d;
+        try
+        {
+            var back = (decimal)double.Parse(roundtrip, NumberStyles.Float, CultureInfo.InvariantCulture);
+            return back != d;
+        }
+        catch (OverflowException)
+        {
+            // The double round-trip rounded |d| beyond Decimal.MaxValue, so it cannot fit
+            // back into a decimal — the value is, by definition, not preserved: treat as lossy.
+            return true;
+        }
     }
 
     private static string DoubleRoundtrip(decimal d) =>

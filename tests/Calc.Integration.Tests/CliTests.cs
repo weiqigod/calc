@@ -2481,6 +2481,18 @@ public class CliTests
         Assert.Contains("\"value\":1.2345678901234567", r.Stdout);
     }
 
+    // Finding #3 (review): regression guard for near-Decimal.MaxValue float crash in --format json.
+    // Prior to the fix, this exits 3 (OverflowException propagates through CLI safety net) while
+    // text mode exits 0. After fix, exits 0 and emits repr + value.
+    [Fact]
+    public void Cli_JsonFormat_NearDecimalMaxValueFloat_DoesNotCrashExit0()
+    {
+        var r = RunCli("-e", "79228162514264337000000000000 / 1.0", "--format", "json");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("\"repr\":", r.Stdout);
+        Assert.Equal(string.Empty, r.Stderr.Trim());
+    }
+
     [Fact]
     public void Cli_JsonFormat_Vector_EmitsJsonArray()
     {
