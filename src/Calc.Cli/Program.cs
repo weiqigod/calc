@@ -244,9 +244,13 @@ static int RunBatchTo(in CliRequest req, TextWriter output)
 
         if (kind == DataImporter.ImportKind.Unsupported)
         {
-            Console.Error.WriteLine(
-                $"Error[unsupported-format] unsupported file type "
-                + $"'{Path.GetExtension(path)}'; expected .calc, .csv, .tsv, or .json");
+            // Route through ErrorFormatter so the message is byte-identical to the
+            // ScriptLoader / REPL / in-script paths (spec §11, no colon for None-span).
+            var unsupErr = new CalcError(
+                ErrorKind.UnsupportedFormat,
+                Calc.Core.Ast.SourceSpan.None,
+                $"unsupported file type '{Path.GetExtension(path)}'; expected .calc, .csv, .tsv, or .json");
+            Console.Error.WriteLine(ErrorFormatter.Format(unsupErr));
             return 4;
         }
 
@@ -259,12 +263,20 @@ static int RunBatchTo(in CliRequest req, TextWriter output)
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                Console.Error.WriteLine($"Error[file-not-found] file '{path}' not found");
+                var fnfErr = new CalcError(
+                    ErrorKind.FileNotFound,
+                    Calc.Core.Ast.SourceSpan.None,
+                    $"file '{path}' not found");
+                Console.Error.WriteLine(ErrorFormatter.Format(fnfErr));
                 return 4;
             }
             catch (IOException ex)
             {
-                Console.Error.WriteLine($"Error[file-not-found] cannot read '{path}': {ex.Message}");
+                var ioErr = new CalcError(
+                    ErrorKind.FileNotFound,
+                    Calc.Core.Ast.SourceSpan.None,
+                    $"cannot read '{path}': {ex.Message}");
+                Console.Error.WriteLine(ErrorFormatter.Format(ioErr));
                 return 4;
             }
 
@@ -312,19 +324,9 @@ static int RunBatchTo(in CliRequest req, TextWriter output)
             }
             catch (CalcError e)   // FileNotFound, CsvParse, JsonParse, CircularLoad
             {
-                // FileNotFound carries SourceSpan.None, so ErrorFormatter would render
-                // "Error[file-not-found]: ..." (colon after the empty location). The spec
-                // observable and the .calc path above both use the no-colon form, so emit
-                // it directly here. Other kinds carry real location info and the colon form
-                // from ErrorFormatter is correct.
-                if (e.Kind == ErrorKind.FileNotFound)
-                {
-                    Console.Error.WriteLine($"Error[file-not-found] {e.Message}");
-                }
-                else
-                {
-                    Console.Error.WriteLine(ErrorFormatter.Format(e));
-                }
+                // ErrorFormatter now renders None-span errors without the colon (spec §11),
+                // so every IO kind routes through one path.
+                Console.Error.WriteLine(ErrorFormatter.Format(e));
                 return ExitCodeFor(e.Kind);
             }
         }

@@ -26,7 +26,11 @@ public static class ErrorFormatter
             : span.Line == 1
                 ? $" at col {span.Column}"
                 : $" at line {span.Line}, col {span.Column}";
-        var message = $"Error[{KindToken(error.Kind)}]{location}: {error.Message}";
+        // Location present → "Error[kind] at col N: message". No location (SourceSpan.None,
+        // file-level errors like file-not-found / unsupported-format) → "Error[kind] message"
+        // with a single space, matching spec §11 (no colon without a location).
+        var separator = span.Line == 0 ? " " : ": ";
+        var message = $"Error[{KindToken(error.Kind)}]{location}{separator}{error.Message}";
 
         var builder = new StringBuilder(message);
 

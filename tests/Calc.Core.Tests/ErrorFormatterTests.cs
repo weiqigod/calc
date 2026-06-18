@@ -145,12 +145,21 @@ public class ErrorFormatterTests
     }
 
     [Fact]
-    public void Format_NoLocation_OmitsLocationClause()
+    public void Format_NoLocation_OmitsColon()
     {
         // SourceSpan.None (Line == 0) is the "no specific location" sentinel;
         // file-level errors such as file-not-found use it.
+        // Spec §11: no colon without a location — "Error[file-not-found] file 'x.calc' not found"
         var error = new CalcError(ErrorKind.FileNotFound, SourceSpan.None, "file 'x.calc' not found");
-        Assert.Equal("Error[file-not-found]: file 'x.calc' not found", ErrorFormatter.Format(error));
+        Assert.Equal("Error[file-not-found] file 'x.calc' not found", ErrorFormatter.Format(error));
+    }
+
+    [Fact]
+    public void Format_WithLocation_KeepsColon()
+    {
+        // Location present: keep the colon separator (spec §11)
+        var error = new CalcError(ErrorKind.Parse, new SourceSpan(1, 4, 0), "unexpected token");
+        Assert.Equal("Error[parse] at col 4: unexpected token", ErrorFormatter.Format(error));
     }
 
     // P1-020: call-frame rendering (spec §13)
