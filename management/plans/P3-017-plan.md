@@ -499,3 +499,17 @@ dotnet run --project src/Calc.Cli -- -e "[60, 85, 120] km/h"   # => [60, 85, 120
 dotnet run --project src/Calc.Cli -- -e "[5 m, 300 cm]"        # => [5, 3] m
 dotnet run --project src/Calc.Cli -- -e "[10 m/s, 20 m/s][0]"  # => 10 m/s
 ```
+
+## Deviations from Plan
+
+### Medium Correction: `first`, `last`, `min`, `max` element-extraction functions also need unit re-attachment
+
+During Step 2 implementation, a pre-existing test `First_PreservesElementUnit` failed because
+the `first [180 cm, 175 cm]` pattern now produces a normalised vector (dimensionless elements,
+shared unit on VectorValue). The plan only addressed indexing (`EvalIndexing`) in Step 3, but
+`first`, `last`, `min`, and `max` also extract single elements from vectors and need the same
+re-attachment logic.
+
+**Resolution:** Added `ReattachVectorUnit(VectorValue, CalcValue)` helper to `BuiltinFunctions.cs`
+and applied it in `First`, `Last`, and the `min`/`max` single-vector path. This is consistent
+with Step 3's approach in `EvalIndexing`. The fix was made as part of Step 2's GREEN phase.
