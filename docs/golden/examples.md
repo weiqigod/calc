@@ -530,6 +530,23 @@ sum [1, NaN, 3]            #=> NaN
 mean [1, NaN, 3]           #=> NaN
 ```
 
+## Statistics — median, variance, stdev (spec §7) — P3-015
+
+median picks the sorted-copy middle (mean of two middles for even counts);
+variance/stdev are the sample statistic (divisor n-1). stdev's `#=>` is the
+actual 12-significant-digit float render, not the spec's rounded `1.58`.
+
+```calc
+median [1, 2, 3, 4, 5]     #=> 3
+median [1, 2, 3, 4]        #=> 2.5
+median [3, 1, 2]           #=> 2
+variance [1, 2, 3, 4, 5]   #=> 2.5
+stdev [1, 2, 3, 4, 5]      #=> 1.58113883008
+median [1, NaN, 3]         #=> NaN
+variance [1, NaN, 3]       #=> NaN
+stdev [1, NaN, 3]          #=> NaN
+```
+
 ## Construction functions (spec §7) — P3-004
 
 zeros/ones build filled integer vectors, identity builds the n×n identity matrix,
