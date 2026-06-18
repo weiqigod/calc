@@ -91,6 +91,9 @@ completed:
   - id: P4-009
     completed_date: 2026-06-18
     verified_by: ai
+  - id: P4-010
+    completed_date: 2026-06-18
+    verified_by: ai
 
 # Capabilities are grouped by phase. Run `/backlog P<N>` to populate a phase's
 # tasks from calc-unified-spec.md §21. See
@@ -611,8 +614,10 @@ capabilities:
         verified_by: ai
         branch: feature/P4-009-notation-modes
       - id: P4-010
-        status: review
+        status: done
         planned_date: 2026-06-18
+        completed_date: 2026-06-18
+        verified_by: ai
         branch: feature/P4-010-output-to-file
 
   csv_pipeline:
