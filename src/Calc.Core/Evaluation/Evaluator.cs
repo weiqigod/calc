@@ -2528,9 +2528,12 @@ public sealed class Evaluator
     // normalisation the elements of a unit-bearing vector are stored dimensionless (the unit
     // rides on VectorValue.Unit); iteration constructs must restore it so unit-aware
     // predicates, keys, and bodies (spec §8a) see "120 km/h", not bare "120". Mirrors
-    // BuiltinFunctions.ReattachVectorUnit and the indexing path. NaN carries no unit.
+    // BuiltinFunctions.ReattachVectorUnit and the indexing path. NaN receives the shared
+    // unit too; NormalizeVectorUnits re-strips it back to bare NaN in its unit-bearing path
+    // (see NormalizeVectorUnits NaN handling) when the comprehension result is re-collapsed,
+    // so the round-trip is closed and consistent with BuiltinFunctions.ReattachVectorUnit.
     private static CalcValue ReattachElementUnit(VectorValue source, CalcValue element) =>
-        source.Unit is { } shared && element is not NaNValue
+        source.Unit is { } shared
             ? element with { Unit = shared }
             : element;
 
