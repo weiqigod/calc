@@ -4,42 +4,53 @@
 **Reviewer:** AI
 **Date:** 2026-06-18
 **Branch:** feature/P4-011-timeout-exit-codes-io-audit
+**Iteration:** 2 (post-improvement)
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|----------------|
-| 1 | High | Completeness (DoD) | `CHANGELOG.md` | — | CHANGELOG.md has no entry for P4-011. The task DoD explicitly lists "CHANGELOG.md updated" as a required item. No mention of `--timeout`, SIGINT (130), the no-colon formatter fix, or the IO-error consolidation audit. | Add a `### Added` bullet for P4-011 covering: `--timeout MS` flag (exit 5 on expiry), SIGINT → exit 130, `ErrorKind.Timeout`, and the `ErrorFormatter` space-vs-colon fix that unifies all None-span IO errors. |
-| 2 | Medium | Correctness | `src/Calc.Cli/Program.cs` | 516–522 | `RunSource()` (the bare-stdin-no-files path invoked by `RunStdinScript()`) uses a hand-coded `error.Kind == ErrorKind.Parse ? 2 : 3` instead of the shared `ExitCodeFor()`. If a `Timeout` `CalcError` ever reached this path it would exit 3 instead of 5; if a future IO-kind error reached it (e.g. from a `load` inside the piped script), it would also exit 3 instead of 4. The comment on `RunSource` says "maps to 0/2/3" which documents the deviation, but it is inconsistent with the established `ExitCodeFor` contract that all other paths honour. | Replace `error.Kind == ErrorKind.Parse ? 2 : 3` with `ExitCodeFor(error.Kind)`. The bare-stdin path with no files and no `--timeout` cannot currently trigger Timeout or IO exits, but the contract should be consistent for future robustness. |
-| 3 | Medium | Correctness | `src/Calc.Cli/Program.cs` | 245–250 | `sigintRequested` is a captured `bool` local written by the `Console.CancelKeyPress` handler (which fires on a different thread) and read on the main thread. It is not declared `volatile` and no memory barrier (`Volatile.Read`, `Interlocked`, or `Thread.MemoryBarrier`) protects the read. Under the C# memory model this is technically a data race: the main thread is not guaranteed to observe the signal handler's write. In practice the risk is low because `cts.Cancel()` (called immediately after) creates an internal memory fence that propagates the write before the token is observed, but reliance on this is fragile. | Declare the flag as a captured reference via `bool[]` (e.g. `var sigintFlags = new bool[1]`) and access `sigintFlags[0]`, OR use `volatile bool sigintRequested` at a field level; the simplest fix is `Volatile.Write(ref sigintRequested, true)` in the handler and `Volatile.Read(ref sigintRequested)` at the read site. |
-| 4 | Low | Correctness | `src/Calc.Cli/Program.cs` | 56 | When `--timeout` is given but no `-e` and no `-f`, and stdin is redirected, the code falls through to `RunStdinScript()` which calls `RunSource()` without a cancellation token — the timeout flag is silently ignored. The plan acknowledges this ("`--timeout` applies to the batch path only; REPL plumbing is not in scope"), but there is no guard or user-visible warning. A user running `echo "reduce ... [1..1000000]" | calc --timeout 1` would not get a timeout. | Either: (a) route this specific path through `RunBatch` (which threads the token), or (b) emit a warning to stderr (`Warning: --timeout is not supported for bare piped stdin with no -f files; ignoring`). Option (a) is cleaner and matches spec intent. If the plan's decision to leave this out-of-scope is intentional, document it in the `--help` text. Currently `--help` says "--timeout bounds non-interactive -e / -f / piped evaluation" which implies it SHOULD work with piped evaluation. |
-| 5 | Low | Test Coverage | `tests/Calc.Integration.Tests/CliTests.cs` | 3388–3416 | Behavior 5 ("consistent across all entry points") requires testing the piped-stdin `load "MISSING"` path as well as `-f MISSING`. The two P4-011 integration tests (`Cli_DataImportError_FileNotFound_Exit4` and `Cli_DataImportError_UnsupportedFormat_Exit4`) only exercise the `-f FILE` path. The piped-stdin `load` path through `RunSessionText` → `Session.Evaluate` → `EvaluateLoad` → `ScriptLoader` is not exercised. | Add a test that pipes `load "/tmp/does-not-exist-${uuid}.csv"` to `calc` via stdin (using `RunCliWithStdin`) and asserts exit 4 and `Error[file-not-found]` with no colon. This closes behavior 5's "in-script load" and "piped stdin" entries. |
+No new findings. All five findings from iteration 1 were resolved and verified:
+
+| # | Original Severity | Finding | Resolution Verified |
+|---|-------------------|---------|---------------------|
+| 1 | High | Missing CHANGELOG entry | CHANGELOG.md now contains a comprehensive P4-011 bullet covering `--timeout`, `ErrorKind.Timeout`, SIGINT→130, and the `ErrorFormatter` space-vs-colon unification. ✓ |
+| 2 | Medium | `RunSource()` used hardcoded `error.Kind == ErrorKind.Parse ? 2 : 3` instead of `ExitCodeFor()` | `RunSource` (line 530) now calls `ExitCodeFor(error.Kind)` with a correctly updated doc-comment. ✓ |
+| 3 | Medium | `sigintRequested` flag not volatile — data race | Handler uses `Volatile.Write(ref sigintRequested, true)`; both read sites in `RunBatch` use `Volatile.Read(ref sigintRequested)`. ✓ |
+| 4 | Low | `--timeout` with piped stdin (no `-e`/`-f`) silently ignored | Dispatch condition (Program.cs line 52) routes through `RunBatch` when `TimeoutMs is not null && Console.IsInputRedirected`; `TrailingSource` (line 480) also guards for this case so piped stdin is consumed as the trailing source. Two-edit fix is sound — neither edit alone would work. ✓ |
+| 5 | Low | Behavior 5 missing piped-stdin `load` path test | `Cli_PipedScript_LoadCall_IoErrorExit4` (line 3451) pipes `load "MISSING"` via stdin and asserts exit 4 + `Error[(unsupported-format|file-not-found)]`. ✓ |
+
+No regression introduced by any of the fixes.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `CalcError(Timeout)` is raised at every seam (Evaluator, Interpreter, Session); `OperationCanceledException` is never exposed to users; SIGINT 130 / timeout 5 discrimination is correct. |
-| Input Validation | PASS | `--timeout 0`, negatives, and non-integers all exit 2 with the expected message. `--timeout` with no trailing arg handled. |
-| Naming | PASS | PascalCase types/members, camelCase locals; XML docs on all public additions. |
-| Code Organization | PASS | Core boundary respected; token never persisted on shared `_evaluator`; `WithCancellation` creates a per-call copy. |
-| Correctness | FAIL | Finding #2 (`RunSource` exit-code inconsistency) and #3 (non-volatile SIGINT flag). |
-| Test Quality | FAIL | Finding #5 (missing piped-stdin entry-point coverage for behavior 5). |
+| Error Handling | PASS | `CalcError(Timeout)` raised at every seam (Evaluator, Interpreter, Session.Evaluate, Session.EvaluateJson); `OperationCanceledException` never escapes Core; SIGINT 130 / timeout 5 discrimination is correct via `Volatile`-guarded flag. |
+| Input Validation | PASS | `--timeout 0`, negatives, and non-integers all exit 2 with the expected message; missing `--timeout` arg handled. |
+| Naming | PASS | PascalCase types/members, camelCase locals; XML doc comments on all public additions. |
+| Code Organization | PASS | Core boundary respected; `WithCancellation` returns a per-call copy; token never persisted onto shared `_evaluator`. `EvaluateContinue` and `EvaluateJsonContinue` stop immediately on `Timeout` (not collected). |
+| Correctness | PASS | `RunSource` exit-code inconsistency fixed; `sigintRequested` volatile barriers in place; `--timeout` + piped-stdin correctly routed through batch path. |
+| Test Quality | PASS | Piped-stdin `load` entry-point coverage added; `Cli_PipedStdin_WithTimeout_*` tests cover the routing fix; golden tests lock all four spec §11 IO error strings and the `ErrorKind.Timeout` rendering. |
 
 ## Test Coverage
 - Coverage: 94.3% (above 80% minimum)
-- Missing coverage: piped-stdin `load "MISSING"` path for behavior 5 consistency assertion.
+- Missing coverage: none identified
 
-## Special Audit: ErrorFormatter.Format change (space vs colon for SourceSpan.None)
+## Special Audit: Iteration-1 Fix Correctness
 
-The change is consistent: `span.Line == 0 ? " " : ": "` fires only when `Line == 0` (the `SourceSpan.None` sentinel). All location-present errors (parse errors, CSV-parse row errors, JSON-parse line errors) continue to get the colon. The `Golden_NoneSpan_NoColonAfterKindTag` and `Format_NoLocation_OmitsColon` tests lock this. The `Format_WithLocation_KeepsColon` test locks the positive case. No non-file errors use `SourceSpan.None` in normal flow, so no non-file error messages were silently changed. The formatter is the single source of truth and is now consistent across all entry points.
+### Fix #4 (TrailingSource / RunBatch piped-stdin routing)
+The two-edit fix is correct and non-regressive:
+- **Dispatch guard** (Program.cs line 52-55): `(request.Continue || request.TimeoutMs is not null) && Console.IsInputRedirected` routes the path through `RunBatch` so the CTS is created and the SIGINT handler wired before any evaluation.
+- **TrailingSource guard** (Program.cs line 478-483): `(req.Continue || req.TimeoutMs is not null) && req.Expr is null` ensures bare piped stdin is consumed as the trailing source in the `RunBatch` body when `Files.Count == 0` and `Expr == null`.
+- Without both edits: dispatch alone enters `RunBatch` but `TrailingSource` returns null (no trailing source, no files) → exits 0 silently. Both edits are required and each is independently coherent.
 
-## Special Audit: Cancellation correctness
+### Fix #2 + Fix #5 interaction
+The piped-stdin consistency test (`Cli_PipedScript_LoadCall_IoErrorExit4`) served as the TDD regression guard for Fix #2: it confirmed exit 3 on the old hardcoded mapping and green on `ExitCodeFor`. The test correctly accepts either `unsupported-format` or `file-not-found` since the bare-stdin path (no import resolver) raises `UnsupportedFormat` today and this is a valid IO-family kind.
 
-The cancellation token is never persisted onto the shared `_evaluator` in Session: `_evaluator.WithCancellation(cancellation)` returns a copy used only for that call. The persistent `_environment` and `_evaluator` are unaffected. Under `--continue`, a `Timeout` stops the batch immediately (not collected-and-continued) via the `err.Kind == ErrorKind.Timeout` early-return in `EvaluateContinue` and `EvaluateJsonContinue`. `OperationCanceledException` is caught at every Session/Interpreter seam before it can leak as `Error[runtime]`. The `Execute` function in Program.cs has a belt-and-suspenders `catch (OperationCanceledException)` before the generic `catch (Exception)`. Fast expressions with a live (not yet fired) token complete normally.
+### Fix #3 memory model analysis
+`Volatile.Write` in the handler + `Volatile.Read` at read sites is the correct pattern for a one-way latch. The subsequent `cts.Cancel()` in the handler also creates a memory fence, but the explicit `Volatile` barriers make the guarantee independent of that implementation detail — correct on any conforming .NET runtime.
 
 ## Summary
 
-The implementation is architecturally sound: the cancellation threading is correct, the `ErrorFormatter` fix is consistent across all error surfaces, and the SIGINT/timeout discrimination logic is implemented correctly. The primary DoD failure is the missing CHANGELOG entry (a required deliverable). Medium findings are: (1) `RunSource` bypasses `ExitCodeFor` creating a latent inconsistency, and (2) `sigintRequested` should use `volatile` or a memory barrier for correctness. Low findings cover a scoping edge case and a missing test for one entry point in behavior 5.
+The implementation is architecturally sound and all five iteration-1 findings are fully resolved without introducing regressions. The cancellation threading is correct end-to-end, the `ErrorFormatter` fix is consistent across all IO error surfaces, the `--timeout` piped-stdin routing fix is complete and tested, and the cross-cutting exit-code contract is uniformly applied through `ExitCodeFor` on all paths including `RunSource`.
