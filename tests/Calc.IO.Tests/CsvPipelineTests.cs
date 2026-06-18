@@ -320,4 +320,33 @@ public class CsvPipelineTests
         Assert.Equal(3, result.Columns.Length);
         Assert.Empty(result.Warnings);
     }
+
+    [Fact]
+    public void Process_AllThreeWarningTypes_EmittedInPinnedOrder()
+    {
+        // Triggers all three warning kinds at once and pins their order:
+        //   [0] skipped non-numeric   [1] renamed duplicate   [2] header rename
+        // (spec §11 / task observable order; CsvPipeline Step 9). Assert.Contains is
+        // order-insensitive, so positional assertions are required to catch a reorder.
+        //   Temp (°C) -> temp_c       (header rename -> warning[2])
+        //   value, value              (duplicate -> value_2 -> warning[1])
+        //   location (lab-a/lab-b)    (non-numeric -> skipped -> warning[0])
+        var result = CsvPipeline.Process(
+            "Temp (°C),value,value,location\n20.1,1,2,lab-a\n20.5,3,4,lab-b\n", ',');
+
+        // Three numeric columns survive: temp_c, value, value_2
+        Assert.Equal(3, result.Columns.Length);
+        Assert.Equal("temp_c", result.Columns[0].Name);
+        Assert.Equal("value", result.Columns[1].Name);
+        Assert.Equal("value_2", result.Columns[2].Name);
+
+        // Exactly three warnings, in the required order
+        Assert.Equal(3, result.Warnings.Length);
+        Assert.StartsWith("skipped", result.Warnings[0]);
+        Assert.Contains("location", result.Warnings[0]);
+        Assert.StartsWith("renamed duplicate columns:", result.Warnings[1]);
+        Assert.Contains("value_2", result.Warnings[1]);
+        Assert.StartsWith("warning: renamed columns:", result.Warnings[2]);
+        Assert.Contains("temp_c", result.Warnings[2]);
+    }
 }

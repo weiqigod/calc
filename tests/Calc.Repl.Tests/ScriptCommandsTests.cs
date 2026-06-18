@@ -293,6 +293,9 @@ public class ScriptCommandsTests
         Assert.Contains("loaded 2 columns: sensor_id (2 values), temp_c (2 values)", outcome.Output);
         Assert.Contains("skipped 1 non-numeric column: location", outcome.Output);
         Assert.Contains("renamed columns:", outcome.Output);
+        // Pin order: skipped warning must appear before renamed-columns warning (spec §11)
+        Assert.True(outcome.Output.IndexOf("skipped", StringComparison.Ordinal)
+            < outcome.Output.IndexOf("renamed columns:", StringComparison.Ordinal));
     }
 
     [Fact]
