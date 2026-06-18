@@ -676,6 +676,6 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-011
-        status: planned
+        status: in_progress
         planned_date: 2026-06-18
         branch: feature/P4-011-timeout-exit-codes-io-audit
