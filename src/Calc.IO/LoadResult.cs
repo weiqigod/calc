@@ -31,8 +31,10 @@ public sealed record LoadResult(
     public bool Succeeded => Error is null;
 
     /// <summary>Whether this is a data-file load (CSV/TSV) as opposed to a .calc script load.</summary>
-    public bool IsDataLoad => !Columns.IsDefault && !Columns.IsEmpty || IsEmptyDataLoad;
-
-    // A data load with zero columns (e.g. header-only CSV) still reports IsDataLoad = true.
-    private bool IsEmptyDataLoad => !Columns.IsDefault && Columns.IsEmpty;
+    // true when Columns was explicitly initialized by the data-load path (even if the result
+    // has zero columns, e.g. an empty CSV file). The .calc script path leaves Columns at its
+    // default (uninitialized) value. We test IsDefault, NOT IsDefaultOrEmpty, so that a
+    // zero-column data load still renders with the "columns" noun rather than falling through
+    // to the script-load branch.
+    public bool IsDataLoad => !Columns.IsDefault;
 }
