@@ -4,6 +4,7 @@
 **Reviewer:** AI
 **Date:** 2026-06-18
 **Branch:** feature/P3-018-unit-aware-stats-elementwise
+**Iteration:** 2 (post-improve)
 
 ## Verdict: FAIL
 
@@ -11,35 +12,48 @@
 
 | # | Severity | Category | File | Line | Finding | Recommendation |
 |---|----------|----------|------|------|---------|---------------|
-| 1 | Critical | Correctness | `src/Calc.Core/Evaluation/Evaluator.cs` | 1507-1511 | Scalar broadcast `+`/`-` discards the `rightFactor` returned by `CombineAdditive`. `[10 m, 20 m] + 5 cm` returns `[15, 25] m` instead of `[10.05, 20.05] m`. The call `Units.UnitArithmetic.CombineAdditive(lu, ru, ...)` validates compatibility and returns the scale factor, but the return value is discarded (underscore implicit). The pre-scaled scalar is never created; vector elements are dimensionless magnitudes so `ApplyScalarBinary(IntegerValue(10), ScalarValue(5_cm))` just computes `10 + 5 = 15`. | Capture `(_, rightFactor)` from `CombineAdditive`, then build a pre-scaled effective scalar: `var effectiveScalar = rightFactor == 1m ? scalar : ScaleValue(scalar, rightFactor);` and pass `effectiveScalar` (not `scalar`) to `ApplyScalarBinary`. Mirror the pattern used in the vector⊕vector branch (lines 1477-1487). |
-| 2 | High | Correctness | `src/Calc.Core/Functions/BuiltinFunctions.cs` | 2022-2023 | `FilterNaN` constructs a new `VectorValue` without preserving the source vector's `Unit`. `nansum [10 m/s, NaN m/s, 30 m/s]` returns `40` (drops unit); `nanmean [180 cm, NaN cm, 183 cm]` returns `181.5` (drops unit). `nansum`/`nanmean` delegate to `Sum`/`Mean` via `FilterNaN`, but the filtered vector has `Unit = null`. | Change `FilterNaN` to use `with` to preserve the unit: `private static VectorValue FilterNaN(VectorValue v) => v with { Elements = v.Elements.Where(e => e is not NaNValue).ToImmutableArray() };` |
-| 3 | Medium | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | — | No test covers unit-bearing scalar broadcast where scales differ. `[10 m, 20 m] + 5 cm` is not tested, so the wrong output (`[15, 25] m`) passes silently. All existing broadcast tests use same-unit or dimensionless scalars. | Add `[InlineData("[10 m, 20 m] + 5 cm", "[10.05, 20.05] m")]` and `[InlineData("5 cm + [10 m, 20 m]", "[10.05, 20.05] m")]` to `Evaluate_UnitBroadcast_PreservesUnit` (or a separate theory). |
-| 4 | Medium | Test Quality | `tests/Calc.Core.Tests/BuiltinFunctionsTests.cs` | — | No test covers `nansum`/`nanmean` on unit vectors. The unit-loss bug (finding #2) is undetected by the test suite. | Add `[InlineData("nansum [10 m/s, NaN m/s, 30 m/s]", "40 m/s")]` and `[InlineData("nanmean [180 cm, NaN cm, 183 cm]", "181.5 cm")]` to `Stats_UnitVector_CarriesUnit` or a new `Stats_NanFunctions_UnitVector_CarriesUnit` theory. |
-| 5 | Low | Correctness | `src/Calc.Core/Functions/BuiltinFunctions.cs` | 1190-1191 and 1806 | Misleading comment: `// "4.0 m" when summing 1.5 m + 2.5 m` appears in both `ReattachAggregateUnit`'s block comment and in `Sum`. The actual output is `"4 m"` (not `"4.0 m"`), because vector elements `1.5` and `2.5` are stored as `ScalarValue(x, IsFloat: false)` by `MakeDimensionlessElement`, so `hasFloat` remains `false` and `FromDecimal(4.0)` returns `IntegerValue(4)`. The `tightenIntegral: false` param on Sum does not matter here because the scalar-ness is lost at element storage time. | Update the comment to `// sum [1.5 m, 2.5 m] → "4 m" (elements stored as non-float scalars; no float promotion)`. Also update the analogous comment in the `ReattachAggregateUnit` block. |
+| 1 | Low | Documentation | `src/Calc.Core/Functions/BuiltinFunctions.cs` | 2027 | `FilterNaN` doc-comment example uses bare `NaN` in a unit vector: `nansum [10 m, NaN, 20 m] → 30 m`. At runtime, constructing `[10 m, NaN, 20 m]` fails with `unit-mismatch` at `NormalizeVectorUnits` because bare `NaN` is dimensionless while the other elements carry a unit. The correct usage is `[10 m, NaN m, 20 m]`. A future maintainer running the example in the REPL would get an error rather than `30 m`. | Change the doc-comment example to `nansum [10 m, NaN m, 20 m] → 30 m` (add the unit to NaN). |
+
+## Resolved Findings from Iteration 1
+
+All 5 findings from the previous review were resolved:
+
+| # | Severity | Fix | Verified |
+|---|----------|-----|---------|
+| 1 | Critical | Scalar broadcast `+`/`-` now captures `(_, scalarFactor)` from `CombineAdditive` and pre-scales the scalar with `ScaleValue`. `[10 m, 20 m] + 5 cm` → `[10.05, 20.05] m`. | ✓ confirmed by running the binary |
+| 2 | High | `FilterNaN` now preserves the source vector's unit: `v.Unit is { } u ? new VectorValue(kept) { Unit = u } : new VectorValue(kept)`. `nansum [10 m/s, NaN m/s, 30 m/s]` → `40 m/s`. | ✓ confirmed by running the binary |
+| 3 | Medium | Cross-scale broadcast theory added (`Evaluate_UnitBroadcast_CrossScale_PreScalesScalar`, 4 cases). | ✓ passes |
+| 4 | Medium | `NanSum_UnitVector_CarriesUnit` and `NanMean_UnitVector_CarriesUnit` theories added. | ✓ passes |
+| 5 | Low | `ReattachAggregateUnit` and `Sum` comments updated to reflect `sum [1.5 m, 2.5 m] → "4 m"`. | ✓ comments are accurate |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | All expected failures use `CalcError` with correct `ErrorKind`. `UnitMismatch` is raised for incompatible element units at construction time (pre-existing `NormalizeVectorUnits`) and at vector⊕vector / scalar-broadcast `+`/`-` ops. Hints are present and descriptive. |
-| Input Validation | PASS | Empty vector, NaN propagation, incompatible units, dimensionless vs unit-bearing mixing all handled. |
-| Naming | PASS | `PascalCase` types/members, `camelCase` locals, no stuttering. `ReattachAggregateUnit` and `ReattachVectorUnit` are well-named private helpers. |
-| Code Organization | PASS | All changes stay within `Calc.Core` (Evaluation, Functions). Zero I/O. `Calc.Core` boundary respected. |
-| Correctness | FAIL | Bug #1 (scalar broadcast pre-scaling discarded) produces wrong magnitudes for cross-unit broadcasts. Bug #2 (`FilterNaN` drops unit) breaks `nansum`/`nanmean` on unit vectors. |
-| Test Quality | FAIL | Missing tests for the two correctness bugs; code comments imply incorrect output for `sum [1.5 m, 2.5 m]`. |
+| Error Handling | PASS | All expected failures use `CalcError` with correct `ErrorKind`. `UnitMismatch` raised for incompatible dimensions on vector⊕vector and scalar-broadcast `+`/`-`. Hints present and descriptive. |
+| Input Validation | PASS | Empty vector, NaN propagation, incompatible units, dimensionless/unit mixing all handled. |
+| Naming | PASS | `PascalCase` types/members, `camelCase` locals, no stuttering. Helpers named clearly. |
+| Code Organization | PASS | All changes stay within `Calc.Core`. Zero I/O. Module boundary respected. |
+| Correctness | PASS | Broadcast pre-scaling fix verified at runtime; `FilterNaN` unit preservation verified at runtime; all 7 observable YAML behaviors pass. |
+| Test Quality | PASS | Unit-stats, cross-scale broadcast, and nan-* unit theories added; regression guards maintained; integration tests cover all 4 observables plus 2 error/exit-3 cases; 5 golden examples locked. |
+
+## Behavior Coverage (task YAML)
+
+| Behavior | Test | Status |
+|----------|------|--------|
+| `mean [180 cm, 175 cm, 183 cm, 178 cm]` → `179 cm` | `Stats_UnitVector_CarriesUnit`, `Cli_UnitStatsAndElementwise_Succeeds`, golden | PASS |
+| `sum [10 m/s, 20 m/s, 30 m/s]` → `60 m/s` | `Stats_UnitVector_CarriesUnit`, `Cli_UnitStatsAndElementwise_Succeeds`, golden | PASS |
+| `[10 m/s, 20 m/s] + [5 m/s, 5 m/s]` → `[15, 25] m/s` | `Evaluate_UnitElementwise_CarriesUnit`, `Cli_UnitStatsAndElementwise_Succeeds`, golden | PASS |
+| `[10 m, 20 m] + [5 s, 5 s]` → `UnitMismatch` | `Evaluate_UnitElementwiseMismatch_RaisesUnitMismatch`, `Cli_VectorAddMismatchedUnits_Exit3` | PASS |
+| `sum [5 m, 3 kg]` → `UnitMismatch` (exit 3) | `Stats_IncompatibleUnitVector_RaisesUnitMismatch`, `Cli_SumIncompatibleElementUnits_Exit3` | PASS |
+| `mean [5 m, 300 cm]` → `4 m` (normalise before aggregating) | `Stats_UnitVector_CarriesUnit` | PASS |
+| `[10 m, 20 m] * 2` → `[20, 40] m` (scalar broadcast) | `Evaluate_UnitBroadcast_PreservesUnit`, `Cli_UnitStatsAndElementwise_Succeeds`, golden | PASS |
 
 ## Test Coverage
-- Coverage: 95.2% (gate: min 80%) — passes gate
-- Missing coverage: unit-bearing scalar broadcast with scale conversion; `nansum`/`nanmean` on unit vectors
+- Coverage: 95.2% (min 80%) — passes gate
+- Golden examples: 5 locked in `golden-examples.tsv`
+- Integration tests: 4 success cases + 2 exit-3 error cases
 
 ## Summary
 
-The core deliverables (sum/mean carrying the unit, vector⊕vector unit-checking with pre-scaling, scalar broadcast `* /` unit preservation, and `UnitMismatch` on incompatible vectors) are all correct and passing. Two correctness bugs remain: (1) the scalar broadcast `+`/`-` branch validates unit compatibility correctly but discards the returned scale factor, giving wrong magnitudes for cross-scale cases like `[10 m, 20 m] + 5 cm`; (2) `FilterNaN` constructs a bare `VectorValue` that drops the unit, silently breaking `nansum`/`nanmean` on unit vectors. Both bugs lack test coverage.
-
-## Gate Output
-
-```
-=== ci-local: PASS ===
-line coverage: 95.2%
-All 2730 tests passed
-```
+All 5 findings from iteration 1 are resolved and verified at the binary level. The implementation is functionally correct: scalar broadcast pre-scaling works (`[10 m, 20 m] + 5 cm → [10.05, 20.05] m`), `FilterNaN` now carries the unit through for `nansum`/`nanmean`, and all 7 task behaviors pass. One new Low finding was introduced: the `FilterNaN` private doc-comment example uses bare `NaN` in a unit vector (which fails at construction), where `NaN m` is the correct form. This is a single-word fix.
