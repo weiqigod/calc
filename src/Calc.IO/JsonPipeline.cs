@@ -127,6 +127,7 @@ public static class JsonPipeline
                 && unitEl.ValueKind == JsonValueKind.String)
             {
                 // Propagates UnknownUnit / Parse (aborts the load), matching withUnit.
+                // ! justified: ValueKind == String is checked on line 127; GetString() is non-null for string-kind elements.
                 value = UnitValueOps.AttachUnit(value, unitEl.GetString()!, units);
             }
 
