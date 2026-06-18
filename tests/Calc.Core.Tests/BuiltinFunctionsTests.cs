@@ -1037,4 +1037,49 @@ public class BuiltinFunctionPropertyTests
         Assert.True(BuiltinFunctions.TryGetInfo(name, out var info));
         Assert.Equal(arity, info.Arity);
     }
+
+    // ─── P3-004: construction functions (zeros, ones, identity, linspace) ───────
+
+    [Theory]
+    [InlineData("zeros 5", "[0, 0, 0, 0, 0]")]
+    [InlineData("zeros 1", "[0]")]
+    [InlineData("zeros 0", "[]")]
+    [InlineData("ones 3", "[1, 1, 1]")]
+    [InlineData("ones 0", "[]")]
+    [InlineData("linspace 0 1 5", "[0, 0.25, 0.5, 0.75, 1]")]
+    [InlineData("linspace 0 1 1", "[0]")]
+    [InlineData("linspace 0 1 0", "[]")]
+    [InlineData("linspace 0 10 3", "[0, 5, 10]")]
+    [InlineData("linspace 2 2 3", "[2, 2, 2]")]
+    [InlineData("linspace 1 0 5", "[1, 0.75, 0.5, 0.25, 0]")]
+    [InlineData("identity 3", "[1, 0, 0; 0, 1, 0; 0, 0, 1]")]
+    [InlineData("identity 1", "[1]")]
+    public void Run_Construction_ProducesExpected(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
+
+    [Theory]
+    [InlineData("zeros -1")]
+    [InlineData("zeros 2.5")]
+    [InlineData("ones -3")]
+    [InlineData("linspace 0 1 -2")]
+    [InlineData("linspace 0 1 2.5")]
+    [InlineData("identity -1")]
+    [InlineData("identity 2.5")]
+    public void Run_ConstructionBadCount_RaisesDomain(string src) =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(src).Error!.Kind);
+
+    [Theory]
+    [InlineData("identity 1001")]
+    [InlineData("zeros 2000000")]
+    [InlineData("linspace 0 1 2000000")]
+    public void Run_ConstructionOverLimit_RaisesOverflow(string src) =>
+        Assert.Equal(ErrorKind.Overflow, Interpreter.TryRun(src).Error!.Kind);
+
+    [Theory]
+    [InlineData("zeros")]
+    [InlineData("ones")]
+    [InlineData("identity")]
+    [InlineData("linspace")]
+    public void Construction_HasInfoMetadata(string name) =>
+        Assert.True(BuiltinFunctions.TryGetInfo(name, out _));
 }
