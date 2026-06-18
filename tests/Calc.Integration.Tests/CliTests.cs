@@ -2421,4 +2421,28 @@ public class CliTests
         Assert.Contains("Error[unit-mismatch]", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
+
+    // ─── P3-019: unit-aware sort, filter, sortBy, and comprehensions ───────────
+
+    [Theory]
+    [InlineData("sort [5 m, 300 cm, 1 km]", "[3, 5, 1000] m")]
+    [InlineData("sort [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]", "[60, 85, 120, 150, 200] km/h")]
+    [InlineData("let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds", "[120, 85, 60] km/h")]
+    [InlineData("let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]", "[350] K")]
+    public void Cli_UnitAwareCollections_Succeeds(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_SortIncompatibleUnits_Exit3()
+    {
+        var result = RunCli("-e", "sort [5 m, 3 kg]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
 }

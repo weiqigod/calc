@@ -2166,6 +2166,60 @@ public class EvaluatorTests
         Assert.IsType<IntegerValue>(result.Elements[0]);
     }
 
+    // P3-019: unit-aware comprehensions / filter / sortBy / map
+
+    [Fact] // observable B4
+    public void Eval_Comprehension_UnitPredicate_KeepsMatching() =>
+        Assert.Equal("[350] K",
+            ValueFormatter.Format(EvaluateLast("let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]")));
+
+    [Fact] // unfiltered body re-attaches unit; result re-normalises
+    public void Eval_Comprehension_UnitVectorNoFilter_PreservesUnit() =>
+        Assert.Equal("[280, 350, 300] K",
+            ValueFormatter.Format(EvaluateLast("let r = [280 K, 350 K, 300 K]; [x for x in r]")));
+
+    [Theory] // observable B5 / spec §16
+    [InlineData("let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds", "[120, 85, 60] km/h")]
+    [InlineData("let spd = [10 m/s, 20 m/s, 30 m/s]; filter (_ > 15 m/s) spd", "[20, 30] m/s")]
+    public void Evaluate_FilterUnitPredicate_KeepsUnitBearing(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(EvaluateLast(input)));
+
+    [Fact] // observable B6 / spec §16
+    public void Evaluate_SortByUnitKey_OrdersByUnitBearingKey() =>
+        Assert.Equal("[85, 120, 60, 150, 200] km/h",
+            ValueFormatter.Format(EvaluateLast(
+                "let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds")));
+
+    [Fact] // map body sees the unit (spec §8a), per-element display
+    public void Evaluate_MapUnitVector_BodySeesUnit() =>
+        Assert.Equal("[20 m, 40 m]",
+            ValueFormatter.Format(EvaluateLast("let v = [10 m, 20 m]; map (x -> x * 2) v")));
+
+    [Fact] // empty filter result stays empty (unit preserved on the vector, displayed once per spec §"Vector Display")
+    public void Evaluate_FilterEmptyResultUnitVector_ReturnsEmpty() =>
+        Assert.Equal("[] m",
+            ValueFormatter.Format(EvaluateLast("let v = [10 m, 20 m]; filter (_ > 99 m) v")));
+
+    // P3-019 review #1: NaN elements in unit vectors must survive comprehension iteration
+    // (regression guard: the NaN guard in ReattachElementUnit was removed so NaN receives
+    // the shared unit before binding, consistent with BuiltinFunctions.ReattachVectorUnit;
+    // NormalizeVectorUnits re-strips it to bare NaN when collapsing the result).
+
+    [Fact] // NaN in leading position — primary regression for review finding #1
+    public void Eval_Comprehension_UnitVectorLeadingNaN_PreservesUnit() =>
+        Assert.Equal("[NaN, 5] m",
+            ValueFormatter.Format(EvaluateLast("let v = [NaN m, 5 m]; [x for x in v]")));
+
+    [Fact] // NaN in trailing position
+    public void Eval_Comprehension_UnitVectorTrailingNaN_PreservesUnit() =>
+        Assert.Equal("[5, NaN] m",
+            ValueFormatter.Format(EvaluateLast("let v = [5 m, NaN m]; [x for x in v]")));
+
+    [Fact] // NaN fails the unit predicate (IEEE), only unit-bearing element kept
+    public void Eval_Comprehension_UnitPredicate_DropsNaN() =>
+        Assert.Equal("[350] K",
+            ValueFormatter.Format(EvaluateLast("let r = [NaN K, 350 K, 300 K]; [x for x in r if x > 320 K]")));
+
     // P3-017: vector construction-time unit normalisation
 
     [Theory]

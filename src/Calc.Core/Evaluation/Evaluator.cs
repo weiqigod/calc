@@ -654,7 +654,9 @@ public sealed class Evaluator
                     var builder = ImmutableArray.CreateBuilder<CalcValue>(v.Elements.Length);
                     foreach (var element in v.Elements)
                     {
-                        builder.Add(ApplyCallable(fnArg, element, span, env));
+                        // Re-attach shared unit so the lambda body sees unit-bearing elements
+                        // (spec §8a); map returns per-element-unit results (no re-normalisation).
+                        builder.Add(ApplyCallable(fnArg, ReattachElementUnit(v, element), span, env));
                     }
 
                     return new VectorValue(builder.MoveToImmutable());
@@ -695,7 +697,10 @@ public sealed class Evaluator
         var builder = ImmutableArray.CreateBuilder<CalcValue>();
         foreach (var element in v.Elements)
         {
-            var verdict = ApplyCallable(fnArg, element, span, env);
+            // Re-attach the shared unit so the predicate sees unit-bearing elements (P3-019).
+            // The element ADDED to the result stays bare; the shared unit is preserved on
+            // the result vector via `v with { Elements = ... }` below.
+            var verdict = ApplyCallable(fnArg, ReattachElementUnit(v, element), span, env);
             if (verdict is not BooleanValue boolean)
             {
                 throw new CalcError(
@@ -710,7 +715,9 @@ public sealed class Evaluator
             }
         }
 
-        return new VectorValue(builder.ToImmutable());
+        // Preserve the shared unit — kept elements are the original bare magnitudes;
+        // `v with { Elements = ... }` restores VectorValue.Unit on the result (P3-019).
+        return v with { Elements = builder.ToImmutable() };
     }
 
     // reduce f init coll: left fold. acc starts at init; for each element e,
@@ -788,7 +795,10 @@ public sealed class Evaluator
         var keyed = new (CalcValue Element, CalcValue Key)[v.Elements.Length];
         for (var i = 0; i < v.Elements.Length; i++)
         {
-            keyed[i] = (v.Elements[i], ApplyCallable(fnArg, v.Elements[i], span, env));
+            // Re-attach shared unit so the key function sees unit-bearing elements (P3-019).
+            // The element in the result tuple stays bare; the shared unit is preserved via
+            // `v with { Elements = sorted }` below.
+            keyed[i] = (v.Elements[i], ApplyCallable(fnArg, ReattachElementUnit(v, v.Elements[i]), span, env));
         }
 
         var sorted = keyed
@@ -796,7 +806,8 @@ public sealed class Evaluator
             .Select(pair => pair.Element)
             .ToImmutableArray();
 
-        return new VectorValue(sorted);
+        // Preserve the shared unit on the reordered result (P3-019).
+        return v with { Elements = sorted };
     }
 
     // Apply a 1-argument callable to one element value in a child environment. The
@@ -2465,7 +2476,10 @@ public sealed class Evaluator
     {
         var results = ImmutableArray.CreateBuilder<CalcValue>();
         ExpandClause(node, clauseIndex: 0, env, results);
-        return new VectorValue(results.ToImmutable());
+        // Re-collapse unit-bearing body results to shared-unit form (P3-019).
+        // NormalizeVectorUnits is idempotent for dimensionless results and
+        // re-normalises unit-bearing results (e.g. body yields 280 K, 350 K → [..] K).
+        return NormalizeVectorUnits(results.ToImmutable(), node.Span);
     }
 
     // Recurse through comprehension clauses left-to-right. At the innermost clause
@@ -2480,7 +2494,11 @@ public sealed class Evaluator
 
         foreach (var element in source.Elements)
         {
-            var scope = env.Bind(clause.Variable, element);
+            // Re-attach the vector's shared unit to each element before binding. After
+            // P3-017 construction-time normalisation unit-bearing vector elements are stored
+            // dimensionless; unit-aware predicates, keys, and bodies (spec §8a) need the
+            // unit restored so comparisons such as "x > 320 K" work correctly (P3-019).
+            var scope = env.Bind(clause.Variable, ReattachElementUnit(source, element));
 
             if (clauseIndex + 1 < node.Clauses.Length)
             {
@@ -2504,6 +2522,20 @@ public sealed class Evaluator
             results.Add(Evaluate(node.Body, scope));
         }
     }
+
+    // Re-attach a homogeneous-unit vector's shared unit to one element before it is bound
+    // to a comprehension loop variable or lambda parameter. After P3-017 construction-time
+    // normalisation the elements of a unit-bearing vector are stored dimensionless (the unit
+    // rides on VectorValue.Unit); iteration constructs must restore it so unit-aware
+    // predicates, keys, and bodies (spec §8a) see "120 km/h", not bare "120". Mirrors
+    // BuiltinFunctions.ReattachVectorUnit and the indexing path. NaN receives the shared
+    // unit too; NormalizeVectorUnits re-strips it back to bare NaN in its unit-bearing path
+    // (see NormalizeVectorUnits NaN handling) when the comprehension result is re-collapsed,
+    // so the round-trip is closed and consistent with BuiltinFunctions.ReattachVectorUnit.
+    private static CalcValue ReattachElementUnit(VectorValue source, CalcValue element) =>
+        source.Unit is { } shared
+            ? element with { Unit = shared }
+            : element;
 
     // The source of a 'for' clause must evaluate to a vector (a range materialises to
     // one via EvalRange). Any other type is a Type error naming the offending type.
