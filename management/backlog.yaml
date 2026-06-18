@@ -597,9 +597,10 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-001
-        status: review
+        status: done
         planned_date: 2026-06-18
         completed_date: 2026-06-18
+        verified_by: ai
         branch: feature/P4-001-csv-import-load
       - id: P4-002
         status: backlog
