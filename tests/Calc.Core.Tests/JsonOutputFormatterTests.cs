@@ -95,6 +95,24 @@ public class JsonOutputFormatterTests
         Assert.DoesNotContain("\"name\":\"f\"", json);
     }
 
+    // ── Step 4: high-precision dual-emission tests (RED until Step 5) ────────
+
+    [Fact]
+    public void Format_HighPrecisionScalar_EmitsReprBeforeValue()
+    {
+        var json = JsonOutputFormatter.Format(Interpreter.TryRunJson("1.234567890123456789"));
+        // spec §10: lossless "repr" precedes the machine "value"
+        Assert.Contains("\"repr\":\"1.234567890123456789\",\"value\":1.2345678901234567", json);
+    }
+
+    [Fact]
+    public void Format_RepresentableScalar_EmitsNoRepr()
+    {
+        var json = JsonOutputFormatter.Format(Interpreter.TryRunJson("5 / 2"));
+        Assert.DoesNotContain("\"repr\"", json);
+        Assert.Contains("\"value\":2.5", json);
+    }
+
     // ── Step 1: multi-error SafeErrors tests (RED first) ────────────────────
 
     [Fact]
