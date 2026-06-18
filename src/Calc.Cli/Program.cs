@@ -207,4 +207,10 @@ static string HelpText() =>
     a named function (let double x = x * 2; map double v). filter keeps elements whose
     predicate is true (filter (_ > 0) [-1, 0, 1] is [1]); no matches gives [].
     map on a matrix applies the function element-wise (map (_ * 2) [1, 2; 3, 4] is [2, 4; 6, 8]).
+    reduce folds a 2-argument function over a vector with an initial accumulator
+      (reduce (x y -> x + y) 0 [1, 2, 3, 4] is 10; reduce f init [] is init).
+    zipWith combines two equal-length vectors element-by-element
+      (zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6] is [5, 7, 9]); unequal lengths are an error.
+    sortBy orders a vector ascending by a computed key
+      (sortBy (_ * -1) [3, 1, 4] is [4, 3, 1]).
     """;
