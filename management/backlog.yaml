@@ -556,6 +556,8 @@ capabilities:
         verified_by: ai
         branch: feature/P3-018-unit-aware-stats-elementwise
       - id: P3-019
-        status: backlog
+        status: planned
+        planned_date: 2026-06-18
+        branch: feature/P3-019-unit-aware-collections
       - id: P3-020
         status: backlog
