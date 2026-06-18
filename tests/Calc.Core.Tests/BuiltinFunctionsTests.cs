@@ -854,6 +854,44 @@ public class BuiltinFunctionPropertyTests
             == Interpreter.Run(literal);
     }
 
+    // --- P3-004: construction-function invariants ---
+
+    // length(zeros n) == n — for small non-negative n (bounded to avoid large allocations / §17 limit).
+    [Property]
+    public bool Zeros_Length_EqualsCount(FsCheck.NonNegativeInt n)
+    {
+        var count = n.Get % 100;          // 0..99 keeps allocation tiny and under the size limit
+        var src = string.Format(CultureInfo.InvariantCulture, "length (zeros {0})", count);
+        return Interpreter.Run(src) == count.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // length(ones n) == n — same bound and contract as zeros.
+    [Property]
+    public bool Ones_Length_EqualsCount(FsCheck.NonNegativeInt n)
+    {
+        var count = n.Get % 100;
+        var src = string.Format(CultureInfo.InvariantCulture, "length (ones {0})", count);
+        return Interpreter.Run(src) == count.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // length(linspace a b n) == n — the point count is exactly the third argument.
+    [Property]
+    public bool Linspace_Length_EqualsCount(int a, int b, FsCheck.NonNegativeInt n)
+    {
+        var count = n.Get % 100;
+        var src = string.Format(CultureInfo.InvariantCulture, "length (linspace {0} {1} {2})", a, b, count);
+        return Interpreter.Run(src) == count.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // linspace a b 2 == [a, b] — a two-point linspace is exactly the two endpoints.
+    [Property]
+    public bool Linspace_TwoPoints_AreEndpoints(int a, int b)
+    {
+        var src = string.Format(CultureInfo.InvariantCulture, "linspace {0} {1} 2", a, b);
+        var expected = string.Format(CultureInfo.InvariantCulture, "[{0}, {1}]", a, b);
+        return Interpreter.Run(src) == expected;
+    }
+
     // ─── P3-006: linear algebra (spec §7, engineering §12) ─────────────────────
 
     [Theory]
@@ -1054,6 +1092,7 @@ public class BuiltinFunctionPropertyTests
     [InlineData("linspace 1 0 5", "[1, 0.75, 0.5, 0.25, 0]")]
     [InlineData("identity 3", "[1, 0, 0; 0, 1, 0; 0, 0, 1]")]
     [InlineData("identity 1", "[1]")]
+    [InlineData("identity 0", "[]")]
     public void Run_Construction_ProducesExpected(string src, string expected) =>
         Assert.Equal(expected, Interpreter.Run(src));
 
@@ -1061,6 +1100,7 @@ public class BuiltinFunctionPropertyTests
     [InlineData("zeros -1")]
     [InlineData("zeros 2.5")]
     [InlineData("ones -3")]
+    [InlineData("ones 2.5")]
     [InlineData("linspace 0 1 -2")]
     [InlineData("linspace 0 1 2.5")]
     [InlineData("identity -1")]
