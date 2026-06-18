@@ -2678,6 +2678,36 @@ public class CliTests
         Assert.Equal(expected, r.Stdout.Trim());
     }
 
+    [Fact]
+    public void Cli_BatchJsonParamsThenExpr_JsonEnvelope_Exit0()
+    {
+        // behavior 2 + json: params.json bindings visible to -e in a single envelope.
+        var tmp = WriteTemp(
+            "{\"vars\":{\"g\":{\"value\":9.80665,\"unit\":\"m/s^2\"},"
+            + "\"t\":{\"value\":2.5,\"unit\":\"s\"}}}", ".json");
+        try
+        {
+            var r = RunCli("-f", tmp, "-e", "g * t^2", "--format", "json");
+            Assert.Equal(0, r.ExitCode);
+            Assert.Contains("\"results\":[", r.Stdout);
+            Assert.Contains("\"unit\":", r.Stdout);         // unit dimension present
+            Assert.Contains("61.2915625", r.Stdout);        // correct magnitude
+            Assert.Contains("\"errors\":[]", r.Stdout);
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsDataFileExtensions()
+    {
+        // --help must mention .csv, .tsv, .json alongside .calc for -f
+        var r = RunCli("--help");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains(".csv", r.Stdout);
+        Assert.Contains(".tsv", r.Stdout);
+        Assert.Contains(".json", r.Stdout);
+    }
+
     // --- P4-001: CSV :load in the REPL ---
 
     [Fact]
