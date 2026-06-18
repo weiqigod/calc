@@ -2569,6 +2569,42 @@ public class CliTests
         Assert.Contains("[20.1, 20.5, 21.0, 21.3]", result.Stdout);
     }
 
+    // --- P4-002: messy/ragged/tsv integration tests ---
+
+    [Fact]
+    public void Cli_Repl_LoadMessyCsv_PrintsWarnings_Exit0()
+    {
+        var fixture = FixturePath("messy_data.csv");
+        var result = RunCliWithStdin($":load {fixture}\ntemp_c\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("loaded 2 columns: sensor_id (2 values), temp_c (2 values)", result.Stdout);
+        Assert.Contains("skipped 1 non-numeric column: location", result.Stdout);
+        Assert.Contains("renamed columns:", result.Stdout);
+        Assert.Contains("[20.1, 20.5]", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadRaggedCsv_PrintsCsvParseError_Exit0()
+    {
+        var fixture = FixturePath("ragged.csv");
+        var result = RunCliWithStdin($":load {fixture}\n2 + 2\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);                  // REPL continues after a load error
+        Assert.Contains("Error[csv-parse]", result.Stderr);
+        Assert.Contains("expected 3 columns, found 2", result.Stderr);
+        Assert.Contains("hint:", result.Stderr);
+        Assert.Contains("4", result.Stdout);               // session survived; can compute
+    }
+
+    [Fact]
+    public void Cli_Repl_LoadTsv_TabDelimiter_Exit0()
+    {
+        var fixture = FixturePath("data.tsv");
+        var result = RunCliWithStdin($":load {fixture}\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("loaded", result.Stdout);
+        Assert.Contains("time", result.Stdout);
+    }
+
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).
     private static string SamplePath(string name)
     {

@@ -92,4 +92,9 @@ public enum ErrorKind
     /// <summary>An aggregate (mean/median/…) that requires a non-empty collection was
     /// given an empty one. Renders as <c>empty-collection</c> (spec §7).</summary>
     EmptyCollection,
+
+    /// <summary>A CSV/TSV data file whose data rows do not all match the header's column
+    /// count (or is otherwise malformed) during <c>load</c>. Renders as <c>csv-parse</c>
+    /// (spec §11). Carries the offending 1-based row number in its message.</summary>
+    CsvParse,
 }

@@ -277,4 +277,72 @@ public class ScriptCommandsTests
         Assert.Empty(outcome.Error);
         Assert.Equal("loaded 0 columns", outcome.Output);
     }
+
+    // --- P4-002: messy CSV warnings ---
+
+    [Fact]
+    public void Load_MessyCsv_AppendsSkippedAndRenamedWarnings()
+    {
+        // Spec §11 observable: sensor_id + temp_c loaded; location skipped; renamed warning
+        const string csv = "Sensor ID,Temp (°C),location\n1,20.1,lab-a\n2,20.5,lab-b\n";
+        var (cmds, session) = Over("messy.csv", csv);
+        var outcome = cmds.Load("messy.csv", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Empty(outcome.Error);
+        Assert.Contains("loaded 2 columns: sensor_id (2 values), temp_c (2 values)", outcome.Output);
+        Assert.Contains("skipped 1 non-numeric column: location", outcome.Output);
+        Assert.Contains("renamed columns:", outcome.Output);
+        // Pin order: skipped warning must appear before renamed-columns warning (spec §11)
+        Assert.True(outcome.Output.IndexOf("skipped", StringComparison.Ordinal)
+            < outcome.Output.IndexOf("renamed columns:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Load_DuplicateHeaders_WarnsAndBindsValue2()
+    {
+        var (cmds, session) = Over("dup.csv", "value,value\n1,2\n3,4\n");
+        var outcome = cmds.Load("dup.csv", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Empty(outcome.Error);
+        Assert.Contains("value_2", outcome.Output);
+    }
+
+    [Fact]
+    public void Load_RaggedCsv_PrintsCsvParseError()
+    {
+        var (cmds, session) = Over("bad.csv", "a,b,c\n1,2,3\n4,5\n");
+        var outcome = cmds.Load("bad.csv", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Contains("Error[csv-parse]", outcome.Error);
+        Assert.Contains("at row 3: expected 3 columns, found 2", outcome.Error);
+        Assert.Contains("hint:", outcome.Error);
+    }
+
+    [Fact]
+    public void Load_CleanCsv_NoWarningsInOutput()
+    {
+        // Clean CSV (all names already sanitized, all numeric) should produce no extra lines
+        const string csv = "time,temp_celsius\n0,20.1\n1,20.5\n";
+        var (cmds, session) = Over("clean.csv", csv);
+        var outcome = cmds.Load("clean.csv", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Empty(outcome.Error);
+        // Output is exactly the summary line, no extra warning lines
+        Assert.Equal("loaded 2 columns: time (2 values), temp_celsius (2 values)", outcome.Output);
+    }
+
+    [Fact]
+    public void Load_AllNonNumericCsv_ZeroColumnsWithSkipWarning()
+    {
+        var (cmds, session) = Over("text.csv", "name,city\nbob,nyc\nalice,sf\n");
+        var outcome = cmds.Load("text.csv", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Contains("loaded 0 columns", outcome.Output);
+        Assert.Contains("skipped", outcome.Output);
+    }
 }

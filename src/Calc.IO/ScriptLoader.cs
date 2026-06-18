@@ -141,8 +141,11 @@ public sealed class ScriptLoader
             }
 
             var text = _files.ReadAllText(full);
-            var columns = DataImporter.ProcessData(text, kind);
-            var bindings = columns
+            var parseResult = DataImporter.ProcessData(text, kind);
+            // Advisory warnings (skipped/renamed columns) are dropped on the in-script
+            // load path — there is no warning carrier in ImportResult. Skip/duplicate
+            // detection still applies; only the warning lines are dropped.
+            var bindings = parseResult.Columns
                 .Select(col => (col.Name, (Calc.Core.Types.CalcValue)col.Values))
                 .ToImmutableArray();
 
@@ -168,22 +171,22 @@ public sealed class ScriptLoader
     }
 
     // Parse a data file (CSV/TSV), merge column vectors into the session scope, and
-    // return a LoadResult carrying the imported columns for the summary line.
+    // return a LoadResult carrying the imported columns + warnings for the summary line.
     private static LoadResult ExecuteData(
         string text,
         DataImporter.ImportKind kind,
         string canonicalPath,
         Session session)
     {
-        var columns = DataImporter.ProcessData(text, kind);
+        var parseResult = DataImporter.ProcessData(text, kind);
 
-        // Build bindings: one VectorValue per column.
-        var bindings = columns
+        // Build bindings: one VectorValue per (kept, numeric) column.
+        var bindings = parseResult.Columns
             .Select(col => (col.Name, (Calc.Core.Types.CalcValue)col.Values))
             .ToImmutableArray();
 
         session.MergeImport(canonicalPath, bindings);
 
-        return new LoadResult(ImmutableArray<string>.Empty, null, columns);
+        return new LoadResult(ImmutableArray<string>.Empty, null, parseResult.Columns, parseResult.Warnings);
     }
 }

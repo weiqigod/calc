@@ -1,6 +1,8 @@
 id: P4-002
 title: "CSV robustness: header sanitization, skipped columns, duplicates, csv-parse errors"
-status: backlog
+status: done
+completed_date: 2026-06-18
+verified_by: ai
 priority: 2
 created: 2026-06-18
 phase: "P4: I/O, Batch, and Data Import"

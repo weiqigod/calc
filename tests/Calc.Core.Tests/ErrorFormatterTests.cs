@@ -91,6 +91,11 @@ public class ErrorFormatterTests
     public void KindToken_EmptyCollection_IsKebabCased() =>
         Assert.Equal("empty-collection", ErrorFormatter.KindToken(ErrorKind.EmptyCollection));
 
+    // P4-002: csv-parse error kind
+    [Fact]
+    public void KindToken_CsvParse_RendersKebab() =>
+        Assert.Equal("csv-parse", ErrorFormatter.KindToken(ErrorKind.CsvParse));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {

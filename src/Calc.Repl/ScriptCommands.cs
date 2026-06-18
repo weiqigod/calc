@@ -258,14 +258,21 @@ public sealed class ScriptCommands : IDisposable
     private static CommandOutcome FormatLoadResult(LoadResult result)
     {
         // Data load (CSV/TSV): render as "loaded N column[s]: name (k values), ..."
+        // Followed by any advisory warnings (skipped non-numeric, renamed, duplicate).
         if (result.IsDataLoad)
         {
             var n = result.Columns.Length;
             var noun = n == 1 ? "column" : "columns";
             var list = string.Join(", ", result.Columns.Select(c => $"{c.Name} ({c.Count} values)"));
             var suffix = n > 0 ? $": {list}" : string.Empty;
-            // Data loads always succeed in the clean CSV path (errors are P4-002 territory).
-            return CommandOutcome.Ok($"loaded {n} {noun}{suffix}");
+            var sb = new StringBuilder($"loaded {n} {noun}{suffix}");
+            foreach (var warning in result.SafeWarnings)
+            {
+                sb.Append('\n');
+                sb.Append(warning);
+            }
+
+            return CommandOutcome.Ok(sb.ToString());
         }
 
         // Script load: render as "loaded N binding[s]: name, ..."
