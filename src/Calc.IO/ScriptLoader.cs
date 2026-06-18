@@ -116,6 +116,22 @@ public sealed class ScriptLoader
                     hint: "supported: .calc, .csv, .tsv");
             }
 
+            // Nested `load "other.calc"` from within a .calc script is not yet supported.
+            // The resolver/ImportResult protocol only carries data-column bindings, and the
+            // evaluator unconditionally runs MergeImport on the returned result, so routing
+            // a .calc script through here would bypass the circular-load guard (which lives
+            // in Load, not Execute) and corrupt per-file provenance. Spec §11 allows it;
+            // wiring it safely is deferred to a later task. Return a modelled user-facing
+            // error rather than the InvalidOperationException that ProcessData would throw.
+            if (kind == DataImporter.ImportKind.Calc)
+            {
+                throw new Calc.Core.Errors.CalcError(
+                    ErrorKind.UnsupportedFormat,
+                    Calc.Core.Ast.SourceSpan.None,
+                    "nested .calc load from a script is not yet supported",
+                    hint: "load .calc files directly via :load; nested .csv/.tsv loads work");
+            }
+
             if (!_files.Exists(full))
             {
                 throw new Calc.Core.Errors.CalcError(

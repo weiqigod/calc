@@ -181,6 +181,33 @@ public class ScriptLoaderTests
     // --- P4-001 review findings: IO-layer wiring + script-relative path resolution ---
 
     [Fact]
+    public void Load_CalcScriptWithEmbeddedCalcLoad_ReturnsUnsupportedFormat()
+    {
+        // Review finding #1: in-script `load "other.calc"` previously crashed with an
+        // InvalidOperationException from DataImporter.ProcessData (which only handles
+        // Csv/Tsv). After the fix it surfaces a modelled CalcError(UnsupportedFormat).
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/main.calc", "load \"constants.calc\"\n");
+        // Use a name that is NOT a built-in constant (pi IS a built-in, so avoid it).
+        fs.Add("/scripts/constants.calc", "let myspecialconstant = 42\n");
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        var result = loader.Load("/scripts/main.calc", session);
+
+        // The load must fail with a user-facing UnsupportedFormat error, not an exception.
+        Assert.False(result.Succeeded);
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.UnsupportedFormat, result.Error.Kind);
+        // No bindings introduced (the error stopped execution before any binding).
+        Assert.Empty(result.Names);
+        // The nested .calc binding must NOT have leaked into scope.
+        var leakResult = session.Evaluate("myspecialconstant");
+        Assert.NotNull(leakResult.Error);
+        Assert.Equal(ErrorKind.Undefined, leakResult.Error.Kind);
+    }
+
+    [Fact]
     public void Load_CalcScriptWithEmbeddedCsvLoad_BindsColumns()
     {
         // Finding #2: exercises the ScriptLoader.Execute → session.SetImportResolver →
