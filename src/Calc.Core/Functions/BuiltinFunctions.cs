@@ -1187,8 +1187,10 @@ public static class BuiltinFunctions
     // <paramref name="tightenIntegral"/> controls the "179 cm" rule (spec §7):
     //   true  — mean path: if the float-promoted result is an exact integer, re-tighten to
     //           IntegerValue+unit so "179.0 cm" formats as "179 cm".
-    //   false — sum path: float-ness from a float element is intentional; preserve it
-    //           ("4.0 m" when summing 1.5 m + 2.5 m).
+    //   false — sum path: float-ness from a genuinely-float element is intentional; preserve
+    //           it. Unit-vector elements are normalised to non-float at construction, so
+    //           sum [1.5 m, 2.5 m] → "4 m" (not "4.0 m"); the float path applies only to
+    //           dimensionless float vectors (e.g. sum [1.5, 2.5] → "4.0").
     //
     // Dimensionless vectors (Unit null) return the result unchanged.
     // NaN carries no unit and is returned as-is.
@@ -1803,7 +1805,10 @@ public static class BuiltinFunctions
         }
 
         // Preserve float nature: if any element was a float, result is a float scalar.
-        // tightenIntegral: false — sum [1.5 m, 2.5 m] → "4.0 m" (float preserved).
+        // tightenIntegral: false — float-ness is preserved when an element is genuinely a
+        // float. Unit-vector elements are normalised to non-float (spec §"Vector Display"),
+        // so sum [1.5 m, 2.5 m] → "4 m"; the float path applies to dimensionless vectors
+        // only (sum [1.5, 2.5] → "4.0").
         CalcValue raw = hasFloat ? new ScalarValue(total, IsFloat: true) : FromDecimal(total);
         return ReattachAggregateUnit(v, raw, tightenIntegral: false);
     }
