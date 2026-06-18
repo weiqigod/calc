@@ -2212,4 +2212,52 @@ public class CliTests
         Assert.Contains("linspace", result.Stdout);
         Assert.Contains("identity", result.Stdout);
     }
+
+    // ─── P3-012: collection ops integration tests ─────────────────────────────
+
+    [Theory]
+    [InlineData("length [1, 2, 3]", "3")]
+    [InlineData("first [1, 2, 3]", "1")]
+    [InlineData("last [1, 2, 3]", "3")]
+    [InlineData("reverse [1, 2, 3]", "[3, 2, 1]")]
+    [InlineData("take 3 [1, 2, 3, 4, 5]", "[1, 2, 3]")]
+    [InlineData("take 10 [1, 2, 3]", "[1, 2, 3]")]
+    [InlineData("drop 2 [1, 2, 3, 4, 5]", "[3, 4, 5]")]
+    [InlineData("drop 10 [1, 2, 3]", "[]")]
+    public void Cli_CollectionOps_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_FirstEmpty_WritesEmptyCollectionExit3()
+    {
+        var result = RunCli("-e", "first []");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[empty-collection]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_TakeNegative_WritesDomainErrorExit3()
+    {
+        var result = RunCli("-e", "take (-1) [1, 2, 3]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[domain]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesCollectionOps()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        foreach (var fn in new[] { "length", "first", "last", "reverse", "take", "drop" })
+        {
+            Assert.Contains(fn, result.Stdout);
+        }
+    }
 }
