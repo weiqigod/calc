@@ -156,10 +156,13 @@ public static class ReplCommands
 
         Enter expressions to evaluate them; `let` bindings and `ans` persist across lines.
 
-        Collection ops: length v, first v, last v, reverse v, take n v, drop n v
+        Collection ops: length v, first v, last v, reverse v, take n v, drop n v,
+          sort v, unique v, zip a b, flatten c, contains v x
           (first/last on [] is an empty-collection error; take/drop clamp to bounds —
            take 10 [1,2,3] is [1, 2, 3], drop 10 [1,2,3] is []; a negative or
-           non-integer count is an error)
+           non-integer count is an error; sort/unique on [] is []; zip needs equal
+           lengths (else dimension-mismatch); flatten concatenates a vector-of-vectors
+           or a matrix; contains tests membership)
 
         Higher-order functions (map, filter, reduce, zipWith, sortBy) take a lambda (x -> ...),
           an underscore form (_ * 2), or a named function — e.g. map (_ * 2) [1, 2, 3], filter (_ > 0) v.

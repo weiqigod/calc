@@ -2269,4 +2269,41 @@ public class CliTests
             Assert.Contains(fn, result.Stdout);
         }
     }
+
+    // ─── P3-013: collection ops integration tests ──────────────────────────────
+
+    [Theory]
+    [InlineData("sort [3, 1, 4, 1, 5]", "[1, 1, 3, 4, 5]")]
+    [InlineData("unique [1, 2, 2, 3, 3, 3]", "[1, 2, 3]")]
+    [InlineData("zip [1, 2, 3] [4, 5, 6]", "[1, 4; 2, 5; 3, 6]")]
+    [InlineData("flatten [[1, 4], [2, 5], [3, 6]]", "[1, 4, 2, 5, 3, 6]")]
+    [InlineData("contains [1, 2, 3] 2", "true")]
+    [InlineData("contains [1, 2, 3] 9", "false")]
+    public void Cli_CollectionOps2_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ZipUnequalLengths_WritesDimensionMismatchExit3()
+    {
+        var result = RunCli("-e", "zip [1, 2] [4, 5, 6]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[dimension-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_AdvertisesCollectionOps2()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        foreach (var fn in new[] { "sort", "unique", "zip", "flatten", "contains" })
+        {
+            Assert.Contains(fn, result.Stdout);
+        }
+    }
 }

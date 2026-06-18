@@ -561,6 +561,23 @@ drop 2 [1, 2, 3, 4, 5]         #=> [3, 4, 5]
 drop 10 [1, 2, 3]              #=> []
 ```
 
+## Collection ops: sort, unique, zip, flatten, contains (spec §7) — P3-013
+
+Dimensionless sort, first-occurrence unique, the N×2 zip matrix, row-major flatten,
+and membership. Error cases (zip unequal lengths) produce no stdout and are covered
+by unit + integration tests instead.
+
+```calc
+sort [3, 1, 4, 1, 5]              #=> [1, 1, 3, 4, 5]
+sort []                            #=> []
+unique [1, 2, 2, 3, 3, 3]         #=> [1, 2, 3]
+unique []                          #=> []
+zip [1, 2, 3] [4, 5, 6]           #=> [1, 4; 2, 5; 3, 6]
+flatten [[1, 4], [2, 5], [3, 6]]  #=> [1, 4, 2, 5, 3, 6]
+contains [1, 2, 3] 2              #=> true
+contains [1, 2, 3] 9              #=> false
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,

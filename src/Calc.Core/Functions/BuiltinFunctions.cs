@@ -67,6 +67,12 @@ public static class BuiltinFunctions
             ["reverse"] = Unary("reverse", Reverse),
             ["take"] = Binary("take", Take),
             ["drop"] = Binary("drop", Drop),
+            // P3-013: collection ops (spec §7)
+            ["sort"] = Unary("sort", Sort),
+            ["unique"] = Unary("unique", Unique),
+            ["zip"] = Binary("zip", Zip),
+            ["flatten"] = Unary("flatten", Flatten),
+            ["contains"] = Binary("contains", Contains),
             // P3-006: linear algebra (spec §7, engineering §12)
             ["det"] = Unary("det", Det),
             ["inv"] = Unary("inv", Inv),
@@ -139,6 +145,12 @@ public static class BuiltinFunctions
             ["reverse"] = new("1", "A vector with its elements in reverse order."),
             ["take"] = new("2", "take n v — first n elements of v (clamped; n a non-negative integer)."),
             ["drop"] = new("2", "drop n v — v without its first n elements (clamped; n a non-negative integer)."),
+            // P3-013: collection ops
+            ["sort"] = new("1", "A vector sorted ascending (dimensionless; unit-aware sort lands later)."),
+            ["unique"] = new("1", "A vector with duplicate elements removed, first-occurrence order preserved."),
+            ["zip"] = new("2", "zip a b — pair two equal-length vectors into an N×2 matrix."),
+            ["flatten"] = new("1", "Flatten a vector-of-vectors or a matrix into a row-major flat vector."),
+            ["contains"] = new("2", "contains v x — whether vector v contains the element x."),
             // P3-006: linear algebra
             ["det"] = new("1", "Determinant of a square matrix (float-promoted)."),
             ["inv"] = new("1", "Inverse of a non-singular square matrix."),
@@ -1204,6 +1216,140 @@ public static class BuiltinFunctions
         }
 
         return d > long.MaxValue ? long.MaxValue : (long)d;   // clamped by length anyway
+    }
+
+    // -------------------------------------------------------------------------
+    // P3-013: collection ops — sort, unique, zip, flatten, contains (spec §7)
+    // -------------------------------------------------------------------------
+
+    /// <summary>sort v — a vector sorted ascending by numeric value (spec §7).
+    /// Dimensionless / homogeneous-unit only in this slice; P3-019 extends this to
+    /// normalize compatible units to the first element's unit and raise
+    /// <see cref="ErrorKind.UnitMismatch"/> on incompatible dimensions (engineering
+    /// §14.1). sort [] → []. A NaN element raises <see cref="ErrorKind.Domain"/>
+    /// (no defined order), matching sortBy.</summary>
+    private static CalcValue Sort(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "sort", span);
+
+        // NaN has no defined order, so reject it before any early-return —
+        // including the single-element case sort [NaN] (matches sortBy).
+        if (ContainsNaN(v))
+        {
+            throw new CalcError(
+                ErrorKind.Domain, span,
+                "'sort' cannot order a vector containing NaN",
+                hint: "filter NaNs out before sorting");
+        }
+
+        if (v.Elements.Length <= 1)
+        {
+            return v;   // empty / single — already sorted; unit preserved
+        }
+
+        // P3-019 will extend: normalize each element to the first element's unit
+        // before taking the comparison key (engineering §14.1). For now the keys
+        // are bare magnitudes. OrderBy is a stable sort.
+        var sorted = v.Elements
+            .OrderBy(e => ToDecimal(e, span))
+            .ToImmutableArray();
+        return v with { Elements = sorted };
+    }
+
+    /// <summary>unique v — v with duplicates removed, first-occurrence order
+    /// preserved (spec §7). unique [] → []. Element equality reuses
+    /// <see cref="ElementsEqual"/>.</summary>
+    private static CalcValue Unique(CalcValue arg, SourceSpan span)
+    {
+        var v = RequireVector(arg, "unique", span);
+        var result = ImmutableArray.CreateBuilder<CalcValue>();
+        foreach (var e in v.Elements)
+        {
+            if (!result.Any(kept => ElementsEqual(kept, e, span)))
+            {
+                result.Add(e);
+            }
+        }
+
+        return v with { Elements = result.ToImmutable() };
+    }
+
+    /// <summary>zip a b — pair two equal-length vectors into an N×2 matrix where
+    /// row i is [a[i], b[i]] (spec §7; calc has no tuple type). Unequal lengths
+    /// raise <see cref="ErrorKind.DimensionMismatch"/>.</summary>
+    private static CalcValue Zip(CalcValue aArg, CalcValue bArg, SourceSpan span)
+    {
+        var a = RequireVector(aArg, "zip", span);
+        var b = RequireVector(bArg, "zip", span);
+        if (a.Elements.Length != b.Elements.Length)
+        {
+            throw new CalcError(
+                ErrorKind.DimensionMismatch, span,
+                $"zip requires vectors of equal length, got {a.Elements.Length} and {b.Elements.Length}");
+        }
+
+        var n = a.Elements.Length;
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(n * 2);
+        for (var i = 0; i < n; i++)
+        {
+            builder.Add(a.Elements[i]);
+            builder.Add(b.Elements[i]);
+        }
+
+        return new MatrixValue(n, 2, builder.MoveToImmutable());
+    }
+
+    /// <summary>flatten c — a row-major flat vector from a vector-of-vectors or a
+    /// matrix (spec §7). A matrix's elements are already row-major; an already-flat
+    /// vector passes through unchanged. flatten [] → [].</summary>
+    private static CalcValue Flatten(CalcValue arg, SourceSpan span)
+    {
+        switch (arg)
+        {
+            case MatrixValue m:
+                return new VectorValue(m.Elements);   // already row-major flat
+            case VectorValue v:
+                var builder = ImmutableArray.CreateBuilder<CalcValue>();
+                foreach (var e in v.Elements)
+                {
+                    if (e is VectorValue inner)
+                    {
+                        builder.AddRange(inner.Elements);
+                    }
+                    else
+                    {
+                        builder.Add(e);   // flat / mixed: pass the element through
+                    }
+                }
+
+                return new VectorValue(builder.ToImmutable());
+            default:
+                throw new CalcError(
+                    ErrorKind.Type, span,
+                    $"flatten requires a vector or matrix, not a {TypeName.Of(arg)}",
+                    hint: "flatten is defined for a vector-of-vectors or a matrix, e.g. flatten [[1, 2], [3, 4]]");
+        }
+    }
+
+    /// <summary>contains v x — whether vector v contains element x (spec §7), via
+    /// numeric value equality (so 2 contains 2.0). contains [] x → false.</summary>
+    private static CalcValue Contains(CalcValue vecArg, CalcValue elem, SourceSpan span)
+    {
+        var v = RequireVector(vecArg, "contains", span);
+        return new BooleanValue(v.Elements.Any(e => ElementsEqual(e, elem, span)));
+    }
+
+    /// <summary>Element equality for unique/contains: numeric values compare by
+    /// decimal magnitude (so 2 equals 2.0), reusing <see cref="ToDecimal"/>;
+    /// non-numeric elements fall back to structural record equality.</summary>
+    private static bool ElementsEqual(CalcValue a, CalcValue b, SourceSpan span)
+    {
+        if (a is (IntegerValue or ScalarValue) && b is (IntegerValue or ScalarValue))
+        {
+            return ToDecimal(a, span) == ToDecimal(b, span);
+        }
+
+        return a.Equals(b);   // VectorValue/BooleanValue/etc. structural record equality
     }
 
     // -------------------------------------------------------------------------
