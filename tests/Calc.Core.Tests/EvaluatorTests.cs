@@ -1555,13 +1555,20 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, err.Kind);
     }
 
+    // P4-006: withUnit on dimensionless vectors (shared-unit model)
+    [Theory]
+    [InlineData("withUnit mV [4.98, 5.02, 5.01]", "[4.98, 5.02, 5.01] mV")]
+    [InlineData("withUnit kPa [101.3, 101.2]", "[101.3, 101.2] kPa")]
+    [InlineData("withUnit mV []", "[] mV")]
+    public void WithUnit_OnDimensionlessVector_AttachesSharedUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
     [Fact]
-    public void Eval_WithUnit_VectorValue_RaisesType()
+    public void WithUnit_OnUnitBearingVector_RaisesAlreadyHasUnit()
     {
-        // withUnit can only attach a unit to a dimensionless number; vectors are not
-        // numbers. Per-element unit distribution is deferred (out of P3-001 scope).
-        var err = Assert.Throws<CalcError>(() => Evaluate("withUnit m [1, 2, 3]"));
-        Assert.Equal(ErrorKind.Type, err.Kind);
+        // withUnit V (withUnit mV [1]) — the outer withUnit sees vec.Unit = mV → AlreadyHasUnit.
+        var err = Assert.Throws<CalcError>(() => Evaluate("withUnit V (withUnit mV [1])"));
+        Assert.Equal(ErrorKind.AlreadyHasUnit, err.Kind);
     }
 
     // P2-012: complex arithmetic carries the unit channel (spec §6).
