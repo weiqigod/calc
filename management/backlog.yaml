@@ -611,7 +611,9 @@ capabilities:
         verified_by: ai
         branch: feature/P4-009-notation-modes
       - id: P4-010
-        status: backlog
+        status: planned
+        planned_date: 2026-06-18
+        branch: feature/P4-010-output-to-file
 
   csv_pipeline:
     description: "load of CSV/TSV: header parsing, column extraction, sanitization, NaN handling"
