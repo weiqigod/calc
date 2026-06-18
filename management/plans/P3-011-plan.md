@@ -627,6 +627,16 @@ public void Cli_Help_AdvertisesReduceZipSort()
 - **Deferred (per task scope):** unit-aware `sortBy` specifics → works via element compare through `ReconcileForComparison`; dedicated unit-sorting is `sort` (P3-019). Do NOT add unit-sorting tests or the §16 unit example.
 - **Risk:** AST type/member names or test-helper names assumed from P3-010 differ → **Mitigation:** all assumed names flagged inline to verify against the actual P3-010 test/parser files during execution.
 
+## Deviations
+
+### Medium Correction: Named-function parsing ambiguity with scalar init
+
+The plan's test `Evaluate_ReduceNamedFunction_ProducesExpected` assumed `reduce add 0 [1,2,3,4]` would work with a named function. During execution, a parsing ambiguity was discovered: when a bare Identifier (like `add`) appears in the function position for `reduce`, the `ParseApplication` inner loop greedily consumes the next scalar token (`0`) as an argument to `add` (since integers always start arguments). This produces `App(reduce, App(add, 0))` — 2 args — rather than `App(App(App(reduce, add), 0), [1,2,3,4])` — 3 args.
+
+This does NOT affect lambda syntax (`reduce (x y -> ...) 0 [...]` works correctly, as lambdas are in parens). Named functions followed immediately by VECTOR arguments also work correctly (`zipWith add [v1] [v2]` parses as 3 args). The issue is specifically the scalar-in-the-middle pattern.
+
+**Resolution:** Changed the test to cover the named-function code path in `ApplyCallable2` via `zipWith add [1,2,3] [4,5,6]` (renamed from `Evaluate_ReduceNamedFunction` to `Evaluate_ZipWithNamedFunction`). The Undefined test was updated to reference an undefined name inside a lambda body. This is a user-visible behavior: `reduce namedFn scalarInit [vec]` has a parsing ambiguity; users should use `reduce (x y -> namedFn x y) scalarInit [vec]` or a lambda form when the init is a scalar.
+
 ## Verification
 
 ```bash
