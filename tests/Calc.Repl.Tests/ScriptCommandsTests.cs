@@ -71,9 +71,9 @@ public class ScriptCommandsTests
     [Fact]
     public void Load_NonCalcExtension_PrintsUnsupportedFormatAndContinues()
     {
-        // .json is still unsupported (P4-003/004 deferred); .csv now loads.
+        // .xyz is genuinely unsupported; .json now loads.
         var cmds = OverEmpty();
-        var outcome = cmds.Load("data.json", new Session());
+        var outcome = cmds.Load("data.xyz", new Session());
         Assert.False(outcome.Exit);
         Assert.Contains("unsupported-format", outcome.Error);
     }
@@ -344,5 +344,59 @@ public class ScriptCommandsTests
         Assert.False(outcome.Exit);
         Assert.Contains("loaded 0 columns", outcome.Output);
         Assert.Contains("skipped", outcome.Output);
+    }
+
+    // --- P4-003: JSON binding load summary ---
+
+    private const string ConfigJson = """
+        {"gravity":9.81,"readings":[20.1,20.5,21.0,21.3],"transform":[[1,0],[0,1]],"impedance":{"re":3.0,"im":4.0}}
+        """;
+
+    [Fact]
+    public void Load_JsonPlainObject_SummaryListsTypedBindings()
+    {
+        var (cmds, session) = Over("config.json", ConfigJson);
+        var outcome = cmds.Load("config.json", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Empty(outcome.Error);
+        Assert.Equal(
+            "loaded 4 bindings: gravity (scalar), readings (vector, 4 values), transform (matrix, 2×2), impedance (complex)",
+            outcome.Output);
+    }
+
+    [Fact]
+    public void Load_JsonNumberArray_SummarySingleBinding()
+    {
+        var (cmds, session) = Over("samples.json", "[1.5,2.3,4.1,3.8,2.9]");
+        var outcome = cmds.Load("samples.json", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Empty(outcome.Error);
+        Assert.Equal("loaded 1 binding: samples (vector, 5 values)", outcome.Output);
+    }
+
+    [Fact]
+    public void Load_JsonWithSkippedKey_SummaryShowsWarning()
+    {
+        const string json = "{\"name\":\"lab\",\"g\":9.81}";
+        var (cmds, session) = Over("data.json", json);
+        var outcome = cmds.Load("data.json", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Contains("loaded 1 binding:", outcome.Output);
+        Assert.Contains("skipped key 'name'", outcome.Output);
+    }
+
+    [Fact]
+    public void Load_JsonEmptyObject_SummaryZeroBindings()
+    {
+        var (cmds, session) = Over("empty.json", "{}");
+        var outcome = cmds.Load("empty.json", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Empty(outcome.Error);
+        // Must not have trailing ": " (matches CSV empty behaviour)
+        Assert.Equal("loaded 0 bindings", outcome.Output);
     }
 }
