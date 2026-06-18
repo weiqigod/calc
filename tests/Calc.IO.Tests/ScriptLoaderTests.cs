@@ -258,6 +258,33 @@ public class ScriptLoaderTests
         Assert.Equal("[1, 2]", colResult.Output);
     }
 
+    // --- P4-002: ragged CSV and messy CSV via ScriptLoader ---
+
+    [Fact]
+    public void Load_RaggedCsv_ThrowsCsvParseError()
+    {
+        // 3-col header + 1 good row + 1 short row -> CalcError(CsvParse) surfaced
+        const string csvContent = "a,b,c\n1,2,3\n4,5\n";
+        var (loader, session) = LoaderOver("bad.csv", csvContent);
+
+        var ex = Assert.Throws<CalcError>(() => loader.Load("bad.csv", session));
+        Assert.Equal(ErrorKind.CsvParse, ex.Kind);
+        Assert.Contains("at row 3: expected 3 columns, found 2", ex.Message);
+    }
+
+    [Fact]
+    public void Load_MessyCsv_LoadResultCarriesWarnings()
+    {
+        const string csvContent = "Sensor ID,Temp (°C),location\n1,20.1,lab-a\n2,20.5,lab-b\n";
+        var (loader, session) = LoaderOver("messy.csv", csvContent);
+        var result = loader.Load("messy.csv", session);
+
+        Assert.True(result.IsDataLoad);
+        Assert.Equal(2, result.Columns.Length);
+        Assert.Contains(result.SafeWarnings, w => w.Contains("skipped 1 non-numeric column: location"));
+        Assert.Contains(result.SafeWarnings, w => w.Contains("renamed columns:"));
+    }
+
     [Fact]
     public void Load_CalcScriptWithEmbeddedCsvLoad_SameFileTwice_DropsRemovedColumns()
     {
