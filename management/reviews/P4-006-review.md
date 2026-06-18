@@ -5,36 +5,38 @@
 **Date:** 2026-06-18
 **Branch:** feature/P4-006-data-analysis-workflow
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|----------------|
-| 1 | Medium | Test Quality | `tests/Calc.Core.Tests/EvaluatorTests.cs` | — | The plan explicitly called for a `Convert_VectorWithNaN_PropagatesNaNElementwise` test. The implementation correctly passes NaN through in the `=>` vector arm (`e is NaNValue ? e : MakeDimensionlessElement(...)`), but there is no test asserting this. The edge case is called out in the plan's "Risks and Edge Cases" section as required and is referenced in the plan's test table (Step 2 tests). | Add `[Fact] public void Convert_VectorWithNaN_PropagatesNaNElementwise()` asserting `withUnit mV [4.98, NaN, 5.02] => V` yields `[0.00498, NaN, 0.00502] V`. |
-| 2 | Medium | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | — | Behavior #6 ("Given the interactive REPL transcript in spec §11 ... when replayed, then the printed values match") is listed in the task YAML `behaviors` list and in the plan's Step 6. No REPL transcript integration test (`Cli_Repl_DataAnalysis_Transcript`) was written. The golden tests cover the workflow at the Session+IO layer but not the real binary with piped REPL input. | Add the REPL integration test sketched in the plan's Step 6: pipe `:load sample/readings.csv`, `mean voltage_mv`, `let voltage_mv = withUnit mV voltage_mv`, `mean voltage_mv`, `mean voltage_mv => V`, `:quit` and assert the three expected output strings appear. |
-
-Severity levels:
-- **Critical**: Will cause bugs, wrong answers, or crashes
-- **High**: Violates project standards, will cause problems
-- **Medium**: Code quality issue, should fix
-- **Low**: Style/convention, minor improvement
+No findings.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | All user-facing failures use `CalcError` with the correct `ErrorKind`. `withUnit` on a unit-bearing vector raises `AlreadyHasUnit`; dimensionless vector `=> V` raises `UnitMismatch`; incompatible-dimension vector raises `UnitMismatch`; nested `.calc` load inside an in-script `load` raises `UnsupportedFormat` with a helpful hint. No bare exceptions for expected failures. |
-| Input Validation | PASS | Empty-vector handled (`withUnit mV []` → `[] mV`; `[] => V` → `[] V`). NaN pass-through is implemented in the conversion arm (even though not tested). Boolean/String/Complex/NaN sources still rejected from `withUnit`. Dimensionless vector still blocked from `=>`. |
-| Naming | PASS | All public symbols follow .NET conventions. XML doc comments present on all new public methods (`WireImportResolver`). No stuttering or redundant qualifiers found. |
-| Code Organization | PASS | `Calc.Core` has no I/O dependencies. `WireImportResolver` is correctly placed on `ScriptLoader` (Calc.IO), not on Core. Dependency flow one-way. The shared `BuildImportResolver` factory in `ScriptLoader` is a clean extraction that eliminates the prior code-duplication risk. |
-| Correctness | PASS | Core changes are correct: `withUnit` vector arm stamps `VectorValue.Unit` (shared-unit model); `=>` vector arm scales each element using `source.Scale / target.Scale` and passes NaN through, mirrors `NormalizeVectorUnits`. `round` unit-preservation re-attaches `args[0].Unit` after rounding the stripped magnitude. `decimal` used throughout (not `double`). The `WireImportResolver` / `BuildImportResolver` extraction is behaviour-preserving for the `Execute` path. Observable output (`0.005006 V` / `0.010018 A` / `0.4997 Ohm`) locked and verified by golden + integration tests. |
-| Test Quality | FAIL | Two gaps: (1) NaN-in-vector-conversion propagation not tested despite being called out in the plan. (2) REPL transcript (behavior #6 from task YAML) has no integration test. All other behaviors and error paths are covered. |
+| Error Handling | PASS | All user-facing failures use `CalcError` with the correct `ErrorKind`. `withUnit` on a unit-bearing vector raises `AlreadyHasUnit`; dimensionless vector `=> V` raises `UnitMismatch`; incompatible-dimension vector raises `UnitMismatch`; nested `.calc` in-script `load` raises `UnsupportedFormat` with a helpful hint. No bare exceptions for expected failures. |
+| Input Validation | PASS | Empty vector handled (`withUnit mV []` → `[] mV`; `[] => V` → `[] V`). NaN pass-through is implemented and now tested. Boolean/String/Complex/NaN sources still rejected from `withUnit`. Dimensionless vector still blocked from `=>`. |
+| Naming | PASS | All public symbols follow .NET conventions (`PascalCase` types/members, `camelCase` locals). XML doc comments present on all new public methods (`WireImportResolver`, `BuildImportResolver`). No stuttering or redundant qualifiers. |
+| Code Organization | PASS | `Calc.Core` has no I/O dependencies. `WireImportResolver` correctly placed on `ScriptLoader` (Calc.IO). Dependency flow one-way. The shared `BuildImportResolver` factory eliminates duplication between `Execute` and `WireImportResolver`. |
+| Correctness | PASS | `withUnit` vector arm stamps `VectorValue.Unit` (shared-unit model). `=>` vector arm scales each element using `source.Scale / target.Scale` and passes NaN through, mirrors `NormalizeVectorUnits`. `round` unit-preservation re-attaches `args[0].Unit` after rounding. `decimal` used throughout. `WireImportResolver`/`BuildImportResolver` extraction is behaviour-preserving. Observable output (`0.005006 V` / `0.010018 A` / `0.4997 Ohm`) locked and verified. |
+| Test Quality | PASS | Both issues from iteration 1 are resolved: (1) `Convert_VectorWithNaN_PropagatesNaNElementwise` test added and correct (`[0.00498, NaN, 0.00502] V`). (2) `Cli_Repl_LoadCsvThenRefineColumn_Transcript_Exit0` integration test added and correctly asserts the REPL transcript for behavior #6. All 6 task YAML behaviors have test coverage. |
+
+## Behavior Coverage (task YAML)
+
+| # | Behavior | Test(s) |
+|---|----------|---------|
+| 1 | `calc -f analysis.calc` prints `0.005006 V` / `0.010018 A` / `0.4997 Ohm` | `Golden_Spec11_FullWorkflow_ThreeLockedOutputs`, `Golden_Spec11_AnalysisCalcScript_ProducesLockedOutputs`, `Cli_RunFile_AnalysisSample_PrintsThreeLines_Exit0` |
+| 2 | `calc -f readings.csv -f sensor_analysis.calc` shared scope | `Golden_Spec11_CsvThenSensorAnalysis_SharedScope_LockedOutputs`, `Cli_BatchCsvThenSensorAnalysis_SharedScope_Exit0` |
+| 3 | `withUnit mV col` attaches unit to every element of a vector | `WithUnit_OnDimensionlessVector_AttachesSharedUnit`, `WithUnit_OnUnitBearingVector_RaisesAlreadyHasUnit` |
+| 4 | Unit-bearing vector `=> V` converts elementwise | `Convert_UnitVector_ScalesElementwise`, `Convert_DimensionlessVector_RaisesUnitMismatch`, `Convert_IncompatibleUnitVector_RaisesUnitMismatch`, `Convert_VectorWithNaN_PropagatesNaNElementwise` |
+| 5 | `mean` preserves the unit | `Mean_OfConvertedUnitVector_PreservesUnit` |
+| 6 | REPL transcript (`:load` → `mean` → `withUnit` → `mean => V`) | `Cli_Repl_LoadCsvThenRefineColumn_Transcript_Exit0` |
 
 ## Test Coverage
 - Coverage: 94.5% (above the 80% minimum)
-- Missing coverage: NaN propagation through `=>` on a unit-bearing vector (implementation exists, test absent); REPL transcript path for the §11 workflow.
+- No coverage gaps for changed code.
 
 ## Summary
 
-The implementation is correct and well-structured: the three Core gaps (`withUnit` on vectors, `=>` elementwise on unit-bearing vectors, `round` unit-preservation) are fixed cleanly and the CLI `WireImportResolver` seam closes the in-script `load` resolver gap. Sample fixtures, golden tests, and real-binary integration tests are all present and the observable output is locked. However, two test gaps remain from the plan: a NaN-in-converted-vector propagation test (the code is correct, but there is no assertion) and a REPL transcript integration test for the task's behavior #6 (present in the YAML, present in the plan's Step 6, absent in the implementation). Both are Medium-severity findings that must be addressed before the task can be marked done.
+All issues from the iteration 1 review have been resolved. The two missing tests — NaN propagation through `=>` on a unit-bearing vector and the REPL transcript integration test for behavior #6 — are now present and correct. The implementation correctly delivers the spec §11 data-analysis workflow end-to-end, the three Core integration gaps (`withUnit` on vectors, `=>` elementwise on unit-bearing vectors, `round` unit-preservation) are fixed, the CLI `WireImportResolver` seam closes in-script `load`, sample fixtures are bundled, and all six task YAML behaviors are locked by golden and real-binary integration tests.
