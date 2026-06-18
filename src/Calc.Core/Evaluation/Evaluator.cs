@@ -2277,6 +2277,16 @@ public sealed class Evaluator
                     hint: "all vector elements must share a compatible unit");
             }
 
+            // NaN propagates through normalisation: a NaN element keeps its NaN-ness and
+            // the shared unit is carried on the VectorValue, not the element (e.g.
+            // [NaN m, 5 m] -> [NaN, 5] m). ToDecimal cannot represent NaN (programmer-bug),
+            // so we guard here and bypass it — consistent with NaN dominance elsewhere.
+            if (element is NaNValue)
+            {
+                normalized.Add(new NaNValue());
+                continue;
+            }
+
             var magnitude = ToDecimal(element) * (eu.Scale / shared.Scale);
             normalized.Add(MakeDimensionlessElement(magnitude));
         }

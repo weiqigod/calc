@@ -2216,4 +2216,14 @@ public class EvaluatorTests
         // Whole-vector form via let to avoid the m/s[1] precedence ambiguity.
         Assert.Equal("20 m/s", ValueFormatter.Format(EvaluateLast("let v = [10, 20] m/s; v[1]")));
     }
+
+    // P3-017: NaN element propagation in unit-bearing vectors
+
+    [Theory]
+    [InlineData("[NaN m, 5 m]", "[NaN, 5] m")]   // NaN propagates; shared unit preserved
+    [InlineData("[5 m, NaN m]", "[5, NaN] m")]   // NaN in non-leading position
+    public void Evaluate_VectorWithNaNElement_PropagatesNaNAndSharedUnit(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
 }
