@@ -1191,6 +1191,35 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, error.Kind);
     }
 
+    // P4-006: => elementwise conversion on unit-bearing vectors
+    [Theory]
+    [InlineData("withUnit mV [4.98, 5.02, 5.01, 4.99, 5.03] => V",
+                "[0.00498, 0.00502, 0.00501, 0.00499, 0.00503] V")]
+    [InlineData("withUnit mV [] => V", "[] V")]
+    public void Convert_UnitVector_ScalesElementwise(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Fact]
+    public void Convert_DimensionlessVector_RaisesUnitMismatch()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("[1, 2, 3] => V"));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    [Fact]
+    public void Convert_IncompatibleUnitVector_RaisesUnitMismatch()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("withUnit mV [1] => s"));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    // Composition guard: mean of a converted unit vector preserves the unit (behavior #5)
+    [Theory]
+    [InlineData("mean (withUnit mV [4.98, 5.02, 5.01, 4.99, 5.03] => V)", "0.005006 V")]
+    [InlineData("mean (withUnit mA [10.1, 10.0, 9.98, 10.02, 9.99] => A)", "0.010018 A")]
+    public void Mean_OfConvertedUnitVector_PreservesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
     // P2-005: unit-aware ordering comparisons (spec §1469-1470)
 
     [Theory]
