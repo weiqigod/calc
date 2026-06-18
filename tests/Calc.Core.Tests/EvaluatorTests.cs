@@ -2178,6 +2178,28 @@ public class EvaluatorTests
         Assert.Equal("[280, 350, 300] K",
             ValueFormatter.Format(EvaluateLast("let r = [280 K, 350 K, 300 K]; [x for x in r]")));
 
+    [Theory] // observable B5 / spec §16
+    [InlineData("let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds", "[120, 85, 60] km/h")]
+    [InlineData("let spd = [10 m/s, 20 m/s, 30 m/s]; filter (_ > 15 m/s) spd", "[20, 30] m/s")]
+    public void Evaluate_FilterUnitPredicate_KeepsUnitBearing(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(EvaluateLast(input)));
+
+    [Fact] // observable B6 / spec §16
+    public void Evaluate_SortByUnitKey_OrdersByUnitBearingKey() =>
+        Assert.Equal("[85, 120, 60, 150, 200] km/h",
+            ValueFormatter.Format(EvaluateLast(
+                "let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds")));
+
+    [Fact] // map body sees the unit (spec §8a), per-element display
+    public void Evaluate_MapUnitVector_BodySeesUnit() =>
+        Assert.Equal("[20 m, 40 m]",
+            ValueFormatter.Format(EvaluateLast("let v = [10 m, 20 m]; map (x -> x * 2) v")));
+
+    [Fact] // empty filter result stays empty
+    public void Evaluate_FilterEmptyResultUnitVector_ReturnsEmpty() =>
+        Assert.Equal("[]",
+            ValueFormatter.Format(EvaluateLast("let v = [10 m, 20 m]; filter (_ > 99 m) v")));
+
     // P3-017: vector construction-time unit normalisation
 
     [Theory]
