@@ -1,0 +1,26 @@
+# Complete data-analysis workflow — calc sample (P4-006)
+# Spec §11: CSV load -> unit annotation -> elementwise conversion -> aggregation -> Ohm's law
+
+# Load raw data (resolves relative to this file's directory)
+load "readings.csv"
+
+# Annotate columns with their physical units
+let time_s = withUnit s time_s
+let voltage_mv = withUnit mV voltage_mv
+let current_ma = withUnit mA current_ma
+
+# Convert to SI base units (elementwise conversion on unit-bearing vectors)
+let voltage = voltage_mv => V
+let current = current_ma => A
+
+# Aggregate: mean preserves the unit
+let mean_voltage = mean voltage
+let mean_current = mean current
+
+# Ohm's law: R = V / I  (unit algebra: V / A => Ohm)
+let resistance = mean_voltage / mean_current
+
+# Output the three results (round preserves the unit)
+mean_voltage                       # 0.005006 V
+mean_current                       # 0.010018 A
+round (resistance => Ohm) 4        # 0.4997 Ohm
