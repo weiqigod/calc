@@ -616,7 +616,7 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-003
-        status: planned
+        status: in_progress
         planned_date: 2026-06-18
         branch: feature/P4-003-json-import
       - id: P4-004
