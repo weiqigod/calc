@@ -19,11 +19,18 @@ public static class UnitFold
     /// <param name="units">The registry used to resolve base-unit names.</param>
     /// <returns>The combined dimension with <c>DisplayName</c> from the expression.</returns>
     /// <exception cref="InvalidOperationException">
-    /// If <paramref name="unitExpr"/> has no factors (programmer bug — parser always
-    /// produces at least one factor).
+    /// Thrown (explicitly) when <paramref name="unitExpr"/> has no factors —
+    /// a programmer bug; the parser always produces at least one factor.
     /// </exception>
     public static UnitDimension Build(UnitExpr unitExpr, UnitRegistry units)
     {
+        // Programmer-bug guard: the parser always produces at least one factor.
+        if (unitExpr.Factors.IsDefaultOrEmpty)
+        {
+            throw new InvalidOperationException(
+                "UnitExpr has no factors; the parser must produce at least one.");
+        }
+
         // Special case: a single atomic factor with exponent +1. Preserves the Offset
         // so temperature units (degC, degF, K) carry their offset correctly — the same
         // special case as Evaluator.BuildUnitDimension.

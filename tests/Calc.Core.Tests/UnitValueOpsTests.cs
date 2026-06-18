@@ -68,4 +68,33 @@ public class UnitValueOpsTests
         var v = UnitValueOps.AttachUnit(new IntegerValue(3), "m", Reg);
         Assert.Equal("m", v.Unit!.Value.DisplayName);
     }
+
+    // ─────────────────────────────────────────────
+    // UnitFold.Build multi-factor loop coverage
+    // ─────────────────────────────────────────────
+
+    [Fact]
+    public void AttachUnit_SingleFactorExponentNotOne_FoldsThroughLoop()
+    {
+        // "m^2" has one factor with exponent 2 — skips the exponent-1 special case and
+        // exercises UnitFold.Build's multi-factor loop. Area has no derived display symbol,
+        // so the display name stays verbatim.
+        var v = UnitValueOps.AttachUnit(new ScalarValue(4m, IsFloat: true), "m^2", Reg);
+        var unit = v.Unit!.Value;
+        Assert.Equal(2, unit.Length);
+        Assert.Equal(0, unit.Time);
+        Assert.Equal("m^2", unit.DisplayName);
+    }
+
+    [Fact]
+    public void AttachUnit_NumeratorOverDenominator_FoldsDenominatorFactor()
+    {
+        // "m/s" is two factors: m (+1) then s (-1). The second factor exercises the loop's
+        // Combine(raised, sign=-1) denominator path in UnitFold.Build.
+        var v = UnitValueOps.AttachUnit(new ScalarValue(3m, IsFloat: true), "m/s", Reg);
+        var unit = v.Unit!.Value;
+        Assert.Equal(1, unit.Length);
+        Assert.Equal(-1, unit.Time);
+        Assert.Equal("m/s", unit.DisplayName);
+    }
 }
