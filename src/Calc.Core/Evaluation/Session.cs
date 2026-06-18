@@ -255,20 +255,99 @@ public sealed class Session
             return null;
         }
 
-        // Parse the whole source once. If the parse itself fails we get a CalcError
-        // thrown from ParseProgram. We catch it and return it as the partial-load error,
-        // but we must first try to rescue any statements that parsed successfully before
-        // the error. Because our parser is all-or-nothing, a full parse failure means
-        // zero statements committed — but we still split on newlines and try to run each
-        // line independently so that valid statements before the bad one are committed.
-        //
-        // Strategy: split the source on newline/semicolon boundaries and try to evaluate
-        // each chunk via the existing Evaluate path. This gives statement-granularity
-        // partial loading. Multi-line let bodies (indented) are accumulated until a
-        // complete unit is detected using InputCompleteness.Classify.
+        CalcError? firstError = null;
+        foreach (var chunk in SplitStatements(source))
+        {
+            var result = Evaluate(chunk);
+            if (result.Error is { } err)
+            {
+                firstError = err;
+                break; // stop at first error — "K of N bindings loaded"
+            }
+        }
+
+        return firstError;
+    }
+
+    /// <summary>
+    /// Evaluates a multi-statement source in order, committing each statement on success
+    /// and CONTINUING past failures, collecting each statement's output and every error.
+    /// Statement granularity is newline/completeness-based (same chunking as
+    /// <see cref="LoadSource"/>): a parse error in one chunk is isolated to that chunk, so
+    /// statements before and after still evaluate. Bindings committed by a successful chunk
+    /// remain in scope for later chunks. Used by the CLI <c>--continue</c> text path.
+    /// </summary>
+    /// <param name="source">The script source to evaluate statement by statement.</param>
+    /// <returns>All outputs and all collected errors in source order.</returns>
+    public SessionBatchResult EvaluateContinue(string source)
+    {
+        var outputs = ImmutableArray.CreateBuilder<string>();
+        var errors  = ImmutableArray.CreateBuilder<CalcError>();
+        var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
+
+        foreach (var chunk in SplitStatements(source))
+        {
+            var r = Evaluate(chunk); // commits env on success
+            if (r.Error is { } err)
+            {
+                errors.Add(err);
+                continue;
+            }
+
+            warnings.AddRange(r.SafeWarnings);
+            if (r.Output.Length > 0) outputs.Add(r.Output);
+        }
+
+        return new SessionBatchResult(
+            outputs.ToImmutable(),
+            errors.ToImmutable(),
+            warnings.Count == 0 ? default : warnings.ToImmutable());
+    }
+
+    /// <summary>
+    /// JSON-mode counterpart of <see cref="EvaluateContinue"/>: drives the same chunking,
+    /// merges every chunk's result items and errors into one <see cref="JsonRunResult"/>
+    /// (multi-error <c>errors</c> array), and continues past failures. Used by the CLI
+    /// <c>--continue --format json</c> path.
+    /// </summary>
+    /// <param name="source">The script source to evaluate statement by statement.</param>
+    /// <param name="precision">Significant digits for decimal scalars.</param>
+    /// <param name="showExpr">When true, emit let/function bindings as items.</param>
+    /// <returns>A merged <see cref="JsonRunResult"/> with all results and all errors.</returns>
+    public JsonRunResult EvaluateJsonContinue(
+        string source,
+        int precision = ValueFormatter.DefaultPrecision,
+        bool showExpr = false)
+    {
+        var items    = ImmutableArray.CreateBuilder<JsonResultItem>();
+        var errors   = ImmutableArray.CreateBuilder<CalcError>();
+        var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
+
+        foreach (var chunk in SplitStatements(source))
+        {
+            var jr = EvaluateJson(chunk, precision, showExpr); // commits env on success
+            items.AddRange(jr.SafeResults);
+            warnings.AddRange(jr.SafeWarnings);
+            if (jr.Error is { } err) errors.Add(err);
+        }
+
+        return new JsonRunResult(
+            items.ToImmutable(), null, precision, "rad",
+            warnings.Count == 0 ? default : warnings.ToImmutable(),
+            errors.ToImmutable());
+    }
+
+    // Split a multi-statement source into complete-chunk strings using newline/completeness
+    // boundaries. Blank/comment lines at statement start are skipped. Multi-line function
+    // bodies are accumulated until InputCompleteness.Classify reports Complete. A trailing
+    // non-blank remainder is yielded even if it never reaches Complete (so the evaluator
+    // can surface a meaningful error for the fragment).
+    // Shared by LoadSource, EvaluateContinue, and EvaluateJsonContinue so chunk semantics
+    // are identical across all three callers.
+    private static IEnumerable<string> SplitStatements(string source)
+    {
         var lines = source.Split('\n');
         var buffer = new System.Text.StringBuilder();
-        CalcError? firstError = null;
 
         foreach (var rawLine in lines)
         {
@@ -295,31 +374,19 @@ public sealed class Session
                 continue; // accumulate more lines (e.g. indented function body)
             }
 
-            // We have a complete statement. Evaluate it via the standard path.
-            var result = Evaluate(accumulated);
+            yield return accumulated;
             buffer.Clear();
-            if (result.Error is { } err)
-            {
-                firstError = err;
-                break; // stop at first error — "K of N bindings loaded"
-            }
         }
 
-        // If the buffer is non-empty after all lines, try to evaluate the remainder.
-        if (firstError is null && buffer.Length > 0)
+        // Yield any trailing remainder (e.g. a single-line expression with no trailing newline).
+        if (buffer.Length > 0)
         {
             var remainder = buffer.ToString();
             if (!string.IsNullOrWhiteSpace(remainder))
             {
-                var result = Evaluate(remainder);
-                if (result.Error is { } err)
-                {
-                    firstError = err;
-                }
+                yield return remainder;
             }
         }
-
-        return firstError;
     }
 
     /// <summary>
@@ -465,6 +532,24 @@ public sealed class Session
         _environment = _undo.Pop();
         return true;
     }
+}
+
+/// <summary>
+/// The outcome of a <see cref="Session.EvaluateContinue"/> batch run: every successful
+/// statement's formatted output (in source order) plus every collected error (in source order).
+/// Unlike <see cref="SessionResult"/>, evaluation does not stop at the first error.
+/// </summary>
+/// <param name="Outputs">Formatted outputs from each successful statement, in source order.</param>
+/// <param name="Errors">All errors collected across statements, in source order.</param>
+/// <param name="Warnings">Non-fatal warnings collected during evaluation, or <see langword="default"/>.</param>
+public sealed record SessionBatchResult(
+    ImmutableArray<string> Outputs,
+    ImmutableArray<CalcError> Errors,
+    ImmutableArray<CalcWarning> Warnings = default)
+{
+    /// <summary>Warnings as a never-null array (treats the uninitialized default as empty).</summary>
+    public ImmutableArray<CalcWarning> SafeWarnings =>
+        Warnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : Warnings;
 }
 
 /// <summary>The outcome of <see cref="Session.Evaluate"/>.</summary>
