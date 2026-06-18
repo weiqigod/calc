@@ -432,7 +432,9 @@ capabilities:
         verified_by: ai
         branch: feature/P3-003-ranges-step-ranges
       - id: P3-004
-        status: backlog
+        status: planned
+        planned_date: 2026-06-18
+        branch: feature/P3-004-construction-functions
 
   matrices:
     description: "det/transpose/inv/dot/cross/norm, solve A b, elementwise .* ./ .^ .+ .-"
