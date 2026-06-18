@@ -47,17 +47,17 @@ public class JsonLoadGoldenTests
         Assert.True(result.IsBindingLoad);
         Assert.Equal(4, result.SafeBindings.Length);
 
-        Assert.Equal("gravity",   result.SafeBindings[0].Name);
-        Assert.Equal("scalar",            result.SafeBindings[0].Descriptor);
+        Assert.Equal("gravity", result.SafeBindings[0].Name);
+        Assert.Equal("scalar", result.SafeBindings[0].Descriptor);
 
-        Assert.Equal("readings",  result.SafeBindings[1].Name);
-        Assert.Equal("vector, 4 values",  result.SafeBindings[1].Descriptor);
+        Assert.Equal("readings", result.SafeBindings[1].Name);
+        Assert.Equal("vector, 4 values", result.SafeBindings[1].Descriptor);
 
         Assert.Equal("transform", result.SafeBindings[2].Name);
-        Assert.Equal("matrix, 2×2",       result.SafeBindings[2].Descriptor);
+        Assert.Equal("matrix, 2×2", result.SafeBindings[2].Descriptor);
 
         Assert.Equal("impedance", result.SafeBindings[3].Name);
-        Assert.Equal("complex",           result.SafeBindings[3].Descriptor);
+        Assert.Equal("complex", result.SafeBindings[3].Descriptor);
     }
 
     [Fact]
