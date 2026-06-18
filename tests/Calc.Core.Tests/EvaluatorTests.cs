@@ -2195,9 +2195,9 @@ public class EvaluatorTests
         Assert.Equal("[20 m, 40 m]",
             ValueFormatter.Format(EvaluateLast("let v = [10 m, 20 m]; map (x -> x * 2) v")));
 
-    [Fact] // empty filter result stays empty
+    [Fact] // empty filter result stays empty (unit preserved on the vector, displayed once per spec §"Vector Display")
     public void Evaluate_FilterEmptyResultUnitVector_ReturnsEmpty() =>
-        Assert.Equal("[]",
+        Assert.Equal("[] m",
             ValueFormatter.Format(EvaluateLast("let v = [10 m, 20 m]; filter (_ > 99 m) v")));
 
     // P3-017: vector construction-time unit normalisation

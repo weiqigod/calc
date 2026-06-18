@@ -654,7 +654,9 @@ public sealed class Evaluator
                     var builder = ImmutableArray.CreateBuilder<CalcValue>(v.Elements.Length);
                     foreach (var element in v.Elements)
                     {
-                        builder.Add(ApplyCallable(fnArg, element, span, env));
+                        // Re-attach shared unit so the lambda body sees unit-bearing elements
+                        // (spec §8a); map returns per-element-unit results (no re-normalisation).
+                        builder.Add(ApplyCallable(fnArg, ReattachElementUnit(v, element), span, env));
                     }
 
                     return new VectorValue(builder.MoveToImmutable());
@@ -695,7 +697,10 @@ public sealed class Evaluator
         var builder = ImmutableArray.CreateBuilder<CalcValue>();
         foreach (var element in v.Elements)
         {
-            var verdict = ApplyCallable(fnArg, element, span, env);
+            // Re-attach the shared unit so the predicate sees unit-bearing elements (P3-019).
+            // The element ADDED to the result stays bare; the shared unit is preserved on
+            // the result vector via `v with { Elements = ... }` below.
+            var verdict = ApplyCallable(fnArg, ReattachElementUnit(v, element), span, env);
             if (verdict is not BooleanValue boolean)
             {
                 throw new CalcError(
@@ -710,7 +715,9 @@ public sealed class Evaluator
             }
         }
 
-        return new VectorValue(builder.ToImmutable());
+        // Preserve the shared unit — kept elements are the original bare magnitudes;
+        // `v with { Elements = ... }` restores VectorValue.Unit on the result (P3-019).
+        return v with { Elements = builder.ToImmutable() };
     }
 
     // reduce f init coll: left fold. acc starts at init; for each element e,
@@ -788,7 +795,10 @@ public sealed class Evaluator
         var keyed = new (CalcValue Element, CalcValue Key)[v.Elements.Length];
         for (var i = 0; i < v.Elements.Length; i++)
         {
-            keyed[i] = (v.Elements[i], ApplyCallable(fnArg, v.Elements[i], span, env));
+            // Re-attach shared unit so the key function sees unit-bearing elements (P3-019).
+            // The element in the result tuple stays bare; the shared unit is preserved via
+            // `v with { Elements = sorted }` below.
+            keyed[i] = (v.Elements[i], ApplyCallable(fnArg, ReattachElementUnit(v, v.Elements[i]), span, env));
         }
 
         var sorted = keyed
@@ -796,7 +806,8 @@ public sealed class Evaluator
             .Select(pair => pair.Element)
             .ToImmutableArray();
 
-        return new VectorValue(sorted);
+        // Preserve the shared unit on the reordered result (P3-019).
+        return v with { Elements = sorted };
     }
 
     // Apply a 1-argument callable to one element value in a child environment. The
