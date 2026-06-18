@@ -1152,7 +1152,11 @@ public static class BuiltinFunctions
                 "'first' requires a non-empty vector");
         }
 
-        return v.Elements[0];   // original element → type and unit preserved
+        // Re-attach the shared unit when the vector uses the normalised representation
+        // (P3-017: a homogeneous-unit vector stores dimensionless elements + shared unit
+        // on the VectorValue itself). For per-element-unit or dimensionless vectors the
+        // element already carries any unit or none, so the `with` expression is a no-op.
+        return ReattachVectorUnit(v, v.Elements[0]);
     }
 
     /// <summary>last v — the last element of a non-empty vector (spec §7).
@@ -1166,8 +1170,17 @@ public static class BuiltinFunctions
                 "'last' requires a non-empty vector");
         }
 
-        return v.Elements[^1];
+        return ReattachVectorUnit(v, v.Elements[^1]);
     }
+
+    // Re-attach the shared unit from a normalised homogeneous-unit vector to a single
+    // extracted element. After P3-017 construction-time normalisation, elements of a
+    // unit-bearing vector are stored dimensionless; callers that extract one element
+    // (first, last, indexing, min, max …) must re-attach the shared unit so the result
+    // is unit-bearing. For dimensionless vectors (Unit is null) the element is returned
+    // unchanged.
+    private static CalcValue ReattachVectorUnit(VectorValue vector, CalcValue element) =>
+        vector.Unit is { } shared ? element with { Unit = shared } : element;
 
     /// <summary>reverse v — the vector with its elements reversed (spec §7).
     /// <c>reverse []</c> returns <c>[]</c>.</summary>
@@ -1952,7 +1965,9 @@ public static class BuiltinFunctions
                 }
             }
 
-            return best;                 // original element → type preserved
+            // Re-attach the shared unit when the vector uses the normalised representation
+            // (P3-017: a homogeneous-unit vector stores dimensionless elements + shared unit).
+            return ReattachVectorUnit(v, best);
         }
 
         if (args.Length == 2)
