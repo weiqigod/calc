@@ -212,6 +212,10 @@ static string HelpText() =>
       non-negative integer; a vector over 1,000,000 elements or a matrix over
       1000x1000 is an error (exit 3).
 
+    Collection ops: length v, first v / last v, reverse v, take n v, drop n v
+      (first/last on [] errors; take/drop clamp: take 10 [1,2,3] is [1, 2, 3],
+       drop 10 [1,2,3] is []; a negative or non-integer count is an error (exit 3))
+
     Higher-order: map, filter, reduce, zipWith, and sortBy apply a function to a collection.
     The function may be a lambda (map (x -> x * 2) [1, 2, 3]), an underscore form (map (_ * 2) v),
     or a named function (let double x = x * 2; map double v). filter keeps elements whose

@@ -156,6 +156,11 @@ public static class ReplCommands
 
         Enter expressions to evaluate them; `let` bindings and `ans` persist across lines.
 
+        Collection ops: length v, first v, last v, reverse v, take n v, drop n v
+          (first/last on [] is an empty-collection error; take/drop clamp to bounds —
+           take 10 [1,2,3] is [1, 2, 3], drop 10 [1,2,3] is []; a negative or
+           non-integer count is an error)
+
         Higher-order functions (map, filter, reduce, zipWith, sortBy) take a lambda (x -> ...),
           an underscore form (_ * 2), or a named function — e.g. map (_ * 2) [1, 2, 3], filter (_ > 0) v.
           reduce folds a 2-argument function over a vector with an initial accumulator

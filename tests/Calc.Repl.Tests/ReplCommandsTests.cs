@@ -40,6 +40,9 @@ public class ReplCommandsTests
         Assert.Contains(":watch", outcome.Output);
         Assert.Contains(":unwatch", outcome.Output);
         Assert.Contains(":reset", outcome.Output);
+        // P3-012: collection ops must appear in :help
+        Assert.Contains("take", outcome.Output);
+        Assert.Contains("reverse", outcome.Output);
     }
 
     [Fact]

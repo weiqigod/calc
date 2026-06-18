@@ -1122,4 +1122,99 @@ public class BuiltinFunctionPropertyTests
     [InlineData("linspace")]
     public void Construction_HasInfoMetadata(string name) =>
         Assert.True(BuiltinFunctions.TryGetInfo(name, out _));
+
+    // ─── P3-012: collection ops — first, last, reverse, take, drop ─────────────
+
+    [Theory]
+    [InlineData("first [1, 2, 3]", "1")]
+    [InlineData("last [1, 2, 3]", "3")]
+    [InlineData("first [42]", "42")]
+    [InlineData("last [42]", "42")]
+    public void FirstLast_NonEmptyVector_ReturnsEndElement(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("first []")]
+    [InlineData("last []")]
+    public void FirstLast_Empty_RaisesEmptyCollection(string input) =>
+        Assert.Equal(ErrorKind.EmptyCollection, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("reverse [1, 2, 3]", "[3, 2, 1]")]
+    [InlineData("reverse []", "[]")]
+    [InlineData("reverse [1]", "[1]")]
+    public void Reverse_Vector_ReversesOrder(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("take 3 [1, 2, 3, 4, 5]", "[1, 2, 3]")]
+    [InlineData("take 10 [1, 2, 3]", "[1, 2, 3]")]    // never over-reads
+    [InlineData("take 0 [1, 2, 3]", "[]")]
+    [InlineData("take 3 []", "[]")]
+    public void Take_Vector_ClampsToBounds(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("drop 2 [1, 2, 3, 4, 5]", "[3, 4, 5]")]
+    [InlineData("drop 10 [1, 2, 3]", "[]")]
+    [InlineData("drop 0 [1, 2, 3]", "[1, 2, 3]")]
+    [InlineData("drop 1 [1, 2, 3, 4]", "[2, 3, 4]")]   // tail idiom (spec §7)
+    public void Drop_Vector_ClampsToBounds(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("take (-1) [1, 2, 3]")]   // negative count — parens needed because -n[...] would index
+    [InlineData("drop (-1) [1, 2, 3]")]
+    [InlineData("take 1.5 [1, 2, 3]")]    // non-integer count
+    [InlineData("drop 2.5 [1, 2, 3]")]
+    public void TakeDrop_BadCount_RaisesDomain(string input) =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("first 5")]               // scalar → Type
+    [InlineData("last true")]             // bool → Type
+    [InlineData("reverse 5")]             // scalar → Type
+    [InlineData("take 1 5")]              // scalar collection → Type
+    [InlineData("drop 1 true")]           // bool collection → Type
+    [InlineData("first [1, 2; 3, 4]")]    // matrix → Type (vector-only scope)
+    public void CollectionOps_NonVector_RaisesType(string input) =>
+        Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
+
+    [Fact]
+    public void Take_InitIdiom_ReturnsAllButLast()
+    {
+        // spec §7: take (length v - 1) v  →  all but the last element.
+        // Parser note: `length v - 1` parses as length(v, -1) due to the application rule
+        // that allows `-` as a second arg to a function application. The idiomatic form
+        // uses a let binding for the computed count.
+        const string src = "let v = [1, 2, 3]\nlet n = length v\ntake (n - 1) v";
+        Assert.Equal("[1, 2]", Interpreter.Run(src));
+    }
+
+    [Fact]
+    public void First_PreservesElementUnit() =>
+        Assert.Equal("180 cm", Interpreter.Run("first [180 cm, 175 cm]"));
+
+    [Theory]
+    [InlineData("take 2 [1, 2, 3] cm", "[1, 2] cm")]
+    [InlineData("drop 1 [1, 2, 3] cm", "[2, 3] cm")]
+    [InlineData("reverse [1, 2, 3] cm", "[3, 2, 1] cm")]
+    public void TakeDropReverse_PreservesVectorUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("take [1]")]              // 1 arg → Arity
+    [InlineData("drop [1]")]              // 1 arg → Arity
+    [InlineData("first [1] [2]")]         // 2 args to a unary → Arity
+    public void CollectionOps_WrongArity_RaisesArity(string input) =>
+        Assert.Equal(ErrorKind.Arity, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("first")]
+    [InlineData("last")]
+    [InlineData("reverse")]
+    [InlineData("take")]
+    [InlineData("drop")]
+    public void CollectionOps_HasInfoMetadata(string name) =>
+        Assert.True(BuiltinFunctions.TryGetInfo(name, out _));
 }

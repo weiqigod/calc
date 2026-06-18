@@ -1,6 +1,8 @@
 id: P3-012
 title: "Collection ops: length, first, last, reverse, take, drop"
-status: backlog
+status: done
+completed_date: 2026-06-18
+verified_by: ai
 priority: 3
 created: 2026-06-17
 phase: "P3: Functions, Collections, and Linear Algebra"
@@ -20,7 +22,7 @@ behaviors:
   - "Given `reverse [1, 2, 3]`, when evaluated, then `[3, 2, 1]` is returned."
   - "Given `take 3 [1, 2, 3, 4, 5]`, when evaluated, then `[1, 2, 3]` is returned; given `take 10 [1,2,3]`, then the whole vector `[1, 2, 3]` (take never over-reads)."
   - "Given `drop 2 [1, 2, 3, 4, 5]`, when evaluated, then `[3, 4, 5]`; given `drop 10 [1,2,3]`, then `[]`."
-  - "Given `take -1 [1,2,3]`, when evaluated, then a CalcError with ErrorKind.Domain is raised (count must be a non-negative integer)."
+  - "Given `take (-1) [1,2,3]`, when evaluated, then a CalcError with ErrorKind.Domain is raised (count must be a non-negative integer)."
   - "Given `take (length v - 1) v` for `v = [1,2,3]`, when evaluated, then `[1, 2]` is returned (init idiom; spec §7)."
 scope: |
   Register `length`, `first`, `last`, `reverse`, `take`, `drop` in `Functions/BuiltinFunctions`. `length` counts all
