@@ -45,6 +45,13 @@ static int Execute(string[] args)
         // No -e and no -f: fall back to existing no-args / stdin behaviour.
         if (request.Expr is null && request.Files.Count == 0)
         {
+            // --continue + piped stdin with no files: route through the batch path so
+            // the continue-aware logic applies (bare stdin is the trailing source).
+            if (request.Continue && Console.IsInputRedirected)
+            {
+                return RunBatch(request);
+            }
+
             return Console.IsInputRedirected ? RunStdinScript() : RunRepl();
         }
 
@@ -68,6 +75,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
     var format = OutputFormat.Text;
     var precision = ValueFormatter.DefaultPrecision;
     var showExpr = false;
+    var cont = false;
 
     for (var i = 0; i < args.Length; i++)
     {
@@ -126,12 +134,16 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
                 showExpr = true;
                 break;
 
+            case "--continue":
+                cont = true;
+                break;
+
             default:
                 return (default, $"unknown option '{args[i]}'; try --help");
         }
     }
 
-    return (new CliRequest(expr, files, format, precision, showExpr), null);
+    return (new CliRequest(expr, files, format, precision, showExpr, cont), null);
 }
 
 // ─── Central exit-code contract ──────────────────────────────────────────────
@@ -149,13 +161,14 @@ static int ExitCodeFor(ErrorKind kind) => kind switch
 // ─── Batch execution (stateful session model) ─────────────────────────────────
 
 // Drive one shared Session through each -f file in argument order, then apply -e
-// (or piped stdin) last in the same scope (spec §3, §14). Fail-fast: the first
-// error stops the batch and maps to its exit code (--continue is P4-007).
+// (or piped stdin) last in the same scope (spec §3, §14). Default: fail-fast — the
+// first error stops the batch. With --continue: collect errors and keep evaluating.
 static int RunBatch(in CliRequest req)
 {
     var loader = new ScriptLoader();       // real filesystem
     var session = new Session();
     var accumulated = new StringBuilder(); // JSON mode: accumulates .calc file texts
+    var batchExit = 0;                     // --continue: remembers the first non-zero exit
 
     foreach (var path in req.Files)
     {
@@ -196,8 +209,11 @@ static int RunBatch(in CliRequest req)
             if (req.Format != OutputFormat.Json)
             {
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
-                var exit = RunSessionText(session, text);
-                if (exit != 0) return exit;          // fail-fast
+                var exit = req.Continue
+                    ? RunSessionTextContinue(session, text)
+                    : RunSessionText(session, text);
+                if (!req.Continue && exit != 0) return exit;              // fail-fast (default)
+                if (req.Continue && exit != 0 && batchExit == 0) batchExit = exit; // first error
             }
             else
             {
@@ -211,6 +227,7 @@ static int RunBatch(in CliRequest req)
         else
         {
             // Data file (.csv/.tsv/.json): bindings/columns only, no stdout, via the IO pipeline.
+            // ALWAYS fatal even under --continue (structural batch failure — decision §6).
             try
             {
                 var result = loader.Load(path, session);
@@ -252,11 +269,17 @@ static int RunBatch(in CliRequest req)
     {
         // JSON mode: one envelope over (accumulated .calc text + trailing -e/stdin).
         var jsonProgram = CombineForJson(accumulated, trailing);
-        return RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr);
+        return req.Continue
+            ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr)
+            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr);
     }
 
-    if (trailing is null) return 0;        // bare -f data file(s): nothing to print
-    return RunSessionText(session, trailing);
+    if (trailing is null) return req.Continue ? batchExit : 0; // bare -f data file(s)
+
+    var trailingExit = req.Continue
+        ? RunSessionTextContinue(session, trailing)
+        : RunSessionText(session, trailing);
+    return req.Continue ? (batchExit != 0 ? batchExit : trailingExit) : trailingExit;
 }
 
 // Evaluate a fragment against the shared session, print output, map outcome to
@@ -292,12 +315,42 @@ static int RunSessionJson(Session session, string source, int precision, bool sh
     return jr.Error is { } e ? ExitCodeFor(e.Kind) : 0;
 }
 
+// Continue mode (text): evaluate every statement, print each success to stdout in
+// source order, print each error to stderr; return ExitCodeFor(firstError), else 0.
+static int RunSessionTextContinue(Session session, string source)
+{
+    var r = session.EvaluateContinue(source);
+    foreach (var w in r.SafeWarnings) Console.Error.WriteLine(w.ToString());
+    foreach (var o in r.Outputs)
+    {
+        if (o.Length > 0) Console.Out.WriteLine(o);
+    }
+
+    foreach (var e in r.Errors) Console.Error.WriteLine(ErrorFormatter.Format(e));
+    return r.Errors.IsDefaultOrEmpty ? 0 : ExitCodeFor(r.Errors[0].Kind);
+}
+
+// Continue mode (JSON): one spec §10 envelope carrying all results AND the multi-error
+// array; exit code from the first collected error, or 0.
+static int RunSessionJsonContinue(Session session, string source, int precision, bool showExpr)
+{
+    var jr = session.EvaluateJsonContinue(source, precision, showExpr);
+    Console.Out.WriteLine(JsonOutputFormatter.Format(jr));
+    return jr.SafeErrors.IsDefaultOrEmpty ? 0 : ExitCodeFor(jr.SafeErrors[0].Kind);
+}
+
 // The trailing program applied after all -f files: -e if present; else piped
 // stdin treated as `-f -` when files are present and stdin is redirected; else null.
+// With --continue and no files, bare piped stdin is also consumed here.
 static string? TrailingSource(in CliRequest req)
 {
     if (req.Expr is not null) return req.Expr;
-    if (req.Files.Count > 0 && Console.IsInputRedirected) return Console.In.ReadToEnd();
+    if (Console.IsInputRedirected
+        && (req.Files.Count > 0 || (req.Continue && req.Expr is null)))
+    {
+        return Console.In.ReadToEnd();
+    }
+
     return null;
 }
 
@@ -378,6 +431,9 @@ static string HelpText() =>
       --format text|json      Output format: 'text' (default) or 'json' (spec §10)
       --precision N           Significant digits for decimal output (default: 12)
       --show-expr             In JSON mode, also emit let/function bindings
+      --continue              Continue after an error in a batch (-f files or piped
+                              stdin): evaluate every statement, print results to stdout
+                              and errors to stderr; exit code reflects the first error.
 
     Examples:
       calc -e "2 + 3 * 4"            # prints 14
@@ -526,4 +582,5 @@ readonly record struct CliRequest(
     List<string> Files,
     OutputFormat Format,
     int Precision,
-    bool ShowExpr);
+    bool ShowExpr,
+    bool Continue);
