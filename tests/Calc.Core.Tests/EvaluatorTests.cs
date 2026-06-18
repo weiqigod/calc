@@ -2165,4 +2165,37 @@ public class EvaluatorTests
         var result = Assert.IsType<VectorValue>(Evaluate("[x^2 for x in 1..3]"));
         Assert.IsType<IntegerValue>(result.Elements[0]);
     }
+
+    // P3-017: vector construction-time unit normalisation
+
+    [Theory]
+    [InlineData("[5 m, 300 cm]", "[5, 3] m")]        // normalise to first element's unit
+    [InlineData("[5 m, 10 m]", "[5, 10] m")]          // homogeneous, unit once
+    [InlineData("[60 km/h, 85 km/h]", "[60, 85] km/h")]
+    [InlineData("[1 m, 50 cm]", "[1, 0.5] m")]        // non-integral conversion stays "0.5"
+    [InlineData("[1, 2, 3]", "[1, 2, 3]")]            // dimensionless unchanged
+    [InlineData("[]", "[]")]                          // empty unchanged
+    [InlineData("[5 m]", "[5] m")]                    // single-element
+    public void Evaluate_VectorUnitNormalisation_DisplaysSharedUnit(string input, string expected)
+    {
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    [Theory]
+    [InlineData("[5 m, 3 kg]")]      // incompatible dimensions
+    [InlineData("[1, 2 m]")]         // mixed dimensionless + unit
+    [InlineData("[2 m, 3]")]         // unit then dimensionless
+    public void Evaluate_IncompatibleVectorUnits_RaisesUnitMismatch(string input)
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate(input));
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    [Fact]
+    public void Evaluate_NormalisedVector_StoresSharedUnitAndDimensionlessElements()
+    {
+        var v = Assert.IsType<VectorValue>(Evaluate("[5 m, 300 cm]"));
+        Assert.Equal("m", v.Unit!.Value.DisplayName);
+        Assert.All(v.Elements, e => Assert.Null(e.Unit));
+    }
 }
