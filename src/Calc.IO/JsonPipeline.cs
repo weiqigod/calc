@@ -31,7 +31,7 @@ public static class JsonPipeline
         {
             JsonValueKind.Object => ProcessObject(root),
             JsonValueKind.Array => ProcessArray(root, fileStem),
-            _ => WholFileSkip($"skipped JSON: top-level value is not an object or array"),
+            _ => WholeFileSkip("skipped JSON: top-level value is not an object or array"),
         };
     }
 
@@ -44,7 +44,7 @@ public static class JsonPipeline
         // Shape 1 seam: {"vars":{...}} — deferred to P4-004.
         if (root.TryGetProperty("vars", out _))
         {
-            return WholFileSkip("skipped vars-seed JSON (not yet supported)");
+            return WholeFileSkip("skipped vars-seed JSON (not yet supported)");
         }
 
         // Shape 2: plain object — process per-key.
@@ -80,7 +80,7 @@ public static class JsonPipeline
         // Empty array → whole-file skip.
         if (arr.GetArrayLength() == 0)
         {
-            return WholFileSkip("empty array — nothing to import");
+            return WholeFileSkip("empty array — nothing to import");
         }
 
         // Sub-classify: tabular > number-array > otherwise skip.
@@ -94,7 +94,7 @@ public static class JsonPipeline
             return ProcessNumberArray(arr, fileStem);
         }
 
-        return WholFileSkip(
+        return WholeFileSkip(
             "skipped array: not a uniform-object table or number array");
     }
 
@@ -413,7 +413,7 @@ public static class JsonPipeline
     // Helpers
     // ─────────────────────────────────────────────
 
-    private static JsonParseResult WholFileSkip(string warning) =>
+    private static JsonParseResult WholeFileSkip(string warning) =>
         new JsonParseResult(
             ImmutableArray<ImportedBinding>.Empty,
             ImmutableArray.Create(warning));
