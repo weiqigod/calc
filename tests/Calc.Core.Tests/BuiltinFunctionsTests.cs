@@ -1272,7 +1272,7 @@ public class BuiltinFunctionPropertyTests
 
     [Fact]
     public void Sort_VectorWithNaN_RaisesDomain() =>
-        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun("sort [1, nan, 2]").Error!.Kind);
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun("sort [1, NaN, 2]").Error!.Kind);
 
     [Theory]
     [InlineData("sort 5")]                 // scalar → Type
