@@ -1471,13 +1471,25 @@ public sealed class Evaluator
                     hint: "elementwise operations require vectors of the same length");
             }
 
+            // Unit compatibility per the scalar +/- rule (spec §6, §7). Reuses CombineAdditive
+            // so vector⊕vector and scalar⊕scalar share ONE unit-mismatch path. Result adopts
+            // the left vector's unit; the right vector is pre-scaled to the left's scale.
+            var (resultUnit, rightFactor) = Units.UnitArithmetic.CombineAdditive(
+                lv.Unit, rv.Unit, isAdd: op == BinaryOperator.Add, operatorSpan);
+
             var builder = ImmutableArray.CreateBuilder<CalcValue>(lv.Elements.Length);
             for (var i = 0; i < lv.Elements.Length; i++)
             {
-                builder.Add(ApplyScalarBinary(lv.Elements[i], rv.Elements[i], op, operatorSpan));
+                // NaN dominates regardless; skip scaling it (ToDecimal(NaN) would throw).
+                var rightElem = rightFactor == 1m || rv.Elements[i] is NaNValue
+                    ? rv.Elements[i]
+                    : ScaleValue(rv.Elements[i], rightFactor);
+                builder.Add(ApplyScalarBinary(lv.Elements[i], rightElem, op, operatorSpan));
             }
 
-            return new VectorValue(builder.MoveToImmutable());
+            return resultUnit is { } u
+                ? new VectorValue(builder.MoveToImmutable()) { Unit = u }
+                : new VectorValue(builder.MoveToImmutable());
         }
 
         // Exactly one operand is a vector → broadcast the other operand across every element.
@@ -1488,6 +1500,16 @@ public sealed class Evaluator
             ? (v, right, true)
             : ((VectorValue)right, left, false);
 
+        // For + and -, a broadcast scalar must be unit-compatible with the vector (spec §6):
+        // [10 m] + 5 → unit-mismatch, exactly like 10 m + 5. * and / scale the magnitude and
+        // keep the vector's unit (bare-scalar broadcast; a unit-bearing scalar under * / is a
+        // known limitation deferred with sort, P3-019).
+        if (op is BinaryOperator.Add or BinaryOperator.Sub)
+        {
+            var (lu, ru) = vectorOnLeft ? (vector.Unit, scalar.Unit) : (scalar.Unit, vector.Unit);
+            Units.UnitArithmetic.CombineAdditive(lu, ru, isAdd: op == BinaryOperator.Add, operatorSpan);
+        }
+
         var outBuilder = ImmutableArray.CreateBuilder<CalcValue>(vector.Elements.Length);
         foreach (var element in vector.Elements)
         {
@@ -1497,7 +1519,9 @@ public sealed class Evaluator
             outBuilder.Add(ApplyScalarBinary(l, r, op, operatorSpan));
         }
 
-        return new VectorValue(outBuilder.MoveToImmutable());
+        return vector.Unit is { } vu
+            ? new VectorValue(outBuilder.MoveToImmutable()) { Unit = vu }
+            : new VectorValue(outBuilder.MoveToImmutable());
     }
 
     // Dispatch matrix binary operations. Dotted ops go to EvaluateElementwise; '*' on two
