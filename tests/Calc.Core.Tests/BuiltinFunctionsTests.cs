@@ -1195,6 +1195,18 @@ public class BuiltinFunctionPropertyTests
     public void First_PreservesElementUnit() =>
         Assert.Equal("180 cm", Interpreter.Run("first [180 cm, 175 cm]"));
 
+    [Fact]
+    public void Last_PreservesElementUnit() =>
+        Assert.Equal("175 cm", Interpreter.Run("last [180 cm, 175 cm]"));
+
+    [Fact]
+    public void Min_PreservesElementUnit() =>
+        Assert.Equal("175 cm", Interpreter.Run("min [180 cm, 175 cm]"));
+
+    [Fact]
+    public void Max_PreservesElementUnit() =>
+        Assert.Equal("180 cm", Interpreter.Run("max [180 cm, 175 cm]"));
+
     [Theory]
     [InlineData("take 2 [1, 2, 3] cm", "[1, 2] cm")]
     [InlineData("drop 1 [1, 2, 3] cm", "[2, 3] cm")]
