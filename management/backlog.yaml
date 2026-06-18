@@ -550,7 +550,7 @@ capabilities:
         verified_by: ai
         branch: feature/P3-017-vector-display-units
       - id: P3-018
-        status: planned
+        status: in_progress
         planned_date: 2026-06-18
         branch: feature/P3-018-unit-aware-stats-elementwise
       - id: P3-019
