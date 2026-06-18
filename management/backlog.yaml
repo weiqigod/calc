@@ -625,8 +625,9 @@ capabilities:
         verified_by: ai
         branch: feature/P4-003-json-import
       - id: P4-004
-        status: in_progress
+        status: review
         planned_date: 2026-06-18
+        completed_date: 2026-06-18
         branch: feature/P4-004-json-vars-seed-units
 
   json_output:
