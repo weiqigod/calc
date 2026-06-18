@@ -1,6 +1,6 @@
 id: P3-012
 title: "Collection ops: length, first, last, reverse, take, drop"
-status: backlog
+status: review
 priority: 3
 created: 2026-06-17
 phase: "P3: Functions, Collections, and Linear Algebra"
