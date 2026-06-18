@@ -266,3 +266,12 @@ identity 3	[1, 0, 0; 0, 1, 0; 0, 0, 1]	docs/golden/examples.md:541
 linspace 0 1 5	[0, 0.25, 0.5, 0.75, 1]	docs/golden/examples.md:542
 zeros 0	[]	docs/golden/examples.md:543
 linspace 0 1 1	[0]	docs/golden/examples.md:544
+length [1, 2, 3]	3	docs/golden/examples.md:553
+length []	0	docs/golden/examples.md:554
+first [1, 2, 3]	1	docs/golden/examples.md:555
+last [1, 2, 3]	3	docs/golden/examples.md:556
+reverse [1, 2, 3]	[3, 2, 1]	docs/golden/examples.md:557
+take 3 [1, 2, 3, 4, 5]	[1, 2, 3]	docs/golden/examples.md:558
+take 10 [1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:559
+drop 2 [1, 2, 3, 4, 5]	[3, 4, 5]	docs/golden/examples.md:560
+drop 10 [1, 2, 3]	[]	docs/golden/examples.md:561

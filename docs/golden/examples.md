@@ -544,6 +544,23 @@ zeros 0         #=> []
 linspace 0 1 1  #=> [0]
 ```
 
+## Collection ops (spec §7) — P3-012
+
+length/first/last/reverse and the clamping take/drop. Error cases (first/last on [],
+a negative count) produce no stdout and are covered by unit + integration tests instead.
+
+```calc
+length [1, 2, 3]               #=> 3
+length []                      #=> 0
+first [1, 2, 3]                #=> 1
+last [1, 2, 3]                 #=> 3
+reverse [1, 2, 3]              #=> [3, 2, 1]
+take 3 [1, 2, 3, 4, 5]         #=> [1, 2, 3]
+take 10 [1, 2, 3]              #=> [1, 2, 3]
+drop 2 [1, 2, 3, 4, 5]         #=> [3, 4, 5]
+drop 10 [1, 2, 3]              #=> []
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
