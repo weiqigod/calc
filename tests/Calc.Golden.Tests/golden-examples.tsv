@@ -260,3 +260,9 @@ min 3 7	3	docs/golden/examples.md:527
 max 3 7	7	docs/golden/examples.md:528
 sum [1, NaN, 3]	NaN	docs/golden/examples.md:529
 mean [1, NaN, 3]	NaN	docs/golden/examples.md:530
+zeros 5	[0, 0, 0, 0, 0]	docs/golden/examples.md:539
+ones 3	[1, 1, 1]	docs/golden/examples.md:540
+identity 3	[1, 0, 0; 0, 1, 0; 0, 0, 1]	docs/golden/examples.md:541
+linspace 0 1 5	[0, 0.25, 0.5, 0.75, 1]	docs/golden/examples.md:542
+zeros 0	[]	docs/golden/examples.md:543
+linspace 0 1 1	[0]	docs/golden/examples.md:544

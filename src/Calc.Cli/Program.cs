@@ -206,6 +206,12 @@ static string HelpText() =>
       min and max take a vector (min [3,1,4] is 1) or two scalars (min 3 7 is 3).
       sum [] is 0; mean [] is an empty-collection error; sum/mean propagate NaN.
 
+    Construction: zeros n and ones n build length-n vectors ([0,...] / [1,...]);
+      identity n is the n*n identity matrix; linspace a b n gives n evenly-spaced
+      points from a to b (linspace 0 1 5 is [0, 0.25, 0.5, 0.75, 1]). n must be a
+      non-negative integer; a vector over 1,000,000 elements or a matrix over
+      1000x1000 is an error (exit 3).
+
     Higher-order: map, filter, reduce, zipWith, and sortBy apply a function to a collection.
     The function may be a lambda (map (x -> x * 2) [1, 2, 3]), an underscore form (map (_ * 2) v),
     or a named function (let double x = x * 2; map double v). filter keeps elements whose

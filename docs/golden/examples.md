@@ -530,6 +530,20 @@ sum [1, NaN, 3]            #=> NaN
 mean [1, NaN, 3]           #=> NaN
 ```
 
+## Construction functions (spec §7) — P3-004
+
+zeros/ones build filled integer vectors, identity builds the n×n identity matrix,
+and linspace produces n evenly-spaced points (endpoints re-tighten to integers).
+
+```calc
+zeros 5         #=> [0, 0, 0, 0, 0]
+ones 3          #=> [1, 1, 1]
+identity 3      #=> [1, 0, 0; 0, 1, 0; 0, 0, 1]
+linspace 0 1 5  #=> [0, 0.25, 0.5, 0.75, 1]
+zeros 0         #=> []
+linspace 0 1 1  #=> [0]
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
