@@ -54,4 +54,27 @@ public class JsonOutputFormatterTests
         Assert.Contains("\"results\":[]", json);
         Assert.Contains("\"errors\":[]", json);
     }
+
+    [Fact]
+    public void Format_ShowExpr_FunctionDef_SkipsBinding()
+    {
+        // A function definition under --show-expr must not crash with
+        // InvalidOperationException from JsonValueFormatter's FunctionValue guard.
+        // The binding is skipped (FunctionValue is not JSON-serialisable per spec §10),
+        // so results is empty and errors is empty — exit is clean.
+        var result = Interpreter.TryRunJson("let f x = x + 1", showExpr: true);
+        var json = JsonOutputFormatter.Format(result);
+        Assert.Null(result.Error);
+        Assert.Contains("\"results\":[]", json);
+        Assert.Contains("\"errors\":[]", json);
+    }
+
+    [Fact]
+    public void Format_ShowExpr_FunctionDefThenCall_EmitsOnlyCallResult()
+    {
+        // Function binding is skipped, bare call result is still emitted.
+        var json = JsonOutputFormatter.Format(Interpreter.TryRunJson("let f x = x + 1; f 4", showExpr: true));
+        Assert.Contains("\"value\":5", json);
+        Assert.DoesNotContain("\"name\":\"f\"", json);
+    }
 }

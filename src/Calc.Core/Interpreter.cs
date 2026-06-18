@@ -76,8 +76,11 @@ public static class Interpreter
             {
                 if (bindingName is not null)
                 {
-                    // A let binding or function definition.
-                    if (showExpr && value is not null)
+                    // A let binding or function definition. FunctionValue bindings have no
+                    // JSON-serialisable value (JsonValueFormatter guards against them with an
+                    // intentional throw), so skip them rather than letting the formatter blow
+                    // up — emitting a function reference in JSON output is out of spec (§10).
+                    if (showExpr && value is not null and not Types.FunctionValue)
                     {
                         items.Add(new JsonResultItem(bindingName, null, value));
                     }
