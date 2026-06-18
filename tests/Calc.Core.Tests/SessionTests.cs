@@ -520,4 +520,27 @@ public class SessionTests
         // text mode now honours --precision (latent bug fix: used to ignore precision entirely)
         => Assert.Equal("1.414",
             new Session().Evaluate("sqrt 2", precision: 4).Output);
+
+    // --- P4-011: CancellationToken threading ---
+
+    [Fact]
+    public void Evaluate_WithCanceledToken_ReturnsTimeoutError()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        var session = new Session();
+        var result = session.Evaluate("[1..1000000]", cancellation: cts.Token);
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.Timeout, result.Error!.Kind);
+    }
+
+    [Fact]
+    public void Evaluate_WithToken_FastExpression_Succeeds()
+    {
+        using var cts = new System.Threading.CancellationTokenSource();
+        var session = new Session();
+        var result = session.Evaluate("2 + 2", cancellation: cts.Token);
+        Assert.Null(result.Error);
+        Assert.Equal("4", result.Output);
+    }
 }

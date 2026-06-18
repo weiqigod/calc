@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Threading;
 using Calc.Core.Errors;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
@@ -114,13 +115,15 @@ public sealed class Session
     /// <param name="source">The line (or multi-statement fragment) to evaluate.</param>
     /// <param name="precision">Significant digits for decimal scalars (default <see cref="ValueFormatter.DefaultPrecision"/>).</param>
     /// <param name="notation">Number-formatting notation mode (default <see cref="NotationMode.Auto"/>).</param>
+    /// <param name="cancellation">Token used to interrupt long-running evaluations (default: no limit).</param>
     /// <returns>
     /// The formatted output (one result per line, empty for binding-only or blank
     /// input) and, on failure, the captured <see cref="CalcError"/>.
     /// </returns>
     public SessionResult Evaluate(string source,
         int precision = ValueFormatter.DefaultPrecision,
-        NotationMode notation = NotationMode.Auto)
+        NotationMode notation = NotationMode.Auto,
+        CancellationToken cancellation = default)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -132,7 +135,10 @@ public sealed class Session
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens, _units).ParseProgram();
             var before = _environment;
-            var (values, next, warnings) = _evaluator.EvaluateProgramWithWarnings(program, before);
+            // Use a per-call evaluator copy bound to the token; never persist the token
+            // into _evaluator so the session's persistent state is unaffected.
+            var evaluator = _evaluator.WithCancellation(cancellation);
+            var (values, next, warnings) = evaluator.EvaluateProgramWithWarnings(program, before);
 
             // Push the prior environment only when the submission actually changed it,
             // so blank/no-op lines never accumulate undo entries (reference compare is
@@ -151,6 +157,11 @@ public sealed class Session
         catch (CalcError error)
         {
             return new SessionResult(string.Empty, error);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return new SessionResult(string.Empty,
+                new CalcError(ErrorKind.Timeout, Ast.SourceSpan.None, "evaluation timed out"));
         }
     }
 
@@ -287,7 +298,8 @@ public sealed class Session
     /// <returns>All outputs and all collected errors in source order.</returns>
     public SessionBatchResult EvaluateContinue(string source,
         int precision = ValueFormatter.DefaultPrecision,
-        NotationMode notation = NotationMode.Auto)
+        NotationMode notation = NotationMode.Auto,
+        CancellationToken cancellation = default)
     {
         var outputs = ImmutableArray.CreateBuilder<string>();
         var errors = ImmutableArray.CreateBuilder<CalcError>();
@@ -295,9 +307,18 @@ public sealed class Session
 
         foreach (var chunk in SplitStatements(source))
         {
-            var r = Evaluate(chunk, precision, notation); // commits env on success
+            var r = Evaluate(chunk, precision, notation, cancellation); // commits env on success
             if (r.Error is { } err)
             {
+                // A timeout is process-fatal: stop the batch immediately (not collected-and-continued).
+                if (err.Kind == ErrorKind.Timeout)
+                {
+                    return new SessionBatchResult(
+                        outputs.ToImmutable(),
+                        ImmutableArray.Create(err),
+                        warnings.Count == 0 ? default : warnings.ToImmutable());
+                }
+
                 errors.Add(err);
                 continue;
             }
@@ -327,7 +348,8 @@ public sealed class Session
         string source,
         int precision = ValueFormatter.DefaultPrecision,
         bool showExpr = false,
-        NotationMode notation = NotationMode.Auto)
+        NotationMode notation = NotationMode.Auto,
+        CancellationToken cancellation = default)
     {
         var items = ImmutableArray.CreateBuilder<JsonResultItem>();
         var errors = ImmutableArray.CreateBuilder<CalcError>();
@@ -335,10 +357,22 @@ public sealed class Session
 
         foreach (var chunk in SplitStatements(source))
         {
-            var jr = EvaluateJson(chunk, precision, showExpr, notation); // commits env on success
+            var jr = EvaluateJson(chunk, precision, showExpr, notation, cancellation); // commits env on success
             items.AddRange(jr.SafeResults);
             warnings.AddRange(jr.SafeWarnings);
-            if (jr.Error is { } err) errors.Add(err);
+            if (jr.Error is { } err)
+            {
+                // A timeout is process-fatal: stop the batch immediately.
+                if (err.Kind == ErrorKind.Timeout)
+                {
+                    return new JsonRunResult(
+                        items.ToImmutable(), err, precision, "rad",
+                        warnings.Count == 0 ? default : warnings.ToImmutable(),
+                        Notation: notation);
+                }
+
+                errors.Add(err);
+            }
         }
 
         return new JsonRunResult(
@@ -418,7 +452,8 @@ public sealed class Session
         string source,
         int precision = ValueFormatter.DefaultPrecision,
         bool showExpr = false,
-        NotationMode notation = NotationMode.Auto)
+        NotationMode notation = NotationMode.Auto,
+        CancellationToken cancellation = default)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -431,8 +466,10 @@ public sealed class Session
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens, _units).ParseProgram();
             var before = _environment;
+            // Per-call evaluator copy bound to the token; never persist into _evaluator.
+            var evaluator = _evaluator.WithCancellation(cancellation);
 
-            var resultItems = _evaluator.EvaluateProgramItems(program, before, out var next);
+            var resultItems = evaluator.EvaluateProgramItems(program, before, out var next);
             var items = ImmutableArray.CreateBuilder<JsonResultItem>();
 
             foreach (var (node, value, bindingName) in resultItems)
@@ -461,12 +498,18 @@ public sealed class Session
 
             _environment = next; // commit only on success
             return new JsonRunResult(items.ToImmutable(), null, precision, "rad",
-                _evaluator.Warnings, Notation: notation);
+                evaluator.Warnings, Notation: notation);
         }
         catch (CalcError error)
         {
             return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, "rad",
                 Notation: notation);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty,
+                new CalcError(ErrorKind.Timeout, Ast.SourceSpan.None, "evaluation timed out"),
+                precision, "rad", Notation: notation);
         }
     }
 
