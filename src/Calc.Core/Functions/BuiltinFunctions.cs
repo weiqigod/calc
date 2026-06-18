@@ -1150,7 +1150,8 @@ public static class BuiltinFunctions
     private static CalcValue Take(CalcValue countArg, CalcValue vecArg, SourceSpan span)
     {
         var n = ToCount(countArg, "take", span);
-        var v = RequireVector(vecArg, "take", span);
+        var v = RequireVector(vecArg, "take", span,
+            hint: "take is defined for vectors with a count, e.g. take 3 [1, 2, 3]");
         var k = (int)Math.Min(n, v.Elements.Length);
         return v with { Elements = VectorSlice(v.Elements, 0, k) };
     }
@@ -1160,7 +1161,8 @@ public static class BuiltinFunctions
     private static CalcValue Drop(CalcValue countArg, CalcValue vecArg, SourceSpan span)
     {
         var n = ToCount(countArg, "drop", span);
-        var v = RequireVector(vecArg, "drop", span);
+        var v = RequireVector(vecArg, "drop", span,
+            hint: "drop is defined for vectors with a count, e.g. drop 3 [1, 2, 3]");
         var k = (int)Math.Min(n, v.Elements.Length);
         return v with { Elements = VectorSlice(v.Elements, k, v.Elements.Length - k) };
     }
@@ -1695,9 +1697,10 @@ public static class BuiltinFunctions
 
     /// <summary>Coerces <paramref name="arg"/> to a <see cref="VectorValue"/>; raises
     /// <see cref="ErrorKind.Type"/> with a helpful hint when it is not a vector.</summary>
-    private static VectorValue RequireVector(CalcValue arg, string fn, SourceSpan span) =>
+    private static VectorValue RequireVector(
+        CalcValue arg, string fn, SourceSpan span, string? hint = null) =>
         arg as VectorValue ?? throw new CalcError(
             ErrorKind.Type, span,
             $"{fn} requires a vector, not a {TypeName.Of(arg)}",
-            hint: $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
+            hint: hint ?? $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
 }

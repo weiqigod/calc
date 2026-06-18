@@ -1196,6 +1196,13 @@ public class BuiltinFunctionPropertyTests
         Assert.Equal("180 cm", Interpreter.Run("first [180 cm, 175 cm]"));
 
     [Theory]
+    [InlineData("take 2 [1, 2, 3] cm", "[1, 2] cm")]
+    [InlineData("drop 1 [1, 2, 3] cm", "[2, 3] cm")]
+    [InlineData("reverse [1, 2, 3] cm", "[3, 2, 1] cm")]
+    public void TakeDropReverse_PreservesVectorUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    [Theory]
     [InlineData("take [1]")]              // 1 arg → Arity
     [InlineData("drop [1]")]              // 1 arg → Arity
     [InlineData("first [1] [2]")]         // 2 args to a unary → Arity

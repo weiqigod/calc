@@ -2242,6 +2242,15 @@ public class CliTests
     }
 
     [Fact]
+    public void Cli_LastEmpty_WritesEmptyCollectionExit3()
+    {
+        var result = RunCli("-e", "last []");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[empty-collection]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
     public void Cli_TakeNegative_WritesDomainErrorExit3()
     {
         var result = RunCli("-e", "take (-1) [1, 2, 3]");
