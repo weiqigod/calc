@@ -63,27 +63,27 @@ public static class ValueFormatter
     // of truth for the .0 rule, bare integers, scientific auto-switch, complex).
     internal static string FormatMagnitude(CalcValue value, int precision,
         NotationMode mode = NotationMode.Auto) => value switch
-    {
-        // Integers stay bare in auto (42, not 4.2e1); route through notation only when explicit.
-        IntegerValue i => mode == NotationMode.Auto
-            ? i.Value.ToString(CultureInfo.InvariantCulture)
-            : FormatNumber((decimal)i.Value, precision, mode, isFloat: false),
-        ScalarValue { IsFloat: true } s => FormatNumber(s.Value, precision, mode, isFloat: true),
-        ScalarValue { IsFloat: false } s => FormatNumber(s.Value, precision, mode, isFloat: false),
-        BooleanValue b => b.Value ? "true" : "false",
-        NaNValue => "NaN",
-        StringValue s => s.Value,
-        Types.ComplexValue c => FormatComplex(c, precision, mode),
-        VectorValue v => FormatVector(v, precision, mode),
-        MatrixValue m => FormatMatrix(m, precision, mode),
-        // FunctionValue is not printable: a bare function reference must raise an
-        // arity error before reaching the formatter. This arm exists as a defensive
-        // guard so a leak is an obvious programmer bug rather than a silent fall-through.
-        Types.FunctionValue => throw new InvalidOperationException(
-            "a FunctionValue is not printable; a bare function reference must raise "
-            + "an arity error before reaching the formatter"),
-        _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
-    };
+        {
+            // Integers stay bare in auto (42, not 4.2e1); route through notation only when explicit.
+            IntegerValue i => mode == NotationMode.Auto
+                ? i.Value.ToString(CultureInfo.InvariantCulture)
+                : FormatNumber((decimal)i.Value, precision, mode, isFloat: false),
+            ScalarValue { IsFloat: true } s => FormatNumber(s.Value, precision, mode, isFloat: true),
+            ScalarValue { IsFloat: false } s => FormatNumber(s.Value, precision, mode, isFloat: false),
+            BooleanValue b => b.Value ? "true" : "false",
+            NaNValue => "NaN",
+            StringValue s => s.Value,
+            Types.ComplexValue c => FormatComplex(c, precision, mode),
+            VectorValue v => FormatVector(v, precision, mode),
+            MatrixValue m => FormatMatrix(m, precision, mode),
+            // FunctionValue is not printable: a bare function reference must raise an
+            // arity error before reaching the formatter. This arm exists as a defensive
+            // guard so a leak is an obvious programmer bug rather than a silent fall-through.
+            Types.FunctionValue => throw new InvalidOperationException(
+                "a FunctionValue is not printable; a bare function reference must raise "
+                + "an arity error before reaching the formatter"),
+            _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
+        };
 
     // Dispatch a scalar magnitude to the right renderer for the notation mode.
     private static string FormatNumber(decimal value, int precision, NotationMode mode, bool isFloat)
