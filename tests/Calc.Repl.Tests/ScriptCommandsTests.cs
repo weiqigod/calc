@@ -399,4 +399,18 @@ public class ScriptCommandsTests
         // Must not have trailing ": " (matches CSV empty behaviour)
         Assert.Equal("loaded 0 bindings", outcome.Output);
     }
+
+    [Fact]
+    public void Load_JsonTabular_PrintsColumnSummary()
+    {
+        // Shape 3 (tabular array of uniform objects) must render as "loaded N columns: ..."
+        // matching the CSV format (spec §11 §1340).
+        const string json = "[{\"time\":0,\"temp\":20.1},{\"time\":1,\"temp\":20.5}]";
+        var (cmds, session) = Over("measurements.json", json);
+        var outcome = cmds.Load("measurements.json", session);
+
+        Assert.False(outcome.Exit);
+        Assert.Empty(outcome.Error);
+        Assert.Equal("loaded 2 columns: time (2 values), temp (2 values)", outcome.Output);
+    }
 }

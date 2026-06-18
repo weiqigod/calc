@@ -164,7 +164,7 @@ public static class JsonPipeline
             }
         }
 
-        var bindings = ImmutableArray.CreateBuilder<ImportedBinding>();
+        var columns = ImmutableArray.CreateBuilder<ImportedColumn>();
         var warnings = ImmutableArray.CreateBuilder<string>();
 
         foreach (var key in keys)
@@ -184,10 +184,15 @@ public static class JsonPipeline
                     : MapNumber(cell));
             }
 
-            bindings.Add(new ImportedBinding(key, new VectorValue(elements.ToImmutable())));
+            columns.Add(new ImportedColumn(key, new VectorValue(elements.ToImmutable())));
         }
 
-        return new JsonParseResult(bindings.ToImmutable(), warnings.ToImmutable());
+        // Shape 3 routes through the column channel so the REPL renders the CSV-style
+        // "loaded N columns: ..." summary (spec §11), not "loaded N bindings: ...".
+        return new JsonParseResult(
+            ImmutableArray<ImportedBinding>.Empty,
+            warnings.ToImmutable(),
+            Columns: columns.ToImmutable());
     }
 
     // Shape 4: array of bare numbers → single vector named after the sanitized file stem.

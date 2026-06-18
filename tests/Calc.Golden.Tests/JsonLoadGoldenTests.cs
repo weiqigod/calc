@@ -134,14 +134,15 @@ public class JsonLoadGoldenTests
         var result = loader.Load(FixturePath("measurements.json"), session);
 
         Assert.True(result.Succeeded);
-        Assert.True(result.IsBindingLoad);
-        Assert.Equal(2, result.SafeBindings.Length);
+        Assert.True(result.IsDataLoad);
+        Assert.False(result.IsBindingLoad);
+        Assert.Equal(2, result.Columns.Length);
 
-        Assert.Equal("time", result.SafeBindings[0].Name);
-        Assert.Equal("vector, 4 values", result.SafeBindings[0].Descriptor);
+        Assert.Equal("time", result.Columns[0].Name);
+        Assert.Equal(4, result.Columns[0].Count);
 
-        Assert.Equal("temp", result.SafeBindings[1].Name);
-        Assert.Equal("vector, 4 values", result.SafeBindings[1].Descriptor);
+        Assert.Equal("temp", result.Columns[1].Name);
+        Assert.Equal(4, result.Columns[1].Count);
 
         // Verify values accessible in session
         var tempResult = session.Evaluate("mean temp");

@@ -9,12 +9,12 @@ namespace Calc.IO;
 /// For a <c>.calc</c> script: carries the names introduced or changed (for the
 /// "loaded N bindings: ..." line), and — on a partial load — the first
 /// <see cref="CalcError"/> that stopped execution.
-/// For a CSV/TSV data load: carries the imported <see cref="Columns"/> (each with a
-/// name and element count), advisory <see cref="Warnings"/>, and no <see cref="Error"/>
-/// in the happy path.
-/// For a JSON data load: carries the imported <see cref="Bindings"/> (scalars, vectors,
-/// matrices, complex, boolean), advisory <see cref="Warnings"/>, and no error in the
-/// happy path.
+/// For a CSV/TSV data load or a JSON Shape 3 (tabular) load: carries the imported
+/// <see cref="Columns"/> (each with a name and element count), advisory
+/// <see cref="Warnings"/>, and no <see cref="Error"/> in the happy path.
+/// For a JSON Shape 2 (plain object) or Shape 4 (number array) load: carries the
+/// imported <see cref="Bindings"/> (scalars, vectors, matrices, complex, boolean),
+/// advisory <see cref="Warnings"/>, and no error in the happy path.
 /// Pure data: the REPL decides how to render it.
 /// </summary>
 /// <param name="Names">

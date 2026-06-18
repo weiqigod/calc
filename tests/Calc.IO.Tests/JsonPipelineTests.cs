@@ -224,12 +224,15 @@ public class JsonPipelineTests
     [Fact]
     public void Process_UniformObjectArray_EachKeyBecomesColumnVector()
     {
+        // Shape 3 (tabular) routes through the column channel, not bindings (spec §11).
         var result = JsonPipeline.Process("[{\"time\":0,\"temp\":20.1},{\"time\":1,\"temp\":20.5}]");
-        Assert.Equal(2, result.Bindings.Length);
-        Assert.Equal("time", result.Bindings[0].Name);
-        Assert.IsType<VectorValue>(result.Bindings[0].Value);
-        Assert.Equal("temp", result.Bindings[1].Name);
-        Assert.IsType<VectorValue>(result.Bindings[1].Value);
+        Assert.True(result.IsColumnar);
+        Assert.Empty(result.Bindings);
+        Assert.Equal(2, result.Columns.Length);
+        Assert.Equal("time", result.Columns[0].Name);
+        Assert.IsType<VectorValue>(result.Columns[0].Values);
+        Assert.Equal("temp", result.Columns[1].Name);
+        Assert.IsType<VectorValue>(result.Columns[1].Values);
     }
 
     [Fact]
@@ -237,9 +240,10 @@ public class JsonPipelineTests
     {
         // The tabular array should produce the same column vectors as the equivalent CSV.
         var result = JsonPipeline.Process("[{\"a\":1,\"b\":10},{\"a\":2,\"b\":20}]");
-        Assert.Equal(2, result.Bindings.Length);
-        var aVec = Assert.IsType<VectorValue>(result.Bindings[0].Value);
-        var bVec = Assert.IsType<VectorValue>(result.Bindings[1].Value);
+        Assert.True(result.IsColumnar);
+        Assert.Equal(2, result.Columns.Length);
+        var aVec = result.Columns[0].Values;
+        var bVec = result.Columns[1].Values;
         Assert.Equal(2, aVec.Elements.Length);
         Assert.Equal(2, bVec.Elements.Length);
         Assert.IsType<IntegerValue>(aVec.Elements[0]);
@@ -258,10 +262,11 @@ public class JsonPipelineTests
     [Fact]
     public void Process_TabularNonNumberColumn_SkippedColumnWithWarning()
     {
-        // Keep numeric columns, skip string columns
+        // Keep numeric columns, skip string columns — result is still columnar (Shape 3).
         var result = JsonPipeline.Process("[{\"a\":1,\"label\":\"x\"},{\"a\":2,\"label\":\"y\"}]");
-        Assert.Single(result.Bindings);
-        Assert.Equal("a", result.Bindings[0].Name);
+        Assert.True(result.IsColumnar);
+        Assert.Single(result.Columns);
+        Assert.Equal("a", result.Columns[0].Name);
         Assert.Single(result.Warnings);
         Assert.Contains("label", result.Warnings[0]);
     }
@@ -270,8 +275,9 @@ public class JsonPipelineTests
     public void Process_TabularNullCell_MapsToNaN()
     {
         var result = JsonPipeline.Process("[{\"a\":1},{\"a\":null}]");
-        Assert.Single(result.Bindings);
-        var vec = Assert.IsType<VectorValue>(result.Bindings[0].Value);
+        Assert.True(result.IsColumnar);
+        Assert.Single(result.Columns);
+        var vec = result.Columns[0].Values;
         Assert.Equal(2, vec.Elements.Length);
         Assert.IsType<NaNValue>(vec.Elements[1]);
     }

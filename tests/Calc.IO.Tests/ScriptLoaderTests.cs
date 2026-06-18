@@ -364,8 +364,9 @@ public class ScriptLoaderTests
         var result = loader.Load("measurements.json", session);
 
         Assert.True(result.Succeeded);
-        Assert.True(result.IsBindingLoad);
-        Assert.Equal(2, result.SafeBindings.Length);
+        Assert.True(result.IsDataLoad);
+        Assert.False(result.IsBindingLoad);
+        Assert.Equal(2, result.Columns.Length);
         Assert.Null(session.Evaluate("time").Error);
         Assert.Null(session.Evaluate("temp").Error);
     }
@@ -431,5 +432,23 @@ public class ScriptLoaderTests
         Assert.Equal(ErrorKind.UnsupportedFormat, ex.Kind);
         Assert.NotNull(ex.Hint);
         Assert.Contains(".json", ex.Hint!);
+    }
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedJsonTabularLoad_BindsColumns()
+    {
+        // Regression guard: in-script `load "measurements.json"` must merge Shape 3
+        // tabular columns (now in the Columns channel) into the session correctly.
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/analysis.calc", "load \"measurements.json\"\n");
+        fs.Add("/scripts/measurements.json", "[{\"time\":0,\"temp\":20.1},{\"time\":1,\"temp\":20.5}]");
+        var loader = new ScriptLoader(fs);
+        var session = new Session();
+
+        var result = loader.Load("/scripts/analysis.calc", session);
+
+        Assert.True(result.Succeeded);
+        Assert.Null(session.Evaluate("time").Error);
+        Assert.Null(session.Evaluate("temp").Error);
     }
 }

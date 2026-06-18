@@ -2635,7 +2635,7 @@ public class CliTests
         var fixture = FixturePath("measurements.json");
         var result = RunCliWithStdin($":load {fixture}\n:quit\n", "--repl");
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("loaded 2 bindings: time (vector, 4 values), temp (vector, 4 values)", result.Stdout);
+        Assert.Contains("loaded 2 columns: time (4 values), temp (4 values)", result.Stdout);
     }
 
     // Resolve a sample script path by walking up to the repo root (same pattern as CliDllPath).

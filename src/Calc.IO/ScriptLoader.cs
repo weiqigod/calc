@@ -154,8 +154,12 @@ public sealed class ScriptLoader
             {
                 var stem = Path.GetFileNameWithoutExtension(resolvedPath);
                 var jsonResult = DataImporter.ProcessJson(text, stem);
+                // Shape 3 results carry columns; shapes 2/4 carry bindings. The in-script
+                // import protocol is a flat (name, value) list, so merge both channels.
                 bindings = jsonResult.Bindings
                     .Select(b => (b.Name, b.Value))
+                    .Concat(jsonResult.SafeColumns
+                        .Select(c => (c.Name, (Calc.Core.Types.CalcValue)c.Values)))
                     .ToImmutableArray();
             }
             else
@@ -207,8 +211,10 @@ public sealed class ScriptLoader
         return new LoadResult(ImmutableArray<string>.Empty, null, parseResult.Columns, parseResult.Warnings);
     }
 
-    // Parse a JSON data file, merge bindings into the session scope, and return a
-    // LoadResult carrying the imported bindings + warnings for the summary line.
+    // Parse a JSON data file, merge bindings/columns into the session scope, and return a
+    // LoadResult for the summary line. Shape 3 (tabular) uses the column path so the REPL
+    // renders "loaded N columns: ..." (spec §11 — same as the equivalent CSV).
+    // Shapes 2 and 4 use the bindings path.
     private static LoadResult ExecuteJson(
         string text,
         string canonicalPath,
@@ -217,6 +223,23 @@ public sealed class ScriptLoader
         var stem = Path.GetFileNameWithoutExtension(canonicalPath);
         var parsed = DataImporter.ProcessJson(text, stem);
 
+        if (parsed.IsColumnar)
+        {
+            // Shape 3: tabular — route through the column channel (CSV-style summary).
+            var columnBindings = parsed.Columns
+                .Select(c => (c.Name, (Calc.Core.Types.CalcValue)c.Values))
+                .ToImmutableArray();
+
+            session.MergeImport(canonicalPath, columnBindings);
+
+            return new LoadResult(
+                ImmutableArray<string>.Empty,
+                null,
+                Columns: parsed.Columns,
+                Warnings: parsed.Warnings);
+        }
+
+        // Shapes 2 and 4: binding channel.
         var bindings = parsed.Bindings
             .Select(b => (b.Name, b.Value))
             .ToImmutableArray();
