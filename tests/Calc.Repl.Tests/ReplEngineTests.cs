@@ -297,4 +297,111 @@ public class ReplEngineTests
         Assert.Equal(0, code);
         Assert.Contains("7", output.ToString());
     }
+
+    // --- P5-010: init.calc startup script ---
+
+    // Writes $tmp/calc/init.calc, sets XDG_CONFIG_HOME=$tmp, runs the engine with the
+    // real filesystem, restores env + deletes tmp in finally.
+    private static (string Out, string Err, int Code) RunWithInit(string input, string initContents)
+    {
+        var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            "calc-init-" + Guid.NewGuid().ToString("N"));
+        var prev = System.Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tmp, "calc"));
+            System.IO.File.WriteAllText(System.IO.Path.Combine(tmp, "calc", "init.calc"), initContents);
+            System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", tmp);
+            var output = new StringWriter();
+            var error = new StringWriter();
+            var code = new ReplEngine(new StringReader(input), output, error, new RecordingHistory(),
+                CalcSettings.Default, interactive: false, fileSystem: Calc.IO.FileSystem.Default).Run();
+            return (output.ToString(), error.ToString(), code);
+        }
+        finally
+        {
+            System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", prev);
+            try { System.IO.Directory.Delete(tmp, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    // Runs the REPL with XDG_CONFIG_HOME set to a temp dir that has NO init.calc.
+    private static (string Out, string Err, int Code) RunWithEmptyConfigDir(string input)
+    {
+        var tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+            "calc-noinit-" + Guid.NewGuid().ToString("N"));
+        var prev = System.Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tmp, "calc"));
+            System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", tmp);
+            var output = new StringWriter();
+            var error = new StringWriter();
+            var code = new ReplEngine(new StringReader(input), output, error, new RecordingHistory(),
+                CalcSettings.Default, interactive: false, fileSystem: Calc.IO.FileSystem.Default).Run();
+            return (output.ToString(), error.ToString(), code);
+        }
+        finally
+        {
+            System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", prev);
+            try { System.IO.Directory.Delete(tmp, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
+    [Fact]
+    public void Run_InitScriptBindsG_GResolvesOnFirstPrompt()
+    {
+        // behavior 1: init.calc defines g; first user input "g" resolves to 9.80665
+        var (output, _, code) = RunWithInit("g\n", "let g = 9.80665");
+        Assert.Equal(0, code);
+        Assert.Contains("9.80665", output);
+    }
+
+    [Fact]
+    public void Run_InitScriptDefinesFunction_CallableOnFirstPrompt()
+    {
+        // behavior 2: init.calc defines dbl; first user input calls it
+        var (output, _, code) = RunWithInit("dbl 5\n", "let dbl x = x * 2");
+        Assert.Equal(0, code);
+        Assert.Contains("10", output);
+    }
+
+    [Fact]
+    public void Run_NoInitScript_NoWarning_StartsNormally()
+    {
+        // behavior 3: no init.calc → empty stderr, REPL evaluates normally
+        var (output, err, code) = RunWithEmptyConfigDir("2 + 2\n");
+        Assert.Equal(0, code);
+        Assert.Contains("4", output);
+        Assert.Equal(string.Empty, err);
+    }
+
+    [Fact]
+    public void Run_InitScriptParseError_WarnsOnceAndReplOpens()
+    {
+        // behavior 4: init.calc parse error → one Warning[init] on stderr, REPL still evaluates
+        var (output, err, code) = RunWithInit("2 + 2\n", "let =");
+        Assert.Equal(0, code);
+        Assert.Contains("4", output);
+        Assert.Contains("Warning[init]", err);
+    }
+
+    [Fact]
+    public void Run_InitScriptRuntimeError_WarnsOnceAndReplOpens()
+    {
+        // behavior 4 (runtime): 1/0 in init.calc → Warning[init] on stderr, REPL still opens
+        var (output, err, code) = RunWithInit("2 + 2\n", "1 / 0");
+        Assert.Equal(0, code);
+        Assert.Contains("4", output);
+        Assert.Contains("Warning[init]", err);
+    }
+
+    [Fact]
+    public void Run_InitScriptPartialError_EarlierBindingsPersist()
+    {
+        // Edge: let a succeeds; then a parse error halts; let b never runs. 'a' must persist.
+        var (output, err, _) = RunWithInit("a\n", "let a = 1\nlet =\nlet b = 2");
+        Assert.Contains("1", output);     // a persists
+        Assert.Contains("Warning[init]", err);
+    }
 }
