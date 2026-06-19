@@ -45,9 +45,39 @@ No findings deferred. All findings resolved across both iterations.
 | 7a2b876 | fix(tests): wire Load_FixtureFile_MapsValues to the actual checked-in fixture | iter1 #3 |
 | ba67409 | fix(config): use long range check for precision to prevent Int32 overflow | iter2 #1, #2 |
 
-## Summary
+## Summary (Iterations 1 & 2)
 
 5/5 findings resolved across 2 iterations. 0 deferred.
 
 Iteration 1: eliminated double config load, standardized warnings to `CalcWarning`, wired test fixture.
 Iteration 2: fixed Critical Int32 overflow bug in precision parsing — `precNode.Value` cast to `long` first with `[1, 999]` range check (mirrors correct `history_size` pattern); added unit + integration regression tests.
+
+---
+
+## Iteration 3 Findings (all resolved)
+
+| # | Severity | Finding | Fix Applied | Verified |
+|---|----------|---------|------------|----------|
+| 1 | Medium | No tests for `notation` wrong-type (`notation = 42`) and wrong-case (`notation = "SCIENTIFIC"`) rejection paths; lines 125–127 and 135–140 of ConfigLoader.cs uncovered. | Added `Parse_NotationWrongType_Rejected` and `Parse_NotationWrongCase_Rejected` to `ConfigLoaderTests.cs`, mirroring the `Parse_AngleWrongCase_Rejected` pattern. | ✓ tests pass |
+| 2 | Low | No test for `angle` wrong-type rejection (`angle = 42`); lines 147–149 of ConfigLoader.cs uncovered. | Added `Parse_AngleWrongType_Rejected` to `ConfigLoaderTests.cs`. | ✓ tests pass |
+
+## Quality Gate (Iteration 3)
+
+| Check | Result |
+|-------|--------|
+| `dotnet build` | PASS (0 warnings, 0 errors) |
+| `dotnet test` | PASS (3372 passed, 0 failed) |
+| `dotnet format --verify-no-changes` | PASS |
+| ConfigLoader coverage | 93.98% line / 95.45% branch (up from 86.5%/86.4%) |
+
+## Fix Commits (Iteration 3)
+
+| Commit | Message | Findings Resolved |
+|--------|---------|-------------------|
+| b29e471 | test(config): add notation and angle wrong-type/wrong-case rejection tests | iter3 #1, #2 |
+
+## Summary (All Iterations)
+
+7/7 findings resolved across 3 iterations. 0 deferred.
+
+Iteration 3: added three missing test cases for `notation` wrong-type, `notation` wrong-case, and `angle` wrong-type rejection paths. Implementation was already correct; tests now confirm coverage of all ConfigLoader rejection branches.
