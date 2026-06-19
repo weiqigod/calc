@@ -600,4 +600,28 @@ public class SessionTests
         s.SetPrecision(4);
         Assert.Equal(4, s.Settings.Precision);
     }
+
+    // --- P5-005 review fix: EvaluateJson must honour AngleMode ---
+
+    [Fact]
+    public void EvaluateJson_AfterSetAngleDegrees_SinNinety_ReturnsOne()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Degrees);
+        var jr = s.EvaluateJson("sin(90)");
+        Assert.Null(jr.Error);
+        Assert.Single(jr.Results);
+        // sin(90°) = 1 exactly (integer collapsing via FromRoot)
+        Assert.Equal(1L, ((IntegerValue)jr.Results[0].Value).Value);
+    }
+
+    [Fact]
+    public void EvaluateJson_AfterSetAngleDegrees_ReflectsAngleInResult()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Degrees);
+        var jr = s.EvaluateJson("sin(90)");
+        // The Angle metadata field in JsonRunResult should reflect the session's mode.
+        Assert.Equal("deg", jr.Angle);
+    }
 }

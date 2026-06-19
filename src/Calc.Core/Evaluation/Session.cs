@@ -491,9 +491,11 @@ public sealed class Session
         NotationMode notation = NotationMode.Auto,
         CancellationToken cancellation = default)
     {
+        var angleLabel = Settings.AngleLabel;
+
         if (string.IsNullOrWhiteSpace(source))
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, "rad",
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, angleLabel,
                 Notation: notation);
         }
 
@@ -502,8 +504,9 @@ public sealed class Session
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens, _units).ParseProgram();
             var before = _environment;
-            // Per-call evaluator copy bound to the token; never persist into _evaluator.
-            var evaluator = _evaluator.WithCancellation(cancellation);
+            // Per-call evaluator copy bound to the cancellation token and session angle mode.
+            // Must chain both to match the behaviour of the text Evaluate path (line ~175).
+            var evaluator = _evaluator.WithCancellation(cancellation).WithAngleMode(Settings.AngleMode);
 
             var resultItems = evaluator.EvaluateProgramItems(program, before, out var next);
             var items = ImmutableArray.CreateBuilder<JsonResultItem>();
@@ -533,19 +536,19 @@ public sealed class Session
             }
 
             _environment = next; // commit only on success
-            return new JsonRunResult(items.ToImmutable(), null, precision, "rad",
+            return new JsonRunResult(items.ToImmutable(), null, precision, angleLabel,
                 evaluator.Warnings, Notation: notation);
         }
         catch (CalcError error)
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, "rad",
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, angleLabel,
                 Notation: notation);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty,
                 new CalcError(ErrorKind.Timeout, Ast.SourceSpan.None, "evaluation timed out"),
-                precision, "rad", Notation: notation);
+                precision, angleLabel, Notation: notation);
         }
     }
 
