@@ -3909,6 +3909,15 @@ public class CliTests
         Assert.Contains("[display]", stdout);
     }
 
+    [Fact]
+    public void Cli_Help_DocumentsInitScript()
+    {
+        // DoD: --help documents init.calc startup path (REPL-only)
+        var (stdout, _, exit) = RunCli("--help");
+        Assert.Equal(0, exit);
+        Assert.Contains("init.calc", stdout);
+    }
+
     // --- P5-004: piped/non-TTY REPL input path unaffected by Tab completion ---
 
     [Fact]
