@@ -396,7 +396,7 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
 {
     var loader = new ScriptLoader();       // real filesystem
     var session = new Session();
-    session.ApplySettings(req.Settings);   // seed --angle/--base/--complex/--precision (spec §3, §12)
+    session.ApplySettings(req.Settings);   // seed --angle/--base/--complex into the session; --precision flows via req.Precision to RunSessionText (spec §3, §12)
     var accumulated = new StringBuilder(); // JSON mode: accumulates .calc file texts
     var batchExit = 0;                     // --continue: remembers the first non-zero exit
 
