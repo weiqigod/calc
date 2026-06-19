@@ -13,6 +13,13 @@ namespace Calc.Repl;
 /// </summary>
 public static class ReplCommands
 {
+    /// <summary>All REPL command names — the canonical completion source for <c>:</c> commands.</summary>
+    public static readonly System.Collections.Immutable.ImmutableArray<string> CommandNames =
+    [
+        ":quit", ":help", ":vars", ":units", ":clear", ":undo", ":type", ":info",
+        ":precision", ":angle", ":base", ":load", ":reload", ":watch", ":unwatch", ":reset",
+    ];
+
     /// <summary>Whether the input line is a meta-command (starts with <c>:</c>).</summary>
     public static bool IsCommand(string line) => line.TrimStart().StartsWith(':');
 
@@ -226,5 +233,8 @@ public static class ReplCommands
 
         Multiline input: a continuation prompt (....>) appears when the input is incomplete.
           Press Enter on a blank line to cancel a continuation, or submit an indented body.
+
+        Tab completion: press Tab to complete function names, variable names, unit names,
+          REPL commands, and file paths after :load/:watch.
         """;
 }
