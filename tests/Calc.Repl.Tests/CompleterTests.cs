@@ -1,4 +1,6 @@
 using Calc.Core.Evaluation;
+using FsCheck;
+using FsCheck.Xunit;
 
 namespace Calc.Repl.Tests;
 
@@ -95,6 +97,16 @@ public class CompleterTests
         Assert.Contains("m", c);
     }
 
+    [Fact]
+    public void Complete_Units_AfterWithUnit_OffersK()
+    {
+        // 'withUnit UNIT VALUE' — unit position is immediately after the keyword.
+        // Exercises the before.EndsWith("withUnit") branch in IsUnitPosition.
+        var c = Make().Complete("withUnit k", 10).Candidates;
+        Assert.Contains("kg", c);
+        Assert.All(c, n => Assert.StartsWith("k", n, StringComparison.Ordinal));
+    }
+
     // ---------- Context 4: Constant completion ----------
 
     [Fact]
@@ -164,9 +176,9 @@ public class CompleterTests
         fs.Add("./README.calc", "");
         fs.Add("./REPORT.csv", "");
         var c = new Completer(new Session(), fs).Complete(":load ./RE", 10).Candidates;
-        Assert.True(c.Length >= 1, $"Expected at least 1 candidate, got: {string.Join(", ", c)}");
-        // Should contain at least one item starting with "RE"
-        Assert.True(c.Any(x => x.Contains("RE")), $"Expected candidate with 'RE', got: {string.Join(", ", c)}");
+        Assert.Equal(2, c.Length);
+        Assert.Contains("./README.calc", c);
+        Assert.Contains("./REPORT.csv", c);
     }
 
     [Fact]
@@ -191,6 +203,7 @@ public class CompleterTests
 
     // ---------- Property: all candidates start with the queried prefix ----------
 
+    // Spot-checks against known real-world prefixes (fast, deterministic oracle).
     [Theory]
     [InlineData("sq")]
     [InlineData(":un")]
@@ -203,10 +216,30 @@ public class CompleterTests
     [InlineData("ma")]
     [InlineData("si")]
     [InlineData("co")]
-    public void Complete_AllCandidatesStartWithPrefix(string prefix)
+    public void Complete_AllCandidatesStartWithPrefix_SpotCheck(string prefix)
     {
         var r = Make().Complete(prefix, prefix.Length);
         Assert.All(r.Candidates, c =>
             Assert.StartsWith(prefix, c, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// FsCheck property: for any non-empty alphabetic prefix, every candidate
+    /// returned by the completer starts with that prefix under ordinal comparison.
+    /// The generator is restricted to lower-case ASCII letters to stay in identifier/
+    /// command contexts (avoids path-completion, which reconstructs candidates with
+    /// a directory prefix and would break the invariant by design).
+    /// </summary>
+    [Property]
+    public Property Complete_AllCandidatesStartWithPrefix()
+    {
+        var letters = Gen.Elements("abcdefghijklmnopqrstuvwxyz".ToCharArray());
+        var prefixGen = Gen.NonEmptyListOf(letters)
+            .Select(cs => new string(cs.ToArray()));
+        return Prop.ForAll(Arb.From(prefixGen), prefix =>
+        {
+            var r = Make().Complete(prefix, prefix.Length);
+            return r.Candidates.All(c => c.StartsWith(prefix, StringComparison.Ordinal));
+        });
     }
 }
