@@ -1,6 +1,6 @@
 id: P5-010
 title: "Startup script: run init.calc on REPL start"
-status: backlog
+status: planned
 priority: 3
 created: 2026-06-19
 phase: "P5: Polish and Configuration"
