@@ -1,4 +1,4 @@
-# Code Review: P5-010
+# Code Review: P5-010 (Iteration 2)
 
 **Task:** Startup script: run init.calc on REPL start
 **Reviewer:** AI
@@ -11,9 +11,7 @@
 
 | # | Severity | Category | File | Line | Finding | Recommendation |
 |---|----------|----------|------|------|---------|---------------|
-| 1 | Low | Test Quality | `tests/Calc.Repl.Tests/ReplEngineTests.cs` | 352–358 | `Run_InitScriptBindsG_GResolvesOnFirstPrompt` discards `err` with `_` and does not assert `Assert.Equal(string.Empty, err)`. A regression that emits spurious noise on a successful init.calc load would not be caught. Same issue in `Run_InitScriptDefinesFunction_CallableOnFirstPrompt` (line 360–367). | Add `Assert.Equal(string.Empty, err)` to both success-path tests. Mirrors the pattern already used in `Run_NoInitScript_NoWarning_StartsNormally` (line 376). |
-| 2 | Low | Test Quality | `tests/Calc.Integration.Tests/CliTests.cs` | 4217–4224 | `Cli_Repl_InitScriptBindsG_GPrints_9p80665` discards stderr with `_`. Same silent-on-success gap as finding 1, but at the integration level. | Capture `stderr` and add `Assert.Equal(string.Empty, stderr.Trim())`. |
-| 3 | Low | Test Quality | `tests/Calc.Repl.Tests/ReplEngineTests.cs` | 380–387 | `Run_InitScriptParseError_WarnsOnceAndReplOpens` (and the runtime variant at 389–397) asserts `Assert.Contains("Warning[init]", err)` but does not verify the count is exactly one. The test name says "WarnsOnce" but the assertion does not enforce it. | Add a line-count assertion: `Assert.Single(err.Trim().Split('\n').Where(l => l.StartsWith("Warning[init]")))` or equivalent. |
+| 1 | Medium | Test Quality | `tests/Calc.Repl.Tests/ReplEngineTests.cs` | 260–268 | `RunWithSettings` helper uses the 5-parameter `ReplEngine` constructor (`new ReplEngine(input, output, error, history, settings)`) which delegates to `fileSystem: null → FileSystem.Default`. Since `ReplEngine.Run()` now calls `RunInitScript`, this helper reads from the developer's real `~/.config/calc/init.calc` when it exists. The plan's Step 2 correctly documented and fixed this isolation gap for the `Run(string)` shared helper, but `RunWithSettings` was missed. Any developer with a real `~/.config/calc/init.calc` (e.g. `let sin x = x + 1`) will see `Run_WithDegPrecision6Settings_PromptShowsDegP6_AndSin90IsOne` produce unexpected output. The test is non-hermetic. | Inject `fileSystem: new InMemoryFiles()` into `RunWithSettings`. Change line 266 to use the 7-parameter constructor: `new ReplEngine(new StringReader(input), output, error, history, settings, interactive: false, fileSystem: new InMemoryFiles()).Run()`. Mirrors the fix applied to `Run(string)` at line 22. |
 
 Severity levels:
 - **Critical**: Will cause bugs, wrong answers, or crashes
@@ -25,19 +23,19 @@ Severity levels:
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `RunInitScript` correctly catches `CalcError` (file-level failures), `IOException`, and `UnauthorizedAccessException`. `LoadResult.Error` is checked for parse/runtime errors. No swallowed exceptions. All errors map to a single `Warning[init]` line with REPL continuing — matches behavior 4. |
-| Input Validation | PASS | `_fileSystem.Exists(_fileSystem.GetFullPath(path))` guards the missing-file case silently. `ScriptLoader` is constructed with the same `_fileSystem` instance, maintaining consistency. |
-| Naming | PASS | `ResolveInitScriptPath()`, `ResolveCalcConfigDir()`, `RunInitScript()` all follow .NET conventions. XML doc comments on all new public members. `ResolveCalcConfigDir()` private helper is undocumented as required (private members need no XML docs). |
-| Code Organization | PASS | Module boundaries respected: path resolution stays in `Calc.IO.ConfigLoader`, execution stays in `Calc.Repl.ReplEngine`, `Calc.Core` untouched. Dependency flow: `Calc.Repl → Calc.IO` (already established). The `IDisposable` `ScriptCommands` uses `using`. No unused members. |
-| Correctness | PASS | Structural REPL-only gating is airtight: only `ReplEngine.Run()` calls `RunInitScript()`; batch paths never instantiate `ReplEngine`. Partial-error semantics match spec: `ScriptLoader` commits each statement on success, stops at the first error, so earlier `let`s persist. `:clear` and `:reset` semantics are correctly pinned as-is (no production change). Help text updated. |
-| Test Quality | FAIL | Two low-severity gaps: (1) success-path tests don't assert stderr is empty; (2) "warns once" tests don't count warning lines. All six task behaviors are covered by at least one test; DoD items are met. Coverage is 94.4% (well above 80%). |
+| Error Handling | PASS | `RunInitScript` correctly catches `CalcError` (file-level failures from `ScriptLoader`), `LoadResult.Error` (parse/runtime errors from script evaluation), `IOException`, and `UnauthorizedAccessException`. All three paths emit one `Warning[init]` line and keep the REPL open. No swallowed exceptions. |
+| Input Validation | PASS | `_fileSystem.Exists(_fileSystem.GetFullPath(path))` guards the missing-file case silently. ScriptLoader is constructed with the same `_fileSystem` instance. Empty/comment-only file → no error (ScriptLoader handles gracefully). Partial-error → earlier bindings persist. |
+| Naming | PASS | `ResolveInitScriptPath()`, `ResolveCalcConfigDir()`, `RunInitScript()` follow .NET conventions. XML doc comments on all new public members (`ResolveInitScriptPath`). Private helper `ResolveCalcConfigDir` has a block comment (appropriate for private). No stuttering. |
+| Code Organization | PASS | Module boundaries intact: path resolution in `Calc.IO.ConfigLoader`, execution in `Calc.Repl.ReplEngine`, `Calc.Core` untouched. Dependency flow: `Calc.Repl → Calc.IO` already established. The `IDisposable` `ScriptCommands` uses `using`. No unused members introduced. |
+| Correctness | PASS | Structural REPL-only gating is airtight — only `ReplEngine.Run()` calls `RunInitScript()`, and batch paths never construct `ReplEngine`. `:clear`/`:reset` semantics correctly pinned (no production change). `--help` documents init.calc path and REPL-only restriction. CHANGELOG updated. All three improvements from iteration 1 (stderr assertions, warning-count assertions) are confirmed applied. |
+| Test Quality | FAIL | `RunWithSettings` helper (line 260–268) uses real `FileSystem.Default` after P5-010 wired `RunInitScript` into `Run()`. The shared `Run(string)` helper was correctly isolated; `RunWithSettings` was not. One `[Fact]` (`Run_WithDegPrecision6Settings_PromptShowsDegP6_AndSin90IsOne`) is environment-sensitive. All 6 behaviors are covered by unit + integration tests; DoD is otherwise met. |
 
 ## Test Coverage
-- Coverage: 94.4% (min 80%) — passes gate
-- Behaviors covered: 6/6 (unit + integration)
+- Coverage: 94.4% overall (min 80%) — passes gate
+- Behaviors covered: 6/6 (unit + integration tests)
 - DoD items verified: all
-- Missing coverage: success-path stderr assertion (findings 1–2); single-warning count assertion (finding 3)
+- Gap: `RunWithSettings` at line 266 does not inject an isolated filesystem
 
 ## Summary
 
-The implementation is correct and complete: `ConfigLoader.ResolveInitScriptPath()` correctly extracts the shared `ResolveCalcConfigDir()` helper; `RunInitScript()` in `ReplEngine.Run()` properly handles missing files (silent), errors (one `Warning[init]` line), and success (no output), with all expected exceptions caught. The REPL-only gating is structural and airtight. All six task behaviors are covered by unit and integration tests, and the DoD is met. Three low-severity test quality gaps were found: the success-path tests do not assert that stderr is empty (a regression could emit spurious noise undetected), and the "warns once" tests do not count warning lines. These are the only findings.
+The implementation is correct and complete. All three iteration-1 findings were resolved (stderr assertions on success, warning-count enforcement). One new finding (Medium): the `RunWithSettings` helper — which was correctly isolated for `Run(string)` in Step 2 of the plan — still uses `FileSystem.Default`, making `Run_WithDegPrecision6Settings_PromptShowsDegP6_AndSin90IsOne` non-hermetic on any developer machine with a real `~/.config/calc/init.calc`. The fix is one-line: pass `fileSystem: new InMemoryFiles()` to the 7-parameter constructor.
