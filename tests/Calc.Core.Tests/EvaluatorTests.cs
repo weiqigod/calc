@@ -533,6 +533,15 @@ public class EvaluatorTests
     }
 
     [Fact]
+    public void Eval_Sin_WrongArity_HasArityHint()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("sin 1 2"));
+        Assert.Equal(ErrorKind.Arity, error.Kind);
+        Assert.Equal("'sin' requires 1 argument, got 2", error.Message);
+        Assert.Equal(ErrorHints.Arity, error.Hint);
+    }
+
+    [Fact]
     public void EvaluateProgram_RecursiveCall_ThrowsUndefined()
     {
         // The closure captures the env before `fac` is bound, so the body's `fac`

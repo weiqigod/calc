@@ -400,6 +400,23 @@ public class BuiltinFunctionsTests
         Assert.Contains("-1", error.Message);
     }
 
+    [Fact]
+    public void Run_Factorial_Negative_HasNonNegativeHint()
+    {
+        var error = Interpreter.TryRun("factorial -1").Error!;
+        Assert.Equal(ErrorKind.Domain, error.Kind);
+        Assert.Equal(ErrorHints.NonNegativeInteger, error.Hint);
+    }
+
+    [Fact]
+    public void Run_Mean_Empty_HasHint()
+    {
+        var error = Interpreter.TryRun("mean []").Error!;
+        Assert.Equal(ErrorKind.EmptyCollection, error.Kind);
+        Assert.Equal("'mean' requires a non-empty vector", error.Message);
+        Assert.Equal(ErrorHints.EmptyCollection, error.Hint);
+    }
+
     [Theory]
     [InlineData("factorial 28")]    // first decimal overflow
     [InlineData("factorial 1000")]  // task observable (far overflow)
