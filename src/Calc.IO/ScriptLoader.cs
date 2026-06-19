@@ -31,7 +31,7 @@ public sealed class ScriptLoader
     /// P5-011 spec §17: files over this byte count in UTF-8 get an advisory
     /// <see cref="CalcWarning"/> of kind <c>"performance"</c>.
     /// </summary>
-    private const long PerfFileSizeBytes = 10L * 1024 * 1024; // 10 MB
+    private const long PerfFileSizeBytes = 10L * 1000 * 1000; // 10 MB (SI megabytes)
 
     /// <summary>
     /// Returns an advisory performance warning for <paramref name="path"/> when its UTF-8
@@ -46,7 +46,7 @@ public sealed class ScriptLoader
     {
         var bytes = Encoding.UTF8.GetByteCount(text);
         if (bytes <= PerfFileSizeBytes) return ImmutableArray<CalcWarning>.Empty;
-        var mb = (bytes / (1024.0 * 1024.0)).ToString("0.#", CultureInfo.InvariantCulture);
+        var mb = (bytes / 1_000_000.0).ToString("0.#", CultureInfo.InvariantCulture);
         var name = Path.GetFileName(path);
         return ImmutableArray.Create(new CalcWarning(
             "performance",

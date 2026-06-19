@@ -500,7 +500,7 @@ public class ScriptLoaderTests
     public void Load_LargeDataFile_Over10MB_CarriesPerformanceWarning()
     {
         // Seed an InMemoryFiles with a CSV whose UTF-8 size is > 10 MB.
-        long over10Mb = 10L * 1024 * 1024 + 1;
+        long over10Mb = 10L * 1000 * 1000 + 1;
         var content = MakeLargeContent(over10Mb);
         var (loader, session) = LoaderOver("big.csv", content);
 
@@ -523,10 +523,10 @@ public class ScriptLoaderTests
     [Fact]
     public void Load_FileExactly10MB_NoWarning()
     {
-        // Boundary: exactly 10 MB (10 * 1024 * 1024 bytes) → no warning (strict >)
-        long exactly10Mb = 10L * 1024 * 1024;
+        // Boundary: exactly 10 MB (10 * 1000 * 1000 bytes, SI) → no warning (strict >)
+        long exactly10Mb = 10L * 1000 * 1000;
         var content = MakeLargeContent(exactly10Mb);
-        // Trim to exactly 10 MB
+        // Trim to exactly 10 MB (SI)
         var bytes = System.Text.Encoding.UTF8.GetBytes(content);
         if (bytes.Length > (int)exactly10Mb)
             content = System.Text.Encoding.UTF8.GetString(bytes, 0, (int)exactly10Mb);
@@ -544,7 +544,7 @@ public class ScriptLoaderTests
     public void Load_FileJustOver10MB_Warns()
     {
         // Just over 10 MB → warning
-        long justOver = 10L * 1024 * 1024 + 100;
+        long justOver = 10L * 1000 * 1000 + 100;
         var content = MakeLargeContent(justOver);
         var (loader, session) = LoaderOver("justbig.csv", content);
 
@@ -557,7 +557,7 @@ public class ScriptLoaderTests
     public void Load_LargeCalcScript_Over10MB_CarriesPerformanceWarning()
     {
         // A .calc script file > 10 MB should carry a file-size warning
-        long over10Mb = 10L * 1024 * 1024 + 1;
+        long over10Mb = 10L * 1000 * 1000 + 1;
         // Build content that is a valid .calc script (lots of comments)
         var sb = new System.Text.StringBuilder();
         while (sb.Length < (int)over10Mb)

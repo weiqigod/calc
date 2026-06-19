@@ -4335,7 +4335,7 @@ public class CliTests
         {
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("value");
-            while (sb.Length < 10 * 1024 * 1024 + 1)
+            while (sb.Length < 10 * 1000 * 1000 + 1)
                 sb.AppendLine("1.0");
             File.WriteAllText(tempFile, sb.ToString(), System.Text.Encoding.UTF8);
 
@@ -4359,7 +4359,7 @@ public class CliTests
         try
         {
             var sb = new System.Text.StringBuilder();
-            while (sb.Length < 10 * 1024 * 1024 + 1)
+            while (sb.Length < 10 * 1000 * 1000 + 1)
                 sb.AppendLine("# padding comment");
             sb.AppendLine("let x = 42");
             File.WriteAllText(tempFile, sb.ToString(), System.Text.Encoding.UTF8);
