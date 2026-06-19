@@ -34,12 +34,18 @@ namespace Calc.IO;
 /// Bindings imported from a JSON file, or the default (empty) array for CSV/TSV/script loads.
 /// Use <see cref="SafeBindings"/> to avoid null-checking the default state.
 /// </param>
+/// <param name="PerformanceWarnings">
+/// Advisory spec §17 performance notes (e.g. file size over 10 MB), or the default array
+/// when no threshold was crossed. Use <see cref="SafePerformanceWarnings"/> to avoid null-checking.
+/// These are routed to stderr by the CLI without affecting the exit code (P5-011).
+/// </param>
 public sealed record LoadResult(
     ImmutableArray<string> Names,
     CalcError? Error,
     ImmutableArray<ImportedColumn> Columns = default,
     ImmutableArray<string> Warnings = default,
-    ImmutableArray<ImportedBinding> Bindings = default)    // JSON (non-column) data load
+    ImmutableArray<ImportedBinding> Bindings = default,    // JSON (non-column) data load
+    ImmutableArray<CalcWarning> PerformanceWarnings = default)  // P5-011: §17 advisory notes
 {
     /// <summary>Whether the load completed without any script error.</summary>
     public bool Succeeded => Error is null;
@@ -62,4 +68,12 @@ public sealed record LoadResult(
     /// <summary>Bindings from a JSON load, or an empty array otherwise.</summary>
     public ImmutableArray<ImportedBinding> SafeBindings =>
         Bindings.IsDefault ? ImmutableArray<ImportedBinding>.Empty : Bindings;
+
+    /// <summary>
+    /// Advisory spec §17 performance notes (file-size threshold). Never affects exit code.
+    /// Never the default (uninitialized) array — use in place of <see cref="PerformanceWarnings"/>
+    /// to avoid IsDefault checks.
+    /// </summary>
+    public ImmutableArray<CalcWarning> SafePerformanceWarnings =>
+        PerformanceWarnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : PerformanceWarnings;
 }

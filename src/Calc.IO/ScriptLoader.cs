@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 
@@ -24,6 +26,32 @@ public sealed class ScriptLoader
     /// <summary>Creates a loader backed by the given <paramref name="files"/> seam.</summary>
     /// <param name="files">Filesystem seam (defaults to the real disk).</param>
     public ScriptLoader(IFileSystem? files = null) => _files = files ?? FileSystem.Default;
+
+    /// <summary>
+    /// P5-011 spec §17: files over this byte count in UTF-8 get an advisory
+    /// <see cref="CalcWarning"/> of kind <c>"performance"</c>.
+    /// </summary>
+    private const long PerfFileSizeBytes = 10L * 1024 * 1024; // 10 MB
+
+    /// <summary>
+    /// Returns an advisory performance warning for <paramref name="path"/> when its UTF-8
+    /// representation of <paramref name="text"/> exceeds 10 MB, or an empty array otherwise.
+    /// Shared by the <c>.calc</c> script path (via ScriptLoader.Load) and by the CLI
+    /// <c>-f file.calc</c> path (which reads the text separately and calls this directly).
+    /// </summary>
+    /// <param name="path">The canonical file path (used for <see cref="Path.GetFileName"/> in the message).</param>
+    /// <param name="text">The already-read text content of the file.</param>
+    /// <returns>A single-element array with a <c>"performance"</c> warning, or an empty array.</returns>
+    internal static ImmutableArray<CalcWarning> PerfWarningFor(string path, string text)
+    {
+        var bytes = Encoding.UTF8.GetByteCount(text);
+        if (bytes <= PerfFileSizeBytes) return ImmutableArray<CalcWarning>.Empty;
+        var mb = (bytes / (1024.0 * 1024.0)).ToString("0.#", CultureInfo.InvariantCulture);
+        var name = Path.GetFileName(path);
+        return ImmutableArray.Create(new CalcWarning(
+            "performance",
+            $"file '{name}' is {mb} MB (over 10 MB); loading may use significant memory"));
+    }
 
     /// <summary>
     /// Loads <paramref name="path"/> into <paramref name="session"/> and returns the
@@ -82,12 +110,14 @@ public sealed class ScriptLoader
         }
 
         var text = _files.ReadAllText(full);
+        // P5-011 §17: compute the file-size advisory warning (empty if under 10 MB).
+        var perf = PerfWarningFor(full, text);
 
         return kind switch
         {
-            DataImporter.ImportKind.Calc => Execute(text, full, session),
-            DataImporter.ImportKind.Json => ExecuteJson(text, full, session),
-            _ => ExecuteData(text, kind, full, session),
+            DataImporter.ImportKind.Calc => Execute(text, full, session) with { PerformanceWarnings = perf },
+            DataImporter.ImportKind.Json => ExecuteJson(text, full, session) with { PerformanceWarnings = perf },
+            _ => ExecuteData(text, kind, full, session) with { PerformanceWarnings = perf },
         };
     }
 
