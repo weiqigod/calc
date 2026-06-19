@@ -901,6 +901,12 @@ static string HelpText()
     unknown key prints a Warning[config] to stderr and is ignored (config is
     never fatal).
 
+    Startup script: at REPL start calc runs $XDG_CONFIG_HOME/calc/init.calc (falling
+    back to ~/.config/calc/init.calc) if present, so its let-bindings and function
+    definitions are available on the first prompt. A parse or runtime error in the
+    script prints one Warning[init] line to stderr and the REPL still opens. The
+    startup script runs only in the REPL — never for -e, -f, or piped batch input.
+
     REPL: run `calc --repl` (or just `calc` in a terminal) to evaluate expressions
     interactively. `let` bindings and `ans` persist across lines; errors are printed
     and the session continues. Press Ctrl-D (EOF) to exit. Input history is saved to

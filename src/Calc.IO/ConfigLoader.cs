@@ -13,7 +13,17 @@ public static class ConfigLoader
 {
     /// <summary>Resolves <c>$XDG_CONFIG_HOME/calc/config.toml</c> with the <c>~/.config</c>
     /// fallback, mirroring <see cref="Calc.Repl.HistoryFile"/> but on <c>XDG_CONFIG_HOME</c>.</summary>
-    public static string ResolvePath()
+    public static string ResolvePath() =>
+        System.IO.Path.Combine(ResolveCalcConfigDir(), "config.toml");
+
+    /// <summary>Resolves <c>$XDG_CONFIG_HOME/calc/init.calc</c> (the REPL startup script,
+    /// spec §15) with the same <c>~/.config</c> fallback as <see cref="ResolvePath"/>.</summary>
+    public static string ResolveInitScriptPath() =>
+        System.IO.Path.Combine(ResolveCalcConfigDir(), "init.calc");
+
+    // "$XDG_CONFIG_HOME/calc" with the ~/.config fallback. Shared by ResolvePath and
+    // ResolveInitScriptPath so config.toml and init.calc always resolve in the same dir.
+    private static string ResolveCalcConfigDir()
     {
         // Fully-qualified to avoid clash with Calc.Core.Evaluation.Environment.
         var configHome = System.Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
@@ -23,7 +33,7 @@ public static class ConfigLoader
             configHome = System.IO.Path.Combine(home, ".config");
         }
 
-        return System.IO.Path.Combine(configHome, "calc", "config.toml");
+        return System.IO.Path.Combine(configHome, "calc");
     }
 
     /// <summary>Loads config from the resolved path (production entry).</summary>
