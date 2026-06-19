@@ -58,6 +58,16 @@ public sealed class Evaluator
     // Updated per-call when the Session's CalcSettings change.
     private readonly AngleMode _angleMode;
 
+    // Complex-number promotion toggle (spec §12). Default true (baseline behavior).
+    // When false, operations that would promote a real to complex (e.g. sqrt(-1)) raise
+    // Error[domain] instead. Set via --complex off or :complex off.
+    private readonly bool _complex = true;
+
+    // Strict-mode toggle (spec §12 §1556): no implicit complex promotion, dimensionless/angle
+    // trig input, incompatible-unit comparison errors, underflow warnings. Default false.
+    // Set via --strict or :strict on.
+    private readonly bool _strict;
+
     /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
     public Evaluator() : this(new UnitRegistry()) { }
 
@@ -88,18 +98,32 @@ public sealed class Evaluator
     /// <param name="angleMode">
     /// The angle interpretation mode for trig functions (default <see cref="AngleMode.Radians"/>).
     /// </param>
+    /// <param name="complex">
+    /// Whether complex-number promotion is enabled (default <see langword="true"/>).
+    /// When <see langword="false"/>, operations that would promote a real to complex
+    /// (e.g. <c>sqrt(-1)</c>) raise <see cref="ErrorKind.Domain"/> instead.
+    /// </param>
+    /// <param name="strict">
+    /// Whether strict mode is enabled (default <see langword="false"/>). In strict mode:
+    /// no implicit complex promotion; exp/log/trig require dimensionless (or angle) input;
+    /// underflow to zero emits a <see cref="CalcWarning"/>.
+    /// </param>
     public Evaluator(
         UnitRegistry units,
         Func<string, ImportResult>? importResolver,
         Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment>? mergeAction,
         CancellationToken cancellation = default,
-        AngleMode angleMode = AngleMode.Radians)
+        AngleMode angleMode = AngleMode.Radians,
+        bool complex = true,
+        bool strict = false)
     {
         _units = units;
         _importResolver = importResolver;
         _mergeAction = mergeAction;
         _cancellation = cancellation;
         _angleMode = angleMode;
+        _complex = complex;
+        _strict = strict;
     }
 
     /// <summary>
@@ -114,7 +138,7 @@ public sealed class Evaluator
     internal Evaluator WithImportResolver(
         Func<string, ImportResult> resolver,
         Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment> mergeAction) =>
-        new(_units, resolver, mergeAction, _cancellation, _angleMode);
+        new(_units, resolver, mergeAction, _cancellation, _angleMode, _complex, _strict);
 
     /// <summary>
     /// Returns a copy of this evaluator bound to <paramref name="cancellation"/>,
@@ -123,7 +147,7 @@ public sealed class Evaluator
     /// <param name="cancellation">The cancellation token to bind.</param>
     /// <returns>A new evaluator with the token configured.</returns>
     internal Evaluator WithCancellation(CancellationToken cancellation) =>
-        new(_units, _importResolver, _mergeAction, cancellation, _angleMode);
+        new(_units, _importResolver, _mergeAction, cancellation, _angleMode, _complex, _strict);
 
     /// <summary>
     /// Returns a copy of this evaluator with the given angle mode, preserving all other fields.
@@ -132,7 +156,27 @@ public sealed class Evaluator
     /// <param name="mode">The angle mode to apply to trig functions.</param>
     /// <returns>A new evaluator with the angle mode configured.</returns>
     internal Evaluator WithAngleMode(AngleMode mode) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, mode);
+        new(_units, _importResolver, _mergeAction, _cancellation, mode, _complex, _strict);
+
+    /// <summary>
+    /// Returns a copy of this evaluator with the given complex-promotion and strict-mode
+    /// toggles, preserving all other fields. Used by <see cref="Session"/> to thread
+    /// <c>--complex</c>/<c>--strict</c> (and the <c>:complex</c>/<c>:strict</c> REPL
+    /// settings) into evaluation.
+    /// </summary>
+    /// <param name="complex">
+    /// Whether complex-number promotion is enabled. <see langword="false"/> causes
+    /// operations that would implicitly promote a real to complex to raise
+    /// <see cref="Errors.ErrorKind.Domain"/> instead.
+    /// </param>
+    /// <param name="strict">
+    /// Whether strict mode is enabled. In strict mode: no implicit complex promotion;
+    /// exp/log/trig require dimensionless (or angle-unit) input; underflow to zero emits
+    /// a <see cref="Errors.CalcWarning"/>.
+    /// </param>
+    /// <returns>A new evaluator with the complex and strict toggles configured.</returns>
+    internal Evaluator WithComplexStrict(bool complex, bool strict) =>
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, complex, strict);
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
