@@ -337,7 +337,7 @@ public class ReplCommandsTests
         // Every ":xxx" literal the dispatcher recognises must appear in CommandNames.
         foreach (var cmd in new[] { ":quit", ":help", ":vars", ":units", ":clear", ":undo",
             ":type", ":info", ":precision", ":angle", ":base", ":load", ":reload",
-            ":watch", ":unwatch", ":reset" })
+            ":watch", ":unwatch", ":reset", ":complex", ":strict" })
             Assert.Contains(cmd, ReplCommands.CommandNames);
     }
 
