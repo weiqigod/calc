@@ -18,7 +18,11 @@ Add best-effort `config.toml` support: a `Calc.IO.ConfigLoader` resolves `$XDG_C
 
 ## Key Architectural Decisions
 
-1. **TOML library: Tomlet** (sanctioned by engineering §12 P5 note 2; chosen over Tommy for its typed document-model API `new TomlParser().Parse(string)` → `TomlDocument`, no transitive deps, `netstandard2.0` so it loads under `net10.0`). This is the project's **first** NuGet package; reference it **only** in `Calc.IO` so the dependency stays out of `Calc.Core` (preserving its zero-I/O boundary) and is reachable by both `Calc.Repl` and `Calc.Cli`.
+1. **TOML library: Tommy** (Tomlet was the plan's first choice but is not available on nuget.org; Tommy v3.1.2 is the sanctioned alternative per engineering §12 P5 note 2). API: `TOML.Parse(StringReader)` → `TomlTable`; `.Keys` (IEnumerable<string>); `node.AsString?.Value`, `node.AsInteger?.Value`, `node.AsTable` for typed extraction; `TomlParseException` for syntax errors. No transitive deps, `netstandard2.0`. This is the project's **first** NuGet package; reference it **only** in `Calc.IO` so the dependency stays out of `Calc.Core` (preserving its zero-I/O boundary) and is reachable by both `Calc.Repl` and `Calc.Cli`.
+
+## Deviations
+
+- **TOML library changed**: Tomlet → Tommy v3.1.2 (Tomlet does not exist on nuget.org). The API is slightly different (`TOML.Parse(StringReader)` instead of `new TomlParser().Parse(string)`) but semantically equivalent. All plan logic was adapted to Tommy's API.
 
 2. **ConfigLoader lives in `Calc.IO`** — the natural home per the dependency flow `Calc.Cli → Calc.Repl → Calc.IO → Calc.Core`. It returns a nullable **overlay** (`ConfigResult`) rather than a `CalcSettings`, so the caller can apply precedence.
 
