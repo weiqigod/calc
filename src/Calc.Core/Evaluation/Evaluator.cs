@@ -860,7 +860,7 @@ public sealed class Evaluator
                 builder.Add(Evaluate(argExpr, env));
             }
 
-            return BuiltinFunctions.Apply(callee.Name, builder.MoveToImmutable(), app.CalleeSpan, _angleMode);
+            return BuiltinFunctions.Apply(callee.Name, builder.MoveToImmutable(), app.CalleeSpan, _angleMode, _complex, _strict);
         }
 
         // Bound non-function value used as a function → type error.

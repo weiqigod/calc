@@ -37,8 +37,8 @@ public static class BuiltinFunctions
             ["acos"] = Unary("acos", (v, s) => Acos(v, s)),
             ["atan"] = Unary("atan", (v, s) => Atan(v, s)),
             // P1-010: exponential and logarithm family
-            ["exp"] = Unary("exp", Exp),
-            ["ln"] = Unary("ln", Ln),
+            ["exp"] = Unary("exp", (v, s) => Exp(v, s)),
+            ["ln"] = Unary("ln", (v, s) => Ln(v, s)),
             ["log"] = Unary("log", (arg, span) => Log10(arg, span, "log")),    // log is base-10 (spec §8)
             ["log10"] = Unary("log10", (arg, span) => Log10(arg, span, "log10")),
             // P1-010: round — variadic: 1 or 2 args
@@ -365,27 +365,57 @@ public static class BuiltinFunctions
     /// The registry validates arity and raises <see cref="CalcError"/> with
     /// <see cref="ErrorKind.Arity"/> on a bad count.
     /// </summary>
+    /// <param name="name">The built-in function name.</param>
+    /// <param name="args">The evaluated argument list.</param>
+    /// <param name="calleeSpan">Source span of the callee (for error anchoring).</param>
+    /// <param name="angle">The angle mode for trig functions (default radians).</param>
+    /// <param name="complex">
+    /// Whether complex-number promotion is enabled (default <see langword="true"/>).
+    /// When <see langword="false"/>, <c>sqrt(-1)</c> and similar domain promotions raise
+    /// <see cref="ErrorKind.Domain"/> instead. See P5-007.
+    /// </param>
+    /// <param name="strict">
+    /// Whether strict mode is enabled (default <see langword="false"/>). When
+    /// <see langword="true"/>, exp/log/trig require dimensionless (trig also accepts
+    /// angle units) input. See P5-007.
+    /// </param>
     /// <exception cref="InvalidOperationException">The name is not a builtin
     /// (callers must check <see cref="IsBuiltin"/> first).</exception>
     public static CalcValue Apply(string name, ImmutableArray<CalcValue> args,
-        SourceSpan calleeSpan, AngleMode angle = AngleMode.Radians)
+        SourceSpan calleeSpan, AngleMode angle = AngleMode.Radians,
+        bool complex = true, bool strict = false)
     {
-        // For trig functions, dispatch to the angle-aware implementations.
-        // For all others, use the standard table (angle is irrelevant).
-        if (angle != AngleMode.Radians)
+        // P5-007: sqrt is dispatched explicitly when complex-off or strict so that
+        // the domain-error gate can be applied. The common path (complex-on, non-strict)
+        // falls through to the table for zero extra overhead.
+        if (!complex || strict)
+        {
+            if (name == "sqrt")
+                return UnarySafe("sqrt", args, calleeSpan, (v, s) => Sqrt(v, s, complex, strict));
+        }
+
+        // P5-007: strict mode requires trig/exp/log unit validation. Run the extended
+        // dispatch when strict is set (even in radians mode where angle == Radians).
+        // For all other functions, only dispatch to the angle-aware path when non-Radians.
+        if (angle != AngleMode.Radians || strict)
         {
             switch (name)
             {
-                case "sin": return UnarySafe("sin", args, calleeSpan, (v, s) => Sin(v, s, angle));
-                case "cos": return UnarySafe("cos", args, calleeSpan, (v, s) => Cos(v, s, angle));
-                case "tan": return UnarySafe("tan", args, calleeSpan, (v, s) => Tan(v, s, angle));
-                case "asin": return UnarySafe("asin", args, calleeSpan, (v, s) => Asin(v, s, angle));
-                case "acos": return UnarySafe("acos", args, calleeSpan, (v, s) => Acos(v, s, angle));
-                case "atan": return UnarySafe("atan", args, calleeSpan, (v, s) => Atan(v, s, angle));
+                case "sin":  return UnarySafe("sin",  args, calleeSpan, (v, s) => Sin(v, s, angle, strict));
+                case "cos":  return UnarySafe("cos",  args, calleeSpan, (v, s) => Cos(v, s, angle, strict));
+                case "tan":  return UnarySafe("tan",  args, calleeSpan, (v, s) => Tan(v, s, angle, strict));
+                case "asin": return UnarySafe("asin", args, calleeSpan, (v, s) => Asin(v, s, angle, strict));
+                case "acos": return UnarySafe("acos", args, calleeSpan, (v, s) => Acos(v, s, angle, strict));
+                case "atan": return UnarySafe("atan", args, calleeSpan, (v, s) => Atan(v, s, angle, strict));
                 case "atan2":
                     if (args.Length != 2)
                         throw ArityError("atan2", expected: "2 arguments", got: args.Length, calleeSpan);
                     return Atan2(args[0], args[1], calleeSpan, angle);
+                // P5-007: strict exp/log unit validation
+                case "exp":   return UnarySafe("exp",   args, calleeSpan, (v, s) => Exp(v, s, strict));
+                case "ln":    return UnarySafe("ln",    args, calleeSpan, (v, s) => Ln(v, s, strict));
+                case "log":   return UnarySafe("log",   args, calleeSpan, (v, s) => Log10(v, s, "log", strict));
+                case "log10": return UnarySafe("log10", args, calleeSpan, (v, s) => Log10(v, s, "log10", strict));
             }
         }
 
@@ -451,9 +481,16 @@ public static class BuiltinFunctions
     // -------------------------------------------------------------------------
 
     // sqrt/cbrt: double-backed root; re-tighten to an exact integer when integral.
-    private static CalcValue Sqrt(CalcValue arg, SourceSpan span)
+    //
+    // P5-007: complex promotion is gated by the 'complex' and 'strict' flags.
+    // The two-parameter overload is the full version used by the Apply dispatch;
+    // the parameterless version (used by the table entry) always promotes (default behavior).
+    private static CalcValue Sqrt(CalcValue arg, SourceSpan span) => Sqrt(arg, span, complex: true, strict: false);
+
+    private static CalcValue Sqrt(CalcValue arg, SourceSpan span, bool complex, bool strict)
     {
         // A complex argument: take the principal complex square root.
+        // An explicit complex input is not an implicit promotion, so the gate does NOT apply.
         if (arg is Types.ComplexValue cx)
         {
             return ComplexSqrt(cx);
@@ -462,8 +499,16 @@ public static class BuiltinFunctions
         var x = ToDecimal(arg, span);
         if (x < 0m)
         {
-            // Default mode: promote to complex (spec §12: sqrt -1 → 0+1i).
-            // The --complex off / strict domain-error path is a P5 concern.
+            // P5-007: complex promotion is gated. Promote iff complex-on AND not strict
+            // (spec §12 §1559: strict implies no implicit complex promotion; --complex off
+            // disables it outright). Predicate: promote iff complex == true && !strict.
+            if (!complex || strict)
+            {
+                throw new CalcError(ErrorKind.Domain, span,
+                    "sqrt of a negative number requires complex mode",
+                    hint: "enable complex mode (--complex on) or omit --strict");
+            }
+
             return ComplexSqrt(new Types.ComplexValue(x, 0m));
         }
 
@@ -562,7 +607,40 @@ public static class BuiltinFunctions
     // Inverse trig converts the radian OUTPUT back to the session angle mode.
     // In Radians mode (the default) both conversions are identity, keeping the
     // path byte-identical to the pre-P5 behaviour.
+    //
+    // P5-007: when strict == true, each trig function first calls
+    // RequireAngleOrDimensionless to reject unit-bearing non-angle arguments
+    // (e.g. sin(5 m) → UnitMismatch). Dimensionless and pure-angle (rad/deg/grad)
+    // arguments are always allowed.
     // -------------------------------------------------------------------------
+
+    // P5-007: Pure-angle predicate: Angle exponent 1, every other dimension exponent 0.
+    // Matches rad, deg, grad from units.tsv (column A = 1, all others 0).
+    private static bool IsPureAngle(UnitDimension d) =>
+        d.Angle == 1 && d.Length == 0 && d.Mass == 0 && d.Time == 0 && d.Current == 0 &&
+        d.Temperature == 0 && d.Amount == 0 && d.Luminosity == 0 && d.Data == 0;
+
+    // P5-007 strict trig guard: argument must be dimensionless or a pure angle unit (rad/deg/grad).
+    // Only called when strict == true; non-strict callers bypass this check entirely.
+    private static void RequireAngleOrDimensionless(CalcValue arg, string name, SourceSpan span)
+    {
+        var u = arg.Unit;
+        if (u is null) return;                      // dimensionless: OK
+        if (IsPureAngle(u.Value)) return;           // rad/deg/grad: OK
+        throw new CalcError(ErrorKind.UnitMismatch, span,
+            $"strict mode requires a dimensionless or angle argument to {name}",
+            hint: "pass a plain number or an angle (rad/deg/grad)");
+    }
+
+    // P5-007 strict exp/log guard: argument must be dimensionless (no angle exception for exp/log).
+    // Only called when strict == true.
+    private static void RequireDimensionless(CalcValue arg, string name, SourceSpan span)
+    {
+        if (arg.Unit is not null)
+            throw new CalcError(ErrorKind.UnitMismatch, span,
+                $"strict mode requires a dimensionless argument to {name}",
+                hint: "pass a plain number");
+    }
 
     // Convert an angle in the session mode to radians.
     private static double ToRadians(double v, AngleMode m) => m switch
@@ -581,20 +659,30 @@ public static class BuiltinFunctions
     };
 
     /// <summary>Returns sin(x), converting x from the session angle mode.</summary>
-    private static CalcValue Sin(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians) =>
-        FromDouble(Math.Sin(ToRadians((double)ToDecimal(arg, span), m)));
+    private static CalcValue Sin(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
+    {
+        if (strict) RequireAngleOrDimensionless(arg, "sin", span);
+        return FromDouble(Math.Sin(ToRadians((double)ToDecimal(arg, span), m)));
+    }
 
     /// <summary>Returns cos(x), converting x from the session angle mode.</summary>
-    private static CalcValue Cos(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians) =>
-        FromDouble(Math.Cos(ToRadians((double)ToDecimal(arg, span), m)));
+    private static CalcValue Cos(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
+    {
+        if (strict) RequireAngleOrDimensionless(arg, "cos", span);
+        return FromDouble(Math.Cos(ToRadians((double)ToDecimal(arg, span), m)));
+    }
 
     /// <summary>Returns tan(x), converting x from the session angle mode.</summary>
-    private static CalcValue Tan(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians) =>
-        FromDouble(Math.Tan(ToRadians((double)ToDecimal(arg, span), m)));
+    private static CalcValue Tan(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
+    {
+        if (strict) RequireAngleOrDimensionless(arg, "tan", span);
+        return FromDouble(Math.Tan(ToRadians((double)ToDecimal(arg, span), m)));
+    }
 
     /// <summary>Returns asin(x); result converted back to the session angle mode. Domain [-1, 1].</summary>
-    private static CalcValue Asin(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians)
+    private static CalcValue Asin(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
     {
+        if (strict) RequireAngleOrDimensionless(arg, "asin", span);
         var x = ToDecimal(arg, span);
         if (x < -1m || x > 1m)
         {
@@ -606,8 +694,9 @@ public static class BuiltinFunctions
     }
 
     /// <summary>Returns acos(x); result converted back to the session angle mode. Domain [-1, 1].</summary>
-    private static CalcValue Acos(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians)
+    private static CalcValue Acos(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
     {
+        if (strict) RequireAngleOrDimensionless(arg, "acos", span);
         var x = ToDecimal(arg, span);
         if (x < -1m || x > 1m)
         {
@@ -619,20 +708,28 @@ public static class BuiltinFunctions
     }
 
     /// <summary>Returns atan(x); result converted back to the session angle mode.</summary>
-    private static CalcValue Atan(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians) =>
-        FromDouble(FromRadians(Math.Atan((double)ToDecimal(arg, span)), m));
+    private static CalcValue Atan(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
+    {
+        if (strict) RequireAngleOrDimensionless(arg, "atan", span);
+        return FromDouble(FromRadians(Math.Atan((double)ToDecimal(arg, span)), m));
+    }
 
     // -------------------------------------------------------------------------
     // P1-010: exp/ln/log family
+    // P5-007: strict mode requires dimensionless arguments (no angle exception — spec §1560).
     // -------------------------------------------------------------------------
 
     /// <summary>Returns e raised to the power x.</summary>
-    private static CalcValue Exp(CalcValue arg, SourceSpan span) =>
-        FromDouble(Math.Exp((double)ToDecimal(arg, span)));
+    private static CalcValue Exp(CalcValue arg, SourceSpan span, bool strict = false)
+    {
+        if (strict) RequireDimensionless(arg, "exp", span);
+        return FromDouble(Math.Exp((double)ToDecimal(arg, span)));
+    }
 
     /// <summary>Returns the natural logarithm of x; domain is x &gt; 0.</summary>
-    private static CalcValue Ln(CalcValue arg, SourceSpan span)
+    private static CalcValue Ln(CalcValue arg, SourceSpan span, bool strict = false)
     {
+        if (strict) RequireDimensionless(arg, "ln", span);
         var x = ToDecimal(arg, span);
         if (x <= 0m)
         {
@@ -647,8 +744,9 @@ public static class BuiltinFunctions
     /// Used for both <c>log</c> and <c>log10</c> (spec §8: log == base-10).
     /// The <paramref name="name"/> parameter is included in the domain-error message
     /// so that <c>log10 -1</c> names "log10", not "log".</summary>
-    private static CalcValue Log10(CalcValue arg, SourceSpan span, string name)
+    private static CalcValue Log10(CalcValue arg, SourceSpan span, string name, bool strict = false)
     {
+        if (strict) RequireDimensionless(arg, name, span);
         var x = ToDecimal(arg, span);
         if (x <= 0m)
         {
