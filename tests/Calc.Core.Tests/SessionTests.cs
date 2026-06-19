@@ -628,16 +628,20 @@ public class SessionTests
     // --- P5-006: ApplySettings and SetComplex ---
 
     [Fact]
-    public void ApplySettings_SeedsAngleAndBase_AffectsOutput()
+    public void ApplySettings_SeedsAngleMode_AffectsOutput()
     {
         var session = new Session();
-        session.ApplySettings(CalcSettings.Default with
-        {
-            AngleMode = AngleMode.Degrees,
-            IntegerBase = 16,
-        });
+        session.ApplySettings(CalcSettings.Default with { AngleMode = AngleMode.Degrees });
 
         Assert.Equal("1", session.Evaluate("sin(90)").Output);
+    }
+
+    [Fact]
+    public void ApplySettings_SeedsIntegerBase_AffectsOutput()
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { IntegerBase = 16 });
+
         Assert.Equal("0xff", session.Evaluate("255").Output);
     }
 
