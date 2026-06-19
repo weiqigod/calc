@@ -696,7 +696,9 @@ capabilities:
         verified_by: ai
         branch: feature/P5-001-error-caret-rendering
       - id: P5-002
-        status: backlog
+        status: planned
+        planned_date: 2026-06-19
+        branch: feature/P5-002-hints-did-you-mean
 
   help_system:
     description: "Help with function signatures"
