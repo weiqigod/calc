@@ -758,7 +758,11 @@ capabilities:
         verified_by: ai
         branch: feature/P5-007-complex-strict-modes
       - id: P5-008
-        status: backlog
+        status: done
+        planned_date: 2026-06-19
+        completed_date: 2026-06-19
+        verified_by: ai
+        branch: feature/P5-008-lang-version
 
   configuration:
     description: "config.toml, init.calc startup script"

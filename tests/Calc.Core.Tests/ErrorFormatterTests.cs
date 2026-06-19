@@ -106,6 +106,11 @@ public class ErrorFormatterTests
     public void KindToken_Timeout_RendersKebab() =>
         Assert.Equal("timeout", ErrorFormatter.KindToken(ErrorKind.Timeout));
 
+    // P5-008: unsupported language version error kind
+    [Fact]
+    public void KindToken_Unsupported_RendersUnsupported() =>
+        Assert.Equal("unsupported", ErrorFormatter.KindToken(ErrorKind.Unsupported));
+
     [Fact]
     public void KindToken_Undefined_RendersAsSingleWord()
     {

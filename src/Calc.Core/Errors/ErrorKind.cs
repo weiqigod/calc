@@ -106,4 +106,12 @@ public enum ErrorKind
     /// <summary>Evaluation exceeded the <c>--timeout</c> budget (spec §3, §13).
     /// Renders as <c>timeout</c>; the CLI maps it to exit code 5.</summary>
     Timeout,
+
+    /// <summary>
+    /// A requested language version (via <c>--lang-version</c> or a
+    /// <c>#!calc lang=</c> pragma) is not supported by this build (spec §12,
+    /// Language Versioning). Renders as <c>unsupported</c>; the CLI maps it to
+    /// exit code 2 (usage error).
+    /// </summary>
+    Unsupported,
 }

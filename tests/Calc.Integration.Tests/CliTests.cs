@@ -4020,4 +4020,127 @@ public class CliTests
         Assert.Equal(0, exit);
         Assert.Contains("i", stdout);
     }
+
+    // --- P5-008: --lang-version flag and #!calc lang= pragma ---
+
+    [Fact]
+    public void Cli_LangVersion_Supported_Evaluates_Exit0()
+    {
+        var result = RunCli("--lang-version", "1.0", "-e", "2 + 2");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_LangVersion_Unsupported_ErrorExit2()
+    {
+        var result = RunCli("--lang-version", "9.9", "-e", "2 + 2");
+        Assert.Equal(2, result.ExitCode);
+        Assert.Equal(
+            "Error[unsupported] language version '9.9' is not supported; this build supports 1.0",
+            result.Stderr.Trim());
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_LangVersion_MissingArg_Exit2()
+    {
+        var result = RunCli("--lang-version");
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("missing argument for --lang-version", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_LangVersion_Garbage_Exit2()
+    {
+        var result = RunCli("--lang-version", "abc", "-e", "2+2");
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Error[unsupported]", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_Pragma_Supported_Stdin_Evaluates_Exit0()
+    {
+        var result = RunCliWithStdin("#!calc lang=1.0\n2 + 2\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Pragma_Unsupported_Stdin_Exit2()
+    {
+        var result = RunCliWithStdin("#!calc lang=9.9\n2 + 2\n");
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(
+            "Error[unsupported] language version '9.9' is not supported; this build supports 1.0",
+            result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());   // raised before evaluation
+    }
+
+    [Fact]
+    public void Cli_GenericShebang_Stdin_Ignored_Exit0()
+    {
+        var result = RunCliWithStdin("#!/usr/bin/env calc\n2 + 2\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Pragma_Supported_File_Evaluates_Exit0()
+    {
+        var path = WriteTemp("#!calc lang=1.0\n2 + 2\n", ".calc");
+        var result = RunCli("-f", path);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_FlagAndPragma_Agree_Exit0()
+    {
+        var result = RunCliWithStdin("#!calc lang=1.0\n2 + 2\n", "--lang-version", "1.0");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_FlagAndPragma_Conflict_Reports_Exit2()
+    {
+        // Flag pins 1.0; pragma declares 9.9 → reported (not silently ignored), exit 2.
+        var result = RunCliWithStdin("#!calc lang=9.9\n2 + 2\n", "--lang-version", "1.0");
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("Error[unsupported]", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_PragmaOnSecondLine_NotTreatedAsPragma_Exit0()
+    {
+        var result = RunCliWithStdin("2 + 2\n#!calc lang=9.9\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("4", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_OnlyPragma_Stdin_Exit0()
+    {
+        var result = RunCliWithStdin("#!calc lang=1.0\n");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Expr_WithPragmaText_NotVersionChecked_Exit0()
+    {
+        // -e is not a script: a "#!calc lang=9.9" expression is just a comment (decision 6).
+        var result = RunCli("-e", "#!calc lang=9.9");
+        Assert.Equal(0, result.ExitCode);
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsLangVersionAndPragma()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("--lang-version", result.Stdout);
+        Assert.Contains("#!calc lang=", result.Stdout);
+    }
 }
