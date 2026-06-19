@@ -42,7 +42,7 @@ public sealed class ScriptLoader
     /// <param name="path">The canonical file path (used for <see cref="Path.GetFileName"/> in the message).</param>
     /// <param name="text">The already-read text content of the file.</param>
     /// <returns>A single-element array with a <c>"performance"</c> warning, or an empty array.</returns>
-    internal static ImmutableArray<CalcWarning> PerfWarningFor(string path, string text)
+    public static ImmutableArray<CalcWarning> PerfWarningFor(string path, string text)
     {
         var bytes = Encoding.UTF8.GetByteCount(text);
         if (bytes <= PerfFileSizeBytes) return ImmutableArray<CalcWarning>.Empty;

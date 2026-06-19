@@ -535,12 +535,15 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             var scriptDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
             loader.WireImportResolver(session, scriptDir);
 
+            // P5-011: emit file-size advisory before evaluating the script text.
+            EmitWarnings(ScriptLoader.PerfWarningFor(Path.GetFullPath(path), text), req.LogLevel);
+
             if (req.Format != OutputFormat.Json)
             {
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
                 var exit = req.Continue
-                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation, output, cancellation)
-                    : RunSessionText(session, text, req.Precision, req.Notation, output, cancellation);
+                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation, output, cancellation, req.LogLevel)
+                    : RunSessionText(session, text, req.Precision, req.Notation, output, cancellation, req.LogLevel);
                 if (!req.Continue && exit != 0) return exit;              // fail-fast (default)
                 if (req.Continue && exit != 0 && batchExit == 0) batchExit = exit; // first error
             }
@@ -570,6 +573,8 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
                 {
                     Console.Error.WriteLine(w);
                 }
+                // P5-011: emit file-size advisory (gated by --log-level).
+                EmitWarnings(result.SafePerformanceWarnings, req.LogLevel);
             }
             catch (CalcError e)   // FileNotFound, CsvParse, JsonParse, CircularLoad
             {
@@ -605,15 +610,28 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
     if (trailing is null) return req.Continue ? batchExit : 0; // bare -f data file(s)
 
     var trailingExit = req.Continue
-        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation, output, cancellation)
-        : RunSessionText(session, trailing, req.Precision, req.Notation, output, cancellation);
+        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation, output, cancellation, req.LogLevel)
+        : RunSessionText(session, trailing, req.Precision, req.Notation, output, cancellation, req.LogLevel);
     return req.Continue ? (batchExit != 0 ? batchExit : trailingExit) : trailingExit;
+}
+
+/// <summary>
+/// P5-011: Route a sequence of <see cref="CalcWarning"/> values to <see cref="Console.Error"/>
+/// only when the configured log level includes warnings (Debug / Info / Warn).
+/// LogLevel.Error suppresses all advisory output without affecting exit codes.
+/// </summary>
+static void EmitWarnings(IEnumerable<CalcWarning> warnings, LogLevel level)
+{
+    if (level > LogLevel.Warn) return; // Error suppresses
+    foreach (var w in warnings)
+        Console.Error.WriteLine(w.ToString());
 }
 
 // Evaluate a fragment against the shared session, print output, map outcome to
 // exit code (Parse→2, IO-family→4, timeout→5, else→3). Warnings → stderr (non-fatal).
 static int RunSessionText(Session session, string source, int precision, NotationMode notation,
-    TextWriter output, CancellationToken cancellation = default)
+    TextWriter output, CancellationToken cancellation = default,
+    LogLevel logLevel = LogLevel.Info)
 {
     var r = session.Evaluate(source, precision, notation, cancellation);
     if (r.Error is { } err)
@@ -622,10 +640,7 @@ static int RunSessionText(Session session, string source, int precision, Notatio
         return ExitCodeFor(err.Kind);
     }
 
-    foreach (var w in r.SafeWarnings)
-    {
-        Console.Error.WriteLine(w.ToString());
-    }
+    EmitWarnings(r.SafeWarnings, logLevel);
 
     if (r.Output.Length > 0)
     {
@@ -648,10 +663,11 @@ static int RunSessionJson(Session session, string source, int precision, bool sh
 // Continue mode (text): evaluate every statement, print each success to stdout in
 // source order, print each error to stderr; return ExitCodeFor(firstError), else 0.
 static int RunSessionTextContinue(Session session, string source, int precision, NotationMode notation,
-    TextWriter output, CancellationToken cancellation = default)
+    TextWriter output, CancellationToken cancellation = default,
+    LogLevel logLevel = LogLevel.Info)
 {
     var r = session.EvaluateContinue(source, precision, notation, cancellation);
-    foreach (var w in r.SafeWarnings) Console.Error.WriteLine(w.ToString());
+    EmitWarnings(r.SafeWarnings, logLevel);
     foreach (var o in r.Outputs)
     {
         if (o.Length > 0) output.WriteLine(o);
@@ -810,7 +826,12 @@ static string HelpText()
                               exp/log/trig require dimensionless input (trig also accepts an
                               angle unit); float underflow to zero emits Warning[underflow]
                               (result still printed, exit 0).
-      --log-level LEVEL       Diagnostic verbosity: debug, info (default), warn, error
+      --log-level LEVEL       Diagnostic verbosity: debug, info (default), warn, error.
+                              Use '--log-level error' to suppress performance warnings.
+                              Performance warnings (spec §17) are emitted to stderr (exit 0):
+                                - vectors/lists over 10,000 elements
+                                - data files over 10 MB
+                                - function call chains over 500 levels deep
       --lang-version X.Y      Pin the language version for reproducibility (default: latest,
                               1.0; supported: 1.0). A script may instead declare a first-line
                               pragma '#!calc lang=X.Y'; an explicit --lang-version flag wins
