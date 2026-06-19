@@ -404,4 +404,26 @@ public class ReplEngineTests
         Assert.Contains("1", output);     // a persists
         Assert.Contains("Warning[init]", err);
     }
+
+    // --- P5-010: :clear/:reset semantics (pinned, not changed) ---
+
+    [Fact]
+    public void Run_InitScriptThenClear_GBecomesUndefined()
+    {
+        // :clear removes all bindings including those from init.calc (init.calc is NOT re-run)
+        var (output, err, _) = RunWithInit("g\n:clear\ng\n", "let g = 9.80665");
+        Assert.Contains("9.80665", output);            // first 'g' resolves
+        Assert.Contains("undefined", output + err);    // second 'g' → Error[undefined]
+    }
+
+    [Fact]
+    public void Run_InitScriptThenReset_NoLoadedFile_GBecomesUndefined_NoReRun()
+    {
+        // :reset with no prior :load → clears bindings; init.calc is NOT re-run (it bypasses
+        // _lastLoadedPath which :load/:watch set). 'g' becomes undefined after :reset.
+        var (output, err, _) = RunWithInit("g\n:reset\ng\n", "let g = 9.80665");
+        Assert.Contains("9.80665", output);            // first 'g' resolves
+        Assert.Contains("reset", output + err);        // :reset message prints
+        Assert.Contains("undefined", output + err);    // second 'g' → Error[undefined]
+    }
 }
