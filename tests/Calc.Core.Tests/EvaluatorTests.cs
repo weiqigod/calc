@@ -2455,4 +2455,32 @@ public class EvaluatorTests
         var program = new Parser(tokens).ParseProgram();
         Assert.Throws<System.OperationCanceledException>(() => evaluator.EvaluateProgram(program));
     }
+
+    // --- P5-007: WithComplexStrict threading ---
+
+    [Fact]
+    public void WithComplexStrict_PreservesAngleMode()
+    {
+        // sin(90) in degrees mode with strict on (dimensionless arg is allowed) must still return 1.
+        var e = new Evaluator(new Calc.Core.Units.UnitRegistry())
+            .WithAngleMode(AngleMode.Degrees)
+            .WithComplexStrict(complex: true, strict: true);
+        var tokens = new Lexer("sin(90)").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        var (vals, _, _) = e.EvaluateProgramWithWarnings(program, Calc.Core.Evaluation.Environment.Empty);
+        Assert.Equal("1", Calc.Core.Evaluation.ValueFormatter.Format(vals[0], 12, NotationMode.Auto));
+    }
+
+    [Fact]
+    public void WithComplexStrict_Default_ComplexOnStrictOff()
+    {
+        // Default evaluator: complex on, strict off → sqrt(-1) promotes to complex.
+        var e = new Evaluator();
+        var tokens = new Lexer("sqrt(-1)").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        var (vals, _, _) = e.EvaluateProgramWithWarnings(program, Calc.Core.Evaluation.Environment.Empty);
+        var c = Assert.IsType<ComplexValue>(vals[0]);
+        Assert.Equal(0m, c.Real);
+        Assert.Equal(1m, c.Imaginary);
+    }
 }
