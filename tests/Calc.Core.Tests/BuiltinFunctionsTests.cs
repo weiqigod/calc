@@ -1654,4 +1654,60 @@ public class BuiltinFunctionPropertyTests
             new SourceSpan(1, 1, 1), AngleMode.Radians);
         Assert.Equal("0.5", ValueFormatter.Format(result));
     }
+
+    // ─── P5-003: signature metadata, RenderSignature, ClosestBuiltin, Catalog ───
+
+    [Theory]
+    [InlineData("atan2", false, "atan2(y, x)")]
+    [InlineData("round", false, "round(x[, places])")]
+    [InlineData("clamp", true, "clamp(x, lo, hi) -> value")]
+    [InlineData("clamp", false, "clamp(x, lo, hi)")]
+    [InlineData("sqrt", false, "sqrt(x)")]
+    public void RenderSignature_Builtin_ProducesExpected(string name, bool hint, string expected) =>
+        Assert.Equal(expected, BuiltinFunctions.RenderSignature(name, hint));
+
+    [Theory]
+    [InlineData("notafunction")]
+    [InlineData("zzzzzzz")]
+    public void RenderSignature_UnknownName_ThrowsInvalidOperation(string name)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => BuiltinFunctions.RenderSignature(name));
+        Assert.Contains(name, ex.Message);
+    }
+
+    [Theory]
+    [InlineData("sqr", "sqrt")]
+    [InlineData("sqt", "sqrt")]
+    [InlineData("sine", "sin")]
+    public void ClosestBuiltin_NearMiss_ReturnsSuggestion(string typo, string expected) =>
+        Assert.Equal(expected, BuiltinFunctions.ClosestBuiltin(typo));
+
+    [Theory]
+    [InlineData("notafunction")]
+    [InlineData("zzzzzzz")]
+    public void ClosestBuiltin_FarMiss_ReturnsNull(string typo) =>
+        Assert.Null(BuiltinFunctions.ClosestBuiltin(typo));
+
+    [Fact]
+    public void EveryBuiltin_HasSignatureAndCategory()
+    {
+        foreach (var name in BuiltinFunctions.Names)
+        {
+            Assert.True(BuiltinFunctions.TryGetInfo(name, out var info));
+            Assert.False(string.IsNullOrWhiteSpace(info.Category));
+            var sig = BuiltinFunctions.RenderSignature(name);
+            Assert.StartsWith(name + "(", sig);
+            Assert.EndsWith(")", sig);   // balanced parens, no return hint in :info form
+        }
+    }
+
+    [Fact]
+    public void Catalog_GroupsByCategory_IncludesTrigAndStatistics()
+    {
+        var cats = BuiltinFunctions.Catalog.Select(c => c.Category).ToList();
+        Assert.Contains("trig", cats);
+        Assert.Contains("statistics", cats);
+        var trig = BuiltinFunctions.Catalog.First(c => c.Category == "trig").Signatures;
+        Assert.Contains("atan2(y, x) -> angle", trig);
+    }
 }

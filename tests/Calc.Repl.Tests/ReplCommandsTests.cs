@@ -149,12 +149,27 @@ public class ReplCommandsTests
     }
 
     [Fact]
-    public void Dispatch_Info_KnownBuiltin_PrintsArityAndDescription()
+    public void Dispatch_Info_KnownBuiltin_PrintsSignatureArityAndDescription()
     {
+        // §9 golden (behavior #1) — verifies full line format including signature segment
         var outcome = ReplCommands.Dispatch(":info atan2", new Session());
         Assert.False(outcome.Exit);
-        Assert.Contains("atan2 : built-in function, arity: 2", outcome.Output);
-        Assert.Contains("arctangent", outcome.Output);   // from the description
+        Assert.Contains("atan2 : built-in function, signature: atan2(y, x), arity: 2", outcome.Output);
+        Assert.Contains("arctangent", outcome.Output);     // description
+    }
+
+    [Fact]   // behavior #2
+    public void Dispatch_Info_Round_ShowsOptionalArgSignature()
+    {
+        var outcome = ReplCommands.Dispatch(":info round", new Session());
+        Assert.Contains("signature: round(x[, places])", outcome.Output);
+    }
+
+    [Fact]   // behavior #6
+    public void Dispatch_Info_Sin_NotesAngleMode()
+    {
+        var outcome = ReplCommands.Dispatch(":info sin", new Session());
+        Assert.Contains("--angle", outcome.Output);
     }
 
     [Fact]
@@ -162,6 +177,23 @@ public class ReplCommandsTests
     {
         var outcome = ReplCommands.Dispatch(":info sqrt", new Session());
         Assert.Contains("arity: 1", outcome.Output);
+    }
+
+    [Fact]   // behavior #3 (close match)
+    public void Dispatch_Info_UnknownName_WithCloseMatch_PrintsDidYouMean()
+    {
+        var outcome = ReplCommands.Dispatch(":info sqt", new Session());
+        Assert.False(outcome.Exit);
+        Assert.Contains("not a built-in", outcome.Output);
+        Assert.Contains("did you mean 'sqrt'?", outcome.Output);
+    }
+
+    [Fact]   // behavior #3 (no close match)
+    public void Dispatch_Info_UnknownName_NoCloseMatch_NoSuggestion()
+    {
+        var outcome = ReplCommands.Dispatch(":info zzzzzzz", new Session());
+        Assert.Contains("not a built-in", outcome.Output);
+        Assert.DoesNotContain("did you mean", outcome.Output);
     }
 
     [Fact]
@@ -196,6 +228,7 @@ public class ReplCommandsTests
         var outcome = ReplCommands.Dispatch(":help", new Session());
         Assert.Contains(":type", outcome.Output);
         Assert.Contains(":info", outcome.Output);
+        Assert.Contains("signature", outcome.Output);   // behavior #5: :help advertises signatures
     }
 
     // P2-012: :units REPL command

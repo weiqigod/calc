@@ -985,9 +985,8 @@ calc> :type resistance
   resistance : scalar, unit: Ohm
 
 calc> :info atan2
-  atan2 : built-in function, arity: 2
-  Quadrant-correct arctangent. Returns angle from positive x-axis to point (x, y).
-  Respects --angle mode.
+  atan2 : built-in function, signature: atan2(y, x), arity: 2
+  Quadrant-correct arctangent of y/x. Respects the --angle mode.
 ```
 
 ### Script Development Workflow

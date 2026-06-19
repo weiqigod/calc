@@ -118,11 +118,15 @@ public static class ReplCommands
 
         if (!BuiltinFunctions.TryGetInfo(arg, out var info))
         {
-            return CommandOutcome.Ok($"  '{arg}' is not a built-in");
+            var suggestion = BuiltinFunctions.ClosestBuiltin(arg);
+            return CommandOutcome.Ok(suggestion is null
+                ? $"  '{arg}' is not a built-in"
+                : $"  '{arg}' is not a built-in\n  did you mean '{suggestion}'?");
         }
 
+        var signature = BuiltinFunctions.RenderSignature(arg);
         return CommandOutcome.Ok(
-            $"  {arg} : built-in function, arity: {info.Arity}\n  {info.Description}");
+            $"  {arg} : built-in function, signature: {signature}, arity: {info.Arity}\n  {info.Description}");
     }
 
     private static CommandOutcome Clear(Session session)
@@ -187,7 +191,7 @@ public static class ReplCommands
           :help            show this help
           :vars            list bound variables and functions
           :type EXPR       show the type of an expression or binding
-          :info NAME       show a built-in's arity and description
+          :info NAME       show a built-in's signature, arity, and description
           :units           list built-in unit categories and any user-defined units
           :clear           remove all bindings (and ans)
           :undo            revert the last binding/clear

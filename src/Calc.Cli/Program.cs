@@ -5,6 +5,7 @@ using System.Threading;
 using Calc.Core;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
+using Calc.Core.Functions;
 using Calc.IO;
 
 return Execute(args);
@@ -543,8 +544,10 @@ static int RunSource(string source)
     return 0;
 }
 
-static string HelpText() =>
-    """
+static string HelpText()
+{
+    var functions = RenderFunctionsSection();
+    return $$"""
     calc - a command-line calculator
 
     Usage:
@@ -604,7 +607,8 @@ static string HelpText() =>
     Comparisons: ==  !=  <  <=  >  >=  (yield true/false; feed an 'if' condition)
     Constants:  pi  tau  e  phi
     Special values: NaN (not-a-number; propagates through arithmetic; NaN != NaN)
-    Functions:  sqrt  cbrt  abs  sign  floor  ceil
+    Functions (run :info NAME in the REPL for full signature + description):
+    {{functions}}
     (Function application: f x  or  f(x) — binds tighter than operators)
 
     Units: attach a unit to a number with a space — `<number> <unit>` (e.g. 5 m,
@@ -647,7 +651,7 @@ static string HelpText() =>
     $XDG_STATE_HOME/calc/history.
 
     REPL commands (type at the prompt): :help (list commands), :vars (list bindings),
-    :type EXPR (show an expression's type), :info NAME (show a built-in's arity/description),
+    :type EXPR (show an expression's type), :info NAME (show a built-in's signature/arity/description),
     :clear (remove all bindings and ans), :undo (revert the last binding or :clear),
     :quit (exit), :load FILE (run a .calc script into the session),
     :reload (re-run the last loaded file), :watch FILE (re-run on save),
@@ -711,6 +715,22 @@ static string HelpText() =>
     sortBy orders a vector ascending by a computed key
       (sortBy (_ * -1) [3, 1, 4] is [4, 3, 1]).
     """;
+}
+
+// One line per category: "      <category>: sig1, sig2, ..." (6-space indent,
+// mirrors the :units rendering style). Return hint included for --help context.
+static string RenderFunctionsSection()
+{
+    var sb = new StringBuilder();
+    var first = true;
+    foreach (var (category, signatures) in BuiltinFunctions.Catalog)
+    {
+        if (!first) sb.Append('\n');
+        first = false;
+        sb.Append("      ").Append(category).Append(": ").Append(string.Join(", ", signatures));
+    }
+    return sb.ToString();
+}
 
 // ─── Option types (must follow all top-level code in a top-level-statements file) ──
 

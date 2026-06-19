@@ -1166,11 +1166,23 @@ public class CliTests
     }
 
     [Fact]
-    public void Cli_Repl_InfoCommand_ReportsArityAndDescription_Exit0()
+    public void Cli_Repl_InfoCommand_ReportsSignatureArityAndDescription_Exit0()
     {
+        // Updated §9 golden — integration twin of the hand-written unit test
         var result = RunCliWithStdin(":info atan2\n:quit\n", "--repl");
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("atan2 : built-in function, arity: 2", result.Stdout);
+        Assert.Contains("atan2 : built-in function, signature: atan2(y, x), arity: 2", result.Stdout);
+    }
+
+    [Fact]   // behavior #4 — real binary, Functions section
+    public void Cli_Help_ShowsFunctionsSectionWithSignatures()
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("trig:", result.Stdout);
+        Assert.Contains("atan2(y, x) -> angle", result.Stdout);
+        Assert.Contains("clamp(x, lo, hi) -> value", result.Stdout);
+        Assert.Contains("statistics:", result.Stdout);
     }
 
     [Fact]
