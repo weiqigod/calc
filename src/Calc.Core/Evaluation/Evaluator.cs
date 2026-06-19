@@ -54,6 +54,10 @@ public sealed class Evaluator
     // field read is effectively free.
     private readonly CancellationToken _cancellation;
 
+    // The angle mode for trig functions. Defaults to Radians (no conversion).
+    // Updated per-call when the Session's CalcSettings change.
+    private readonly AngleMode _angleMode;
+
     /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
     public Evaluator() : this(new UnitRegistry()) { }
 
@@ -81,16 +85,21 @@ public sealed class Evaluator
     /// Token used to interrupt long-running evaluations (e.g. <c>--timeout</c> or SIGINT).
     /// Defaults to <see cref="CancellationToken.None"/> (no limit).
     /// </param>
+    /// <param name="angleMode">
+    /// The angle interpretation mode for trig functions (default <see cref="AngleMode.Radians"/>).
+    /// </param>
     public Evaluator(
         UnitRegistry units,
         Func<string, ImportResult>? importResolver,
         Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment>? mergeAction,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default,
+        AngleMode angleMode = AngleMode.Radians)
     {
         _units = units;
         _importResolver = importResolver;
         _mergeAction = mergeAction;
         _cancellation = cancellation;
+        _angleMode = angleMode;
     }
 
     /// <summary>
@@ -105,16 +114,25 @@ public sealed class Evaluator
     internal Evaluator WithImportResolver(
         Func<string, ImportResult> resolver,
         Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment> mergeAction) =>
-        new(_units, resolver, mergeAction, _cancellation);  // preserve cancellation token across the resolver copy
+        new(_units, resolver, mergeAction, _cancellation, _angleMode);
 
     /// <summary>
     /// Returns a copy of this evaluator bound to <paramref name="cancellation"/>,
-    /// preserving the unit registry and any wired import resolver.
+    /// preserving the unit registry, import resolver, and angle mode.
     /// </summary>
     /// <param name="cancellation">The cancellation token to bind.</param>
     /// <returns>A new evaluator with the token configured.</returns>
     internal Evaluator WithCancellation(CancellationToken cancellation) =>
-        new(_units, _importResolver, _mergeAction, cancellation);
+        new(_units, _importResolver, _mergeAction, cancellation, _angleMode);
+
+    /// <summary>
+    /// Returns a copy of this evaluator with the given angle mode, preserving all other fields.
+    /// Used by <see cref="Session"/> to thread `:angle` settings into evaluation.
+    /// </summary>
+    /// <param name="mode">The angle mode to apply to trig functions.</param>
+    /// <returns>A new evaluator with the angle mode configured.</returns>
+    internal Evaluator WithAngleMode(AngleMode mode) =>
+        new(_units, _importResolver, _mergeAction, _cancellation, mode);
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
@@ -798,7 +816,7 @@ public sealed class Evaluator
                 builder.Add(Evaluate(argExpr, env));
             }
 
-            return BuiltinFunctions.Apply(callee.Name, builder.MoveToImmutable(), app.CalleeSpan);
+            return BuiltinFunctions.Apply(callee.Name, builder.MoveToImmutable(), app.CalleeSpan, _angleMode);
         }
 
         // Bound non-function value used as a function → type error.

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
+using Calc.Core.Evaluation;
 using Calc.Core.Types;
 using Calc.Core.Units;
 
@@ -27,13 +28,14 @@ public static class BuiltinFunctions
             ["sign"] = Unary("sign", Sign),
             ["floor"] = Unary("floor", Floor),
             ["ceil"] = Unary("ceil", Ceil),
-            // P1-010: trig family (radians by default; angle-mode flag is a P5 concern)
-            ["sin"] = Unary("sin", Sin),
-            ["cos"] = Unary("cos", Cos),
-            ["tan"] = Unary("tan", Tan),
-            ["asin"] = Unary("asin", Asin),
-            ["acos"] = Unary("acos", Acos),
-            ["atan"] = Unary("atan", Atan),
+            // P1-010 / P5-005: trig family — angle-aware; table entries use default Radians mode.
+            // Non-Radians mode paths are handled in the Apply(name, args, span, angle) overload.
+            ["sin"] = Unary("sin", (v, s) => Sin(v, s)),
+            ["cos"] = Unary("cos", (v, s) => Cos(v, s)),
+            ["tan"] = Unary("tan", (v, s) => Tan(v, s)),
+            ["asin"] = Unary("asin", (v, s) => Asin(v, s)),
+            ["acos"] = Unary("acos", (v, s) => Acos(v, s)),
+            ["atan"] = Unary("atan", (v, s) => Atan(v, s)),
             // P1-010: exponential and logarithm family
             ["exp"] = Unary("exp", Exp),
             ["ln"] = Unary("ln", Ln),
@@ -42,7 +44,8 @@ public static class BuiltinFunctions
             // P1-010: round — variadic: 1 or 2 args
             ["round"] = Round,
             // P1-011: multi-argument math builtins
-            ["atan2"] = Binary("atan2", Atan2),
+            // atan2 table entry uses default Radians; non-Radians handled in Apply overload.
+            ["atan2"] = Binary("atan2", (y, x, s) => Atan2(y, x, s)),
             ["hypot"] = Binary("hypot", Hypot),
             ["clamp"] = Ternary("clamp", Clamp),
             ["lerp"] = Ternary("lerp", Lerp),
@@ -216,10 +219,48 @@ public static class BuiltinFunctions
     /// </summary>
     /// <exception cref="InvalidOperationException">The name is not a builtin
     /// (callers must check <see cref="IsBuiltin"/> first).</exception>
-    public static CalcValue Apply(string name, ImmutableArray<CalcValue> args, SourceSpan calleeSpan) =>
-        Table.TryGetValue(name, out var fn)
+    /// <summary>
+    /// Applies a built-in to its evaluated argument list using the specified angle mode.
+    /// Trig functions convert their input (forward) or output (inverse) according to
+    /// <paramref name="angle"/>. All other functions ignore the angle mode.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The name is not a builtin
+    /// (callers must check <see cref="IsBuiltin"/> first).</exception>
+    public static CalcValue Apply(string name, ImmutableArray<CalcValue> args,
+        SourceSpan calleeSpan, AngleMode angle = AngleMode.Radians)
+    {
+        // For trig functions, dispatch to the angle-aware implementations.
+        // For all others, use the standard table (angle is irrelevant).
+        if (angle != AngleMode.Radians)
+        {
+            switch (name)
+            {
+                case "sin":  return UnarySafe("sin", args, calleeSpan, (v, s) => Sin(v, s, angle));
+                case "cos":  return UnarySafe("cos", args, calleeSpan, (v, s) => Cos(v, s, angle));
+                case "tan":  return UnarySafe("tan", args, calleeSpan, (v, s) => Tan(v, s, angle));
+                case "asin": return UnarySafe("asin", args, calleeSpan, (v, s) => Asin(v, s, angle));
+                case "acos": return UnarySafe("acos", args, calleeSpan, (v, s) => Acos(v, s, angle));
+                case "atan": return UnarySafe("atan", args, calleeSpan, (v, s) => Atan(v, s, angle));
+                case "atan2":
+                    if (args.Length != 2)
+                        throw ArityError("atan2", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Atan2(args[0], args[1], calleeSpan, angle);
+            }
+        }
+
+        return Table.TryGetValue(name, out var fn)
             ? fn(args, calleeSpan)
             : throw new InvalidOperationException($"'{name}' is not a built-in function");
+    }
+
+    // Helper: enforce arity 1 and dispatch to the angle-aware function.
+    private static CalcValue UnarySafe(string name, ImmutableArray<CalcValue> args,
+        SourceSpan span, Func<CalcValue, SourceSpan, CalcValue> fn)
+    {
+        if (args.Length != 1)
+            throw ArityError(name, expected: "1 argument", got: args.Length, span);
+        return fn(args[0], span);
+    }
 
     // Adapt a 1-arg implementation into the variadic table shape, enforcing arity 1.
     private static Func<ImmutableArray<CalcValue>, SourceSpan, CalcValue> Unary(
@@ -374,24 +415,43 @@ public static class BuiltinFunctions
     }
 
     // -------------------------------------------------------------------------
-    // P1-010: trig family — radians by default (angle-mode flag is a P5 concern)
-    // double-backed, then integer-retightened so exact-integer results print bare.
+    // P1-010 / P5-005: trig family — angle-aware.
+    // Forward trig converts INPUT from the session angle mode to radians.
+    // Inverse trig converts the radian OUTPUT back to the session angle mode.
+    // In Radians mode (the default) both conversions are identity, keeping the
+    // path byte-identical to the pre-P5 behaviour.
     // -------------------------------------------------------------------------
 
-    /// <summary>Returns sin(x) in radians.</summary>
-    private static CalcValue Sin(CalcValue arg, SourceSpan span) =>
-        FromDouble(Math.Sin((double)ToDecimal(arg, span)));
+    // Convert an angle in the session mode to radians.
+    private static double ToRadians(double v, AngleMode m) => m switch
+    {
+        AngleMode.Degrees  => v * Math.PI / 180.0,
+        AngleMode.Gradians => v * Math.PI / 200.0,
+        _                  => v,
+    };
 
-    /// <summary>Returns cos(x) in radians.</summary>
-    private static CalcValue Cos(CalcValue arg, SourceSpan span) =>
-        FromDouble(Math.Cos((double)ToDecimal(arg, span)));
+    // Convert a radian result back to the session mode.
+    private static double FromRadians(double r, AngleMode m) => m switch
+    {
+        AngleMode.Degrees  => r * 180.0 / Math.PI,
+        AngleMode.Gradians => r * 200.0 / Math.PI,
+        _                  => r,
+    };
 
-    /// <summary>Returns tan(x) in radians.</summary>
-    private static CalcValue Tan(CalcValue arg, SourceSpan span) =>
-        FromDouble(Math.Tan((double)ToDecimal(arg, span)));
+    /// <summary>Returns sin(x), converting x from the session angle mode.</summary>
+    private static CalcValue Sin(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians) =>
+        FromDouble(Math.Sin(ToRadians((double)ToDecimal(arg, span), m)));
 
-    /// <summary>Returns asin(x) in radians; domain is [-1, 1].</summary>
-    private static CalcValue Asin(CalcValue arg, SourceSpan span)
+    /// <summary>Returns cos(x), converting x from the session angle mode.</summary>
+    private static CalcValue Cos(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians) =>
+        FromDouble(Math.Cos(ToRadians((double)ToDecimal(arg, span), m)));
+
+    /// <summary>Returns tan(x), converting x from the session angle mode.</summary>
+    private static CalcValue Tan(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians) =>
+        FromDouble(Math.Tan(ToRadians((double)ToDecimal(arg, span), m)));
+
+    /// <summary>Returns asin(x); result converted back to the session angle mode. Domain [-1, 1].</summary>
+    private static CalcValue Asin(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians)
     {
         var x = ToDecimal(arg, span);
         if (x < -1m || x > 1m)
@@ -400,11 +460,11 @@ public static class BuiltinFunctions
                 "asin is defined only for arguments in [-1, 1]");
         }
 
-        return FromDouble(Math.Asin((double)x));
+        return FromDouble(FromRadians(Math.Asin((double)x), m));
     }
 
-    /// <summary>Returns acos(x) in radians; domain is [-1, 1].</summary>
-    private static CalcValue Acos(CalcValue arg, SourceSpan span)
+    /// <summary>Returns acos(x); result converted back to the session angle mode. Domain [-1, 1].</summary>
+    private static CalcValue Acos(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians)
     {
         var x = ToDecimal(arg, span);
         if (x < -1m || x > 1m)
@@ -413,12 +473,12 @@ public static class BuiltinFunctions
                 "acos is defined only for arguments in [-1, 1]");
         }
 
-        return FromDouble(Math.Acos((double)x));
+        return FromDouble(FromRadians(Math.Acos((double)x), m));
     }
 
-    /// <summary>Returns atan(x) in radians.</summary>
-    private static CalcValue Atan(CalcValue arg, SourceSpan span) =>
-        FromDouble(Math.Atan((double)ToDecimal(arg, span)));
+    /// <summary>Returns atan(x); result converted back to the session angle mode.</summary>
+    private static CalcValue Atan(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians) =>
+        FromDouble(FromRadians(Math.Atan((double)ToDecimal(arg, span)), m));
 
     // -------------------------------------------------------------------------
     // P1-010: exp/ln/log family
@@ -518,9 +578,9 @@ public static class BuiltinFunctions
     // P1-011: multi-argument math builtins
     // -------------------------------------------------------------------------
 
-    /// <summary>Quadrant-correct arctangent of y/x, in radians (spec §8).</summary>
-    private static CalcValue Atan2(CalcValue y, CalcValue x, SourceSpan span) =>
-        FromDouble(Math.Atan2((double)ToDecimal(y, span), (double)ToDecimal(x, span)));
+    /// <summary>Quadrant-correct arctangent of y/x; result converted back to the session angle mode (spec §8).</summary>
+    private static CalcValue Atan2(CalcValue y, CalcValue x, SourceSpan span, AngleMode m = AngleMode.Radians) =>
+        FromDouble(FromRadians(Math.Atan2((double)ToDecimal(y, span), (double)ToDecimal(x, span)), m));
 
     /// <summary>sqrt(x² + y²) computed without intermediate overflow (spec §8).</summary>
     private static CalcValue Hypot(CalcValue x, CalcValue y, SourceSpan span)
