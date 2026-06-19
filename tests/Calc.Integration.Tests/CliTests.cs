@@ -3515,4 +3515,63 @@ public class CliTests
         Assert.Equal(0, r.ExitCode);
         Assert.Contains("Error[usage]", r.Stderr);
     }
+
+    // --- P5-001: caret block rendering integration tests ---
+
+    /// <summary>
+    /// Observable 1: <c>calc -e "5 m + 3 s"</c> writes a caret block on stderr
+    /// with the echoed source line and <c>^</c> under col 5 (the operator).
+    /// </summary>
+    [Fact]
+    public void Cli_UnitMismatch_PrintsEchoedSourceAndCaret_Exit3()
+    {
+        var r = RunCli("-e", "5 m + 3 s");
+        Assert.Equal(3, r.ExitCode);
+        var err = r.Stderr.Replace("\r\n", "\n");
+        Assert.Contains("\n  5 m + 3 s\n      ^", err);
+    }
+
+    /// <summary>
+    /// Observable 2: <c>calc -e "1 / 0"</c> writes the caret under col 3 (the divisor
+    /// operator) and the hint line.
+    /// </summary>
+    [Fact]
+    public void Cli_DivByZero_PrintsCaretUnderCol3AndHint_Exit3()
+    {
+        var r = RunCli("-e", "1 / 0");
+        Assert.Equal(3, r.ExitCode);
+        var err = r.Stderr.Replace("\r\n", "\n");
+        Assert.Contains("  1 / 0\n    ^", err);
+        Assert.Contains("hint: check that the divisor is non-zero", err);
+    }
+
+    /// <summary>
+    /// Behavior 2: <c>calc -e "10 meters"</c> underlines the whole unknown-unit token
+    /// with repeated <c>^</c> (span Length == 6).
+    /// </summary>
+    [Fact]
+    public void Cli_UnknownUnit_UnderlinesWholeToken_Exit3()
+    {
+        var r = RunCli("-e", "10 meters");
+        var err = r.Stderr.Replace("\r\n", "\n");
+        Assert.Contains("  10 meters\n     ^^^^^^", err);
+    }
+
+    /// <summary>
+    /// Behavior 4 + 6: a multi-line <c>-f</c> script with a division-by-zero error inside
+    /// a function body must echo the offending line (line 2, not line 1) and place the
+    /// call frame between the caret and the hint.
+    /// </summary>
+    [Fact]
+    public void Cli_MultiLineScript_CaretOnOffendingLineWithFrame_Exit3()
+    {
+        var r = RunCli("-f", FixturePath("divzero-body.calc"));
+        Assert.Equal(3, r.ExitCode);
+        var err = r.Stderr.Replace("\r\n", "\n");
+        // Echoed line is line 2 of the script, not line 1
+        Assert.Contains("    let y = x / 0", err);
+        Assert.Contains("^", err);
+        Assert.Contains("in function 'f', called at line 4", err);
+        Assert.Contains("hint: check that the divisor is non-zero", err);
+    }
 }
