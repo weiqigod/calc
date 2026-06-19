@@ -328,4 +328,25 @@ public class ReplCommandsTests
         Assert.Contains(":angle", o.Output);
         Assert.Contains(":base", o.Output);
     }
+
+    // --- P5-004: CommandNames static list ---
+
+    [Fact]
+    public void CommandNames_ContainsAllDispatchedCommands()
+    {
+        // Every ":xxx" literal the dispatcher recognises must appear in CommandNames.
+        foreach (var cmd in new[] { ":quit", ":help", ":vars", ":units", ":clear", ":undo",
+            ":type", ":info", ":precision", ":angle", ":base", ":load", ":reload",
+            ":watch", ":unwatch", ":reset" })
+            Assert.Contains(cmd, ReplCommands.CommandNames);
+    }
+
+    // --- P5-004: :help mentions Tab completion ---
+
+    [Fact]
+    public void Help_MentionsTabCompletion()
+    {
+        var outcome = ReplCommands.Dispatch(":help", new Session());
+        Assert.Contains("Tab", outcome.Output, StringComparison.OrdinalIgnoreCase);
+    }
 }
