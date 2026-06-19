@@ -254,22 +254,17 @@ public class ConfigLoaderTests
     [Fact]
     public void Load_FixtureFile_MapsValues()
     {
-        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString());
-        var calcDir = System.IO.Path.Combine(dir, "calc");
-        System.IO.Directory.CreateDirectory(calcDir);
-        var path = System.IO.Path.Combine(calcDir, "config.toml");
-        System.IO.File.WriteAllText(path, "[display]\nangle = \"deg\"\nprecision = 4\n");
+        // Load the checked-in testdata fixture (copied to output by the csproj <None> item).
+        // The fixture covers all four recognised keys: angle, precision, notation, history_size.
+        var path = System.IO.Path.Combine(AppContext.BaseDirectory,
+            "testdata", "config-fixture", "calc", "config.toml");
 
-        try
-        {
-            var result = ConfigLoader.Load(path);
-            Assert.Equal(AngleMode.Degrees, result.AngleMode);
-            Assert.Equal(4, result.Precision);
-            Assert.Empty(result.Warnings);
-        }
-        finally
-        {
-            System.IO.Directory.Delete(dir, recursive: true);
-        }
+        var result = ConfigLoader.Load(path);
+
+        Assert.Equal(AngleMode.Degrees, result.AngleMode);
+        Assert.Equal(6, result.Precision);
+        Assert.Equal(NotationMode.Scientific, result.Notation);
+        Assert.Equal(500, result.HistorySize);
+        Assert.Empty(result.Warnings);
     }
 }

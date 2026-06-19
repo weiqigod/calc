@@ -19,4 +19,12 @@
     <ProjectReference Include="..\..\src\Calc.IO\Calc.IO.csproj" />
   </ItemGroup>
 
+  <!-- Copy the checked-in config fixture into the test output so Load_FixtureFile_MapsValues
+       can load the real on-disk file rather than a generated temp file. -->
+  <ItemGroup>
+    <None Include="..\..\testdata\config-fixture\**\*"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="testdata\config-fixture\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
