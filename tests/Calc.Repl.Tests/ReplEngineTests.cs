@@ -352,18 +352,20 @@ public class ReplEngineTests
     public void Run_InitScriptBindsG_GResolvesOnFirstPrompt()
     {
         // behavior 1: init.calc defines g; first user input "g" resolves to 9.80665
-        var (output, _, code) = RunWithInit("g\n", "let g = 9.80665");
+        var (output, err, code) = RunWithInit("g\n", "let g = 9.80665");
         Assert.Equal(0, code);
         Assert.Contains("9.80665", output);
+        Assert.Equal(string.Empty, err);  // success path must produce no stderr noise
     }
 
     [Fact]
     public void Run_InitScriptDefinesFunction_CallableOnFirstPrompt()
     {
         // behavior 2: init.calc defines dbl; first user input calls it
-        var (output, _, code) = RunWithInit("dbl 5\n", "let dbl x = x * 2");
+        var (output, err, code) = RunWithInit("dbl 5\n", "let dbl x = x * 2");
         Assert.Equal(0, code);
         Assert.Contains("10", output);
+        Assert.Equal(string.Empty, err);  // success path must produce no stderr noise
     }
 
     [Fact]
@@ -384,6 +386,9 @@ public class ReplEngineTests
         Assert.Equal(0, code);
         Assert.Contains("4", output);
         Assert.Contains("Warning[init]", err);
+        // "WarnsOnce": exactly one line containing Warning[init] (error details may span multiple
+        // physical lines, e.g. a trailing hint line, so we count only Warning[init]-bearing lines)
+        Assert.Equal(1, err.Split('\n').Count(l => l.Contains("Warning[init]")));
     }
 
     [Fact]
@@ -394,6 +399,8 @@ public class ReplEngineTests
         Assert.Equal(0, code);
         Assert.Contains("4", output);
         Assert.Contains("Warning[init]", err);
+        // "WarnsOnce": exactly one Warning[init] line (hint text may add a second physical line)
+        Assert.Equal(1, err.Split('\n').Count(l => l.Contains("Warning[init]")));
     }
 
     [Fact]

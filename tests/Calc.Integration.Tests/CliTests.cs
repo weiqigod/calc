@@ -4218,9 +4218,10 @@ public class CliTests
     {
         // OBSERVABLE: init "let g = 9.80665", stdin "g\n:quit\n", --repl → stdout Contains "9.80665"
         // This is the primary observable from the task YAML.
-        var (stdout, _, exit) = RunCliWithInitScript("let g = 9.80665", "g\n:quit\n", "--repl");
+        var (stdout, stderr, exit) = RunCliWithInitScript("let g = 9.80665", "g\n:quit\n", "--repl");
         Assert.Equal(0, exit);
         Assert.Contains("9.80665", stdout);
+        Assert.Equal(string.Empty, stderr.Trim());  // success path must produce no stderr noise
     }
 
     [Fact]
