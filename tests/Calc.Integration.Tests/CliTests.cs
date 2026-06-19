@@ -3570,6 +3570,49 @@ public class CliTests
         Assert.Contains("  10 meters\n     ^^^^^^", err);
     }
 
+    // P5-002: integration tests for hints and did-you-mean.
+
+    /// <summary>
+    /// P5-002 integration: <c>factorial -1</c> must print a domain error with a hint line.
+    /// </summary>
+    [Fact]
+    public void Cli_FactorialNegative_PrintsDomainHint_Exit3()
+    {
+        var (_, stderr, exit) = RunCli("-e", "factorial -1");
+        var err = stderr.Replace("\r\n", "\n");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", err);
+        Assert.Contains("'factorial' requires a non-negative integer, got -1", err);
+        Assert.Contains("hint:", err);
+    }
+
+    /// <summary>
+    /// P5-002 integration: a misspelled function name must print a did-you-mean suggestion
+    /// inline in the error message, not as a separate hint line.
+    /// </summary>
+    [Fact]
+    public void Cli_UnknownFunction_PrintsDidYouMean_Exit3()
+    {
+        var (_, stderr, exit) = RunCli("-e", "averge 42");
+        var err = stderr.Replace("\r\n", "\n");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[undefined] at col 1: unknown function 'averge'; did you mean 'mean'?", err);
+    }
+
+    /// <summary>
+    /// P5-002 integration: behavior 6 — a misspelled variable name must print a did-you-mean
+    /// suggestion inline in the error message (not as a separate hint line).
+    /// </summary>
+    [Fact]
+    public void Cli_MisspelledVariable_PrintsDidYouMeanInline_Exit3()
+    {
+        var (_, stderr, exit) = RunCli("-e", "let xs = 1; x");
+        var err = stderr.Replace("\r\n", "\n");
+        Assert.Equal(3, exit);
+        // At name position the message uses "undefined name"; DYM suggestion is inline.
+        Assert.Contains("undefined name 'x'; did you mean 'xs'?", err);
+    }
+
     /// <summary>
     /// Behavior 4 + 6: a multi-line <c>-f</c> script with a division-by-zero error inside
     /// a function body must echo the offending line (line 2, not line 1) and place the

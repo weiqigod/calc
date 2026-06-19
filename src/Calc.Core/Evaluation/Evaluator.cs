@@ -828,7 +828,7 @@ public sealed class Evaluator
                 hint: "only functions (user-defined or built-in) can be applied to arguments");
         }
 
-        throw BuildUndefinedError(callee.Name, app.CalleeSpan, env);
+        throw BuildUnknownFunctionError(callee.Name, app.CalleeSpan, env);
     }
 
     // Flatten a left-nested application chain into its head and ordered arguments.
@@ -924,7 +924,8 @@ public sealed class Evaluator
             {
                 throw new CalcError(
                     ErrorKind.Arity, span,
-                    $"'{name}' requires 3 arguments (a function and two operands), got {args.Length}");
+                    $"'{name}' requires 3 arguments (a function and two operands), got {args.Length}",
+                    hint: ErrorHints.Arity);
             }
 
             return name switch
@@ -940,7 +941,8 @@ public sealed class Evaluator
         {
             throw new CalcError(
                 ErrorKind.Arity, span,
-                $"'{name}' requires 2 arguments (a function and a collection), got {args.Length}");
+                $"'{name}' requires 2 arguments (a function and a collection), got {args.Length}",
+                hint: ErrorHints.Arity);
         }
 
         var fnArg = args[0];
@@ -1150,7 +1152,8 @@ public sealed class Evaluator
                 {
                     throw new CalcError(
                         ErrorKind.Arity, span,
-                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 1-argument function is required here");
+                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 1-argument function is required here",
+                        hint: ErrorHints.Arity);
                 }
 
                 // Mirror ApplyUserFunction exactly (closure scope, body statements,
@@ -1211,7 +1214,8 @@ public sealed class Evaluator
                 {
                     throw new CalcError(
                         ErrorKind.Arity, span,
-                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 2-argument function is required here");
+                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 2-argument function is required here",
+                        hint: ErrorHints.Arity);
                 }
 
                 // Mirror ApplyCallable exactly (closure scope, body statements,
@@ -1272,7 +1276,8 @@ public sealed class Evaluator
         var noun = n == 1 ? "argument" : "arguments";
         return new CalcError(
             ErrorKind.Arity, span,
-            $"'{fn.Name}' requires {n} {noun}, got {argumentCount}");
+            $"'{fn.Name}' requires {n} {noun}, got {argumentCount}",
+            hint: Errors.ErrorHints.Arity);
     }
 
     // Build an Undefined CalcError for a name that is neither a user binding, a
@@ -1285,14 +1290,32 @@ public sealed class Evaluator
             .Concat(BuiltinFunctions.Names)
             .Concat(HigherOrderFunctions.Names);
 
-        var best = StringDistance.ClosestMatch(name, candidates);
+        var best = StringDistance.Suggest(name, candidates);
 
-        return new CalcError(
-            ErrorKind.Undefined,
-            span,
-            $"undefined name '{name}'",
-            hint: best is null ? null : $"did you mean '{best}'?",
-            suggestion: best);
+        // DYM moves into the message (§13 inline form); hint is not used for this site.
+        var message = best is null
+            ? $"undefined name '{name}'"
+            : $"undefined name '{name}'; did you mean '{best}'?";
+
+        return new CalcError(ErrorKind.Undefined, span, message, suggestion: best);
+    }
+
+    // Build an Undefined CalcError for the call-position specifically, using "unknown function"
+    // wording per spec §13 line 1756 and the P5-002 observable.
+    private static CalcError BuildUnknownFunctionError(string name, SourceSpan span, Environment env)
+    {
+        var candidates = env.BoundNames
+            .Concat(Constants.Names)
+            .Concat(BuiltinFunctions.Names)
+            .Concat(HigherOrderFunctions.Names);
+
+        var best = StringDistance.Suggest(name, candidates);
+
+        var message = best is null
+            ? $"unknown function '{name}'"
+            : $"unknown function '{name}'; did you mean '{best}'?";
+
+        return new CalcError(ErrorKind.Undefined, span, message, suggestion: best);
     }
 
     // Evaluate the condition (which must be a boolean), then evaluate and return

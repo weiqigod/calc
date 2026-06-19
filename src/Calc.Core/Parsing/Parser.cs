@@ -1278,12 +1278,12 @@ public sealed class Parser
 
         if (_units.Resolve(name) is null)
         {
-            var best = StringDistance.ClosestMatch(name, _units.Names);
-            throw new CalcError(
-                ErrorKind.UnknownUnit, nameToken.Span,
-                $"unknown unit '{name}'",
-                hint: best is null ? null : $"did you mean '{best}'?",
-                suggestion: best);
+            var best = StringDistance.Suggest(name, _units.Names);
+            // DYM moves into the message per spec §13 inline form (P5-002).
+            var message = best is null
+                ? $"unknown unit '{name}'"
+                : $"unknown unit '{name}'; did you mean '{best}'?";
+            throw new CalcError(ErrorKind.UnknownUnit, nameToken.Span, message, suggestion: best);
         }
 
         var exponent = sign;

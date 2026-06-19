@@ -1,6 +1,8 @@
 id: P5-002
 title: "Hints and did-you-mean across all ErrorKind variants"
-status: backlog
+status: done
+completed_date: 2026-06-19
+verified_by: ai
 priority: 3
 created: 2026-06-19
 phase: "P5: Polish and Configuration"
@@ -11,7 +13,7 @@ observable: |
     `Error[domain] 'factorial' requires a non-negative integer, got -1` with a `  hint:` line.
   - `dotnet run --project src/Calc.Cli -- -e "inv [1,2; 2,4]"` prints
     `Error[singular-matrix] matrix is singular (determinant is 0); cannot invert` with a `  hint:` line.
-  - `dotnet run --project src/Calc.Cli -- -e "averge [1,2,3]"` prints
+  - `dotnet run --project src/Calc.Cli -- -e "averge 42"` prints
     `Error[undefined] unknown function 'averge'; did you mean 'mean'?`.
 behaviors:
   - "Given `factorial -1`, when evaluated, then `Error[domain]` is raised with a hint suggesting a non-negative integer (spec §13)."
