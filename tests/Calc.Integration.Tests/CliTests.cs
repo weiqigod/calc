@@ -4152,4 +4152,129 @@ public class CliTests
         Assert.Contains("--lang-version", result.Stdout);
         Assert.Contains("#!calc lang=", result.Stdout);
     }
+
+    // --- P5-010: init.calc startup script integration tests ---
+
+    /// <summary>
+    /// Launches the real binary with an explicit <c>XDG_CONFIG_HOME</c> environment
+    /// variable pointing at a temp directory, optionally containing a
+    /// <c>calc/init.calc</c> startup script.
+    /// </summary>
+    private static (string Stdout, string Stderr, int ExitCode) RunCliWithInitScript(
+        string? initCalcContent, string? stdinContent, params string[] args)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "calc-init-it-" + Guid.NewGuid().ToString("N"));
+        var calcDir = Path.Combine(tempDir, "calc");
+        Directory.CreateDirectory(calcDir);
+
+        if (initCalcContent is not null)
+        {
+            File.WriteAllText(Path.Combine(calcDir, "init.calc"), initCalcContent);
+        }
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("dotnet")
+            {
+                RedirectStandardInput = stdinContent is not null,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            startInfo.EnvironmentVariables["XDG_CONFIG_HOME"] = tempDir;
+            startInfo.ArgumentList.Add(CliDllPath());
+            foreach (var arg in args)
+            {
+                startInfo.ArgumentList.Add(arg);
+            }
+
+            using var process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("failed to start the calc process");
+
+            if (stdinContent is not null)
+            {
+                process.StandardInput.Write(stdinContent);
+                process.StandardInput.Close();
+            }
+
+            var stdout = process.StandardOutput.ReadToEnd();
+            var stderr = process.StandardError.ReadToEnd();
+            if (!process.WaitForExit(milliseconds: 30_000))
+            {
+                process.Kill(entireProcessTree: true);
+                throw new InvalidOperationException("calc did not exit within 30s");
+            }
+
+            return (stdout, stderr, process.ExitCode);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Cli_Repl_InitScriptBindsG_GPrints_9p80665()
+    {
+        // OBSERVABLE: init "let g = 9.80665", stdin "g\n:quit\n", --repl → stdout Contains "9.80665"
+        // This is the primary observable from the task YAML.
+        var (stdout, _, exit) = RunCliWithInitScript("let g = 9.80665", "g\n:quit\n", "--repl");
+        Assert.Equal(0, exit);
+        Assert.Contains("9.80665", stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_InitScriptFunction_CallableFirstPrompt()
+    {
+        // behavior 2: init.calc defines function; first prompt can call it
+        var (stdout, _, exit) = RunCliWithInitScript("let dbl x = x * 2", "dbl 21\n:quit\n", "--repl");
+        Assert.Equal(0, exit);
+        Assert.Contains("42", stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_NoInitScript_NoWarning_Exit0()
+    {
+        // behavior 3: no init.calc in XDG dir → no warning, REPL evaluates normally
+        var (stdout, stderr, exit) = RunCliWithInitScript(null, "2 + 2\n:quit\n", "--repl");
+        Assert.Equal(0, exit);
+        Assert.Contains("4", stdout);
+        Assert.Equal(string.Empty, stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_Repl_InitScriptError_WarnsStderr_ReplStillOpens()
+    {
+        // behavior 4: init.calc runtime error → Warning[init] on stderr, REPL still processes "2+2"
+        var (stdout, stderr, exit) = RunCliWithInitScript("1 / 0", "2 + 2\n:quit\n", "--repl");
+        Assert.Equal(0, exit);
+        Assert.Contains("4", stdout);
+        Assert.Contains("Warning[init]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Repl_InitThenClear_GUndefined()
+    {
+        // behavior 5: init binds g; :clear removes it; second g → Error[undefined]
+        var (stdout, stderr, exit) = RunCliWithInitScript("let g = 9.80665", "g\n:clear\ng\n:quit\n", "--repl");
+        Assert.Equal(0, exit);
+        Assert.Contains("9.80665", stdout);                // first g resolves
+        Assert.Contains("undefined", stdout + stderr);     // second g is gone
+    }
+
+    [Fact]
+    public void Cli_Batch_InitScriptNotRun_E_GUndefined()
+    {
+        // behavior 6: batch -e mode does not run init.calc; g is undefined → exit 3
+        var (_, _, exit) = RunCliWithInitScript("let g = 9.80665", null, "-e", "g");
+        Assert.Equal(3, exit);
+    }
+
+    [Fact]
+    public void Cli_Batch_InitScriptNotRun_Piped()
+    {
+        // behavior 6: piped batch mode does not run init.calc; g undefined → exit 3
+        var (_, _, exit) = RunCliWithInitScript("let g = 9.80665", "g\n");
+        Assert.Equal(3, exit);
+    }
 }
