@@ -118,11 +118,15 @@ public static class ReplCommands
 
         if (!BuiltinFunctions.TryGetInfo(arg, out var info))
         {
-            return CommandOutcome.Ok($"  '{arg}' is not a built-in");
+            var suggestion = BuiltinFunctions.ClosestBuiltin(arg);
+            return CommandOutcome.Ok(suggestion is null
+                ? $"  '{arg}' is not a built-in"
+                : $"  '{arg}' is not a built-in\n  did you mean '{suggestion}'?");
         }
 
+        var signature = BuiltinFunctions.RenderSignature(arg);
         return CommandOutcome.Ok(
-            $"  {arg} : built-in function, arity: {info.Arity}\n  {info.Description}");
+            $"  {arg} : built-in function, signature: {signature}, arity: {info.Arity}\n  {info.Description}");
     }
 
     private static CommandOutcome Clear(Session session)
