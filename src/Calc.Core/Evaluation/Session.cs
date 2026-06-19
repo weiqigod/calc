@@ -49,6 +49,16 @@ public sealed class Session
     /// <param name="integerBase">The new base (validated by the REPL command layer).</param>
     public void SetIntegerBase(int integerBase) => Settings = Settings with { IntegerBase = integerBase };
 
+    /// <summary>Toggles complex-number support. The flag is threaded into settings here;
+    /// the domain-error evaluation rule it gates is delivered in P5-007.</summary>
+    /// <param name="enabled"><c>true</c> to allow complex results, <c>false</c> to disable.</param>
+    public void SetComplex(bool enabled) => Settings = Settings with { Complex = enabled };
+
+    /// <summary>Replaces the entire settings snapshot in one shot — the seam the CLI uses to
+    /// seed angle mode, integer base, precision, and complex support before a batch run.</summary>
+    /// <param name="settings">The settings snapshot to apply.</param>
+    public void ApplySettings(CalcSettings settings) => Settings = settings;
+
     /// <summary>Creates a session with a persistent value environment AND unit registry,
     /// so both <c>let</c> bindings and <c>unit</c> definitions survive across lines.</summary>
     public Session() => _evaluator = new Evaluator(_units);

@@ -93,6 +93,10 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
     var cont = false;
     string? output = null;
     int? timeoutMs = null;
+    var angle = AngleMode.Radians;
+    var integerBase = 10;
+    var complex = true;
+    var logLevel = LogLevel.Info;
 
     for (var i = 0; i < args.Length; i++)
     {
@@ -205,12 +209,112 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
                 timeoutMs = ms;
                 break;
 
+            case "--angle":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --angle; try --help");
+                }
+
+                var angleArg = args[++i];
+                if (angleArg == "rad")
+                {
+                    angle = AngleMode.Radians;
+                }
+                else if (angleArg == "deg")
+                {
+                    angle = AngleMode.Degrees;
+                }
+                else if (angleArg == "grad")
+                {
+                    angle = AngleMode.Gradians;
+                }
+                else
+                {
+                    return (default, $"unknown --angle value '{angleArg}'; valid values: rad, deg, grad");
+                }
+
+                break;
+
+            case "--base":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --base; try --help");
+                }
+
+                var baseArg = args[++i];
+                if (!int.TryParse(baseArg, out var radix) || radix is not (2 or 8 or 10 or 16))
+                {
+                    return (default, $"unknown --base value '{baseArg}'; valid values: 2, 8, 10, 16");
+                }
+
+                integerBase = radix;
+                break;
+
+            case "--complex":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --complex; try --help");
+                }
+
+                var complexArg = args[++i];
+                if (complexArg == "on")
+                {
+                    complex = true;
+                }
+                else if (complexArg == "off")
+                {
+                    complex = false;
+                }
+                else
+                {
+                    return (default, $"unknown --complex value '{complexArg}'; valid values: on, off");
+                }
+
+                break;
+
+            case "--log-level":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --log-level; try --help");
+                }
+
+                var levelArg = args[++i];
+                if (levelArg == "debug")
+                {
+                    logLevel = LogLevel.Debug;
+                }
+                else if (levelArg == "info")
+                {
+                    logLevel = LogLevel.Info;
+                }
+                else if (levelArg == "warn")
+                {
+                    logLevel = LogLevel.Warn;
+                }
+                else if (levelArg == "error")
+                {
+                    logLevel = LogLevel.Error;
+                }
+                else
+                {
+                    return (default, $"unknown --log-level value '{levelArg}'; valid values: debug, info, warn, error");
+                }
+
+                break;
+
             default:
                 return (default, $"unknown option '{args[i]}'; try --help");
         }
     }
 
-    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs), null);
+    var settings = CalcSettings.Default with
+    {
+        Precision = precision,
+        AngleMode = angle,
+        IntegerBase = integerBase,
+        Complex = complex,
+    };
+    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel), null);
 }
 
 // ─── Central exit-code contract ──────────────────────────────────────────────
@@ -292,6 +396,7 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
 {
     var loader = new ScriptLoader();       // real filesystem
     var session = new Session();
+    session.ApplySettings(req.Settings);   // seed --angle/--base/--complex into the session; --precision flows via req.Precision to RunSessionText (spec §3, §12)
     var accumulated = new StringBuilder(); // JSON mode: accumulates .calc file texts
     var batchExit = 0;                     // --continue: remembers the first non-zero exit
 
@@ -570,6 +675,10 @@ static string HelpText()
       --notation MODE         Number notation: 'auto' (default), 'scientific', or
                               'engineering' (exponents in multiples of 3) (spec §10)
       --precision N           Significant digits for decimal output (default: 12)
+      --angle MODE            Trig angle mode: 'rad' (default), 'deg', or 'grad'
+      --base N                Integer display base: 2, 8, 10 (default), or 16
+      --complex on|off        Complex-number support (default: on)
+      --log-level LEVEL       Diagnostic verbosity: debug, info (default), warn, error
       --show-expr             In JSON mode, also emit let/function bindings
       --continue              Continue after an error in a batch (-f files or piped
                               stdin): evaluate every statement, print results to stdout
@@ -737,6 +846,11 @@ static string RenderFunctionsSection()
 /// <summary>The requested output format for evaluation results.</summary>
 enum OutputFormat { Text, Json }
 
+/// <summary>Diagnostic verbosity (spec §3, default <see cref="Info"/>).
+/// Parsed and validated in P5-006; no log output is emitted on the happy path.
+/// Routing diagnostics to stderr at/above this level is delivered in P5-011.</summary>
+enum LogLevel { Debug, Info, Warn, Error }
+
 /// <summary>Structured parsed options for a single CLI invocation.</summary>
 readonly record struct CliRequest(
     string? Expr,
@@ -747,4 +861,6 @@ readonly record struct CliRequest(
     bool ShowExpr,
     bool Continue,
     string? Output,          // -o target; null = stdout
-    int? TimeoutMs);         // --timeout N; null = no limit (spec §3 default)
+    int? TimeoutMs,          // --timeout N; null = no limit (spec §3 default)
+    CalcSettings Settings,   // angle/base/complex/precision seeded into the batch Session
+    LogLevel LogLevel);      // --log-level; parsed + validated (routing is P5-011)

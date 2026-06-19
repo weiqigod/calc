@@ -61,4 +61,21 @@ public class AngleBaseGoldenTests
     public void Precision_OneThird_AtFour_PrintsFourSigDigits() =>
         Assert.Equal("0.3333", CalcRunner.EvaluateWithSettings(
             "1/3", CalcSettings.Default with { Precision = 4 }));
+
+    // ── P5-006: golden tests for the unified-settings CLI path (DoD) ─────────
+    // The CLI builds a composed CalcSettings (angle + base together); these lock
+    // the DoD scenarios exercised through the unified settings model and serve
+    // as the named golden anchors called out in the definition of done.
+
+    [Fact]
+    public void Settings_AngleDeg_Sin90_IsOne() =>
+        // DoD golden: --angle deg -e "sin(90)" → 1 (radians path would give ~0.8940)
+        Assert.Equal("1", CalcRunner.EvaluateWithSettings(
+            "sin(90)", CalcSettings.Default with { AngleMode = AngleMode.Degrees }));
+
+    [Fact]
+    public void Settings_Base16_255_IsHex() =>
+        // DoD golden: --base 16 -e "255" → 0xff
+        Assert.Equal("0xff", CalcRunner.EvaluateWithSettings(
+            "255", CalcSettings.Default with { IntegerBase = 16 }));
 }

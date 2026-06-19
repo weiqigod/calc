@@ -1,8 +1,10 @@
 id: P5-006
 title: "CLI flags: --angle, --base, --complex, --log-level wired to the settings model"
-status: backlog
+status: done
 priority: 2
 created: 2026-06-19
+completed_date: 2026-06-19
+verified_by: ai
 phase: "P5: Polish and Configuration"
 dependencies:
   - P5-005
