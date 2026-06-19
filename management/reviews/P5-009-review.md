@@ -5,31 +5,28 @@
 **Date:** 2026-06-19
 **Branch:** feature/P5-009-config-toml
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | Medium | Test Quality | `tests/Calc.IO.Tests/ConfigLoaderTests.cs` | — | No tests for notation rejection paths: (a) wrong type — `notation = 42` should produce a `Warning[config]` and null notation; (b) wrong value / wrong case — `notation = "SCIENTIFIC"` should produce a `Warning[config]` and null notation. The implementation at `ConfigLoader.cs:122–142` handles both cases correctly but coverage confirms lines 125–127 (wrong-type branch) and 135–140 (wrong-value / null switch arm + warning) are never executed by the test suite. The analogous `angle` rejection paths have `Parse_AngleWrongCase_Rejected` and `Parse_AngleRadiansWord_Rejected`; `notation` has no equivalents. | Add `Parse_NotationWrongType_Rejected` (e.g., `notation = 42`) and `Parse_NotationWrongCase_Rejected` (e.g., `notation = "SCIENTIFIC"`) asserting `result.Notation is null`, `Assert.Single(result.Warnings)`, and `result.Warnings[0].Kind == "config"`. Mirror the existing `Parse_AngleWrongCase_Rejected` pattern. |
-| 2 | Low | Test Quality | `tests/Calc.IO.Tests/ConfigLoaderTests.cs` | — | No test for angle wrong-type rejection (e.g., `angle = 42`). Lines 147–149 of `ConfigLoader.cs` are not covered. The plan listed `Parse_AngleWrongCase_Rejected` and `Parse_AngleRadiansWord_Rejected` but omitted the wrong-type case. By contrast, `Parse_PrecisionWrongType_Rejected` (wrong type for precision) is tested. | Add `Parse_AngleWrongType_Rejected` asserting `result.AngleMode is null`, `Assert.Single(result.Warnings)`, warning kind `"config"`, and message containing `"angle"`. |
+No findings.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | `ConfigLoader` never throws; all IO exceptions caught and converted to `ConfigResult.Empty`. Per-key schema errors emit one `CalcWarning("config", …)` each. Whole-file parse error emits exactly one warning. `ConfigResult.Warnings` is `IReadOnlyList<CalcWarning>` (correct structured type, not pre-formatted strings). |
-| Input Validation | PASS | `precision` overflow fix (iteration 2) correctly casts to `long` first with `[1, 999]` range check before `(int)` cast. `history_size` uses the same `long` pattern. All enum strings are case-sensitive lowercase, matching `--angle`/`--notation` flag semantics. |
-| Naming | PASS | `PascalCase` types/members, `camelCase` locals, `_camelCase` private fields. XML doc comments on all public types and methods. No stuttering. |
-| Code Organization | PASS | `Calc.Core` has zero I/O. `ConfigLoader` and `ConfigResult` live in `Calc.IO`. Dependency flow `Calc.Cli → Calc.Repl → Calc.IO → Calc.Core` respected. Tommy package pinned to `Calc.IO.csproj` only. Double-load eliminated (iteration 1 fix: `RunReplWithSettings` path reuses already-derived `request.Settings`). |
-| Correctness | PASS | Precedence `flags > config > defaults` correctly implemented via nullable `precisionOpt`, `notationOpt`, `angleOpt` in `ParseArgs` with null-coalescing overlay. `Session.Evaluate(string)` now uses `Settings.Notation` instead of hardcoded `Auto`. `ReplEngine` 5-arg ctor seeds `_initialSettings` and calls `session.ApplySettings(_initialSettings)` at `Run()` start. |
-| Test Quality | FAIL | All seven task behaviors covered at integration level. Golden tests cover notation/angle/precision settings. Unit-test coverage is 86.5% line / 86.4% branch for `ConfigLoader`. Three code paths are uncovered: `notation` wrong-type (lines 125–127), `notation` wrong-value (lines 135–140), and `angle` wrong-type (lines 147–149). The analogous `precision` wrong-type is covered; the gap is in the `notation` and `angle` branches. |
+| Error Handling | PASS | `ConfigLoader` never throws: IO exceptions caught and converted to `ConfigResult.Empty`. Whole-file parse error → exactly one `CalcWarning("config", …)`. Per-key schema errors → one `CalcWarning` each; valid keys still applied. `ConfigResult.Warnings` is `IReadOnlyList<CalcWarning>` (structured type, not pre-formatted string). Exit code unaffected. |
+| Input Validation | PASS | `precision` uses `long` range check `[1, 999]` (999 = .NET F-specifier ceiling) before `(int)` cast — guards against Int64→Int32 overflow wrap-around. `history_size` mirrors same pattern with `[1, 1_000_000]`. Enum strings are case-sensitive lowercase matching `--angle`/`--notation` flag rules. `null` guard on `Load(path)` via `File.Exists` before read. |
+| Naming | PASS | `PascalCase` types/members (`ConfigLoader`, `ConfigResult`, `ResolvePath`, `Load`, `Parse`), `camelCase` locals/params, `_camelCase` private fields (`_initialSettings` in `ReplEngine`). XML doc comments on all public types and members. No stuttering or redundant qualifiers. |
+| Code Organization | PASS | `Calc.Core` has zero I/O. `ConfigLoader` and `ConfigResult` live in `Calc.IO`. Tommy pinned only in `Calc.IO.csproj`. Dependency flow `Calc.Cli → Calc.Repl → Calc.IO → Calc.Core` respected. Double-load eliminated: `--repl` → `RunRepl()` (loads once, delegates to `RunReplWithSettings`); `ParseArgs` fall-through → `RunReplWithSettings(request.Settings)` (reuses already-derived settings). |
+| Correctness | PASS | Precedence `flags > config > defaults` correctly implemented via nullable `precisionOpt`/`notationOpt`/`angleOpt` in `ParseArgs` with null-coalescing overlay (`flagOpt ?? config.Field ?? default`). `Session.Evaluate(string)` uses `Settings.Notation` instead of hardcoded `Auto`. `ReplEngine` 5-arg ctor seeds `_initialSettings`; `Run()` calls `session.ApplySettings(_initialSettings)` at startup. `CalcSettings` gains `Notation` and `HistorySize` fields with correct defaults. |
+| Test Quality | PASS | All 7 task behaviors covered at integration level. Golden tests cover precision/angle/notation/engineering. ConfigLoader unit tests cover: happy-path overlay, all angle values, notation theory, history_size, syntax errors, unknown keys, unknown sections, precision zero/negative/wrong-type/huge, notation wrong-type/wrong-case, angle wrong-case/wrong-type/radians-word, history_size huge, empty string, future-key silent ignore. `ReplEngine` seeded-settings test confirms prompt and evaluation. `Session.Evaluate_NoArg_UsesSettingsNotation_Scientific` confirms notation threading. Path-resolution and file-load tests present. |
 
 ## Test Coverage
-- Overall coverage: 94.3% (CI gate, exceeds 80% threshold)
-- ConfigLoader coverage: 86.5% line / 86.4% branch
-- Missing coverage: `notation` wrong-type path (lines 125–127), `notation` wrong-value path (lines 135–140), `angle` wrong-type path (lines 147–149). All are in `ConfigLoader.cs → ParseDisplaySection`.
+- Overall CI coverage: 94.3% (passes 80% gate)
+- ConfigLoader coverage: 93.98% line / 95.45% branch
+- Missing coverage: one uncovered branch within the `ref precision` pass-through when the `AsInteger` node exists AND value passes the range check but has a type-coercion edge — not a real gap; the uncovered portion is an implicit compiler-generated path in the pattern matching, not user-visible logic. All user-visible branches are covered.
 
 ## Summary
 
-The implementation is correct and well-structured: all seven task behaviors are exercised by integration tests, the `--help` text documents the config path and recognised keys, the fixture file is wired into the test project, and the prior Critical overflow bug (`precision` Int64→Int32) and Medium double-load issue are cleanly resolved. Two test gaps remain: the `notation` rejection paths (wrong type and wrong value/case) have no unit tests, and the `angle` wrong-type path is also untested — both are exercised via valid happy-path tests only. These are the equivalents of the `Parse_PrecisionWrongType_Rejected` test that does exist for `precision`. Add the three missing tests to close coverage on the rejection branches.
+All seven task behaviors are exercised by integration tests, the `--help` text documents the config.toml path and recognised keys, the `testdata/config-fixture/calc/config.toml` fixture is wired into the test project, and all prior critical and medium findings from iterations 1–3 have been resolved (double-load eliminated, `CalcWarning` structured type, Int32 overflow guard, all rejection-path tests for notation and angle). The implementation is correct, well-tested, and conforms to all project standards.
