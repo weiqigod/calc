@@ -727,7 +727,9 @@ capabilities:
         verified_by: ai
         branch: feature/P5-005-session-settings
       - id: P5-006
-        status: backlog
+        status: planned
+        planned_date: 2026-06-19
+        branch: feature/P5-006-cli-settings-flags
 
   modes:
     description: "--strict (incl. underflow warnings), --lang-version, script pragmas"
