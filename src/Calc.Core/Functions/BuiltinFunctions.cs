@@ -401,9 +401,9 @@ public static class BuiltinFunctions
         {
             switch (name)
             {
-                case "sin":  return UnarySafe("sin",  args, calleeSpan, (v, s) => Sin(v, s, angle, strict));
-                case "cos":  return UnarySafe("cos",  args, calleeSpan, (v, s) => Cos(v, s, angle, strict));
-                case "tan":  return UnarySafe("tan",  args, calleeSpan, (v, s) => Tan(v, s, angle, strict));
+                case "sin": return UnarySafe("sin", args, calleeSpan, (v, s) => Sin(v, s, angle, strict));
+                case "cos": return UnarySafe("cos", args, calleeSpan, (v, s) => Cos(v, s, angle, strict));
+                case "tan": return UnarySafe("tan", args, calleeSpan, (v, s) => Tan(v, s, angle, strict));
                 case "asin": return UnarySafe("asin", args, calleeSpan, (v, s) => Asin(v, s, angle, strict));
                 case "acos": return UnarySafe("acos", args, calleeSpan, (v, s) => Acos(v, s, angle, strict));
                 case "atan": return UnarySafe("atan", args, calleeSpan, (v, s) => Atan(v, s, angle, strict));
@@ -412,9 +412,9 @@ public static class BuiltinFunctions
                         throw ArityError("atan2", expected: "2 arguments", got: args.Length, calleeSpan);
                     return Atan2(args[0], args[1], calleeSpan, angle);
                 // P5-007: strict exp/log unit validation
-                case "exp":   return UnarySafe("exp",   args, calleeSpan, (v, s) => Exp(v, s, strict));
-                case "ln":    return UnarySafe("ln",    args, calleeSpan, (v, s) => Ln(v, s, strict));
-                case "log":   return UnarySafe("log",   args, calleeSpan, (v, s) => Log10(v, s, "log", strict));
+                case "exp": return UnarySafe("exp", args, calleeSpan, (v, s) => Exp(v, s, strict));
+                case "ln": return UnarySafe("ln", args, calleeSpan, (v, s) => Ln(v, s, strict));
+                case "log": return UnarySafe("log", args, calleeSpan, (v, s) => Log10(v, s, "log", strict));
                 case "log10": return UnarySafe("log10", args, calleeSpan, (v, s) => Log10(v, s, "log10", strict));
             }
         }

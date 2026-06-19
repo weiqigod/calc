@@ -353,7 +353,7 @@ public class ReplCommandsTests
     // --- P5-007: :complex / :strict REPL commands ---
 
     [Theory]
-    [InlineData(":complex on",  true)]
+    [InlineData(":complex on", true)]
     [InlineData(":complex off", false)]
     public void Dispatch_Complex_UpdatesSetting(string line, bool expected)
     {
@@ -374,7 +374,7 @@ public class ReplCommandsTests
     }
 
     [Theory]
-    [InlineData(":strict on",  true)]
+    [InlineData(":strict on", true)]
     [InlineData(":strict off", false)]
     public void Dispatch_Strict_UpdatesSetting(string line, bool expected)
     {

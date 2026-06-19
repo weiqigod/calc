@@ -80,7 +80,7 @@ public static class ReplCommands
     private static CommandOutcome SetComplex(string arg, Session session) =>
         arg.Trim() switch
         {
-            "on"  => Ack(session, s => s.SetComplex(true),  "complex mode on"),
+            "on" => Ack(session, s => s.SetComplex(true), "complex mode on"),
             "off" => Ack(session, s => s.SetComplex(false), "complex mode off"),
             _ => CommandOutcome.Fail("Error[usage] :complex expects on or off"),
         };
@@ -89,7 +89,7 @@ public static class ReplCommands
     private static CommandOutcome SetStrict(string arg, Session session) =>
         arg.Trim() switch
         {
-            "on"  => Ack(session, s => s.SetStrict(true),  "strict mode on"),
+            "on" => Ack(session, s => s.SetStrict(true), "strict mode on"),
             "off" => Ack(session, s => s.SetStrict(false), "strict mode off"),
             _ => CommandOutcome.Fail("Error[usage] :strict expects on or off"),
         };

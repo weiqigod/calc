@@ -575,7 +575,7 @@ public class BuiltinFunctionsTests
 
     [Theory]
     [InlineData(false, false)]  // --complex off
-    [InlineData(true,  true)]   // --strict
+    [InlineData(true, true)]   // --strict
     [InlineData(false, true)]   // both
     public void Apply_SqrtNegative_ComplexOffOrStrict_RaisesDomain(bool complex, bool strict)
     {
