@@ -2,6 +2,7 @@ using System.Text;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Functions;
+using System.Globalization;
 
 namespace Calc.Repl;
 
@@ -43,6 +44,9 @@ public static class ReplCommands
             ":undo" => Undo(session),
             ":type" => TypeOf(arg, session),
             ":info" => Info(arg),
+            ":precision" => SetPrecision(arg, session),
+            ":angle" => SetAngle(arg, session),
+            ":base" => SetBase(arg, session),
             ":load" when scripts is not null => scripts.Load(arg, session),
             ":reload" when scripts is not null => scripts.Reload(session),
             ":watch" when scripts is not null => scripts.Watch(arg, session),
@@ -50,6 +54,46 @@ public static class ReplCommands
             ":reset" when scripts is not null => scripts.Reset(session),
             _ => CommandOutcome.Fail($"Error[unknown-command] '{trimmed}' is not a REPL command; try :help"),
         };
+    }
+
+    private static CommandOutcome SetAngle(string arg, Session session) =>
+        arg.Trim() switch
+        {
+            "rad"  => Ack(session, s => s.SetAngleMode(AngleMode.Radians),  "angle mode set to rad"),
+            "deg"  => Ack(session, s => s.SetAngleMode(AngleMode.Degrees),  "angle mode set to deg"),
+            "grad" => Ack(session, s => s.SetAngleMode(AngleMode.Gradians), "angle mode set to grad"),
+            _      => CommandOutcome.Fail("Error[usage] :angle expects one of rad, deg, grad"),
+        };
+
+    private static CommandOutcome SetBase(string arg, Session session)
+    {
+        if (int.TryParse(arg.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var b)
+            && b is 2 or 8 or 10 or 16)
+        {
+            session.SetIntegerBase(b);
+            return CommandOutcome.Ok($"base set to {b}");
+        }
+
+        return CommandOutcome.Fail("Error[usage] :base expects one of 2, 8, 10, 16");
+    }
+
+    private static CommandOutcome SetPrecision(string arg, Session session)
+    {
+        if (int.TryParse(arg.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var p)
+            && p >= 1)
+        {
+            session.SetPrecision(p);
+            return CommandOutcome.Ok($"precision set to {p}");
+        }
+
+        return CommandOutcome.Fail("Error[usage] :precision expects a positive integer (≥ 1)");
+    }
+
+    // Apply a mutation to the session and return an acknowledgement message.
+    private static CommandOutcome Ack(Session session, Action<Session> mutate, string message)
+    {
+        mutate(session);
+        return CommandOutcome.Ok(message);
     }
 
     private static CommandOutcome TypeOf(string arg, Session session)
@@ -153,6 +197,9 @@ public static class ReplCommands
           :watch FILE      load FILE and re-run it automatically on each save
           :unwatch         stop watching the current file
           :reset           clear all bindings and re-run the loaded/watched file
+          :precision <n>   set significant digits (e.g. :precision 4)
+          :angle <mode>    set angle mode: rad | deg | grad
+          :base <radix>    set integer display base: 2 | 8 | 10 | 16
 
         Enter expressions to evaluate them; `let` bindings and `ans` persist across lines.
 

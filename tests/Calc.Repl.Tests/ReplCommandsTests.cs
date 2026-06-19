@@ -226,4 +226,73 @@ public class ReplCommandsTests
         var outcome = ReplCommands.Dispatch(":help", new Session());
         Assert.Contains(":units", outcome.Output);
     }
+
+    // --- P5-005: :angle / :base / :precision commands ---
+
+    [Theory]
+    [InlineData(":angle deg", AngleMode.Degrees)]
+    [InlineData(":angle grad", AngleMode.Gradians)]
+    [InlineData(":angle rad", AngleMode.Radians)]
+    public void Dispatch_AngleValid_UpdatesSetting(string line, AngleMode expected)
+    {
+        var s = new Session();
+        var o = ReplCommands.Dispatch(line, s);
+        Assert.False(o.Exit);
+        Assert.Equal(string.Empty, o.Error);
+        Assert.Equal(expected, s.Settings.AngleMode);
+    }
+
+    [Theory]
+    [InlineData(":angle bogus")]
+    [InlineData(":base 7")]
+    [InlineData(":precision 0")]
+    [InlineData(":precision -1")]
+    [InlineData(":base abc")]
+    public void Dispatch_InvalidArg_UsageErrorAndUnchanged(string line)
+    {
+        var s = new Session();
+        var before = s.Settings;
+        var o = ReplCommands.Dispatch(line, s);
+        Assert.NotEqual(string.Empty, o.Error);
+        Assert.Equal(before, s.Settings); // setting is unchanged
+    }
+
+    [Fact]
+    public void Dispatch_Base16_ThenFormatsHex()
+    {
+        var s = new Session();
+        ReplCommands.Dispatch(":base 16", s);
+        Assert.Equal("0xff", s.Evaluate("255").Output);
+    }
+
+    [Theory]
+    [InlineData(":base 2", 2)]
+    [InlineData(":base 8", 8)]
+    [InlineData(":base 10", 10)]
+    [InlineData(":base 16", 16)]
+    public void Dispatch_BaseValid_UpdatesSetting(string line, int expectedBase)
+    {
+        var s = new Session();
+        var o = ReplCommands.Dispatch(line, s);
+        Assert.Equal(string.Empty, o.Error);
+        Assert.Equal(expectedBase, s.Settings.IntegerBase);
+    }
+
+    [Fact]
+    public void Dispatch_Precision4_UpdatesSetting()
+    {
+        var s = new Session();
+        var o = ReplCommands.Dispatch(":precision 4", s);
+        Assert.Equal(string.Empty, o.Error);
+        Assert.Equal(4, s.Settings.Precision);
+    }
+
+    [Fact]
+    public void Dispatch_Help_ListsSettingsCommands()
+    {
+        var o = ReplCommands.Dispatch(":help", new Session());
+        Assert.Contains(":precision", o.Output);
+        Assert.Contains(":angle", o.Output);
+        Assert.Contains(":base", o.Output);
+    }
 }
