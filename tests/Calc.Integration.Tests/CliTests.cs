@@ -3461,4 +3461,58 @@ public class CliTests
 
     // Pure helper accessible from this test class: mirrors Program.MapCancellation logic.
     private static int CancellationExitCode(bool sigintRequested) => sigintRequested ? 130 : 5;
+
+    // --- P5-005: :angle / :base / :precision REPL integration ---
+
+    [Fact]
+    public void Cli_Repl_AngleDegThenSin90_PrintsOneAndPromptShowsDeg()
+    {
+        var r = RunCliWithStdin(":angle deg\nsin(90)\n:quit\n", "--repl");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("calc(deg, p=12)>", r.Stdout);
+        Assert.Contains("1", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_ToggleBase16_PrintsHex()
+    {
+        var r = RunCliWithStdin(":base 16\n255\n:quit\n", "--repl");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("0xff", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_Precision4_PromptAndResult()
+    {
+        var r = RunCliWithStdin(":precision 4\n1/3\n:quit\n", "--repl");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("calc(rad, p=4)>", r.Stdout);
+        Assert.Contains("0.3333", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_AngleBogus_ReturnsUsageErrorSettingUnchanged()
+    {
+        var r = RunCliWithStdin(":angle bogus\n:quit\n", "--repl");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("Error[usage]", r.Stderr);
+        // Prompt remains default (rad / p=12) since setting was rejected
+        Assert.Contains("calc(rad, p=12)>", r.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_Base7_ReturnsUsageError()
+    {
+        var r = RunCliWithStdin(":base 7\n:quit\n", "--repl");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("Error[usage]", r.Stderr);
+    }
+
+    [Fact]
+    public void Cli_Repl_Precision0_ReturnsUsageError()
+    {
+        var r = RunCliWithStdin(":precision 0\n:quit\n", "--repl");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Contains("Error[usage]", r.Stderr);
+    }
 }
