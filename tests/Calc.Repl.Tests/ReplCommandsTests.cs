@@ -228,6 +228,7 @@ public class ReplCommandsTests
         var outcome = ReplCommands.Dispatch(":help", new Session());
         Assert.Contains(":type", outcome.Output);
         Assert.Contains(":info", outcome.Output);
+        Assert.Contains("signature", outcome.Output);   // behavior #5: :help advertises signatures
     }
 
     // P2-012: :units REPL command
