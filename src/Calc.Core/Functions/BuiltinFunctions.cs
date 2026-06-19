@@ -213,16 +213,11 @@ public static class BuiltinFunctions
     public static bool IsBuiltin(string name) => Table.ContainsKey(name);
 
     /// <summary>
-    /// Applies a built-in to its evaluated argument list. The registry validates
-    /// arity and raises <see cref="CalcError"/> with <see cref="ErrorKind.Arity"/>
-    /// on a bad count.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">The name is not a builtin
-    /// (callers must check <see cref="IsBuiltin"/> first).</exception>
-    /// <summary>
     /// Applies a built-in to its evaluated argument list using the specified angle mode.
     /// Trig functions convert their input (forward) or output (inverse) according to
     /// <paramref name="angle"/>. All other functions ignore the angle mode.
+    /// The registry validates arity and raises <see cref="CalcError"/> with
+    /// <see cref="ErrorKind.Arity"/> on a bad count.
     /// </summary>
     /// <exception cref="InvalidOperationException">The name is not a builtin
     /// (callers must check <see cref="IsBuiltin"/> first).</exception>
@@ -235,9 +230,9 @@ public static class BuiltinFunctions
         {
             switch (name)
             {
-                case "sin":  return UnarySafe("sin", args, calleeSpan, (v, s) => Sin(v, s, angle));
-                case "cos":  return UnarySafe("cos", args, calleeSpan, (v, s) => Cos(v, s, angle));
-                case "tan":  return UnarySafe("tan", args, calleeSpan, (v, s) => Tan(v, s, angle));
+                case "sin": return UnarySafe("sin", args, calleeSpan, (v, s) => Sin(v, s, angle));
+                case "cos": return UnarySafe("cos", args, calleeSpan, (v, s) => Cos(v, s, angle));
+                case "tan": return UnarySafe("tan", args, calleeSpan, (v, s) => Tan(v, s, angle));
                 case "asin": return UnarySafe("asin", args, calleeSpan, (v, s) => Asin(v, s, angle));
                 case "acos": return UnarySafe("acos", args, calleeSpan, (v, s) => Acos(v, s, angle));
                 case "atan": return UnarySafe("atan", args, calleeSpan, (v, s) => Atan(v, s, angle));
@@ -425,17 +420,17 @@ public static class BuiltinFunctions
     // Convert an angle in the session mode to radians.
     private static double ToRadians(double v, AngleMode m) => m switch
     {
-        AngleMode.Degrees  => v * Math.PI / 180.0,
+        AngleMode.Degrees => v * Math.PI / 180.0,
         AngleMode.Gradians => v * Math.PI / 200.0,
-        _                  => v,
+        _ => v,
     };
 
     // Convert a radian result back to the session mode.
     private static double FromRadians(double r, AngleMode m) => m switch
     {
-        AngleMode.Degrees  => r * 180.0 / Math.PI,
+        AngleMode.Degrees => r * 180.0 / Math.PI,
         AngleMode.Gradians => r * 200.0 / Math.PI,
-        _                  => r,
+        _ => r,
     };
 
     /// <summary>Returns sin(x), converting x from the session angle mode.</summary>
