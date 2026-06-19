@@ -90,6 +90,8 @@ public sealed class ReplEngine
         var session = new Session();
         session.ApplySettings(_initialSettings);   // seed config-derived defaults (P5-009)
 
+        RunInitScript(session);                     // P5-010: run $XDG_CONFIG_HOME/calc/init.calc
+
         // Build the line reader. Interactive mode uses InteractiveLineReader (Console.ReadKey
         // loop with Tab completion); non-interactive (default, piped, test) uses ReadLineReader
         // which is byte-identical to the prior `_output.Write(prompt); _input.ReadLine()` path.
@@ -277,4 +279,40 @@ public sealed class ReplEngine
     // expression. The raw string (for history) keeps its newlines untouched.
     private static string NormaliseIfNeeded(string raw, bool normalise) =>
         normalise ? raw.Replace('\n', ' ') : raw;
+
+    // P5-010: Run the optional REPL startup script ($XDG_CONFIG_HOME/calc/init.calc, spec §15)
+    // so its let-bindings and function definitions are in scope on the first prompt. Best-effort:
+    // a missing file is silent; a parse/runtime/file error prints one Warning[init] line to stderr
+    // and the REPL still opens. ScriptLoader runs statement-by-statement and stops at the first
+    // error, so bindings committed before an error persist. Never runs in batch (-e/-f/piped),
+    // because only ReplEngine.Run() calls this and batch paths never build a ReplEngine.
+    private void RunInitScript(Session session)
+    {
+        var path = ConfigLoader.ResolveInitScriptPath();
+        if (!_fileSystem.Exists(_fileSystem.GetFullPath(path)))
+        {
+            return;   // behavior 3: no init.calc → start normally, no warning
+        }
+
+        try
+        {
+            var loader = new ScriptLoader(_fileSystem);
+            var result = loader.Load(path, session);   // .calc → runs into the live session
+            if (result.Error is { } scriptError)
+            {
+                // behavior 4: a parse/runtime error in init.calc → one non-fatal line, REPL still opens.
+                _error.WriteLine(new CalcWarning("init", $"init.calc: {ErrorFormatter.Format(scriptError)}"));
+            }
+        }
+        catch (CalcError fileError)
+        {
+            // File-level failure surfaced by ScriptLoader (unsupported ext, circular). Defensive.
+            _error.WriteLine(new CalcWarning("init", $"init.calc: {ErrorFormatter.Format(fileError)}"));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // Unreadable/permission-denied init.calc must never crash the REPL.
+            _error.WriteLine(new CalcWarning("init", $"init.calc: {ex.Message}"));
+        }
+    }
 }
