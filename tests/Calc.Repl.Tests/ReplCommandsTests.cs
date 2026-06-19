@@ -349,4 +349,65 @@ public class ReplCommandsTests
         var outcome = ReplCommands.Dispatch(":help", new Session());
         Assert.Contains("Tab", outcome.Output, StringComparison.OrdinalIgnoreCase);
     }
+
+    // --- P5-007: :complex / :strict REPL commands ---
+
+    [Theory]
+    [InlineData(":complex on",  true)]
+    [InlineData(":complex off", false)]
+    public void Dispatch_Complex_UpdatesSetting(string line, bool expected)
+    {
+        var s = new Session();
+        var o = ReplCommands.Dispatch(line, s);
+        Assert.Equal(string.Empty, o.Error);
+        Assert.Equal(expected, s.Settings.Complex);
+    }
+
+    [Fact]
+    public void Dispatch_ComplexInvalidArg_UsageError()
+    {
+        var s = new Session();
+        var o = ReplCommands.Dispatch(":complex maybe", s);
+        Assert.NotEqual(string.Empty, o.Error);
+        // Setting unchanged: Complex default is true.
+        Assert.True(s.Settings.Complex);
+    }
+
+    [Theory]
+    [InlineData(":strict on",  true)]
+    [InlineData(":strict off", false)]
+    public void Dispatch_Strict_UpdatesSetting(string line, bool expected)
+    {
+        var s = new Session();
+        var o = ReplCommands.Dispatch(line, s);
+        Assert.Equal(string.Empty, o.Error);
+        Assert.Equal(expected, s.Settings.Strict);
+    }
+
+    [Fact]
+    public void Dispatch_StrictThenSqrtNegative_RaisesDomain()
+    {
+        var s = new Session();
+        ReplCommands.Dispatch(":strict on", s);
+        var r = s.Evaluate("sqrt(-1)");
+        Assert.NotNull(r.Error);
+        Assert.Equal(Calc.Core.Errors.ErrorKind.Domain, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Dispatch_ComplexOffThenSqrtNegative_RaisesDomain()
+    {
+        var s = new Session();
+        ReplCommands.Dispatch(":complex off", s);
+        var r = s.Evaluate("sqrt(-1)");
+        Assert.NotNull(r.Error);
+        Assert.Equal(Calc.Core.Errors.ErrorKind.Domain, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void CommandNames_ContainsComplexAndStrict()
+    {
+        Assert.Contains(":complex", ReplCommands.CommandNames);
+        Assert.Contains(":strict", ReplCommands.CommandNames);
+    }
 }
