@@ -1,6 +1,8 @@
 id: P5-003
 title: "Help system: function signatures in --help, :help, and :info"
-status: backlog
+status: done
+completed_date: 2026-06-19
+verified_by: ai
 priority: 2
 created: 2026-06-19
 phase: "P5: Polish and Configuration"
