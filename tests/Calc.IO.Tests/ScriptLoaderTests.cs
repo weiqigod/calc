@@ -481,4 +481,94 @@ public class ScriptLoaderTests
         var yResult = session.Evaluate("y");
         Assert.Null(yResult.Error);
     }
+
+    // --- P5-011: file-size performance warnings ---
+
+    private static string MakeLargeContent(long sizeBytes)
+    {
+        // Build a text string that is ≥ sizeBytes UTF-8 bytes (ASCII only, so 1 byte per char)
+        // wrapped in a valid CSV structure so the data loader can parse it.
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("value");
+        // Each row is "1.0\n" = 4 bytes. Add enough to reach the target size.
+        while (sb.Length < (int)sizeBytes)
+            sb.AppendLine("1.0");
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void Load_LargeDataFile_Over10MB_CarriesPerformanceWarning()
+    {
+        // Seed an InMemoryFiles with a CSV whose UTF-8 size is > 10 MB.
+        long over10Mb = 10L * 1024 * 1024 + 1;
+        var content = MakeLargeContent(over10Mb);
+        var (loader, session) = LoaderOver("big.csv", content);
+
+        var result = loader.Load("big.csv", session);
+
+        Assert.True(result.Succeeded);
+        Assert.Contains(result.SafePerformanceWarnings,
+            w => w.Kind == "performance" && w.Message.Contains("over 10 MB"));
+    }
+
+    [Fact]
+    public void Load_SmallDataFile_NoPerformanceWarning()
+    {
+        var (loader, session) = LoaderOver("tiny.csv", "x,y\n1.0,2.0\n");
+        var result = loader.Load("tiny.csv", session);
+        Assert.True(result.Succeeded);
+        Assert.Empty(result.SafePerformanceWarnings);
+    }
+
+    [Fact]
+    public void Load_FileExactly10MB_NoWarning()
+    {
+        // Boundary: exactly 10 MB (10 * 1024 * 1024 bytes) → no warning (strict >)
+        long exactly10Mb = 10L * 1024 * 1024;
+        var content = MakeLargeContent(exactly10Mb);
+        // Trim to exactly 10 MB
+        var bytes = System.Text.Encoding.UTF8.GetBytes(content);
+        if (bytes.Length > (int)exactly10Mb)
+            content = System.Text.Encoding.UTF8.GetString(bytes, 0, (int)exactly10Mb);
+
+        var fs = new InMemoryFiles();
+        fs.Add("boundary.csv", content);
+        var loader = new ScriptLoader(fs);
+
+        var result = loader.Load("boundary.csv", new Session());
+        // No performance warning at exactly 10 MB
+        Assert.Empty(result.SafePerformanceWarnings);
+    }
+
+    [Fact]
+    public void Load_FileJustOver10MB_Warns()
+    {
+        // Just over 10 MB → warning
+        long justOver = 10L * 1024 * 1024 + 100;
+        var content = MakeLargeContent(justOver);
+        var (loader, session) = LoaderOver("justbig.csv", content);
+
+        var result = loader.Load("justbig.csv", session);
+        Assert.Contains(result.SafePerformanceWarnings,
+            w => w.Kind == "performance" && w.Message.Contains("over 10 MB"));
+    }
+
+    [Fact]
+    public void Load_LargeCalcScript_Over10MB_CarriesPerformanceWarning()
+    {
+        // A .calc script file > 10 MB should carry a file-size warning
+        long over10Mb = 10L * 1024 * 1024 + 1;
+        // Build content that is a valid .calc script (lots of comments)
+        var sb = new System.Text.StringBuilder();
+        while (sb.Length < (int)over10Mb)
+            sb.AppendLine("# padding comment for size test");
+        var content = sb.ToString();
+
+        var (loader, session) = LoaderOver("large.calc", content);
+        var result = loader.Load("large.calc", session);
+
+        Assert.True(result.Succeeded);
+        Assert.Contains(result.SafePerformanceWarnings,
+            w => w.Kind == "performance" && w.Message.Contains("over 10 MB"));
+    }
 }
