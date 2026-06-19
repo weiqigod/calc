@@ -1667,6 +1667,15 @@ public class BuiltinFunctionPropertyTests
         Assert.Equal(expected, BuiltinFunctions.RenderSignature(name, hint));
 
     [Theory]
+    [InlineData("notafunction")]
+    [InlineData("zzzzzzz")]
+    public void RenderSignature_UnknownName_ThrowsInvalidOperation(string name)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => BuiltinFunctions.RenderSignature(name));
+        Assert.Contains(name, ex.Message);
+    }
+
+    [Theory]
     [InlineData("sqr", "sqrt")]
     [InlineData("sqt", "sqrt")]
     [InlineData("sine", "sin")]

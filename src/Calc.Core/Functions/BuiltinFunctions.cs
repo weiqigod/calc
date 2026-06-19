@@ -304,7 +304,10 @@ public static class BuiltinFunctions
     /// a return hint is present. The <c>:info</c> command passes <see langword="false"/>.</param>
     public static string RenderSignature(string name, bool includeReturnHint = false)
     {
-        var sig = Info[name].Signature;
+        if (!Info.TryGetValue(name, out var entry))
+            throw new InvalidOperationException(
+                $"'{name}' is not a built-in (caller must check IsBuiltin first)");
+        var sig = entry.Signature;
         var required = string.Join(", ", sig.Parameters.Take(sig.RequiredCount));
         var optional = sig.Parameters.Skip(sig.RequiredCount).ToArray();
         var inner = optional.Length == 0
