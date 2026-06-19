@@ -59,7 +59,9 @@ static int Execute(string[] args)
                 return RunBatch(request);
             }
 
-            return Console.IsInputRedirected ? RunStdinScript() : RunRepl();
+            // Config was already loaded by ParseArgs and warnings already printed above;
+            // pass the derived settings so RunRepl does not load config a second time.
+            return Console.IsInputRedirected ? RunStdinScript() : RunReplWithSettings(request.Settings);
         }
 
         return RunBatch(request);
@@ -624,6 +626,7 @@ static int PrintHelp()
     return 0;
 }
 
+// Entry point for bare `calc` and `--repl` paths (no ParseArgs ran; load config here).
 static int RunRepl()
 {
     var config = ConfigLoader.Load();
@@ -640,6 +643,13 @@ static int RunRepl()
         HistorySize = config.HistorySize ?? 1000,
     };
 
+    return RunReplWithSettings(settings);
+}
+
+// Entry point for the ParseArgs fall-through path (config already loaded and warnings
+// already printed by Execute; settings already derived with flag precedence applied).
+static int RunReplWithSettings(CalcSettings settings)
+{
     var engine = new Calc.Repl.ReplEngine(
         Console.In, Console.Out, Console.Error, new Calc.Repl.HistoryFile(), settings);
     return engine.Run();
