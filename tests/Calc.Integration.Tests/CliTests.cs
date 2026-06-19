@@ -3587,4 +3587,107 @@ public class CliTests
         Assert.Contains("in function 'f', called at line 4", err);
         Assert.Contains("hint: check that the divisor is non-zero", err);
     }
+
+    // --- P5-006: --angle, --base, --complex, --log-level flags ---
+
+    [Theory]
+    [InlineData("radians", "unknown --angle value 'radians'; valid values: rad, deg, grad")]
+    [InlineData("xyz", "unknown --angle value 'xyz'; valid values: rad, deg, grad")]
+    public void Cli_Angle_InvalidValue_Exits2(string value, string expected)
+    {
+        var (_, stderr, exit) = RunCli("--angle", value, "-e", "1");
+        Assert.Equal(2, exit);
+        Assert.Equal(expected, stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_Base_InvalidValue_Exits2()
+    {
+        var (_, stderr, exit) = RunCli("--base", "7", "-e", "255");
+        Assert.Equal(2, exit);
+        Assert.Equal("unknown --base value '7'; valid values: 2, 8, 10, 16", stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_Complex_InvalidValue_Exits2()
+    {
+        var (_, stderr, exit) = RunCli("--complex", "maybe", "-e", "1");
+        Assert.Equal(2, exit);
+        Assert.Contains("valid values: on, off", stderr);
+    }
+
+    [Fact]
+    public void Cli_LogLevel_InvalidValue_Exits2()
+    {
+        var (_, stderr, exit) = RunCli("--log-level", "loud", "-e", "1");
+        Assert.Equal(2, exit);
+        Assert.Contains("valid values: debug, info, warn, error", stderr);
+    }
+
+    [Theory]
+    [InlineData("--angle")]
+    [InlineData("--base")]
+    [InlineData("--complex")]
+    [InlineData("--log-level")]
+    public void Cli_Flag_MissingArgument_Exits2(string flag)
+    {
+        var (_, stderr, exit) = RunCli(flag);
+        Assert.Equal(2, exit);
+        Assert.Contains("missing argument", stderr);
+    }
+
+    [Fact]
+    public void Cli_LogLevel_Valid_NoOutputOnHappyPath()
+    {
+        var (stdout, stderr, exit) = RunCli("--log-level", "debug", "-e", "2+2");
+        Assert.Equal(0, exit);
+        Assert.Equal("4", stdout.Trim());
+        Assert.Equal(string.Empty, stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_AngleDeg_Sin90_PrintsOne()
+    {
+        var (stdout, _, exit) = RunCli("--angle", "deg", "-e", "sin(90)");
+        Assert.Equal(0, exit);
+        Assert.Equal("1", stdout.Trim());
+    }
+
+    [Theory]
+    [InlineData("16", "0xff")]
+    [InlineData("2", "0b11111111")]
+    public void Cli_Base_255_PrintsInRadix(string radix, string expected)
+    {
+        var (stdout, _, exit) = RunCli("--base", radix, "-e", "255");
+        Assert.Equal(0, exit);
+        Assert.Equal(expected, stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Precision8_OneThird_Prints8SigDigits()
+    {
+        var (stdout, _, exit) = RunCli("--precision", "8", "-e", "1/3");
+        Assert.Equal(0, exit);
+        Assert.Equal("0.33333333", stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ComplexOff_SqrtNegOne_Accepted()
+    {
+        // P5-006: flag accepted + threaded only; domain-error behaviour is P5-007.
+        var (_, _, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
+        Assert.Equal(0, exit);
+    }
+
+    [Theory]
+    [InlineData("--angle")]
+    [InlineData("--base")]
+    [InlineData("--complex")]
+    [InlineData("--log-level")]
+    public void Cli_Help_DocumentsNewFlags(string flag)
+    {
+        var (stdout, _, exit) = RunCli("--help");
+        Assert.Equal(0, exit);
+        Assert.Contains(flag, stdout);
+    }
 }
