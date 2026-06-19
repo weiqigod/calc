@@ -1,40 +1,39 @@
-# Code Review: P5-005 (iteration 2)
+# Code Review: P5-005 (iteration 3)
 
 **Task:** Session settings model: `:precision` / `:angle` / `:base` commands, angle-aware trig, base display, dynamic prompt
 **Reviewer:** AI
 **Date:** 2026-06-19
 **Branch:** feature/P5-005-session-settings
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | High | Correctness | `src/Calc.Core/Evaluation/Session.cs` | 405, 415 | `EvaluateJsonContinue` still has two hardcoded `"rad"` string literals for the `Angle` field of its returned `JsonRunResult` — both the timeout-abort path (line 405) and the normal-completion path (line 415). The parallel fix for `EvaluateJson` (iteration 1 Finding 1) correctly replaced the literals there with `Settings.AngleLabel`, but `EvaluateJsonContinue` (the `--format json --continue` CLI path, called from `Program.cs:467`) was not updated. A user who sets `:angle deg` in a session and then hits a CLI `--format json --continue` run will see `"angle": "rad"` in the envelope even though evaluation honours the correct mode. This is the exact same class of bug as the one just fixed in `EvaluateJson`. | Replace `"rad"` on line 405 with `Settings.AngleLabel` and on line 415 with `Settings.AngleLabel`. Add a test `EvaluateJsonContinue_AfterSetAngleDegrees_ReflectsAngleInResult` in `SessionContinueTests.cs` mirroring the new `EvaluateJson` test. |
+_No findings._
 
-## Prior Findings (resolved in iteration 1)
+## Prior Findings (resolved across iterations 1–2)
 
-| # | Severity | Status |
-|---|----------|--------|
-| 1 (prior) | High — `EvaluateJson` missing `.WithAngleMode` | RESOLVED — fix confirmed at line 509 |
-| 2 (prior) | Medium — duplicate `<summary>` on `Apply` | RESOLVED — single clean doc block confirmed at lines 215-223 |
+| # | Severity | Finding | Status |
+|---|----------|---------|--------|
+| 1 (iter 1) | High | `EvaluateJson` missing `.WithAngleMode(Settings.AngleMode)` — trig via JSON path silently used radians. Also three hardcoded `"rad"` literals caused `JsonRunResult.Angle` to always report `"rad"`. | RESOLVED — `.WithAngleMode` chained at line 510; all three literals replaced with `Settings.AngleLabel`. |
+| 2 (iter 1) | Medium | Two consecutive `<summary>` XML doc blocks on `BuiltinFunctions.Apply` (stale pre-angle-mode copy). | RESOLVED — stale block removed; single accurate doc comment at lines 216–223. |
+| 3 (iter 2) | High | `EvaluateJsonContinue` still hardcoded `"rad"` for the `Angle` field of `JsonRunResult` — both the timeout-abort path and the normal-completion path. | RESOLVED — `var angleLabel = Settings.AngleLabel;` extracted at line 393; used at lines 406 and 416. Test `EvaluateJsonContinue_AfterSetAngleDegrees_ReflectsAngleInResult` added. |
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | PASS | All expected failures raised as `CalcError` with correct `ErrorKind`. Invalid REPL args return `Fail(...)` without mutating settings. Domain errors on `asin`/`acos` carry spans and hints. |
-| Input Validation | PASS | `null`/whitespace guarded in `Session.Evaluate`. `:precision 0`, `:base 7`, `:angle bogus` all return usage errors without changing state. `long.MinValue` handled safely via unsigned arithmetic in `FormatInteger`. |
-| Naming | PASS | `.NET` conventions followed throughout. No stuttering or redundant qualifiers. Single clean XML doc block on `Apply`. |
-| Code Organization | PASS | `Calc.Core` boundary intact — no I/O dependencies. `AngleMode`/`CalcSettings` live in `Calc.Core/Evaluation`. Dependency flow one-way. `CalcSettings` is a sealed immutable record with `init`-only properties. `ReplCommands`/`ReplEngine` remain in `Calc.Repl`. |
-| Correctness | FAIL | `EvaluateJsonContinue` hardcodes `"rad"` for the Angle metadata field in its `JsonRunResult` return values (Finding 1). All other paths (`Evaluate`, `EvaluateJson`, `EvaluateContinue`, `LoadSource`) are correct. Trig conversions use correct `Math.PI/180` and `Math.PI/200` constants. Inverse trig converts output back to session mode. Base display handles zero, negatives, and `long.MinValue` safely. |
-| Test Quality | FAIL | `EvaluateJsonContinue` with non-default `AngleMode` has no test. The existing `SessionContinueTests.cs` has no angle-related assertions, so the bug in Finding 1 is not caught by any test. All seven task behaviors have at least one test covering the text/REPL path. |
+| Error Handling | PASS | All expected failures raised as `CalcError` with correct `ErrorKind`. Invalid REPL args return `Fail(...)` without mutating settings. Domain errors on `asin`/`acos` carry spans and hints. `long.MinValue` handled safely via unsigned arithmetic in `FormatInteger`. |
+| Input Validation | PASS | `null`/whitespace guarded in `Session.Evaluate`. `:precision 0`, `:base 7`, `:angle bogus` all return usage errors without changing state. All three error messages name the valid values (behavior 6). |
+| Naming | PASS | .NET conventions followed throughout. All public types, methods, and properties carry XML doc comments (`///`). No stuttering or redundant qualifiers. `CalcSettings` / `AngleMode` / `PromptFor` all clear and unambiguous. |
+| Code Organization | PASS | `Calc.Core` boundary intact — no I/O or console dependencies in `AngleMode.cs`, `CalcSettings.cs`, `Evaluator.cs`, `Session.cs`, `ValueFormatter.cs`, or `BuiltinFunctions.cs`. Dependency flow one-way (`Calc.Cli → Calc.Repl → Calc.IO → Calc.Core`). `CalcSettings` is a sealed immutable record with `init`-only properties. `ReplCommands` / `ReplEngine` remain in `Calc.Repl`. |
+| Correctness | PASS | All three JSON path fixes confirmed. Trig conversions use `Math.PI/180.0` and `Math.PI/200.0`. Inverse trig converts radian output back to session mode. Base display handles zero (`0x0`), negatives (sign-then-magnitude), and `long.MinValue` (unsigned arithmetic). `FormatVector`/`FormatMatrix`/`FormatComplex` do not forward `integerBase` — this is an explicit documented scope cut in the plan ("base-in-collections is not an observable") and there is no spec requirement for it. `Evaluator.WithAngleMode`, `WithCancellation`, and `WithImportResolver` all carry `_angleMode` forward. |
+| Test Quality | PASS | All seven task behaviors covered. Unit tests (`CalcSettingsTests`, `ValueFormatterTests`, `BuiltinFunctionsTests`, `SessionTests`, `SessionContinueTests`), REPL tests (`ReplCommandsTests`, `ReplEngineTests`), golden tests (`AngleBaseGoldenTests` via `CalcRunner.EvaluateWithSettings`), and integration tests (`CliTests` — 6 piped-REPL tests) all present. `[Theory]` tables used for multi-case coverage. |
 
 ## Test Coverage
 - Coverage: 94.2% (min 80%) — passes the gate
-- Missing coverage: `EvaluateJsonContinue` angle-label output path after `:angle` change
+- Missing coverage: none identified for this task's scope
 
 ## Summary
 
-Both findings from iteration 1 are confirmed resolved. One new finding remains: the same hardcoded-`"rad"` bug that was fixed in `EvaluateJson` was not applied to its sibling method `EvaluateJsonContinue`, which is called by the CLI for `--format json --continue` batch runs. This is a correctness issue in the JSON envelope's `angle` metadata field, symmetrical to the prior finding. The fix is mechanical: replace the two `"rad"` literals with `Settings.AngleLabel` and add a parallel test.
+All three findings from prior iterations are confirmed resolved. The codebase compiles cleanly with zero warnings, all 3263 tests pass, coverage is 94.2%, formatting is clean, and all six smoke tests pass. All seven task behaviors (deg/grad trig, base-16/2/10 display, precision-4, dynamic prompt, invalid-arg rejection, and float fallback under non-decimal base) are covered by at least one unit test, one golden test, and one integration test. The code is correct, well-documented, and respects all project standards.
