@@ -2708,15 +2708,28 @@ public class EvaluatorTests
     }
 
     [Fact]
-    public void Eval_TwoDifferentLargeSizes_WarnsTwice()
+    public void Eval_SecondEvalWithDifferentSize_ProducesItsOwnWarning()
     {
-        // Two distinct large sizes in one program → different messages → two warnings
+        // Each top-level Evaluate() resets the dedup set, so a second evaluation with a
+        // different size produces its own warning independent of the first.
         var s = new Session();
-        s.Evaluate("zeros(20000)"); // first statement
-        var r = s.Evaluate("zeros(30000)"); // second statement (different size = different message)
+        s.Evaluate("zeros(20000)"); // first evaluation (separate top-level call)
+        var r = s.Evaluate("zeros(30000)"); // second evaluation → its own perf warning
         Assert.Null(r.Error);
-        // Each top-level evaluation resets; zeros(30000) in isolation → one perf warning
         Assert.Contains(r.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("30000"));
+    }
+
+    [Fact]
+    public void Eval_TwoDifferentLargeSizesInOneEvaluation_WarnsTwice()
+    {
+        // Two distinct large sizes in a single top-level evaluation produce two distinct
+        // messages → dedup set keeps both → two performance warnings.
+        var r = new Session().Evaluate("zeros(20000)\nzeros(30000)");
+        Assert.Null(r.Error);
+        var perfWarnings = r.SafeWarnings.Where(w => w.Kind == "performance").ToList();
+        Assert.Equal(2, perfWarnings.Count);
+        Assert.Contains(perfWarnings, w => w.Message.Contains("20000"));
+        Assert.Contains(perfWarnings, w => w.Message.Contains("30000"));
     }
 
     [Fact]
