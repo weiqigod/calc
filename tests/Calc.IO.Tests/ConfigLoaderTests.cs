@@ -155,9 +155,42 @@ public class ConfigLoaderTests
     }
 
     [Fact]
+    public void Parse_NotationWrongType_Rejected()
+    {
+        var toml = "[display]\nnotation = 42";
+        var result = ConfigLoader.Parse(toml);
+
+        Assert.Null(result.Notation);
+        Assert.Single(result.Warnings);
+        Assert.Contains("notation", result.Warnings[0].Message);
+    }
+
+    [Fact]
+    public void Parse_NotationWrongCase_Rejected()
+    {
+        var toml = "[display]\nnotation = \"SCIENTIFIC\"";
+        var result = ConfigLoader.Parse(toml);
+
+        Assert.Null(result.Notation);
+        Assert.Single(result.Warnings);
+        Assert.Contains("notation", result.Warnings[0].Message);
+    }
+
+    [Fact]
     public void Parse_AngleWrongCase_Rejected()
     {
         var toml = "[display]\nangle = \"DEG\"";
+        var result = ConfigLoader.Parse(toml);
+
+        Assert.Null(result.AngleMode);
+        Assert.Single(result.Warnings);
+        Assert.Contains("angle", result.Warnings[0].Message);
+    }
+
+    [Fact]
+    public void Parse_AngleWrongType_Rejected()
+    {
+        var toml = "[display]\nangle = 42";
         var result = ConfigLoader.Parse(toml);
 
         Assert.Null(result.AngleMode);
