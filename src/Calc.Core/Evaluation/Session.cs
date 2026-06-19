@@ -147,7 +147,7 @@ public sealed class Session
     /// input) and, on failure, the captured <see cref="CalcError"/>.
     /// </returns>
     public SessionResult Evaluate(string source) =>
-        Evaluate(source, Settings.Precision, NotationMode.Auto);
+        Evaluate(source, Settings.Precision, Settings.Notation);
 
     /// <summary>
     /// Evaluates one source fragment against this session's environment, advancing
