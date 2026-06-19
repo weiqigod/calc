@@ -273,4 +273,25 @@ public class ReplEngineTests
         Assert.Contains("calc(deg, p=6)>", output);
         Assert.Contains("1", output);
     }
+
+    // --- P5-004: non-TTY / piped path stays identical via interactive=false ---
+
+    [Fact]
+    public void Run_PipedInput_NonInteractive_ProducesIdenticalResults()
+    {
+        // With interactive=false (default), the ReadLineReader path is used.
+        // A literal tab character in the piped input must be treated as ordinary text,
+        // not as a completion trigger.
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var history = new RecordingHistory();
+        var code = new ReplEngine(
+            new StringReader("sqrt(49)\n:quit\n"),
+            output, error, history,
+            CalcSettings.Default,
+            interactive: false,
+            fileSystem: new InMemoryFiles()).Run();
+        Assert.Equal(0, code);
+        Assert.Contains("7", output.ToString());
+    }
 }

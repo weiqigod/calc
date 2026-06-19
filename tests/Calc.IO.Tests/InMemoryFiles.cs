@@ -1,38 +1,4 @@
-using Calc.IO;
-
-namespace Calc.IO.Tests;
-
-/// <summary>
-/// In-memory filesystem for tests: maps canonical (absolute) paths to content.
-/// Paths that are not present are treated as non-existent.
-/// </summary>
-internal sealed class InMemoryFiles : IFileSystem
-{
-    private readonly Dictionary<string, string> _files;
-
-    /// <summary>Creates an empty in-memory filesystem.</summary>
-    public InMemoryFiles() => _files = [];
-
-    /// <summary>Creates an in-memory filesystem pre-seeded with <paramref name="files"/>.</summary>
-    public InMemoryFiles(IEnumerable<KeyValuePair<string, string>> files) =>
-        _files = new Dictionary<string, string>(files);
-
-    /// <summary>Adds or replaces a file in the in-memory filesystem.</summary>
-    public void Add(string path, string content) => _files[Canonical(path)] = content;
-
-    /// <inheritdoc />
-    public string GetFullPath(string path) => Canonical(path);
-
-    /// <inheritdoc />
-    public bool Exists(string fullPath) => _files.ContainsKey(fullPath);
-
-    /// <inheritdoc />
-    public string ReadAllText(string fullPath) =>
-        _files.TryGetValue(fullPath, out var content)
-            ? content
-            : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
-
-    // Normalise to an absolute path so relative refs resolve consistently.
-    private static string Canonical(string path) =>
-        Path.IsPathRooted(path) ? path : Path.GetFullPath(path);
-}
+// This type has been moved to the shared Calc.TestSupport assembly to eliminate
+// duplication between Calc.IO.Tests and Calc.Repl.Tests.
+// The type is Calc.TestSupport.InMemoryFiles — reference it via the project reference.
+global using InMemoryFiles = Calc.TestSupport.InMemoryFiles;

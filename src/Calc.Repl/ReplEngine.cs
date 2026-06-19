@@ -3,6 +3,7 @@ using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Parsing;
 using Calc.Core.Types;
+using Calc.IO;
 
 namespace Calc.Repl;
 
@@ -38,6 +39,8 @@ public sealed class ReplEngine
     private readonly TextWriter _error;
     private readonly IHistorySink _history;
     private readonly CalcSettings _initialSettings;
+    private readonly bool _interactive;
+    private readonly IFileSystem _fileSystem;
 
     /// <summary>Creates a REPL engine over the given streams and history sink with built-in default settings.</summary>
     public ReplEngine(TextReader input, TextWriter output, TextWriter error, IHistorySink history)
@@ -46,12 +49,39 @@ public sealed class ReplEngine
     /// <summary>Creates a REPL engine seeded with config-derived initial settings (P5-009).</summary>
     public ReplEngine(TextReader input, TextWriter output, TextWriter error, IHistorySink history,
         CalcSettings initialSettings)
+        : this(input, output, error, history, initialSettings, interactive: false, fileSystem: null) { }
+
+    /// <summary>
+    /// Creates a REPL engine with optional interactive (TTY) mode and filesystem for path
+    /// completion. When <paramref name="interactive"/> is <see langword="true"/> and input
+    /// is not redirected, an interactive line reader intercepts Tab for completion. When
+    /// <see langword="false"/> (the default), the existing <see cref="ReadLineReader"/>
+    /// path is used — byte-identical to the prior behavior.
+    /// </summary>
+    /// <param name="input">The text input stream (used in non-interactive mode).</param>
+    /// <param name="output">The text output stream for results and prompts.</param>
+    /// <param name="error">The text error stream for diagnostics.</param>
+    /// <param name="history">The history sink (records verbatim user input).</param>
+    /// <param name="initialSettings">Initial session settings (config-derived, P5-009).</param>
+    /// <param name="interactive">
+    /// When <see langword="true"/>, constructs an <see cref="InteractiveLineReader"/> that
+    /// intercepts Tab for completion. Must only be <see langword="true"/> when
+    /// <c>!Console.IsInputRedirected</c> (enforced by the caller).
+    /// </param>
+    /// <param name="fileSystem">
+    /// Filesystem used for path completion in the interactive reader. Defaults to
+    /// <see cref="FileSystem.Default"/> when <see langword="null"/>.
+    /// </param>
+    public ReplEngine(TextReader input, TextWriter output, TextWriter error, IHistorySink history,
+        CalcSettings initialSettings, bool interactive = false, IFileSystem? fileSystem = null)
     {
         _input = input;
         _output = output;
         _error = error;
         _history = history;
         _initialSettings = initialSettings;
+        _interactive = interactive;
+        _fileSystem = fileSystem ?? FileSystem.Default;
     }
 
     /// <summary>Runs the loop until EOF. Returns process exit code 0.</summary>
@@ -59,6 +89,15 @@ public sealed class ReplEngine
     {
         var session = new Session();
         session.ApplySettings(_initialSettings);   // seed config-derived defaults (P5-009)
+
+        // Build the line reader. Interactive mode uses InteractiveLineReader (Console.ReadKey
+        // loop with Tab completion); non-interactive (default, piped, test) uses ReadLineReader
+        // which is byte-identical to the prior `_output.Write(prompt); _input.ReadLine()` path.
+        var completer = new Completer(session, _fileSystem);
+        ILineReader lineReader = _interactive
+            ? new InteractiveLineReader(_output, completer)
+            : new ReadLineReader(_input, _output);
+
         // ScriptCommands owns an IFileWatcher (FileSystemWatcher + debounce timer);
         // dispose it when the REPL exits so the resources are released promptly.
         using var scripts = new ScriptCommands();
@@ -66,7 +105,7 @@ public sealed class ReplEngine
 
         while (true)
         {
-            var (raw, forEval) = ReadUnit(session);
+            var (raw, forEval) = ReadUnit(session, lineReader);
             if (raw is null)
             {
                 _output.WriteLine();   // tidy newline after the dangling prompt at EOF
@@ -155,7 +194,7 @@ public sealed class ReplEngine
     /// For <see cref="Completeness.ContinueBody"/> continuations the newlines are
     /// preserved in both strings — the indented-body parser requires them.
     /// </remarks>
-    private (string? Raw, string? ForEval) ReadUnit(Session session)
+    private (string? Raw, string? ForEval) ReadUnit(Session session, ILineReader lineReader)
     {
         var buffer = new StringBuilder();
         var first = true;
@@ -168,10 +207,8 @@ public sealed class ReplEngine
         {
             // The prompt reflects the live session settings so mid-session changes to
             // :angle, :precision, or :base appear on the NEXT prompt after the command.
-            _output.Write(first ? PromptFor(session.Settings) : ContinuationPrompt);
-            _output.Flush();
-
-            var line = _input.ReadLine();
+            // The line reader writes the prompt and reads one physical line.
+            var line = lineReader.ReadLine(first ? PromptFor(session.Settings) : ContinuationPrompt);
             if (line is null)
             {
                 // EOF: at the main prompt with nothing buffered → end the loop.

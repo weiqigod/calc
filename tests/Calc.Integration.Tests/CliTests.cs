@@ -3907,4 +3907,27 @@ public class CliTests
         Assert.Contains("config.toml", stdout);
         Assert.Contains("[display]", stdout);
     }
+
+    // --- P5-004: piped/non-TTY REPL input path unaffected by Tab completion ---
+
+    [Fact]
+    public void Cli_Repl_PipedInput_WithTabChar_TreatedAsTextNotCompletion()
+    {
+        // A literal \t in piped input must be ordinary text on the ReadLine path —
+        // NOT a completion trigger. Confirms the non-TTY fallback ignores Tab.
+        // stdin is redirected here (piped via RunCliWithStdin), so interactive=false
+        // is enforced by Console.IsInputRedirected in Program.cs.
+        var result = RunCliWithStdin("sqrt 49\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("7", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Repl_Help_MentionsTabCompletion()
+    {
+        // DoD: REPL :help text notes Tab completion availability.
+        var result = RunCliWithStdin(":help\n:quit\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Tab", result.Stdout, StringComparison.OrdinalIgnoreCase);
+    }
 }

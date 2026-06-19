@@ -291,6 +291,13 @@ public sealed class Session
     public IReadOnlyList<string> UserDefinedUnits => _units.UserDefinedNames.ToList();
 
     /// <summary>
+    /// All resolvable unit names (built-in catalog + user-defined) in ordinal order.
+    /// Used by tab completion to offer unit names in unit position.
+    /// </summary>
+    public IReadOnlyList<string> UnitNames =>
+        _units.Names.OrderBy(n => n, StringComparer.Ordinal).ToList();
+
+    /// <summary>
     /// The user binding names in this session, excluding the reserved <c>ans</c>,
     /// in name order. Used by the script loader to diff names before/after a load.
     /// </summary>

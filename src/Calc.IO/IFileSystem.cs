@@ -14,4 +14,14 @@ public interface IFileSystem
 
     /// <summary>Reads and returns all text from <paramref name="fullPath"/>.</summary>
     string ReadAllText(string fullPath);
+
+    /// <summary>Returns <see langword="true"/> if a directory exists at <paramref name="fullPath"/>.</summary>
+    bool DirectoryExists(string fullPath);
+
+    /// <summary>
+    /// Returns the names of all entries (files and subdirectories) directly under
+    /// <paramref name="directoryFullPath"/>; returns an empty sequence when the directory
+    /// is missing or inaccessible.
+    /// </summary>
+    IEnumerable<string> EnumerateEntries(string directoryFullPath);
 }

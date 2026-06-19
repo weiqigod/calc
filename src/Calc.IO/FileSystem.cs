@@ -19,4 +19,21 @@ public sealed class FileSystem : IFileSystem
 
     /// <inheritdoc />
     public string ReadAllText(string fullPath) => File.ReadAllText(fullPath);
+
+    /// <inheritdoc />
+    public bool DirectoryExists(string fullPath) => Directory.Exists(fullPath);
+
+    /// <inheritdoc />
+    public IEnumerable<string> EnumerateEntries(string directoryFullPath)
+    {
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(directoryFullPath).ToArray();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException
+            or DirectoryNotFoundException)
+        {
+            return [];
+        }
+    }
 }

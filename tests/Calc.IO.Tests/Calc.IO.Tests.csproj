@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Calc.IO\Calc.IO.csproj" />
+    <ProjectReference Include="..\Calc.TestSupport\Calc.TestSupport.csproj" />
   </ItemGroup>
 
   <!-- Copy the checked-in config fixture into the test output so Load_FixtureFile_MapsValues
