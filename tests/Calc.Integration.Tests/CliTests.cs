@@ -3991,4 +3991,33 @@ public class CliTests
         Assert.Contains("--strict", stdout);
         Assert.Contains("--complex", stdout);
     }
+
+    [Fact]
+    public void Cli_ComplexOff_NegBaseFracExp_RaisesDomainExit3()
+    {
+        // P5-007: --complex off: (-1) ^ 0.5 → Error[domain], exit 3. (spec §1500)
+        var (stdout, stderr, exit) = RunCli("--complex", "off", "-e", "(-1) ^ 0.5");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+        Assert.Contains("requires complex mode", stderr);
+        Assert.Equal(string.Empty, stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Strict_NegBaseFracExp_RaisesDomainExit3()
+    {
+        // P5-007: --strict: (-1) ^ 0.5 → Error[domain], exit 3. (spec §1500)
+        var (_, stderr, exit) = RunCli("--strict", "-e", "(-1) ^ 0.5");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Default_NegBaseFracExp_PromotesToComplexExit0()
+    {
+        // P5-007: Default mode: (-1) ^ 0.5 → complex result, exit 0.
+        var (stdout, _, exit) = RunCli("-e", "(-1) ^ 0.5");
+        Assert.Equal(0, exit);
+        Assert.Contains("i", stdout);
+    }
 }

@@ -2542,6 +2542,73 @@ public class EvaluatorTests
         Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
     }
 
+    // --- P5-007: Power operator negative-base fractional-exponent complex promotion gate ---
+
+    [Fact]
+    public void Power_DefaultMode_NegBaseFracExp_PromotesToComplex()
+    {
+        // Default mode (complex on, strict off): (-1)^0.5 → 0+1i.
+        var r = new Session().Evaluate("(-1) ^ 0.5");
+        Assert.Null(r.Error);
+        Assert.Contains("i", r.Output);
+    }
+
+    [Fact]
+    public void Power_ComplexOff_NegBaseFracExp_RaisesDomain()
+    {
+        // spec §1500: --complex off → (-1) ^ 0.5 is Error[domain].
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Complex = false });
+        var r = s.Evaluate("(-1) ^ 0.5");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+        Assert.Contains("requires complex mode", r.Error!.Message);
+    }
+
+    [Fact]
+    public void Power_StrictMode_NegBaseFracExp_RaisesDomain()
+    {
+        // spec §1500: --strict → no implicit complex promotion → (-1) ^ 0.5 is Error[domain].
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("(-1) ^ 0.5");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Power_BothComplexOffAndStrict_NegBaseFracExp_RaisesDomain()
+    {
+        // Both flags: domain error.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Complex = false, Strict = true });
+        var r = s.Evaluate("(-1) ^ 0.5");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Power_ComplexOff_PositiveBaseFracExp_StillComputes()
+    {
+        // --complex off does NOT gate positive-base fractional exponent: 4^0.5 → 2.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Complex = false });
+        var r = s.Evaluate("4 ^ 0.5");
+        Assert.Null(r.Error);
+        Assert.Equal("2", r.Output);
+    }
+
+    [Fact]
+    public void Power_ComplexOff_IntegerExpNegBase_StillComputes()
+    {
+        // Integer exponent path never hits ComplexPow: (-2) ^ 2 → 4 even with --complex off.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Complex = false });
+        var r = s.Evaluate("(-2) ^ 2");
+        Assert.Null(r.Error);
+        Assert.Equal("4", r.Output);
+    }
+
     // --- P5-007: WithComplexStrict threading ---
 
     [Fact]

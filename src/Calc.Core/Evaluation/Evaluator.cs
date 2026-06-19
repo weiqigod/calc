@@ -1542,7 +1542,7 @@ public sealed class Evaluator
             if (node.Op is BinaryOperator.DotMul or BinaryOperator.DotDiv or BinaryOperator.DotPow
                 or BinaryOperator.DotAdd or BinaryOperator.DotSub)
             {
-                return EvaluateElementwise(left, right, node.Op, node.OperatorSpan);
+                return EvaluateElementwise(left, right, node.Op, node.OperatorSpan, _complex, _strict);
             }
 
             throw new CalcError(
@@ -1678,7 +1678,7 @@ public sealed class Evaluator
             var powUnit = Units.UnitArithmetic.CombinePower(
                 left.Unit, right.Unit, expValue, node.OperatorSpan);
 
-            var powResult = Power(left, right);
+            var powResult = Power(left, right, node.OperatorSpan, _complex, _strict);
             var powFinal = powResult with { Unit = powUnit };
             // P5-007: strict underflow advisory.
             WarnIfUnderflow(powFinal, left, right, node.Op);
@@ -1969,7 +1969,7 @@ public sealed class Evaluator
         if (op is BinaryOperator.DotMul or BinaryOperator.DotDiv or BinaryOperator.DotPow
                 or BinaryOperator.DotAdd or BinaryOperator.DotSub)
         {
-            return EvaluateElementwise(left, right, op, operatorSpan);
+            return EvaluateElementwise(left, right, op, operatorSpan, _complex, _strict);
         }
 
         if (op == BinaryOperator.Mul)
@@ -1989,14 +1989,14 @@ public sealed class Evaluator
             }
 
             // M * scalar or scalar * M → broadcast.
-            return BroadcastMatrixScalar(left, right, op, operatorSpan);
+            return BroadcastMatrixScalar(left, right, op, operatorSpan, _complex, _strict);
         }
 
         if (op == BinaryOperator.Div
             && left is MatrixValue && right is not (MatrixValue or VectorValue))
         {
             // M / scalar → broadcast (scalar / M is undefined).
-            return BroadcastMatrixScalar(left, right, op, operatorSpan);
+            return BroadcastMatrixScalar(left, right, op, operatorSpan, _complex, _strict);
         }
 
         throw new CalcError(
@@ -2039,8 +2039,10 @@ public sealed class Evaluator
 
     // Broadcast a scalar across all elements of a matrix, preserving operand order for
     // non-commutative ops (M / s vs s / M). Each element is processed via ApplyElementBinary.
+    // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
     private static CalcValue BroadcastMatrixScalar(
-        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
+        bool complex = true, bool strict = false)
     {
         var (matrix, scalar, matrixOnLeft) = left is MatrixValue m
             ? (m, right, true)
@@ -2050,7 +2052,7 @@ public sealed class Evaluator
         foreach (var element in matrix.Elements)
         {
             var (l, r) = matrixOnLeft ? (element, scalar) : (scalar, element);
-            builder.Add(ApplyElementBinary(l, r, op, operatorSpan));
+            builder.Add(ApplyElementBinary(l, r, op, operatorSpan, complex, strict));
         }
 
         return new MatrixValue(matrix.Rows, matrix.Cols, builder.MoveToImmutable());
@@ -2060,8 +2062,10 @@ public sealed class Evaluator
     // matrices and vectors, with scalar broadcast on either side. Both-collection requires
     // identical shape; a matrix mixed with a vector is a DimensionMismatch. Each element
     // pair flows through ApplyElementBinary.
+    // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
     private static CalcValue EvaluateElementwise(
-        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
+        bool complex = true, bool strict = false)
     {
         switch (left, right)
         {
@@ -2077,7 +2081,7 @@ public sealed class Evaluator
                 var mBuilder = ImmutableArray.CreateBuilder<CalcValue>(lm.Elements.Length);
                 for (var idx = 0; idx < lm.Elements.Length; idx++)
                 {
-                    mBuilder.Add(ApplyElementBinary(lm.Elements[idx], rm.Elements[idx], op, operatorSpan));
+                    mBuilder.Add(ApplyElementBinary(lm.Elements[idx], rm.Elements[idx], op, operatorSpan, complex, strict));
                 }
 
                 return new MatrixValue(lm.Rows, lm.Cols, mBuilder.MoveToImmutable());
@@ -2094,22 +2098,22 @@ public sealed class Evaluator
                 var vBuilder = ImmutableArray.CreateBuilder<CalcValue>(lv.Elements.Length);
                 for (var idx = 0; idx < lv.Elements.Length; idx++)
                 {
-                    vBuilder.Add(ApplyElementBinary(lv.Elements[idx], rv.Elements[idx], op, operatorSpan));
+                    vBuilder.Add(ApplyElementBinary(lv.Elements[idx], rv.Elements[idx], op, operatorSpan, complex, strict));
                 }
 
                 return new VectorValue(vBuilder.MoveToImmutable());
 
             case (MatrixValue, _) when right is not VectorValue:
-                return BroadcastMatrixScalar(left, right, op, operatorSpan);   // M .op scalar
+                return BroadcastMatrixScalar(left, right, op, operatorSpan, complex, strict);   // M .op scalar
 
             case (_, MatrixValue) when left is not VectorValue:
-                return BroadcastMatrixScalar(left, right, op, operatorSpan);   // scalar .op M
+                return BroadcastMatrixScalar(left, right, op, operatorSpan, complex, strict);   // scalar .op M
 
             case (VectorValue, _) when right is not MatrixValue:
-                return BroadcastVectorScalar(left, right, op, operatorSpan);   // V .op scalar
+                return BroadcastVectorScalar(left, right, op, operatorSpan, complex, strict);   // V .op scalar
 
             case (_, VectorValue) when left is not MatrixValue:
-                return BroadcastVectorScalar(left, right, op, operatorSpan);   // scalar .op V
+                return BroadcastVectorScalar(left, right, op, operatorSpan, complex, strict);   // scalar .op V
 
             default:
                 // Matrix mixed with vector under a dotted op → dimension mismatch.
@@ -2121,8 +2125,10 @@ public sealed class Evaluator
     }
 
     // Broadcast a scalar across all elements of a vector for a dotted operator.
+    // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
     private static CalcValue BroadcastVectorScalar(
-        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
+        bool complex = true, bool strict = false)
     {
         var (vector, scalar, vectorOnLeft) = left is VectorValue v
             ? (v, right, true)
@@ -2132,7 +2138,7 @@ public sealed class Evaluator
         foreach (var element in vector.Elements)
         {
             var (l, r) = vectorOnLeft ? (element, scalar) : (scalar, element);
-            builder.Add(ApplyElementBinary(l, r, op, operatorSpan));
+            builder.Add(ApplyElementBinary(l, r, op, operatorSpan, complex, strict));
         }
 
         return new VectorValue(builder.MoveToImmutable());
@@ -2141,8 +2147,10 @@ public sealed class Evaluator
     // Apply one elementwise operator to a pair of scalar-ish values. NaN dominates.
     // Dotted operators are mapped to their plain numeric counterparts for the arithmetic
     // path so integer/float typing, division-by-zero, and overflow match scalar arithmetic.
+    // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
     private static CalcValue ApplyElementBinary(
-        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
+        bool complex = true, bool strict = false)
     {
         if (left is NaNValue || right is NaNValue)
         {
@@ -2158,7 +2166,7 @@ public sealed class Evaluator
             BinaryOperator.Div or BinaryOperator.DotDiv
                 => DivideScalars(left, right, operatorSpan),
             BinaryOperator.Pow or BinaryOperator.DotPow
-                => PowerElement(left, right, operatorSpan),
+                => PowerElement(left, right, operatorSpan, complex, strict),
             _ => throw new InvalidOperationException($"operator {op} is not an elementwise operator"),
         };
     }
@@ -2174,11 +2182,15 @@ public sealed class Evaluator
 
     // Per-element power with a numeric-operand guard. Power's ToDecimal throws on
     // non-numerics as a programmer bug; validate here to surface a modelled Type error.
-    private static CalcValue PowerElement(CalcValue left, CalcValue right, SourceSpan operatorSpan)
+    // complex/strict are threaded through to enforce the P5-007 domain-error gate for
+    // negative-base fractional exponents in element-wise (.^) operations.
+    private static CalcValue PowerElement(
+        CalcValue left, CalcValue right, SourceSpan operatorSpan,
+        bool complex = true, bool strict = false)
     {
         ToDecimalOperand(left, operatorSpan);   // raises ErrorKind.Type on boolean/string
         ToDecimalOperand(right, operatorSpan);
-        return Power(left, right);
+        return Power(left, right, operatorSpan, complex, strict);
     }
 
     // Decimal +, -, * with overflow detected and modelled as a user-facing error.
@@ -2228,12 +2240,14 @@ public sealed class Evaluator
     //
     // Fractional exponent path (expDec != truncate(expDec)):
     //   - Positive base: Math.Pow → re-tighten to integer (so 4^0.5 → 2, not 2.0).
-    //   - Negative base: polar complex form (so (-1)^0.5 → 0+1i). This is the
-    //     domain-vs-complex branch point (spec §12); the --complex off strict-error
-    //     path is a P5 concern.
+    //   - Negative base: polar complex form (so (-1)^0.5 → 0+1i) when complex promotion
+    //     is enabled and strict mode is off (P5-007 gate: spec §12, §1500, §1559). When
+    //     complex is off or strict is on, this is a domain error.
     //
     // Integer exponent path: unchanged exact decimal path with int overflow guard.
-    private static CalcValue Power(CalcValue left, CalcValue right)
+    private static CalcValue Power(
+        CalcValue left, CalcValue right, SourceSpan operatorSpan = default,
+        bool complex = true, bool strict = false)
     {
         var baseDec = ToDecimal(left);
         var expDec = ToDecimal(right);
@@ -2243,6 +2257,17 @@ public sealed class Evaluator
         {
             if (baseDec < 0m)
             {
+                // P5-007: complex promotion is gated here, mirroring Sqrt. A negative base
+                // with a fractional exponent promotes to complex iff complex-on AND not strict
+                // (spec §12 §1500 §1559: strict implies no implicit complex promotion;
+                // --complex off disables it outright). Raise Error[domain] otherwise.
+                if (!complex || strict)
+                {
+                    throw new CalcError(ErrorKind.Domain, operatorSpan,
+                        "a negative base with a fractional exponent requires complex mode",
+                        hint: "enable complex mode (--complex on) or omit --strict");
+                }
+
                 // Negative base, fractional exponent → complex via polar form.
                 return ComplexPow(baseDec, (double)expDec);
             }

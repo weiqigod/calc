@@ -56,4 +56,46 @@ public class StrictComplexGoldenTests
         // sqrt(0-1i) ≈ 0.7071-0.7071i — should succeed without error.
         Assert.Null(r.Error);
     }
+
+    // --- P5-007: Power operator negative-base fractional-exponent gate ---
+
+    [Fact]
+    public void Power_DefaultMode_PromotesToComplex()
+    {
+        // spec §1500: (-1) ^ 0.5 → 0+1i in the default mode (complex on, strict off).
+        var r = CalcRunner.EvaluateResultWithSettings("(-1) ^ 0.5", CalcSettings.Default);
+        Assert.Null(r.Error);
+        Assert.Contains("i", r.Output ?? "");
+    }
+
+    [Fact]
+    public void Power_ComplexOff_RaisesDomain()
+    {
+        // spec §1500: --complex off → (-1) ^ 0.5 is a domain error, not complex promotion.
+        var r = CalcRunner.EvaluateResultWithSettings(
+            "(-1) ^ 0.5", CalcSettings.Default with { Complex = false });
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+        Assert.Contains("requires complex mode", r.Error!.Message);
+    }
+
+    [Fact]
+    public void Power_StrictMode_RaisesDomain()
+    {
+        // spec §1500: --strict → no implicit complex promotion → (-1) ^ 0.5 is a domain error.
+        var r = CalcRunner.EvaluateResultWithSettings(
+            "(-1) ^ 0.5", CalcSettings.Default with { Strict = true });
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Power_BothComplexOffAndStrict_RaisesDomain()
+    {
+        // Both flags together: domain error.
+        var r = CalcRunner.EvaluateResultWithSettings(
+            "(-1) ^ 0.5", CalcSettings.Default with { Complex = false, Strict = true });
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+    }
 }
