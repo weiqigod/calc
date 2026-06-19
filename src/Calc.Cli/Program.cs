@@ -416,7 +416,7 @@ static int RunSessionText(Session session, string source, int precision, Notatio
     var r = session.Evaluate(source, precision, notation, cancellation);
     if (r.Error is { } err)
     {
-        Console.Error.WriteLine(ErrorFormatter.Format(err));
+        Console.Error.WriteLine(ErrorFormatter.Format(err, source));
         return ExitCodeFor(err.Kind);
     }
 
@@ -455,7 +455,7 @@ static int RunSessionTextContinue(Session session, string source, int precision,
         if (o.Length > 0) output.WriteLine(o);
     }
 
-    foreach (var e in r.Errors) Console.Error.WriteLine(ErrorFormatter.Format(e));
+    foreach (var e in r.Errors) Console.Error.WriteLine(ErrorFormatter.Format(e, source));
     return r.Errors.IsDefaultOrEmpty ? 0 : ExitCodeFor(r.Errors[0].Kind);
 }
 
@@ -526,7 +526,7 @@ static int RunSource(string source)
     var result = Interpreter.TryRun(source);
     if (result.Error is { } error)
     {
-        Console.Error.WriteLine(ErrorFormatter.Format(error));
+        Console.Error.WriteLine(ErrorFormatter.Format(error, source));
         return ExitCodeFor(error.Kind);
     }
 
