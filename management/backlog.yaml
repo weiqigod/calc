@@ -758,7 +758,7 @@ capabilities:
         verified_by: ai
         branch: feature/P5-007-complex-strict-modes
       - id: P5-008
-        status: planned
+        status: in_progress
         planned_date: 2026-06-19
         branch: feature/P5-008-lang-version
 
