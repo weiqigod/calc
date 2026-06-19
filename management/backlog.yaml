@@ -721,7 +721,9 @@ capabilities:
     phase: P5
     tasks:
       - id: P5-004
-        status: backlog
+        status: planned
+        planned_date: 2026-06-19
+        branch: feature/P5-004-tab-completion
 
   cli_flags:
     description: "--base/--angle/--precision/--complex/--show-expr/--log-level (incl. REPL :precision/:angle/:base)"
