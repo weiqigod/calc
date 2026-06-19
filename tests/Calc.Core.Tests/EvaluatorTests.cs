@@ -542,6 +542,25 @@ public class EvaluatorTests
     }
 
     [Fact]
+    public void Eval_UnknownFunction_MessageIncludesDidYouMean()
+    {
+        // averge applied to a number; DYM should suggest 'mean' via synonym map
+        var error = Assert.Throws<CalcError>(() => Evaluate("averge 42"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+        Assert.Equal("unknown function 'averge'; did you mean 'mean'?", error.Message);
+        Assert.Equal("mean", error.Suggestion);
+    }
+
+    [Fact]
+    public void Eval_UnknownFunction_FarMiss_NoDidYouMean()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("zzzzzzz 1"));
+        Assert.Equal(ErrorKind.Undefined, error.Kind);
+        Assert.Equal("unknown function 'zzzzzzz'", error.Message);
+        Assert.Null(error.Suggestion);
+    }
+
+    [Fact]
     public void EvaluateProgram_RecursiveCall_ThrowsUndefined()
     {
         // The closure captures the env before `fac` is bound, so the body's `fac`

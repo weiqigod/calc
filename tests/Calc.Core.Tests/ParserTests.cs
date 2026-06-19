@@ -1191,6 +1191,24 @@ public class ParserTests
         Assert.Equal(3, err.Span.Column);
     }
 
+    [Fact]
+    public void Parse_UnknownUnit_MessageIncludesDidYouMean()
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("10 meters"));
+        Assert.Equal(ErrorKind.UnknownUnit, err.Kind);
+        Assert.Equal("unknown unit 'meters'; did you mean 'm'?", err.Message);
+        Assert.Equal("m", err.Suggestion);
+    }
+
+    [Fact]
+    public void Parse_UnknownUnit_FarMiss_NoSuggestion()
+    {
+        var err = Assert.Throws<CalcError>(() => Parse("5 zorp"));
+        Assert.Equal(ErrorKind.UnknownUnit, err.Kind);
+        Assert.Equal("unknown unit 'zorp'", err.Message);
+        Assert.Null(err.Suggestion);
+    }
+
     private static void AssertInteger(decimal expected, Expr expr)
     {
         var literal = Assert.IsType<NumberLiteral>(expr);
