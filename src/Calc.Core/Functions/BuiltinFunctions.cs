@@ -108,92 +108,175 @@ public static class BuiltinFunctions
         };
 
     /// <summary>
+    /// A structured function signature: ordered parameter names, how many are required
+    /// (any beyond that render as optional, e.g. <c>round(x[, places])</c>), and an
+    /// optional return-value hint (e.g. <c>"angle"</c>, <c>"value"</c>).
+    /// </summary>
+    /// <param name="Parameters">Ordered parameter names, e.g. <c>["y", "x"]</c>.</param>
+    /// <param name="RequiredCount">How many leading parameters are required.</param>
+    /// <param name="ReturnHint">Optional return-value hint, or <see langword="null"/>.</param>
+    public sealed record Signature(
+        ImmutableArray<string> Parameters,
+        int RequiredCount,
+        string? ReturnHint = null);
+
+    /// <summary>
     /// Display metadata for a built-in: its arity (a string, since some
     /// built-ins are variadic, e.g. <c>round</c>) and a one-line description.
     /// Backs the REPL <c>:info</c> command.
     /// </summary>
     /// <param name="Arity">Human-facing arity, e.g. <c>"2"</c> or <c>"1 or 2"</c>.</param>
     /// <param name="Description">A short description of the function.</param>
-    public sealed record BuiltinInfo(string Arity, string Description);
+    /// <param name="Signature">The structured call signature (parameter names + return hint).</param>
+    /// <param name="Category">The help category, e.g. <c>"trig"</c>, <c>"statistics"</c>.</param>
+    public sealed record BuiltinInfo(
+        string Arity, string Description, Signature Signature, string Category);
 
     private static readonly IReadOnlyDictionary<string, BuiltinInfo> Info =
         new Dictionary<string, BuiltinInfo>
         {
-            ["sqrt"] = new("1", "Square root. Promotes a negative real argument to complex."),
-            ["cbrt"] = new("1", "Cube root."),
-            ["abs"] = new("1", "Absolute value (magnitude for a complex argument)."),
-            ["sign"] = new("1", "Sign of the argument: -1, 0, or 1."),
-            ["floor"] = new("1", "Largest integer not greater than the argument."),
-            ["ceil"] = new("1", "Smallest integer not less than the argument."),
-            ["sin"] = new("1", "Sine. Respects the --angle mode (radians by default)."),
-            ["cos"] = new("1", "Cosine. Respects the --angle mode (radians by default)."),
-            ["tan"] = new("1", "Tangent. Respects the --angle mode (radians by default)."),
-            ["asin"] = new("1", "Inverse sine. Domain [-1, 1]."),
-            ["acos"] = new("1", "Inverse cosine. Domain [-1, 1]."),
-            ["atan"] = new("1", "Inverse tangent."),
-            ["exp"] = new("1", "e raised to the argument."),
-            ["ln"] = new("1", "Natural logarithm. Domain x > 0."),
-            ["log"] = new("1", "Base-10 logarithm. Domain x > 0."),
-            ["log10"] = new("1", "Base-10 logarithm. Domain x > 0."),
-            ["round"] = new("1 or 2", "Round to the nearest integer, or to n decimal places (round-half-even)."),
-            ["atan2"] = new("2", "Quadrant-correct arctangent of y/x. Respects the --angle mode."),
-            ["hypot"] = new("2", "sqrt(x^2 + y^2) without intermediate overflow."),
-            ["clamp"] = new("3", "Bound x to the range [lo, hi]."),
-            ["lerp"] = new("3", "Linear interpolation a + t*(b - a)."),
-            ["gcd"] = new("2", "Greatest common divisor of two integers."),
-            ["lcm"] = new("2", "Least common multiple of two integers."),
-            ["rem"] = new("2", "Euclidean remainder (always non-negative)."),
-            ["factorial"] = new("1", "n! — the product 1·2·…·n. Domain: non-negative integers."),
-            ["nCr"] = new("2", "Combinations (n choose r)."),
-            ["nPr"] = new("2", "Permutations of n taken r at a time."),
+            ["sqrt"] = new("1", "Square root. Promotes a negative real argument to complex.",
+                new(["x"], 1), "elementary"),
+            ["cbrt"] = new("1", "Cube root.",
+                new(["x"], 1), "elementary"),
+            ["abs"] = new("1", "Absolute value (magnitude for a complex argument).",
+                new(["x"], 1), "elementary"),
+            ["sign"] = new("1", "Sign of the argument: -1, 0, or 1.",
+                new(["x"], 1), "elementary"),
+            ["floor"] = new("1", "Largest integer not greater than the argument.",
+                new(["x"], 1), "elementary"),
+            ["ceil"] = new("1", "Smallest integer not less than the argument.",
+                new(["x"], 1), "elementary"),
+            ["sin"] = new("1", "Sine. Respects the --angle mode (radians by default).",
+                new(["x"], 1), "trig"),
+            ["cos"] = new("1", "Cosine. Respects the --angle mode (radians by default).",
+                new(["x"], 1), "trig"),
+            ["tan"] = new("1", "Tangent. Respects the --angle mode (radians by default).",
+                new(["x"], 1), "trig"),
+            ["asin"] = new("1", "Inverse sine. Domain [-1, 1].",
+                new(["x"], 1), "trig"),
+            ["acos"] = new("1", "Inverse cosine. Domain [-1, 1].",
+                new(["x"], 1), "trig"),
+            ["atan"] = new("1", "Inverse tangent.",
+                new(["x"], 1), "trig"),
+            ["exp"] = new("1", "e raised to the argument.",
+                new(["x"], 1), "exp/log"),
+            ["ln"] = new("1", "Natural logarithm. Domain x > 0.",
+                new(["x"], 1), "exp/log"),
+            ["log"] = new("1", "Base-10 logarithm. Domain x > 0.",
+                new(["x"], 1), "exp/log"),
+            ["log10"] = new("1", "Base-10 logarithm. Domain x > 0.",
+                new(["x"], 1), "exp/log"),
+            ["round"] = new("1 or 2", "Round to the nearest integer, or to n decimal places (round-half-even).",
+                new(["x", "places"], 1), "rounding"),
+            ["atan2"] = new("2", "Quadrant-correct arctangent of y/x. Respects the --angle mode.",
+                new(["y", "x"], 2, "angle"), "trig"),
+            ["hypot"] = new("2", "sqrt(x^2 + y^2) without intermediate overflow.",
+                new(["x", "y"], 2), "trig"),
+            ["clamp"] = new("3", "Bound x to the range [lo, hi].",
+                new(["x", "lo", "hi"], 3, "value"), "interpolation"),
+            ["lerp"] = new("3", "Linear interpolation a + t*(b - a).",
+                new(["a", "b", "t"], 3), "interpolation"),
+            ["gcd"] = new("2", "Greatest common divisor of two integers.",
+                new(["a", "b"], 2), "integer"),
+            ["lcm"] = new("2", "Least common multiple of two integers.",
+                new(["a", "b"], 2), "integer"),
+            ["rem"] = new("2", "Euclidean remainder (always non-negative).",
+                new(["a", "b"], 2), "integer"),
+            ["factorial"] = new("1", "n! — the product 1·2·…·n. Domain: non-negative integers.",
+                new(["n"], 1), "combinatorics"),
+            ["nCr"] = new("2", "Combinations (n choose r).",
+                new(["n", "r"], 2), "combinatorics"),
+            ["nPr"] = new("2", "Permutations of n taken r at a time.",
+                new(["n", "r"], 2), "combinatorics"),
             // P2-008: temperature conversions
-            ["toK"] = new("1", "Convert an absolute temperature (degC, degF, or K) to kelvin."),
-            ["toCelsius"] = new("1", "Convert an absolute temperature (K, degF, or degC) to degrees Celsius."),
-            ["toFahrenheit"] = new("1", "Convert an absolute temperature (K, degC, or degF) to degrees Fahrenheit."),
-            ["transpose"] = new("1", "Transpose a matrix (swap rows and columns)."),
-            ["shape"] = new("1", "Dimensions of a collection: [n] for a vector, [rows, cols] for a matrix."),
-            ["length"] = new("1", "Total number of elements (vector length, or rows×cols for a matrix)."),
+            ["toK"] = new("1", "Convert an absolute temperature (degC, degF, or K) to kelvin.",
+                new(["x"], 1), "temperature"),
+            ["toCelsius"] = new("1", "Convert an absolute temperature (K, degF, or degC) to degrees Celsius.",
+                new(["x"], 1), "temperature"),
+            ["toFahrenheit"] = new("1", "Convert an absolute temperature (K, degC, or degF) to degrees Fahrenheit.",
+                new(["x"], 1), "temperature"),
+            ["transpose"] = new("1", "Transpose a matrix (swap rows and columns).",
+                new(["M"], 1), "linear algebra"),
+            ["shape"] = new("1", "Dimensions of a collection: [n] for a vector, [rows, cols] for a matrix.",
+                new(["v"], 1), "collections"),
+            ["length"] = new("1", "Total number of elements (vector length, or rows×cols for a matrix).",
+                new(["v"], 1), "collections"),
             // P3-012: collection ops
-            ["first"] = new("1", "First element of a non-empty vector (empty → empty-collection error)."),
-            ["last"] = new("1", "Last element of a non-empty vector (empty → empty-collection error)."),
-            ["reverse"] = new("1", "A vector with its elements in reverse order."),
-            ["take"] = new("2", "take n v — first n elements of v (clamped; n a non-negative integer)."),
-            ["drop"] = new("2", "drop n v — v without its first n elements (clamped; n a non-negative integer)."),
+            ["first"] = new("1", "First element of a non-empty vector (empty → empty-collection error).",
+                new(["v"], 1), "collections"),
+            ["last"] = new("1", "Last element of a non-empty vector (empty → empty-collection error).",
+                new(["v"], 1), "collections"),
+            ["reverse"] = new("1", "A vector with its elements in reverse order.",
+                new(["v"], 1), "collections"),
+            ["take"] = new("2", "take n v — first n elements of v (clamped; n a non-negative integer).",
+                new(["n", "v"], 2), "collections"),
+            ["drop"] = new("2", "drop n v — v without its first n elements (clamped; n a non-negative integer).",
+                new(["n", "v"], 2), "collections"),
             // P3-013: collection ops
-            ["sort"] = new("1", "A vector sorted ascending; unit-bearing vectors normalise to a common unit before comparison."),
-            ["unique"] = new("1", "A vector with duplicate elements removed, first-occurrence order preserved."),
-            ["zip"] = new("2", "zip a b — pair two equal-length vectors into an N×2 matrix."),
-            ["flatten"] = new("1", "Flatten a vector-of-vectors or a matrix into a row-major flat vector."),
-            ["contains"] = new("2", "contains v x — whether vector v contains the element x."),
+            ["sort"] = new("1", "A vector sorted ascending; unit-bearing vectors normalise to a common unit before comparison.",
+                new(["v"], 1), "collections"),
+            ["unique"] = new("1", "A vector with duplicate elements removed, first-occurrence order preserved.",
+                new(["v"], 1), "collections"),
+            ["zip"] = new("2", "zip a b — pair two equal-length vectors into an N×2 matrix.",
+                new(["a", "b"], 2), "collections"),
+            ["flatten"] = new("1", "Flatten a vector-of-vectors or a matrix into a row-major flat vector.",
+                new(["v"], 1), "collections"),
+            ["contains"] = new("2", "contains v x — whether vector v contains the element x.",
+                new(["v", "x"], 2), "collections"),
             // P3-006: linear algebra
-            ["det"] = new("1", "Determinant of a square matrix (float-promoted)."),
-            ["inv"] = new("1", "Inverse of a non-singular square matrix."),
-            ["norm"] = new("1", "Euclidean (L2) norm of a vector (float-promoted)."),
-            ["dot"] = new("2", "Dot product of two equal-length vectors."),
-            ["cross"] = new("2", "Cross product of two 3-vectors."),
-            ["solve"] = new("2", "Solve the linear system A x = b by Gaussian elimination."),
+            ["det"] = new("1", "Determinant of a square matrix (float-promoted).",
+                new(["M"], 1), "linear algebra"),
+            ["inv"] = new("1", "Inverse of a non-singular square matrix.",
+                new(["M"], 1), "linear algebra"),
+            ["norm"] = new("1", "Euclidean (L2) norm of a vector (float-promoted).",
+                new(["v"], 1), "linear algebra"),
+            ["dot"] = new("2", "Dot product of two equal-length vectors.",
+                new(["v", "w"], 2), "linear algebra"),
+            ["cross"] = new("2", "Cross product of two 3-vectors.",
+                new(["v", "w"], 2), "linear algebra"),
+            ["solve"] = new("2", "Solve the linear system A x = b by Gaussian elimination.",
+                new(["A", "b"], 2), "linear algebra"),
             // P3-014: statistics
-            ["sum"] = new("1", "Sum of a vector's elements (0 for an empty vector). Propagates NaN."),
-            ["mean"] = new("1", "Arithmetic mean of a non-empty vector (float-promoted). Propagates NaN."),
-            ["count"] = new("1", "Number of non-NaN elements (contrast length, which counts all)."),
-            ["min"] = new("1 vector or 2 scalars", "Minimum: smallest element of a vector, or the smaller of two scalars."),
-            ["max"] = new("1 vector or 2 scalars", "Maximum: largest element of a vector, or the larger of two scalars."),
+            ["sum"] = new("1", "Sum of a vector's elements (0 for an empty vector). Propagates NaN.",
+                new(["v"], 1), "statistics"),
+            ["mean"] = new("1", "Arithmetic mean of a non-empty vector (float-promoted). Propagates NaN.",
+                new(["v"], 1), "statistics"),
+            ["count"] = new("1", "Number of non-NaN elements (contrast length, which counts all).",
+                new(["v"], 1), "statistics"),
+            ["min"] = new("1 vector or 2 scalars", "Minimum: smallest element of a vector, or the smaller of two scalars.",
+                new(["v"], 1), "statistics"),
+            ["max"] = new("1 vector or 2 scalars", "Maximum: largest element of a vector, or the larger of two scalars.",
+                new(["v"], 1), "statistics"),
             // P3-015: statistics
-            ["median"] = new("1", "Median of a non-empty vector (middle of the sorted copy; mean of the two middles for even counts). Propagates NaN."),
-            ["variance"] = new("1", "Sample variance (divisor n-1) of a vector with >= 2 elements (float-promoted). Propagates NaN."),
-            ["stdev"] = new("1", "Sample standard deviation: sqrt(variance). Needs >= 2 elements. Propagates NaN."),
+            ["median"] = new("1", "Median of a non-empty vector (middle of the sorted copy; mean of the two middles for even counts). Propagates NaN.",
+                new(["v"], 1), "statistics"),
+            ["variance"] = new("1", "Sample variance (divisor n-1) of a vector with >= 2 elements (float-promoted). Propagates NaN.",
+                new(["v"], 1), "statistics"),
+            ["stdev"] = new("1", "Sample standard deviation: sqrt(variance). Needs >= 2 elements. Propagates NaN.",
+                new(["v"], 1), "statistics"),
             // P3-016: NaN-skipping statistics + boolean aggregation
-            ["nansum"] = new("1", "Sum of a vector's non-NaN elements (NaN skipped). nansum [] / all-NaN → 0."),
-            ["nanmean"] = new("1", "Mean of the non-NaN elements (float-promoted). All-NaN → empty-collection error."),
-            ["nanmedian"] = new("1", "Median of the non-NaN elements. All-NaN → empty-collection error."),
-            ["nanstdev"] = new("1", "Sample stdev of the non-NaN elements. Needs >= 2 non-NaN elements; all-NaN → empty-collection error."),
-            ["any"] = new("1", "True when any element of a boolean vector is true (any [] → false). Non-boolean element → type error."),
-            ["all"] = new("1", "True when all elements of a boolean vector are true (all [] → true). Non-boolean element → type error."),
+            ["nansum"] = new("1", "Sum of a vector's non-NaN elements (NaN skipped). nansum [] / all-NaN → 0.",
+                new(["v"], 1), "statistics"),
+            ["nanmean"] = new("1", "Mean of the non-NaN elements (float-promoted). All-NaN → empty-collection error.",
+                new(["v"], 1), "statistics"),
+            ["nanmedian"] = new("1", "Median of the non-NaN elements. All-NaN → empty-collection error.",
+                new(["v"], 1), "statistics"),
+            ["nanstdev"] = new("1", "Sample stdev of the non-NaN elements. Needs >= 2 non-NaN elements; all-NaN → empty-collection error.",
+                new(["v"], 1), "statistics"),
+            ["any"] = new("1", "True when any element of a boolean vector is true (any [] → false). Non-boolean element → type error.",
+                new(["v"], 1), "statistics"),
+            ["all"] = new("1", "True when all elements of a boolean vector are true (all [] → true). Non-boolean element → type error.",
+                new(["v"], 1), "statistics"),
             // P3-004: construction
-            ["zeros"] = new("1", "A length-n zero vector. n must be a non-negative integer."),
-            ["ones"] = new("1", "A length-n ones vector. n must be a non-negative integer."),
-            ["identity"] = new("1", "The n×n identity matrix. n must be a non-negative integer (≤ 1000)."),
-            ["linspace"] = new("3", "n evenly-spaced points from a to b inclusive. n must be a non-negative integer."),
+            ["zeros"] = new("1", "A length-n zero vector. n must be a non-negative integer.",
+                new(["n"], 1), "construction"),
+            ["ones"] = new("1", "A length-n ones vector. n must be a non-negative integer.",
+                new(["n"], 1), "construction"),
+            ["identity"] = new("1", "The n×n identity matrix. n must be a non-negative integer (≤ 1000).",
+                new(["n"], 1), "construction"),
+            ["linspace"] = new("3", "n evenly-spaced points from a to b inclusive. n must be a non-negative integer.",
+                new(["a", "b", "n"], 3), "construction"),
         };
 
     /// <summary>
@@ -211,6 +294,66 @@ public static class BuiltinFunctions
 
     /// <summary>Whether <paramref name="name"/> is a known built-in function.</summary>
     public static bool IsBuiltin(string name) => Table.ContainsKey(name);
+
+    /// <summary>
+    /// Renders a built-in's call signature, e.g. <c>atan2(y, x)</c>, <c>round(x[, places])</c>,
+    /// or (with <paramref name="includeReturnHint"/>) <c>clamp(x, lo, hi) -&gt; value</c>.
+    /// </summary>
+    /// <param name="name">The built-in name (must be a known built-in).</param>
+    /// <param name="includeReturnHint">When <see langword="true"/>, appends <c> -&gt; hint</c> if
+    /// a return hint is present. The <c>:info</c> command passes <see langword="false"/>.</param>
+    public static string RenderSignature(string name, bool includeReturnHint = false)
+    {
+        var sig = Info[name].Signature;
+        var required = string.Join(", ", sig.Parameters.Take(sig.RequiredCount));
+        var optional = sig.Parameters.Skip(sig.RequiredCount).ToArray();
+        var inner = optional.Length == 0
+            ? required
+            : $"{required}[, {string.Join(", ", optional)}]";
+        var head = $"{name}({inner})";
+        return includeReturnHint && sig.ReturnHint is { } hint ? $"{head} -> {hint}" : head;
+    }
+
+    /// <summary>
+    /// Returns the nearest built-in name within Levenshtein distance 2, or
+    /// <see langword="null"/> when no close match exists (did-you-mean helper).
+    /// </summary>
+    /// <param name="name">The name typed by the user.</param>
+    public static string? ClosestBuiltin(string name) =>
+        StringDistance.ClosestMatch(name, Table.Keys);
+
+    // Fixed category order for --help Functions section (mirrors the :units rendering style).
+    private static readonly string[] CategoryOrder =
+    [
+        "elementary", "trig", "exp/log", "rounding", "interpolation", "integer",
+        "combinatorics", "temperature", "linear algebra", "construction", "collections", "statistics",
+    ];
+
+    /// <summary>
+    /// Built-in signatures grouped by category for the <c>--help</c> Functions section.
+    /// Categories appear in a fixed, deterministic order; presentation lives in <c>Calc.Cli</c>.
+    /// Each element is a <c>(Category, Signatures)</c> pair where <c>Signatures</c> is the list
+    /// of <see cref="RenderSignature"/> results (with return hint) for the category's entries.
+    /// </summary>
+    public static IReadOnlyList<(string Category, IReadOnlyList<string> Signatures)> Catalog { get; } =
+        BuildCatalog();
+
+    private static IReadOnlyList<(string Category, IReadOnlyList<string> Signatures)> BuildCatalog()
+    {
+        var result = new List<(string, IReadOnlyList<string>)>();
+        foreach (var category in CategoryOrder)
+        {
+            var signatures = Info
+                .Where(kv => kv.Value.Category == category)
+                .Select(kv => RenderSignature(kv.Key, includeReturnHint: true))
+                .ToList();
+            if (signatures.Count > 0)
+            {
+                result.Add((category, signatures));
+            }
+        }
+        return result;
+    }
 
     /// <summary>
     /// Applies a built-in to its evaluated argument list using the specified angle mode.
