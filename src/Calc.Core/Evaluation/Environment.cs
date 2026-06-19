@@ -72,17 +72,11 @@ public sealed record Environment
             return value;
         }
 
-        var suggestion = DidYouMean(name);
-        throw new CalcError(
-            ErrorKind.Undefined,
-            span,
-            $"undefined variable '{name}'",
-            hint: suggestion is null ? null : $"did you mean '{suggestion}'?",
-            suggestion: suggestion);
+        var suggestion = StringDistance.Suggest(name, _bindings.Keys);
+        // DYM moves into the message per spec §13 inline form (P5-002).
+        var message = suggestion is null
+            ? $"undefined variable '{name}'"
+            : $"undefined variable '{name}'; did you mean '{suggestion}'?";
+        throw new CalcError(ErrorKind.Undefined, span, message, suggestion: suggestion);
     }
-
-    // Returns the closest bound name within Levenshtein distance 2 (engineering §7.3),
-    // or null when no such name exists. Delegates to the shared StringDistance utility.
-    private string? DidYouMean(string name) =>
-        StringDistance.ClosestMatch(name, _bindings.Keys);
 }
