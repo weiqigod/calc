@@ -84,8 +84,9 @@ public class LineBufferTests
     public void ApplyCompletion_ReplacesSpanWithInsert_SingleToken()
     {
         var b = new LineBuffer();
-        foreach (var c in "sqrt") b.Insert(c);
-        // Complete "sq" (start=0, length=2) → "sqrt"
+        b.Insert('s');
+        b.Insert('q');
+        // Buffer = "sq", caret = 2. Complete "sq" (start=0, length=2) → "sqrt"
         var result = new CompletionResult(
             System.Collections.Immutable.ImmutableArray.Create("sqrt"),
             ReplaceStart: 0, ReplaceLength: 2, Insert: "sqrt");
