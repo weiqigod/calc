@@ -624,4 +624,31 @@ public class SessionTests
         // The Angle metadata field in JsonRunResult should reflect the session's mode.
         Assert.Equal("deg", jr.Angle);
     }
+
+    // --- P5-006: ApplySettings and SetComplex ---
+
+    [Fact]
+    public void ApplySettings_SeedsAngleAndBase_AffectsOutput()
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with
+        {
+            AngleMode = AngleMode.Degrees,
+            IntegerBase = 16,
+        });
+
+        Assert.Equal("1", session.Evaluate("sin(90)").Output);
+        Assert.Equal("0xff", session.Evaluate("255").Output);
+    }
+
+    [Fact]
+    public void SetComplex_TogglesFlag()
+    {
+        var session = new Session();
+        session.SetComplex(false);
+        Assert.False(session.Settings.Complex);
+
+        session.SetComplex(true);
+        Assert.True(session.Settings.Complex);
+    }
 }
