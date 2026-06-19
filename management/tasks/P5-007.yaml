@@ -1,6 +1,8 @@
 id: P5-007
 title: "--complex on|off and --strict mode: domain errors, dimensionless trig, comparison strictness, underflow warning"
-status: backlog
+status: done
+completed_date: 2026-06-19
+verified_by: ai
 priority: 3
 created: 2026-06-19
 phase: "P5: Polish and Configuration"

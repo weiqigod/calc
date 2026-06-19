@@ -561,6 +561,164 @@ public class BuiltinFunctionsTests
         Assert.Equal("m", result.Unit!.Value.DisplayName);
     }
 
+    // --- P5-007: complex-mode and strict-mode gates on sqrt ---
+
+    [Fact]
+    public void Apply_SqrtNegative_DefaultParams_UnchangedPromotion()
+    {
+        // Default: complex on, strict off → promotes to complex.
+        var result = BuiltinFunctions.Apply("sqrt", ImmutableArray.Create<CalcValue>(new IntegerValue(-1)), Span());
+        var c = Assert.IsType<ComplexValue>(result);
+        Assert.Equal(0m, c.Real);
+        Assert.Equal(1m, c.Imaginary);
+    }
+
+    [Theory]
+    [InlineData(false, false)]  // --complex off
+    [InlineData(true, true)]   // --strict
+    [InlineData(false, true)]   // both
+    public void Apply_SqrtNegative_ComplexOffOrStrict_RaisesDomain(bool complex, bool strict)
+    {
+        var ex = Assert.Throws<CalcError>(() => BuiltinFunctions.Apply(
+            "sqrt", ImmutableArray.Create<CalcValue>(new IntegerValue(-1)), Span(),
+            AngleMode.Radians, complex, strict));
+        Assert.Equal(ErrorKind.Domain, ex.Kind);
+        Assert.Contains("requires complex mode", ex.Message);
+    }
+
+    // --- P5-007: strict dimensionless/angle check for trig and exp/log ---
+
+    [Fact]
+    public void Apply_StrictSin_UnitBearingNonAngle_RaisesUnitMismatch()
+    {
+        // sin(5 m) in strict mode → unit mismatch (requires dimensionless or angle unit).
+        var units = new UnitRegistry();
+        var mUnit = units.Resolve("m") ?? throw new InvalidOperationException("m unit not found");
+        var arg = new ScalarValue(5m, IsFloat: false) with { Unit = mUnit };
+        var ex = Assert.Throws<CalcError>(() => BuiltinFunctions.Apply(
+            "sin", ImmutableArray.Create<CalcValue>(arg), Span(),
+            AngleMode.Radians, complex: true, strict: true));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("strict mode", ex.Message);
+    }
+
+    [Fact]
+    public void Apply_StrictSin_Dimensionless_Allowed()
+    {
+        // sin(5) in strict mode → no error.
+        var result = BuiltinFunctions.Apply("sin", ImmutableArray.Create<CalcValue>(new IntegerValue(0)), Span(),
+            AngleMode.Radians, complex: true, strict: true);
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void Apply_StrictSin_AngleUnit_Allowed()
+    {
+        // sin(5 rad) in strict mode → no error (rad is a pure angle unit).
+        var units = new UnitRegistry();
+        var radUnit = units.Resolve("rad") ?? throw new InvalidOperationException("rad unit not found");
+        var arg = new ScalarValue(0m, IsFloat: false) with { Unit = radUnit };
+        var result = BuiltinFunctions.Apply("sin", ImmutableArray.Create<CalcValue>(arg), Span(),
+            AngleMode.Radians, complex: true, strict: true);
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void Apply_StrictLn_UnitBearing_RaisesUnitMismatch()
+    {
+        // ln(5 m) in strict mode → unit mismatch (requires dimensionless only).
+        var units = new UnitRegistry();
+        var mUnit = units.Resolve("m") ?? throw new InvalidOperationException("m unit not found");
+        var arg = new ScalarValue(5m, IsFloat: false) with { Unit = mUnit };
+        var ex = Assert.Throws<CalcError>(() => BuiltinFunctions.Apply(
+            "ln", ImmutableArray.Create<CalcValue>(arg), Span(),
+            AngleMode.Radians, complex: true, strict: true));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+    }
+
+    [Fact]
+    public void Apply_NonStrictSin_UnitBearing_Unchanged()
+    {
+        // sin(5 m) in non-strict mode → silently strips unit, no error.
+        var units = new UnitRegistry();
+        var mUnit = units.Resolve("m") ?? throw new InvalidOperationException("m unit not found");
+        var arg = new ScalarValue(0m, IsFloat: false) with { Unit = mUnit };
+        var result = BuiltinFunctions.Apply("sin", ImmutableArray.Create<CalcValue>(arg), Span(),
+            AngleMode.Radians, complex: true, strict: false);
+        Assert.NotNull(result); // no exception
+    }
+
+    // --- P5-007: strict unit check for atan2 (both arguments must be angle or dimensionless) ---
+
+    [Fact]
+    public void Apply_StrictAtan2_UnitBearingNonAngle_YArg_RaisesUnitMismatch()
+    {
+        // atan2(5 m, 3) in strict mode → y-arg bears a non-angle unit, must raise UnitMismatch.
+        var units = new UnitRegistry();
+        var mUnit = units.Resolve("m") ?? throw new InvalidOperationException("m unit not found");
+        var yArg = new ScalarValue(5m, IsFloat: false) with { Unit = mUnit };
+        var xArg = new IntegerValue(3);
+        var ex = Assert.Throws<CalcError>(() => BuiltinFunctions.Apply(
+            "atan2", ImmutableArray.Create<CalcValue>(yArg, xArg), Span(),
+            AngleMode.Radians, complex: true, strict: true));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("strict mode", ex.Message);
+    }
+
+    [Fact]
+    public void Apply_StrictAtan2_UnitBearingNonAngle_XArg_RaisesUnitMismatch()
+    {
+        // atan2(1, 3 s) in strict mode → x-arg bears a non-angle unit, must raise UnitMismatch.
+        var units = new UnitRegistry();
+        var sUnit = units.Resolve("s") ?? throw new InvalidOperationException("s unit not found");
+        var yArg = new IntegerValue(1);
+        var xArg = new ScalarValue(3m, IsFloat: false) with { Unit = sUnit };
+        var ex = Assert.Throws<CalcError>(() => BuiltinFunctions.Apply(
+            "atan2", ImmutableArray.Create<CalcValue>(yArg, xArg), Span(),
+            AngleMode.Radians, complex: true, strict: true));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
+        Assert.Contains("strict mode", ex.Message);
+    }
+
+    [Fact]
+    public void Apply_StrictAtan2_Dimensionless_Allowed()
+    {
+        // atan2(1, 1) in strict mode with dimensionless args → no error.
+        var result = BuiltinFunctions.Apply(
+            "atan2", ImmutableArray.Create<CalcValue>(new IntegerValue(1), new IntegerValue(1)), Span(),
+            AngleMode.Radians, complex: true, strict: true);
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void Apply_StrictAtan2_AngleUnits_Allowed()
+    {
+        // atan2(5 rad, 3 rad) in strict mode → both are pure angle units, no error.
+        var units = new UnitRegistry();
+        var radUnit = units.Resolve("rad") ?? throw new InvalidOperationException("rad unit not found");
+        var yArg = new ScalarValue(0m, IsFloat: false) with { Unit = radUnit };
+        var xArg = new ScalarValue(1m, IsFloat: false) with { Unit = radUnit };
+        var result = BuiltinFunctions.Apply(
+            "atan2", ImmutableArray.Create<CalcValue>(yArg, xArg), Span(),
+            AngleMode.Radians, complex: true, strict: true);
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void Apply_NonStrictAtan2_UnitBearing_Unchanged()
+    {
+        // atan2(5 m, 3 s) in non-strict mode → silently strips units, no error.
+        var units = new UnitRegistry();
+        var mUnit = units.Resolve("m") ?? throw new InvalidOperationException("m unit not found");
+        var sUnit = units.Resolve("s") ?? throw new InvalidOperationException("s unit not found");
+        var yArg = new ScalarValue(5m, IsFloat: false) with { Unit = mUnit };
+        var xArg = new ScalarValue(3m, IsFloat: false) with { Unit = sUnit };
+        var result = BuiltinFunctions.Apply(
+            "atan2", ImmutableArray.Create<CalcValue>(yArg, xArg), Span(),
+            AngleMode.Radians, complex: true, strict: false);
+        Assert.NotNull(result); // no exception
+    }
+
     private static SourceSpan Span() => new(1, 1, 1);
 }
 

@@ -2455,4 +2455,185 @@ public class EvaluatorTests
         var program = new Parser(tokens).ParseProgram();
         Assert.Throws<System.OperationCanceledException>(() => evaluator.EvaluateProgram(program));
     }
+
+    // --- P5-007: comparison of incompatible units (behavior 5) ---
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Compare_IncompatibleUnits_RaisesUnitMismatch_DefaultAndStrict(bool strict)
+    {
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = strict });
+        var r = s.Evaluate("5 m < 3 s");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.UnitMismatch, r.Error!.Kind);
+    }
+
+    // --- P5-007: underflow warning in strict mode (behavior 6) ---
+
+    [Fact]
+    public void Multiply_StrictUnderflowToZero_EmitsWarning_AndReturnsZero()
+    {
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("1e-28 * 1e-28");
+        Assert.Null(r.Error);
+        Assert.Equal("0", r.Output);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Multiply_NonStrictUnderflow_NoWarning()
+    {
+        var r = new Session().Evaluate("1e-28 * 1e-28");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Multiply_StrictByZeroOperand_NoUnderflowWarning()
+    {
+        // 0 * 5 in strict mode — one operand is zero, so it's legitimate zero, NOT underflow.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("0 * 5");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Divide_StrictUnderflowToZero_EmitsWarning()
+    {
+        // 1e-28 / 1e28 = 1e-56, far beyond decimal scale 28 → rounds to 0; strict mode emits underflow.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("1e-28 / 1e28");
+        Assert.Null(r.Error);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Divide_NonStrictUnderflow_NoWarning()
+    {
+        // Same computation in non-strict mode → no underflow warning.
+        var r = new Session().Evaluate("1e-28 / 1e28");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Power_StrictUnderflowToZero_EmitsWarning()
+    {
+        // 1e-15 ^ 2 = 1e-30, scale 30 > decimal max scale 28 → rounds to 0; strict mode emits underflow.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("1e-15 ^ 2");
+        Assert.Null(r.Error);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Power_NonStrictUnderflow_NoWarning()
+    {
+        // Same computation in non-strict mode → no underflow warning.
+        var r = new Session().Evaluate("1e-15 ^ 2");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    // --- P5-007: Power operator negative-base fractional-exponent complex promotion gate ---
+
+    [Fact]
+    public void Power_DefaultMode_NegBaseFracExp_PromotesToComplex()
+    {
+        // Default mode (complex on, strict off): (-1)^0.5 → 0+1i.
+        var r = new Session().Evaluate("(-1) ^ 0.5");
+        Assert.Null(r.Error);
+        Assert.Contains("i", r.Output);
+    }
+
+    [Fact]
+    public void Power_ComplexOff_NegBaseFracExp_RaisesDomain()
+    {
+        // spec §1500: --complex off → (-1) ^ 0.5 is Error[domain].
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Complex = false });
+        var r = s.Evaluate("(-1) ^ 0.5");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+        Assert.Contains("requires complex mode", r.Error!.Message);
+    }
+
+    [Fact]
+    public void Power_StrictMode_NegBaseFracExp_RaisesDomain()
+    {
+        // spec §1500: --strict → no implicit complex promotion → (-1) ^ 0.5 is Error[domain].
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("(-1) ^ 0.5");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Power_BothComplexOffAndStrict_NegBaseFracExp_RaisesDomain()
+    {
+        // Both flags: domain error.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Complex = false, Strict = true });
+        var r = s.Evaluate("(-1) ^ 0.5");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Domain, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Power_ComplexOff_PositiveBaseFracExp_StillComputes()
+    {
+        // --complex off does NOT gate positive-base fractional exponent: 4^0.5 → 2.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Complex = false });
+        var r = s.Evaluate("4 ^ 0.5");
+        Assert.Null(r.Error);
+        Assert.Equal("2", r.Output);
+    }
+
+    [Fact]
+    public void Power_ComplexOff_IntegerExpNegBase_StillComputes()
+    {
+        // Integer exponent path never hits ComplexPow: (-2) ^ 2 → 4 even with --complex off.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Complex = false });
+        var r = s.Evaluate("(-2) ^ 2");
+        Assert.Null(r.Error);
+        Assert.Equal("4", r.Output);
+    }
+
+    // --- P5-007: WithComplexStrict threading ---
+
+    [Fact]
+    public void WithComplexStrict_PreservesAngleMode()
+    {
+        // sin(90) in degrees mode with strict on (dimensionless arg is allowed) must still return 1.
+        var e = new Evaluator(new Calc.Core.Units.UnitRegistry())
+            .WithAngleMode(AngleMode.Degrees)
+            .WithComplexStrict(complex: true, strict: true);
+        var tokens = new Lexer("sin(90)").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        var (vals, _, _) = e.EvaluateProgramWithWarnings(program, Calc.Core.Evaluation.Environment.Empty);
+        Assert.Equal("1", Calc.Core.Evaluation.ValueFormatter.Format(vals[0], 12, NotationMode.Auto));
+    }
+
+    [Fact]
+    public void WithComplexStrict_Default_ComplexOnStrictOff()
+    {
+        // Default evaluator: complex on, strict off → sqrt(-1) promotes to complex.
+        var e = new Evaluator();
+        var tokens = new Lexer("sqrt(-1)").Tokenize();
+        var program = new Parser(tokens).ParseProgram();
+        var (vals, _, _) = e.EvaluateProgramWithWarnings(program, Calc.Core.Evaluation.Environment.Empty);
+        var c = Assert.IsType<ComplexValue>(vals[0]);
+        Assert.Equal(0m, c.Real);
+        Assert.Equal(1m, c.Imaginary);
+    }
 }

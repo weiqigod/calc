@@ -102,6 +102,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
     AngleMode? angleOpt = null;        // set only when --angle is passed
     var integerBase = 10;
     var complex = true;
+    var strict = false;
     var logLevel = LogLevel.Info;
 
     for (var i = 0; i < args.Length; i++)
@@ -280,6 +281,11 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
 
                 break;
 
+            case "--strict":
+                // P5-007: enable strict evaluation mode (no boolean arg needed).
+                strict = true;
+                break;
+
             case "--log-level":
                 if (args.Length <= i + 1)
                 {
@@ -327,6 +333,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
         AngleMode = angle,
         IntegerBase = integerBase,
         Complex = complex,
+        Strict = strict,
         Notation = notation,
         HistorySize = historySize,
     };
@@ -717,7 +724,12 @@ static string HelpText()
       --precision N           Significant digits for decimal output (default: 12)
       --angle MODE            Trig angle mode: 'rad' (default), 'deg', or 'grad'
       --base N                Integer display base: 2, 8, 10 (default), or 16
-      --complex on|off        Complex-number support (default: on)
+      --complex on|off        Complex-number support (default: on). With 'off', operations
+                              that would promote to complex (e.g. sqrt(-1)) raise Error[domain].
+      --strict                Stricter domain/unit rules: no implicit complex promotion;
+                              exp/log/trig require dimensionless input (trig also accepts an
+                              angle unit); float underflow to zero emits Warning[underflow]
+                              (result still printed, exit 0).
       --log-level LEVEL       Diagnostic verbosity: debug, info (default), warn, error
       --show-expr             In JSON mode, also emit let/function bindings
       --continue              Continue after an error in a batch (-f files or piped

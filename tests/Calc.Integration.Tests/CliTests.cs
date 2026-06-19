@@ -3728,14 +3728,15 @@ public class CliTests
     }
 
     [Fact]
-    public void Cli_ComplexOff_SqrtNegOne_Accepted()
+    public void Cli_ComplexOff_SqrtNegOne_RaisesDomainExit3()
     {
-        // P5-006: flag accepted + threaded only; domain-error behaviour is P5-007.
-        // sqrt(-1) still promotes to complex here because --complex off is not yet
-        // enforced — assert the current 0+1i output to lock that behaviour.
-        var (stdout, _, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
-        Assert.Equal(0, exit);
-        Assert.Equal("0+1i", stdout.Trim());
+        // P5-007: --complex off enforces the domain error gate on sqrt(-1).
+        // The old P5-006 placeholder that asserted 0+1i is superseded by this test.
+        var (stdout, stderr, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+        Assert.Contains("requires complex mode", stderr);
+        Assert.Equal(string.Empty, stdout.Trim());
     }
 
     [Theory]
@@ -3929,5 +3930,94 @@ public class CliTests
         var result = RunCliWithStdin(":help\n:quit\n", "--repl");
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("Tab", result.Stdout, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // --- P5-007: --complex off / --strict integration tests ---
+
+    [Fact]
+    public void Cli_ComplexOff_SqrtNegative_DomainErrorExit3()
+    {
+        // --complex off: sqrt(-1) → Error[domain], exit 3, empty stdout.
+        var (stdout, stderr, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+        Assert.Contains("requires complex mode", stderr);
+        Assert.Equal(string.Empty, stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Strict_SqrtNegative_DomainErrorExit3()
+    {
+        // --strict: sqrt(-1) → Error[domain], exit 3.
+        var (_, stderr, exit) = RunCli("--strict", "-e", "sqrt(-1)");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Default_SqrtNegative_PromotesExit0()
+    {
+        // Default (complex on, strict off): sqrt(-1) → 0+1i, exit 0.
+        var (stdout, _, exit) = RunCli("-e", "sqrt(-1)");
+        Assert.Equal(0, exit);
+        Assert.Equal("0+1i", stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Strict_IncompatibleUnitComparison_Exit3()
+    {
+        // --strict: 5 m < 3 s → Error[unit-mismatch], exit 3.
+        var (_, stderr, exit) = RunCli("--strict", "-e", "5 m < 3 s");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[unit-mismatch]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Strict_Underflow_WarnsToStderr_Exit0()
+    {
+        // --strict: 1e-28 * 1e-28 rounds to 0 in decimal → stdout 0, stderr Warning[underflow], exit 0.
+        var (stdout, stderr, exit) = RunCli("--strict", "-e", "1e-28 * 1e-28");
+        Assert.Equal(0, exit);
+        Assert.Equal("0", stdout.Trim());
+        Assert.Contains("Warning[underflow]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Strict_Help_DocumentsStrictAndComplex()
+    {
+        // DoD: --help documents --strict and its effects.
+        var (stdout, _, exit) = RunCli("--help");
+        Assert.Equal(0, exit);
+        Assert.Contains("--strict", stdout);
+        Assert.Contains("--complex", stdout);
+    }
+
+    [Fact]
+    public void Cli_ComplexOff_NegBaseFracExp_RaisesDomainExit3()
+    {
+        // P5-007: --complex off: (-1) ^ 0.5 → Error[domain], exit 3. (spec §1500)
+        var (stdout, stderr, exit) = RunCli("--complex", "off", "-e", "(-1) ^ 0.5");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+        Assert.Contains("requires complex mode", stderr);
+        Assert.Equal(string.Empty, stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Strict_NegBaseFracExp_RaisesDomainExit3()
+    {
+        // P5-007: --strict: (-1) ^ 0.5 → Error[domain], exit 3. (spec §1500)
+        var (_, stderr, exit) = RunCli("--strict", "-e", "(-1) ^ 0.5");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Default_NegBaseFracExp_PromotesToComplexExit0()
+    {
+        // P5-007: Default mode: (-1) ^ 0.5 → complex result, exit 0.
+        var (stdout, _, exit) = RunCli("-e", "(-1) ^ 0.5");
+        Assert.Equal(0, exit);
+        Assert.Contains("i", stdout);
     }
 }
