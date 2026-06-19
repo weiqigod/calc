@@ -13,12 +13,20 @@ internal static class StringDistance
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             // function synonyms
-            ["averge"] = "mean", ["average"] = "mean", ["avg"] = "mean",
+            ["averge"] = "mean",
+            ["average"] = "mean",
+            ["avg"] = "mean",
             // unit synonyms (long English forms -> calc symbol)
-            ["meters"] = "m", ["metres"] = "m", ["meter"] = "m", ["metre"] = "m",
-            ["seconds"] = "s", ["second"] = "s",
-            ["grams"] = "g", ["gram"] = "g",
-            ["kilometers"] = "km", ["kilometres"] = "km",
+            ["meters"] = "m",
+            ["metres"] = "m",
+            ["meter"] = "m",
+            ["metre"] = "m",
+            ["seconds"] = "s",
+            ["second"] = "s",
+            ["grams"] = "g",
+            ["gram"] = "g",
+            ["kilometers"] = "km",
+            ["kilometres"] = "km",
         };
 
     /// <summary>

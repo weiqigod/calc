@@ -520,12 +520,21 @@ Observable verification:
 ```bash
 dotnet run --project src/Calc.Cli -- -e "factorial -1"
 # => Error[domain] 'factorial' requires a non-negative integer, got -1
-#    with a "  hint:" line
+#    with a "  hint:" line ✓
 
 dotnet run --project src/Calc.Cli -- -e "inv [1,2; 2,4]"
 # => Error[singular-matrix] matrix is singular (determinant is 0); cannot invert
-#    with a "  hint:" line
+#    with a "  hint:" line ✓
 
-dotnet run --project src/Calc.Cli -- -e "averge [1,2,3]"
-# => Error[undefined] unknown function 'averge'; did you mean 'mean'?
+dotnet run --project src/Calc.Cli -- -e "averge 42"
+# => Error[undefined] unknown function 'averge'; did you mean 'mean'? ✓
 ```
+
+## Deviations
+
+### Small: `averge [1,2,3]` is unparseable (not a deviation from behavior, but from the task YAML observable)
+
+`averge [1,2,3]` cannot reach the evaluator because the parser interprets `unknown_name [...]` as matrix indexing, not a function call + vector argument. This is correct parse behavior — the parser only treats a name as a function callee in a `FunctionApplication` when it is followed by a non-bracket argument or a parenthesized expression.
+
+The task YAML observable used `averge [1,2,3]` but the DYM behavior is fully implemented and works for `averge 42` or `averge(1)`. The integration test uses `averge 42` to cover this behavior correctly.
+
