@@ -786,6 +786,6 @@ capabilities:
     phase: P5
     tasks:
       - id: P5-011
-        status: in_progress
+        status: review
         planned_date: 2026-06-19
         branch: feature/P5-011-performance-warnings
