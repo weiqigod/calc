@@ -3931,4 +3931,64 @@ public class CliTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("Tab", result.Stdout, StringComparison.OrdinalIgnoreCase);
     }
+
+    // --- P5-007: --complex off / --strict integration tests ---
+
+    [Fact]
+    public void Cli_ComplexOff_SqrtNegative_DomainErrorExit3()
+    {
+        // --complex off: sqrt(-1) → Error[domain], exit 3, empty stdout.
+        var (stdout, stderr, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+        Assert.Contains("requires complex mode", stderr);
+        Assert.Equal(string.Empty, stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Strict_SqrtNegative_DomainErrorExit3()
+    {
+        // --strict: sqrt(-1) → Error[domain], exit 3.
+        var (_, stderr, exit) = RunCli("--strict", "-e", "sqrt(-1)");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Default_SqrtNegative_PromotesExit0()
+    {
+        // Default (complex on, strict off): sqrt(-1) → 0+1i, exit 0.
+        var (stdout, _, exit) = RunCli("-e", "sqrt(-1)");
+        Assert.Equal(0, exit);
+        Assert.Equal("0+1i", stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Strict_IncompatibleUnitComparison_Exit3()
+    {
+        // --strict: 5 m < 3 s → Error[unit-mismatch], exit 3.
+        var (_, stderr, exit) = RunCli("--strict", "-e", "5 m < 3 s");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[unit-mismatch]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Strict_Underflow_WarnsToStderr_Exit0()
+    {
+        // --strict: 1e-28 * 1e-28 rounds to 0 in decimal → stdout 0, stderr Warning[underflow], exit 0.
+        var (stdout, stderr, exit) = RunCli("--strict", "-e", "1e-28 * 1e-28");
+        Assert.Equal(0, exit);
+        Assert.Equal("0", stdout.Trim());
+        Assert.Contains("Warning[underflow]", stderr);
+    }
+
+    [Fact]
+    public void Cli_Strict_Help_DocumentsStrictAndComplex()
+    {
+        // DoD: --help documents --strict and its effects.
+        var (stdout, _, exit) = RunCli("--help");
+        Assert.Equal(0, exit);
+        Assert.Contains("--strict", stdout);
+        Assert.Contains("--complex", stdout);
+    }
 }

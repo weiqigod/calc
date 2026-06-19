@@ -58,4 +58,20 @@ public static class CalcRunner
         s.ApplySettings(settings);   // seeds all settings including Notation (P5-009)
         return s.Evaluate(input).Output;
     }
+
+    /// <summary>
+    /// Evaluates an expression with a custom <see cref="CalcSettings"/> snapshot and returns
+    /// the full <see cref="SessionResult"/> (including <see cref="SessionResult.Error"/> and
+    /// <see cref="SessionResult.SafeWarnings"/>). Used by <see cref="StrictComplexGoldenTests"/>
+    /// to assert domain errors and warnings for <c>--complex off</c>/<c>--strict</c>.
+    /// </summary>
+    /// <param name="input">The expression source.</param>
+    /// <param name="settings">The session settings to apply before evaluation.</param>
+    /// <returns>The <see cref="SessionResult"/> from the evaluation.</returns>
+    public static SessionResult EvaluateResultWithSettings(string input, CalcSettings settings)
+    {
+        var s = new Session();
+        s.ApplySettings(settings);
+        return s.Evaluate(input);
+    }
 }
