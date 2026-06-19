@@ -191,7 +191,7 @@ public static class ReplCommands
           :help            show this help
           :vars            list bound variables and functions
           :type EXPR       show the type of an expression or binding
-          :info NAME       show a built-in's arity and description
+          :info NAME       show a built-in's signature, arity, and description
           :units           list built-in unit categories and any user-defined units
           :clear           remove all bindings (and ans)
           :undo            revert the last binding/clear
