@@ -2502,6 +2502,46 @@ public class EvaluatorTests
         Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
     }
 
+    [Fact]
+    public void Divide_StrictUnderflowToZero_EmitsWarning()
+    {
+        // 1e-28 / 1e28 = 1e-56, far beyond decimal scale 28 → rounds to 0; strict mode emits underflow.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("1e-28 / 1e28");
+        Assert.Null(r.Error);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Divide_NonStrictUnderflow_NoWarning()
+    {
+        // Same computation in non-strict mode → no underflow warning.
+        var r = new Session().Evaluate("1e-28 / 1e28");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Power_StrictUnderflowToZero_EmitsWarning()
+    {
+        // 1e-15 ^ 2 = 1e-30, scale 30 > decimal max scale 28 → rounds to 0; strict mode emits underflow.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("1e-15 ^ 2");
+        Assert.Null(r.Error);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Power_NonStrictUnderflow_NoWarning()
+    {
+        // Same computation in non-strict mode → no underflow warning.
+        var r = new Session().Evaluate("1e-15 ^ 2");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
     // --- P5-007: WithComplexStrict threading ---
 
     [Fact]
