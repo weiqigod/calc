@@ -3636,10 +3636,14 @@ public class CliTests
         Assert.Contains("missing argument", stderr);
     }
 
-    [Fact]
-    public void Cli_LogLevel_Valid_NoOutputOnHappyPath()
+    [Theory]
+    [InlineData("debug")]
+    [InlineData("info")]
+    [InlineData("warn")]
+    [InlineData("error")]
+    public void Cli_LogLevel_Valid_NoOutputOnHappyPath(string level)
     {
-        var (stdout, stderr, exit) = RunCli("--log-level", "debug", "-e", "2+2");
+        var (stdout, stderr, exit) = RunCli("--log-level", level, "-e", "2+2");
         Assert.Equal(0, exit);
         Assert.Equal("4", stdout.Trim());
         Assert.Equal(string.Empty, stderr.Trim());
