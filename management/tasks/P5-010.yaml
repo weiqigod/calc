@@ -1,6 +1,8 @@
 id: P5-010
 title: "Startup script: run init.calc on REPL start"
-status: planned
+status: done
+completed_date: 2026-06-19
+verified_by: ai
 priority: 3
 created: 2026-06-19
 phase: "P5: Polish and Configuration"
