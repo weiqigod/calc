@@ -443,7 +443,8 @@ public static class BuiltinFunctions
         };
 
     private static CalcError ArityError(string name, string expected, int got, SourceSpan span) =>
-        new(ErrorKind.Arity, span, $"'{name}' requires {expected}, got {got}");
+        new(ErrorKind.Arity, span, $"'{name}' requires {expected}, got {got}",
+            hint: ErrorHints.Arity);
 
     // -------------------------------------------------------------------------
     // P1-009: sqrt/cbrt/abs/sign/floor/ceil
@@ -932,7 +933,8 @@ public static class BuiltinFunctions
         if (d < 0m)
         {
             throw new CalcError(ErrorKind.Domain, span,
-                $"'{name}' requires a non-negative integer, got {Render(d)}");
+                $"'{name}' requires a non-negative integer, got {Render(d)}",
+                hint: ErrorHints.NonNegativeInteger);
         }
 
         if (d > long.MaxValue)
@@ -1359,7 +1361,8 @@ public static class BuiltinFunctions
         if (v.Elements.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
-                "'first' requires a non-empty vector");
+                "'first' requires a non-empty vector",
+                hint: ErrorHints.EmptyCollection);
         }
 
         // Re-attach the shared unit when the vector uses the normalised representation
@@ -1377,7 +1380,8 @@ public static class BuiltinFunctions
         if (v.Elements.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
-                "'last' requires a non-empty vector");
+                "'last' requires a non-empty vector",
+                hint: ErrorHints.EmptyCollection);
         }
 
         return ReattachVectorUnit(v, v.Elements[^1]);
@@ -2031,7 +2035,8 @@ public static class BuiltinFunctions
         if (v.Elements.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
-                $"'{fn}' requires a non-empty vector");
+                $"'{fn}' requires a non-empty vector",
+                hint: ErrorHints.EmptyCollection);
         }
 
         if (ContainsNaN(v))
@@ -2069,7 +2074,8 @@ public static class BuiltinFunctions
         if (v.Elements.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
-                $"'{fn}' requires a non-empty vector");
+                $"'{fn}' requires a non-empty vector",
+                hint: ErrorHints.EmptyCollection);
         }
 
         if (ContainsNaN(v))
@@ -2134,7 +2140,8 @@ public static class BuiltinFunctions
         if (v.Elements.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
-                $"'{fn}' requires a non-empty vector");
+                $"'{fn}' requires a non-empty vector",
+                hint: ErrorHints.EmptyCollection);
         }
 
         if (ContainsNaN(v))
@@ -2183,7 +2190,8 @@ public static class BuiltinFunctions
             if (v.Elements.Length == 0)
             {
                 throw new CalcError(ErrorKind.EmptyCollection, span,
-                    $"'{name}' requires a non-empty vector");
+                    $"'{name}' requires a non-empty vector",
+                    hint: ErrorHints.EmptyCollection);
             }
 
             if (ContainsNaN(v))

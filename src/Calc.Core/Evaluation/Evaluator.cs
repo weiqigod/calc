@@ -1272,7 +1272,8 @@ public sealed class Evaluator
         var noun = n == 1 ? "argument" : "arguments";
         return new CalcError(
             ErrorKind.Arity, span,
-            $"'{fn.Name}' requires {n} {noun}, got {argumentCount}");
+            $"'{fn.Name}' requires {n} {noun}, got {argumentCount}",
+            hint: Errors.ErrorHints.Arity);
     }
 
     // Build an Undefined CalcError for a name that is neither a user binding, a
