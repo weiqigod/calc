@@ -1,0 +1,37 @@
+id: P5-001
+title: "Error rendering: caret/underline line and span-length completeness"
+status: backlog
+priority: 2
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies: []
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "5 m + 3 s"` prints to stderr a block whose second line
+    is the echoed source `5 m + 3 s` and whose third line is a caret line `    ^` underlining the
+    operator/operand at the error span (spec §13).
+  - `dotnet run --project src/Calc.Cli -- -e "1 / 0"` prints `Error[division-by-zero] at col 3: division by zero`,
+    an echoed-source line, a caret under column 3, and `  hint: check that the divisor is non-zero`.
+behaviors:
+  - "Given the single-line expression `5 m + 3 s`, when evaluated, then stderr includes the echoed source line followed by a caret line aligning `^` under the error column."
+  - "Given an error whose span has Length > 1 (e.g. an unknown unit token), when rendered, then the caret line uses `^` repeated Length times to underline the whole span."
+  - "Given an error with SourceSpan.None (e.g. file-not-found), when rendered, then no echoed-source or caret line is produced and the existing `Error[kind] message` single-line form is unchanged."
+  - "Given an error on line 3 of a multi-line `-f` script, when rendered, then the echoed line is the offending source line (not line 1) and the caret aligns to that line's column."
+  - "Given an error that also carries a hint, when rendered, then ordering is message line, source line, caret line, then `  hint:` line."
+  - "Given an error raised inside a user function body (CallSite set), when rendered, then the `in function 'f', called at line N` frame line still appears between the caret and the hint."
+scope: |
+  Extend Calc.Core/Errors/ErrorFormatter to render the spec §13 two-line caret block (echoed source +
+  caret) when the error carries a non-None span and the formatter is given the source text. Add a Format
+  overload that accepts the source string; keep the existing source-less Format for None-span/IO errors and
+  back-compat callers. Use SourceSpan.Line/Column/Length (Calc.Core/Ast/SourceSpan) for caret placement and
+  width. Wire the source-aware overload at the CLI (src/Calc.Cli/Program.cs) and REPL (Calc.Repl/ReplEngine,
+  ReplCommands) print seams so single-line and file errors both show carets. IN: caret/underline rendering,
+  span-length underlining, source threading. OUT: did-you-mean text, new ErrorKind values, hint authoring.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §13 caret-rendered error examples
+  - Integration test exercises the real binary (caret block on -e and on a multi-line -f script)
+complexity: medium
+estimated_effort: "4-6 hours"

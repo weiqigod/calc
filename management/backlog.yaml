@@ -681,3 +681,60 @@ capabilities:
         completed_date: 2026-06-18
         verified_by: ai
         branch: feature/P4-011-timeout-exit-codes-io-audit
+
+  error_polish:
+    description: "Spans, hints, did-you-mean; full ErrorKind coverage (domain, singular-matrix, etc.)"
+    phase: P5
+    tasks:
+      - id: P5-001
+        status: backlog
+      - id: P5-002
+        status: backlog
+
+  help_system:
+    description: "Help with function signatures"
+    phase: P5
+    tasks:
+      - id: P5-003
+        status: backlog
+
+  tab_completion:
+    description: "Completion for functions, variables, units, REPL commands"
+    phase: P5
+    tasks:
+      - id: P5-004
+        status: backlog
+
+  cli_flags:
+    description: "--base/--angle/--precision/--complex/--show-expr/--log-level (incl. REPL :precision/:angle/:base)"
+    phase: P5
+    tasks:
+      - id: P5-005
+        status: backlog
+      - id: P5-006
+        status: backlog
+
+  modes:
+    description: "--strict (incl. underflow warnings), --lang-version, script pragmas"
+    phase: P5
+    tasks:
+      - id: P5-007
+        status: backlog
+      - id: P5-008
+        status: backlog
+
+  configuration:
+    description: "config.toml, init.calc startup script"
+    phase: P5
+    tasks:
+      - id: P5-009
+        status: backlog
+      - id: P5-010
+        status: backlog
+
+  perf_warnings:
+    description: "Performance warnings for large data"
+    phase: P5
+    tasks:
+      - id: P5-011
+        status: backlog

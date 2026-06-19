@@ -1,0 +1,40 @@
+id: P5-005
+title: "Session settings model: :precision / :angle / :base commands, angle-aware trig, base display, dynamic prompt"
+status: backlog
+priority: 1
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies: []
+observable: |
+  - `printf ':angle deg\nsin(90)\n' | dotnet run --project src/Calc.Cli -- --repl` prints `1`
+    (after the `:angle deg` acknowledgement) and the prompt reads `calc(deg, p=12)> `.
+  - `printf ':base 16\n255\n' | dotnet run --project src/Calc.Cli -- --repl` prints `0xff`.
+  - `printf ':precision 4\n1/3\n' | dotnet run --project src/Calc.Cli -- --repl` prints `0.3333`
+    and the prompt reads `calc(rad, p=4)> `.
+behaviors:
+  - "Given `:angle deg`, when followed by `sin(90)`, then the result is `1` (trig now respects the session angle mode)."
+  - "Given `:angle grad`, when followed by `sin(100)`, then the result is `1` (grad mode)."
+  - "Given `:base 16`, when followed by `255`, then the result prints as `0xff`; given `:base 2`, then `255` prints as `0b11111111`; `:base 10` restores decimal."
+  - "Given `:precision 4`, when followed by `1/3`, then the result prints `0.3333` (4 significant digits)."
+  - "Given any settings change, when the next prompt is shown, then it reflects the current mode, e.g. `calc(deg, p=4)> ` (prompt is no longer a constant)."
+  - "Given `:angle bogus` (or `:base 7`, or `:precision 0`), when entered, then a usage error names the valid values and the setting is unchanged."
+  - "Given a non-integer value evaluated under `:base 16` (e.g. `2.5`), when printed, then it falls back to decimal display (base applies to integers only) without error."
+scope: |
+  Introduce a CalcSettings record (Precision, AngleMode, IntegerBase, plus Complex/Strict placeholders) owned
+  by the Session (Calc.Core/Evaluation/Session) and threaded into evaluation. Add an AngleMode enum and make
+  the trig family in Calc.Core/Functions/BuiltinFunctions convert input/output by mode (the deferred
+  "P5 concern"); the Evaluator must pass the mode to trig calls. Add integer-base display (0x/0b/0o prefixes)
+  to Calc.Core/Evaluation/ValueFormatter, applied to integer scalars only. Add :precision/:angle/:base to
+  Calc.Repl/ReplCommands (with usage errors) and make Calc.Repl/ReplEngine.Prompt a computed property over
+  CalcSettings. IN: settings record, angle-aware trig, base display, three REPL commands, dynamic prompt.
+  OUT: the matching CLI flags (P5-006), --complex/--strict semantics (P5-007).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "REPL :help text updated for :precision, :angle, :base"
+  - Golden test added for angle-mode trig (sin(90)=1 in deg) and base display (255 -> 0xff)
+  - Integration test exercises the real binary (a piped REPL session toggling :angle and :base)
+complexity: high
+estimated_effort: "6-12 hours"

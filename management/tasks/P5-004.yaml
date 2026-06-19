@@ -1,0 +1,40 @@
+id: P5-004
+title: "Tab completion for functions, variables, units, REPL commands, and file paths"
+status: backlog
+priority: 3
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-003
+observable: |
+  - In an interactive REPL, typing `sq` then Tab completes to `sqrt`; typing `:un` then Tab offers
+    `:undo`, `:units`, `:unwatch`; typing `:load ./RE` then Tab completes the file path.
+  - Because Tab needs a TTY, the unit-test vehicle is `Completer.Complete("sq", caret:2)` returning a
+    list containing `sqrt`, and `Completer.Complete(":un", 3)` returning `:undo`, `:units`, `:unwatch`.
+behaviors:
+  - "Given the prefix `sq` at the prompt, when Tab is pressed, then `sqrt` is offered (built-in function completion via a trie/prefix tree)."
+  - "Given a session binding `revenue` and the prefix `rev`, when Tab is pressed, then `revenue` is offered (variable completion from the live Session)."
+  - "Given the prefix `10 k` in unit position, when Tab is pressed, then unit names beginning `k` (e.g. `kg`, `km`) are offered (unit completion from UnitRegistry)."
+  - "Given the prefix `:un`, when Tab is pressed, then `:undo`, `:units`, and `:unwatch` are offered (REPL command completion)."
+  - "Given `:load ./RE` with files on disk, when Tab is pressed, then matching file paths are offered (path completion after :load and :watch only)."
+  - "Given a prefix with exactly one match, when Tab is pressed, then it is auto-inserted; given multiple matches, then the common prefix is filled and the candidate list is shown."
+  - "Given a prefix with no matches, when Tab is pressed, then nothing is inserted and the input line is unchanged."
+scope: |
+  Add a Calc.Repl/Completer that builds a trie/prefix tree (engineering §12 P5 note 1) over candidate sets:
+  built-in function names, live Session binding names, UnitRegistry unit names, and the static REPL command
+  list, plus filesystem path completion (via Calc.IO/IFileSystem) gated to :load/:watch. Replace the REPL's
+  ReadLine-based input path in Calc.Repl/ReplEngine with an interactive line reader that intercepts Tab (keep
+  EOF/Ctrl-D and multiline continuation behaviour intact; keep a ReadLine fallback when input is not a TTY so
+  piped/test input still works). Completer is pure and unit-testable independent of the console. IN: trie,
+  four candidate sources, path completion, single/multi/no-match policy. OUT: help text generation (P5-003),
+  syntax highlighting.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "REPL :help text notes Tab completion availability"
+  - Completer unit tests cover all four candidate sources plus path completion
+  - Integration test confirms piped/non-TTY input still works (ReadLine fallback unaffected)
+complexity: high
+estimated_effort: "6-12 hours"
