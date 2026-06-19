@@ -289,6 +289,47 @@ public class ConfigLoaderTests
         }
     }
 
+    // ─── Init-script path resolution (P5-010) ──────────────────────────────────
+
+    [Fact]
+    public void ResolveInitScriptPath_UsesXdgConfigHome_WhenSet()
+    {
+        var prev = System.Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", System.IO.Path.Combine("custom", "cfg"));
+            var path = ConfigLoader.ResolveInitScriptPath();
+            Assert.Equal(System.IO.Path.Combine("custom", "cfg", "calc", "init.calc"), path);
+        }
+        finally { System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", prev); }
+    }
+
+    [Fact]
+    public void ResolveInitScriptPath_FallsBackToHomeConfig_WhenUnset()
+    {
+        var prev = System.Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", null);
+            var path = ConfigLoader.ResolveInitScriptPath();
+            Assert.EndsWith(System.IO.Path.Combine(".config", "calc", "init.calc"), path);
+        }
+        finally { System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", prev); }
+    }
+
+    [Fact]
+    public void ResolvePath_Unchanged_StillReturnsConfigToml()
+    {
+        // Regression: after extracting ResolveCalcConfigDir(), ResolvePath() output must be byte-identical.
+        var prev = System.Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", System.IO.Path.Combine("custom", "cfg"));
+            Assert.Equal(System.IO.Path.Combine("custom", "cfg", "calc", "config.toml"), ConfigLoader.ResolvePath());
+        }
+        finally { System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", prev); }
+    }
+
     // ─── Load (file I/O) ────────────────────────────────────────────────────────
 
     [Fact]
