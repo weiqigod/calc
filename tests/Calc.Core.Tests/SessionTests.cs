@@ -543,4 +543,61 @@ public class SessionTests
         Assert.Null(result.Error);
         Assert.Equal("4", result.Output);
     }
+
+    // --- P5-005: CalcSettings via Session ---
+
+    [Fact]
+    public void Settings_Default_IsRadiansP12Base10()
+    {
+        var s = new Session();
+        Assert.Equal(CalcSettings.Default, s.Settings);
+    }
+
+    [Fact]
+    public void Evaluate_AfterSetAngleDegrees_SinNinety_ReturnsOne()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Degrees);
+        Assert.Equal("1", s.Evaluate("sin(90)").Output);
+    }
+
+    [Fact]
+    public void Evaluate_AfterSetBase16_PrintsHex()
+    {
+        var s = new Session();
+        s.SetIntegerBase(16);
+        Assert.Equal("0xff", s.Evaluate("255").Output);
+    }
+
+    [Fact]
+    public void Evaluate_AfterSetPrecision4_OneThird_PrintsFourSigDigits()
+    {
+        var s = new Session();
+        s.SetPrecision(4);
+        Assert.Equal("0.3333", s.Evaluate("1/3").Output);
+    }
+
+    [Fact]
+    public void SetAngleMode_UpdatesSettings()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Gradians);
+        Assert.Equal(AngleMode.Gradians, s.Settings.AngleMode);
+    }
+
+    [Fact]
+    public void SetIntegerBase_UpdatesSettings()
+    {
+        var s = new Session();
+        s.SetIntegerBase(2);
+        Assert.Equal(2, s.Settings.IntegerBase);
+    }
+
+    [Fact]
+    public void SetPrecision_UpdatesSettings()
+    {
+        var s = new Session();
+        s.SetPrecision(4);
+        Assert.Equal(4, s.Settings.Precision);
+    }
 }
