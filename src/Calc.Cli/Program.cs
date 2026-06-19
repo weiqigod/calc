@@ -61,7 +61,7 @@ static int Execute(string[] args)
 
             // Config was already loaded by ParseArgs and warnings already printed above;
             // pass the derived settings so RunRepl does not load config a second time.
-            return Console.IsInputRedirected ? RunStdinScript() : RunReplWithSettings(request.Settings);
+            return Console.IsInputRedirected ? RunStdinScript(request.LangVersion) : RunReplWithSettings(request.Settings);
         }
 
         return RunBatch(request);
@@ -104,6 +104,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
     var complex = true;
     var strict = false;
     var logLevel = LogLevel.Info;
+    string? langVersionOpt = null;   // --lang-version; null = not explicitly pinned (→ latest)
 
     for (var i = 0; i < args.Length; i++)
     {
@@ -316,6 +317,27 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
 
                 break;
 
+            case "--lang-version":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --lang-version; try --help", Array.Empty<CalcWarning>());
+                }
+
+                var langArg = args[++i];
+                if (!LanguageVersion.IsSupported(langArg))
+                {
+                    // Usage error (exit 2). Render through ErrorFormatter so the prefix is
+                    // byte-identical to the pragma path: "Error[unsupported] <message>".
+                    var langErr = new CalcError(
+                        ErrorKind.Unsupported,
+                        Calc.Core.Ast.SourceSpan.None,
+                        LanguageVersion.UnsupportedMessage(langArg));
+                    return (default, ErrorFormatter.Format(langErr), Array.Empty<CalcWarning>());
+                }
+
+                langVersionOpt = langArg;
+                break;
+
             default:
                 return (default, $"unknown option '{args[i]}'; try --help", Array.Empty<CalcWarning>());
         }
@@ -337,7 +359,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
         Notation = notation,
         HistorySize = historySize,
     };
-    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel),
+    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel, langVersionOpt),
         null, config.Warnings);
 }
 
@@ -346,7 +368,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
 // Central exit-code contract (spec §3): parse → 2, IO-family → 4, timeout → 5, else → 3.
 static int ExitCodeFor(ErrorKind kind) => kind switch
 {
-    ErrorKind.Parse => 2,
+    ErrorKind.Parse or ErrorKind.Unsupported => 2,
     ErrorKind.FileNotFound or ErrorKind.UnsupportedFormat
         or ErrorKind.CsvParse or ErrorKind.JsonParse or ErrorKind.CircularLoad => 4,
     ErrorKind.Timeout => 5,
@@ -356,6 +378,39 @@ static int ExitCodeFor(ErrorKind kind) => kind switch
 // Pure, unit-testable discriminator: SIGINT wins (130); otherwise an expired --timeout (5).
 // Exposed as internal so integration tests can cover the 130 path without a flaky real signal.
 static int MapCancellation(bool sigintRequested) => sigintRequested ? 130 : 5;
+
+// Reconcile a script's declared #!calc lang= pragma with the (possibly flag-pinned)
+// request version (spec §12). Returns a fully-formatted "Error[unsupported] ..." stderr
+// message (a usage error, exit 2) or null when there is nothing to report.
+// Precedence: an explicit --lang-version flag wins; a pragma that disagrees is a conflict.
+static string? ReconcilePragma(string source, string? flagVersion)
+{
+    var declared = Calc.Core.Lexing.LanguagePragma.Detect(source).DeclaredVersion;
+    if (declared is null)
+    {
+        return null;                                   // no pragma → nothing to do
+    }
+
+    if (!LanguageVersion.IsSupported(declared))
+    {
+        var err = new CalcError(
+            ErrorKind.Unsupported,
+            Calc.Core.Ast.SourceSpan.None,
+            LanguageVersion.UnsupportedMessage(declared));
+        return ErrorFormatter.Format(err);
+    }
+
+    if (flagVersion is not null && declared != flagVersion)
+    {
+        var err = new CalcError(
+            ErrorKind.Unsupported,
+            Calc.Core.Ast.SourceSpan.None,
+            $"language version conflict: --lang-version '{flagVersion}' but script declares lang={declared}");
+        return ErrorFormatter.Format(err);
+    }
+
+    return null;
+}
 
 // ─── Batch execution (stateful session model) ─────────────────────────────────
 
@@ -466,6 +521,14 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
                 return 4;
             }
 
+            // Spec §12: a #!calc lang= pragma in the file must agree with the build and
+            // any --lang-version flag, else a usage error before evaluation.
+            if (ReconcilePragma(text, req.LangVersion) is { } pragmaError)
+            {
+                Console.Error.WriteLine(pragmaError);
+                return 2;
+            }
+
             // Spec §11: in-script `load "data.csv"` resolves relative to the script's
             // directory. Wire the same resolver the REPL :load and ScriptLoader.Load use
             // so `calc -f analysis.calc` can contain `load "readings.csv"` without error.
@@ -520,6 +583,15 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
 
     // Apply -e (or piped stdin) last, in the shared scope (spec §3).
     var trailing = TrailingSource(req);
+
+    // Spec §12: only stdin scripts carry a pragma; a -e expression is not a script
+    // (decision 6). Guard applies only when trailing came from stdin (req.Expr is null).
+    if (req.Expr is null && trailing is not null
+        && ReconcilePragma(trailing, req.LangVersion) is { } trailingPragmaError)
+    {
+        Console.Error.WriteLine(trailingPragmaError);
+        return 2;
+    }
 
     if (req.Format == OutputFormat.Json)
     {
@@ -665,7 +737,7 @@ static int RunReplWithSettings(CalcSettings settings)
 
 // Read all of stdin and evaluate it as a single script (the `-f -` / piped-input
 // semantics, spec section 3). Outcome maps via the shared RunSource.
-static int RunStdinScript() => RunSource(Console.In.ReadToEnd());
+static int RunStdinScript(string? langVersion = null) => RunSource(Console.In.ReadToEnd(), langVersion);
 
 // Run a source program through the shared text pipeline and map the outcome to
 // an exit code via the central ExitCodeFor contract: 0 success, 2 parse error,
@@ -674,8 +746,16 @@ static int RunStdinScript() => RunSource(Console.In.ReadToEnd());
 // Non-fatal warnings (e.g. built-in shadowing) also go to stderr without
 // affecting the exit code (spec §"Reserved Words").
 // Used only by the bare-stdin-no-files path (RunStdinScript).
-static int RunSource(string source)
+static int RunSource(string source, string? langVersion = null)
 {
+    // Spec §12: a #!calc lang= pragma in the script must agree with the build and
+    // any --lang-version flag, else a usage error before evaluation.
+    if (ReconcilePragma(source, langVersion) is { } pragmaError)
+    {
+        Console.Error.WriteLine(pragmaError);
+        return 2;
+    }
+
     var result = Interpreter.TryRun(source);
     if (result.Error is { } error)
     {
@@ -731,6 +811,10 @@ static string HelpText()
                               angle unit); float underflow to zero emits Warning[underflow]
                               (result still printed, exit 0).
       --log-level LEVEL       Diagnostic verbosity: debug, info (default), warn, error
+      --lang-version X.Y      Pin the language version for reproducibility (default: latest,
+                              1.0; supported: 1.0). A script may instead declare a first-line
+                              pragma '#!calc lang=X.Y'; an explicit --lang-version flag wins
+                              and a conflicting pragma is an error (exit 2).
       --show-expr             In JSON mode, also emit let/function bindings
       --continue              Continue after an error in a batch (-f files or piped
                               stdin): evaluate every statement, print results to stdout
@@ -801,6 +885,8 @@ static string HelpText()
     whole stream is evaluated as one script in a shared scope — e.g.
     'echo "sqrt(144)" | calc' prints 12 and 'printf "let x=5\nx^2\n" | calc' prints 25.
     Use '--repl' to force the interactive REPL even when stdin is piped.
+    A first-line '#!calc lang=X.Y' pragma pins the language version (currently only
+    1.0 is valid). A generic '#!/...' shebang is treated as a comment and ignored.
 
     Exit codes: 0 success, 2 parse/usage error, 3 runtime error,
                 4 IO error (file not found, unsupported format, csv/json parse),
@@ -924,4 +1010,5 @@ readonly record struct CliRequest(
     string? Output,          // -o target; null = stdout
     int? TimeoutMs,          // --timeout N; null = no limit (spec §3 default)
     CalcSettings Settings,   // angle/base/complex/precision seeded into the batch Session
-    LogLevel LogLevel);      // --log-level; parsed + validated (routing is P5-011)
+    LogLevel LogLevel,       // --log-level; parsed + validated (routing is P5-011)
+    string? LangVersion);   // --lang-version; null = not explicitly pinned (→ latest)
