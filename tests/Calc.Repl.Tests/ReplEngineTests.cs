@@ -1,3 +1,4 @@
+using Calc.Core.Evaluation;
 using Calc.Repl;
 
 namespace Calc.Repl.Tests;
@@ -40,7 +41,8 @@ public class ReplEngineTests
     public void Run_EachLineIsPromptPrefixed()
     {
         var (output, _, _, _) = Run("2 + 3\n");
-        Assert.Contains(ReplEngine.Prompt, output);
+        // Default settings → prompt is "calc(rad, p=12)> " (same text as the old Prompt constant).
+        Assert.Contains(ReplEngine.PromptFor(CalcSettings.Default), output);
     }
 
     [Fact]
@@ -210,5 +212,43 @@ public class ReplEngineTests
         Assert.Contains("3", output);
         Assert.Contains("Warning[shadow]", error);
         Assert.Contains("sin", error);
+    }
+
+    // --- P5-005: dynamic prompt ---
+
+    [Fact]
+    public void PromptFor_Default_IsCalcRadP12()
+    {
+        Assert.Equal("calc(rad, p=12)> ", ReplEngine.PromptFor(CalcSettings.Default));
+    }
+
+    [Fact]
+    public void PromptFor_DegPrecision4_ShowsDegAndP4()
+    {
+        var s = CalcSettings.Default with { AngleMode = AngleMode.Degrees, Precision = 4 };
+        Assert.Equal("calc(deg, p=4)> ", ReplEngine.PromptFor(s));
+    }
+
+    [Fact]
+    public void Run_AfterAngleDeg_PromptShowsDegAndSin90IsOne()
+    {
+        var (output, _, _, _) = Run(":angle deg\nsin(90)\n");
+        Assert.Contains("calc(deg, p=12)>", output);
+        Assert.Contains("1", output);
+    }
+
+    [Fact]
+    public void Run_AfterPrecision4_PromptShowsP4AndOneThird()
+    {
+        var (output, _, _, _) = Run(":precision 4\n1/3\n");
+        Assert.Contains("calc(rad, p=4)>", output);
+        Assert.Contains("0.3333", output);
+    }
+
+    [Fact]
+    public void Run_AfterBase16_Prints255AsHex()
+    {
+        var (output, _, _, _) = Run(":base 16\n255\n");
+        Assert.Contains("0xff", output);
     }
 }
