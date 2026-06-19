@@ -49,10 +49,16 @@ public sealed class Session
     /// <param name="integerBase">The new base (validated by the REPL command layer).</param>
     public void SetIntegerBase(int integerBase) => Settings = Settings with { IntegerBase = integerBase };
 
-    /// <summary>Toggles complex-number support. The flag is threaded into settings here;
-    /// the domain-error evaluation rule it gates is delivered in P5-007.</summary>
+    /// <summary>Toggles complex-number support. When <see langword="false"/>, operations that
+    /// would implicitly promote a real to complex (e.g. <c>sqrt(-1)</c>) raise
+    /// <see cref="Errors.ErrorKind.Domain"/> instead (spec §12, P5-007).</summary>
     /// <param name="enabled"><c>true</c> to allow complex results, <c>false</c> to disable.</param>
     public void SetComplex(bool enabled) => Settings = Settings with { Complex = enabled };
+
+    /// <summary>Toggles strict mode (spec §12): no implicit complex promotion, dimensionless/angle
+    /// trig input, incompatible-unit comparison errors, and underflow warnings (P5-007).</summary>
+    /// <param name="enabled"><see langword="true"/> to enable strict mode, <see langword="false"/> to disable.</param>
+    public void SetStrict(bool enabled) => Settings = Settings with { Strict = enabled };
 
     /// <summary>Replaces the entire settings snapshot in one shot — the seam the CLI uses to
     /// seed angle mode, integer base, precision, and complex support before a batch run.</summary>
@@ -182,7 +188,8 @@ public sealed class Session
             // unaffected. The integer base and precision are applied at format time.
             var evaluator = _evaluator
                 .WithCancellation(cancellation)
-                .WithAngleMode(Settings.AngleMode);
+                .WithAngleMode(Settings.AngleMode)
+                .WithComplexStrict(Settings.Complex, Settings.Strict);
             var (values, next, warnings) = evaluator.EvaluateProgramWithWarnings(program, before);
 
             // Push the prior environment only when the submission actually changed it,
@@ -522,9 +529,12 @@ public sealed class Session
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens, _units).ParseProgram();
             var before = _environment;
-            // Per-call evaluator copy bound to the cancellation token and session angle mode.
-            // Must chain both to match the behaviour of the text Evaluate path (line ~175).
-            var evaluator = _evaluator.WithCancellation(cancellation).WithAngleMode(Settings.AngleMode);
+            // Per-call evaluator copy bound to the cancellation token, session angle mode,
+            // and complex/strict toggles. Must chain all to match the text Evaluate path.
+            var evaluator = _evaluator
+                .WithCancellation(cancellation)
+                .WithAngleMode(Settings.AngleMode)
+                .WithComplexStrict(Settings.Complex, Settings.Strict);
 
             var resultItems = evaluator.EvaluateProgramItems(program, before, out var next);
             var items = ImmutableArray.CreateBuilder<JsonResultItem>();

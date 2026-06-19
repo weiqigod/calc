@@ -1650,7 +1650,10 @@ public sealed class Evaluator
 
             var divResult = new ScalarValue(
                 ToDecimalOperand(left, node.OperatorSpan) / divisor * divFixup, IsFloat: true);
-            return divResult with { Unit = divUnit };
+            var divFinal = divResult with { Unit = divUnit };
+            // P5-007: strict underflow advisory — non-fatal warning when result rounds to zero.
+            WarnIfUnderflow(divFinal, left, right, node.Op);
+            return divFinal;
         }
 
         // Modulo by zero is a division-by-zero error, anchored at the operator.
@@ -1676,7 +1679,10 @@ public sealed class Evaluator
                 left.Unit, right.Unit, expValue, node.OperatorSpan);
 
             var powResult = Power(left, right);
-            return powResult with { Unit = powUnit };
+            var powFinal = powResult with { Unit = powUnit };
+            // P5-007: strict underflow advisory.
+            WarnIfUnderflow(powFinal, left, right, node.Op);
+            return powFinal;
         }
 
         // Floored modulo: result takes the sign of the divisor (spec §5).
@@ -1728,7 +1734,10 @@ public sealed class Evaluator
             // ratio is returned as mulFixup (e.g. inverted_km × m → fixup = 0.001).
             // Apply it to the magnitude, mirroring the Div path.
             var mulScaled = mulFixup == 1m ? mulResult : ScaleValue(mulResult, mulFixup);
-            return mulScaled with { Unit = mulUnit };
+            var mulFinal = mulScaled with { Unit = mulUnit };
+            // P5-007: strict underflow advisory — non-fatal warning when result rounds to zero.
+            WarnIfUnderflow(mulFinal, left, right, node.Op);
+            return mulFinal;
         }
 
         // Two integers stay integer-typed unless the result overflows long.
@@ -1744,6 +1753,32 @@ public sealed class Evaluator
             node.Op,
             node.OperatorSpan));
     }
+
+    // -------------------------------------------------------------------------
+    // P5-007: strict-mode float-underflow advisory (spec §1534, §1562).
+    // decimal has no denormals, so "underflow" = a Mul/Div/Pow result that rounds
+    // to exactly zero from two non-zero operands. The warning is non-fatal: the
+    // zero result is still returned; exit code stays 0. Only active in strict mode.
+    // -------------------------------------------------------------------------
+
+    private void WarnIfUnderflow(CalcValue result, CalcValue left, CalcValue right, BinaryOperator op)
+    {
+        if (!_strict) return;
+        if (op is not (BinaryOperator.Mul or BinaryOperator.Div or BinaryOperator.Pow)) return;
+        if (IsZeroMagnitude(result) && !IsZeroMagnitude(left) && !IsZeroMagnitude(right))
+        {
+            _warnings.Add(new Errors.CalcWarning("underflow", "result underflowed to zero"));
+        }
+    }
+
+    // Checks whether the numeric magnitude of a value is exactly zero.
+    // Returns false for complex/vector/matrix/NaN/boolean — only scalars trigger the underflow rule.
+    private static bool IsZeroMagnitude(CalcValue v) => v switch
+    {
+        IntegerValue i => i.Value == 0,
+        ScalarValue s => s.Value == 0m,
+        _ => false,
+    };
 
     private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op, SourceSpan operatorSpan)
     {
@@ -2581,6 +2616,10 @@ public sealed class Evaluator
 
         var l = lu.Value;
         var r = ru.Value;
+        // P5-007: strict comparison branch point. Incompatible-unit comparison errors already
+        // fire in ALL modes (not just strict) via this UnitMismatch throw. Strict mode therefore
+        // requires no additional gate here — the error is already enforced. This comment marks
+        // the branch point per the P5-007 scope requirement.
         if (!_units.AreDimensionsCompatible(l, r))
         {
             throw new CalcError(
