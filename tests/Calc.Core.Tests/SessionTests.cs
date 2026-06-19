@@ -655,4 +655,14 @@ public class SessionTests
         session.SetComplex(true);
         Assert.True(session.Settings.Complex);
     }
+
+    // --- P5-009: no-arg Evaluate uses Settings.Notation ---
+
+    [Fact]
+    public void Evaluate_NoArg_UsesSettingsNotation_Scientific()
+    {
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Notation = NotationMode.Scientific, Precision = 6 });
+        Assert.Equal("1.23456e4", s.Evaluate("12345.6").Output);
+    }
 }

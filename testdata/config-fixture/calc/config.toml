@@ -1,0 +1,7 @@
+[display]
+angle = "deg"
+precision = 6
+notation = "scientific"
+
+[behavior]
+history_size = 500

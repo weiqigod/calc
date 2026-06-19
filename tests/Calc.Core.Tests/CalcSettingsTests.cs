@@ -37,4 +37,22 @@ public class CalcSettingsTests
         Assert.Equal(10, original.IntegerBase);
         Assert.Equal(16, modified.IntegerBase);
     }
+
+    // --- P5-009: Notation and HistorySize fields ---
+
+    [Fact]
+    public void Default_NotationIsAuto_HistorySize1000()
+    {
+        Assert.Equal(NotationMode.Auto, CalcSettings.Default.Notation);
+        Assert.Equal(1000, CalcSettings.Default.HistorySize);
+    }
+
+    [Fact]
+    public void With_Notation_LeavesOtherFieldsUnchanged()
+    {
+        var s = CalcSettings.Default with { Notation = NotationMode.Scientific };
+        Assert.Equal(NotationMode.Scientific, s.Notation);
+        Assert.Equal(12, s.Precision);
+        Assert.Equal(AngleMode.Radians, s.AngleMode);
+    }
 }

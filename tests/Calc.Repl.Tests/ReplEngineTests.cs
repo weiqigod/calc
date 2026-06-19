@@ -251,4 +251,26 @@ public class ReplEngineTests
         var (output, _, _, _) = Run(":base 16\n255\n");
         Assert.Contains("0xff", output);
     }
+
+    // --- P5-009: seeded settings ---
+
+    private static (string Out, string Err, int Code, List<string> History) RunWithSettings(
+        string input, CalcSettings settings)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var history = new RecordingHistory();
+        var code = new ReplEngine(new StringReader(input), output, error, history, settings).Run();
+        return (output.ToString(), error.ToString(), code, history.Lines);
+    }
+
+    [Fact]
+    public void Run_WithDegPrecision6Settings_PromptShowsDegP6_AndSin90IsOne()
+    {
+        var settings = CalcSettings.Default with { AngleMode = AngleMode.Degrees, Precision = 6 };
+        var (output, _, code, _) = RunWithSettings("sin(90)\n", settings);
+        Assert.Equal(0, code);
+        Assert.Contains("calc(deg, p=6)>", output);
+        Assert.Contains("1", output);
+    }
 }

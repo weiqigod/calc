@@ -37,11 +37,15 @@ static int Execute(string[] args)
         }
 
         // Parse structured options; all other flags are dispatched from the request.
-        var (request, parseError) = ParseArgs(args);
+        var (request, parseError, configWarnings) = ParseArgs(args);
         if (parseError is { } msg)
         {
             Console.Error.WriteLine(msg);
             return 2;
+        }
+        foreach (var w in configWarnings)
+        {
+            Console.Error.WriteLine(w);
         }
 
         // No -e and no -f: fall back to existing no-args / stdin behaviour.
@@ -55,7 +59,9 @@ static int Execute(string[] args)
                 return RunBatch(request);
             }
 
-            return Console.IsInputRedirected ? RunStdinScript() : RunRepl();
+            // Config was already loaded by ParseArgs and warnings already printed above;
+            // pass the derived settings so RunRepl does not load config a second time.
+            return Console.IsInputRedirected ? RunStdinScript() : RunReplWithSettings(request.Settings);
         }
 
         return RunBatch(request);
@@ -82,18 +88,18 @@ static int Execute(string[] args)
 
 // ─── Argument parser ─────────────────────────────────────────────────────────
 
-static (CliRequest, string? Error) ParseArgs(string[] args)
+static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarnings) ParseArgs(string[] args)
 {
     string? expr = null;
     var files = new List<string>();
     var format = OutputFormat.Text;
-    var precision = ValueFormatter.DefaultPrecision;
-    var notation = NotationMode.Auto;
+    int? precisionOpt = null;          // set only when --precision is passed
+    NotationMode? notationOpt = null;  // set only when --notation is passed
     var showExpr = false;
     var cont = false;
     string? output = null;
     int? timeoutMs = null;
-    var angle = AngleMode.Radians;
+    AngleMode? angleOpt = null;        // set only when --angle is passed
     var integerBase = 10;
     var complex = true;
     var logLevel = LogLevel.Info;
@@ -109,7 +115,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "-f":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for -f; try --help");
+                    return (default, "missing argument for -f; try --help", Array.Empty<CalcWarning>());
                 }
 
                 files.Add(args[++i]);
@@ -118,7 +124,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "--format":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --format; try --help");
+                    return (default, "missing argument for --format; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var fmtArg = args[++i];
@@ -132,7 +138,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
                 }
                 else
                 {
-                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json");
+                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json", Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -140,26 +146,27 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "--notation":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --notation; try --help");
+                    return (default, "missing argument for --notation; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var notArg = args[++i];
                 if (notArg == "auto")
                 {
-                    notation = NotationMode.Auto;
+                    notationOpt = NotationMode.Auto;
                 }
                 else if (notArg == "scientific")
                 {
-                    notation = NotationMode.Scientific;
+                    notationOpt = NotationMode.Scientific;
                 }
                 else if (notArg == "engineering")
                 {
-                    notation = NotationMode.Engineering;
+                    notationOpt = NotationMode.Engineering;
                 }
                 else
                 {
                     return (default,
-                        $"unknown --notation value '{notArg}'; valid values: auto, scientific, engineering");
+                        $"unknown --notation value '{notArg}'; valid values: auto, scientific, engineering",
+                        Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -167,15 +174,15 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "--precision":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --precision; try --help");
+                    return (default, "missing argument for --precision; try --help", Array.Empty<CalcWarning>());
                 }
 
                 if (!int.TryParse(args[++i], out var p) || p < 1)
                 {
-                    return (default, $"--precision must be a positive integer");
+                    return (default, $"--precision must be a positive integer", Array.Empty<CalcWarning>());
                 }
 
-                precision = p;
+                precisionOpt = p;
                 break;
 
             case "--show-expr":
@@ -189,7 +196,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "-o":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for -o; try --help");
+                    return (default, "missing argument for -o; try --help", Array.Empty<CalcWarning>());
                 }
 
                 output = args[++i];
@@ -198,12 +205,12 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "--timeout":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --timeout; try --help");
+                    return (default, "missing argument for --timeout; try --help", Array.Empty<CalcWarning>());
                 }
 
                 if (!int.TryParse(args[++i], out var ms) || ms < 1)
                 {
-                    return (default, "--timeout must be a positive integer");
+                    return (default, "--timeout must be a positive integer", Array.Empty<CalcWarning>());
                 }
 
                 timeoutMs = ms;
@@ -212,25 +219,26 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "--angle":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --angle; try --help");
+                    return (default, "missing argument for --angle; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var angleArg = args[++i];
                 if (angleArg == "rad")
                 {
-                    angle = AngleMode.Radians;
+                    angleOpt = AngleMode.Radians;
                 }
                 else if (angleArg == "deg")
                 {
-                    angle = AngleMode.Degrees;
+                    angleOpt = AngleMode.Degrees;
                 }
                 else if (angleArg == "grad")
                 {
-                    angle = AngleMode.Gradians;
+                    angleOpt = AngleMode.Gradians;
                 }
                 else
                 {
-                    return (default, $"unknown --angle value '{angleArg}'; valid values: rad, deg, grad");
+                    return (default, $"unknown --angle value '{angleArg}'; valid values: rad, deg, grad",
+                        Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -238,13 +246,13 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "--base":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --base; try --help");
+                    return (default, "missing argument for --base; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var baseArg = args[++i];
                 if (!int.TryParse(baseArg, out var radix) || radix is not (2 or 8 or 10 or 16))
                 {
-                    return (default, $"unknown --base value '{baseArg}'; valid values: 2, 8, 10, 16");
+                    return (default, $"unknown --base value '{baseArg}'; valid values: 2, 8, 10, 16", Array.Empty<CalcWarning>());
                 }
 
                 integerBase = radix;
@@ -253,7 +261,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "--complex":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --complex; try --help");
+                    return (default, "missing argument for --complex; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var complexArg = args[++i];
@@ -267,7 +275,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
                 }
                 else
                 {
-                    return (default, $"unknown --complex value '{complexArg}'; valid values: on, off");
+                    return (default, $"unknown --complex value '{complexArg}'; valid values: on, off", Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -275,7 +283,7 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
             case "--log-level":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --log-level; try --help");
+                    return (default, "missing argument for --log-level; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var levelArg = args[++i];
@@ -297,15 +305,21 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
                 }
                 else
                 {
-                    return (default, $"unknown --log-level value '{levelArg}'; valid values: debug, info, warn, error");
+                    return (default, $"unknown --log-level value '{levelArg}'; valid values: debug, info, warn, error", Array.Empty<CalcWarning>());
                 }
 
                 break;
 
             default:
-                return (default, $"unknown option '{args[i]}'; try --help");
+                return (default, $"unknown option '{args[i]}'; try --help", Array.Empty<CalcWarning>());
         }
     }
+
+    var config = ConfigLoader.Load();   // best-effort; never throws
+    var precision = precisionOpt ?? config.Precision ?? ValueFormatter.DefaultPrecision;
+    var notation = notationOpt ?? config.Notation ?? NotationMode.Auto;
+    var angle = angleOpt ?? config.AngleMode ?? AngleMode.Radians;
+    var historySize = config.HistorySize ?? 1000;
 
     var settings = CalcSettings.Default with
     {
@@ -313,8 +327,11 @@ static (CliRequest, string? Error) ParseArgs(string[] args)
         AngleMode = angle,
         IntegerBase = integerBase,
         Complex = complex,
+        Notation = notation,
+        HistorySize = historySize,
     };
-    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel), null);
+    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel),
+        null, config.Warnings);
 }
 
 // ─── Central exit-code contract ──────────────────────────────────────────────
@@ -609,10 +626,32 @@ static int PrintHelp()
     return 0;
 }
 
+// Entry point for bare `calc` and `--repl` paths (no ParseArgs ran; load config here).
 static int RunRepl()
 {
+    var config = ConfigLoader.Load();
+    foreach (var w in config.Warnings)
+    {
+        Console.Error.WriteLine(w);
+    }
+
+    var settings = CalcSettings.Default with
+    {
+        Precision = config.Precision ?? ValueFormatter.DefaultPrecision,
+        Notation = config.Notation ?? NotationMode.Auto,
+        AngleMode = config.AngleMode ?? AngleMode.Radians,
+        HistorySize = config.HistorySize ?? 1000,
+    };
+
+    return RunReplWithSettings(settings);
+}
+
+// Entry point for the ParseArgs fall-through path (config already loaded and warnings
+// already printed by Execute; settings already derived with flag precedence applied).
+static int RunReplWithSettings(CalcSettings settings)
+{
     var engine = new Calc.Repl.ReplEngine(
-        Console.In, Console.Out, Console.Error, new Calc.Repl.HistoryFile());
+        Console.In, Console.Out, Console.Error, new Calc.Repl.HistoryFile(), settings);
     return engine.Run();
 }
 
@@ -753,6 +792,15 @@ static string HelpText()
     Exit codes: 0 success, 2 parse/usage error, 3 runtime error,
                 4 IO error (file not found, unsupported format, csv/json parse),
                 5 timeout (--timeout exceeded), 130 interrupted (SIGINT / Ctrl-C).
+
+    Configuration: on startup calc reads $XDG_CONFIG_HOME/calc/config.toml (falling
+    back to ~/.config/calc/config.toml). Recognised keys:
+      [display]  precision (integer >= 1), notation (auto|scientific|engineering),
+                 angle (rad|deg|grad)
+      [behavior] history_size (integer in [1, 1000000])
+    CLI flags override config; config overrides built-in defaults. A malformed or
+    unknown key prints a Warning[config] to stderr and is ignored (config is
+    never fatal).
 
     REPL: run `calc --repl` (or just `calc` in a terminal) to evaluate expressions
     interactively. `let` bindings and `ans` persist across lines; errors are printed

@@ -3706,4 +3706,162 @@ public class CliTests
         Assert.Equal(0, exit);
         Assert.Contains(flag, stdout);
     }
+
+    // --- P5-009: config.toml loading ---
+
+    /// <summary>
+    /// Launches the real binary with an explicit <c>XDG_CONFIG_HOME</c> environment
+    /// variable pointing at a temp directory, optionally containing a
+    /// <c>calc/config.toml</c> file.
+    /// </summary>
+    private static (string Stdout, string Stderr, int ExitCode) RunCliWithConfig(
+        string? configTomlContent, string? stdinContent, params string[] args)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+        var calcDir = Path.Combine(tempDir, "calc");
+        Directory.CreateDirectory(calcDir);
+
+        if (configTomlContent is not null)
+        {
+            File.WriteAllText(Path.Combine(calcDir, "config.toml"), configTomlContent);
+        }
+
+        try
+        {
+            var startInfo = new ProcessStartInfo("dotnet")
+            {
+                RedirectStandardInput = stdinContent is not null,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            startInfo.EnvironmentVariables["XDG_CONFIG_HOME"] = tempDir;
+            startInfo.ArgumentList.Add(CliDllPath());
+            foreach (var arg in args)
+            {
+                startInfo.ArgumentList.Add(arg);
+            }
+
+            using var process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("failed to start the calc process");
+
+            if (stdinContent is not null)
+            {
+                process.StandardInput.Write(stdinContent);
+                process.StandardInput.Close();
+            }
+
+            var stdout = process.StandardOutput.ReadToEnd();
+            var stderr = process.StandardError.ReadToEnd();
+            if (!process.WaitForExit(milliseconds: 30_000))
+            {
+                process.Kill(entireProcessTree: true);
+                throw new InvalidOperationException("calc did not exit within 30s");
+            }
+
+            return (stdout, stderr, process.ExitCode);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Cli_Repl_ConfigDegP6_Sin90_PrintsOne_PromptShowsDegP6()
+    {
+        // Behavior 1: config angle=deg + precision=6 → sin(90) yields 1, prompt shows deg/p=6
+        var toml = "[display]\nangle = \"deg\"\nprecision = 6\n";
+        var (stdout, _, exit) = RunCliWithConfig(toml, "sin(90)\n:quit\n", "--repl");
+        Assert.Equal(0, exit);
+        Assert.Contains("calc(deg, p=6)>", stdout);
+        Assert.Contains("1", stdout);
+    }
+
+    [Fact]
+    public void Cli_Batch_ConfigPrecision4_OneThird_Prints0p3333()
+    {
+        // Behavior 2: config precision=4 → 1/3 yields 0.3333 in batch mode
+        var toml = "[display]\nprecision = 4\n";
+        var (stdout, _, exit) = RunCliWithConfig(toml, null, "-e", "1/3");
+        Assert.Equal(0, exit);
+        Assert.Equal("0.3333", stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_FlagOverridesConfig_Precision8_Wins()
+    {
+        // Behavior 4: CLI flag (--precision 8) overrides config (precision = 4)
+        var toml = "[display]\nprecision = 4\n";
+        var (stdout, _, exit) = RunCliWithConfig(toml, null, "--precision", "8", "-e", "1/3");
+        Assert.Equal(0, exit);
+        Assert.Equal("0.33333333", stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_NoConfig_DefaultsApply_NoWarning()
+    {
+        // Behavior 5: missing config file → built-in defaults, empty stderr
+        var (stdout, stderr, exit) = RunCliWithConfig(null, null, "-e", "1/3");
+        Assert.Equal(0, exit);
+        Assert.Equal("0.333333333333", stdout.Trim());
+        Assert.Equal(string.Empty, stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_MalformedConfig_WarnsOnStderr_StillRuns()
+    {
+        // Behavior 6: bad TOML → single Warning[config] on stderr, -e "2+2" → "4", exit 0
+        var (stdout, stderr, exit) = RunCliWithConfig("bad toml === garbage", null, "-e", "2+2");
+        Assert.Equal(0, exit);
+        Assert.Equal("4", stdout.Trim());
+        Assert.Contains("Warning[config]", stderr);
+    }
+
+    [Fact]
+    public void Cli_PrecisionZeroInConfig_Rejected_WarnsDefaultUsed()
+    {
+        // Behavior 7: out-of-range key → Warning[config], default precision used
+        var toml = "[display]\nprecision = 0\n";
+        var (stdout, stderr, exit) = RunCliWithConfig(toml, null, "-e", "1/3");
+        Assert.Equal(0, exit);
+        Assert.Contains("Warning[config]", stderr);
+        // Default precision 12 → 12 significant digits
+        Assert.Equal("0.333333333333", stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_HugePrecisionInConfig_Rejected_WarnsDefaultUsed()
+    {
+        // Regression: an Int32-overflowing precision value must NOT crash the formatter
+        // (previously produced exit 3 via Format specifier exception). Config is never
+        // fatal: the value must be rejected with Warning[config], exit 0, and calc must
+        // fall back to the default precision (12 significant digits).
+        var toml = "[display]\nprecision = 9999999999\n";
+        var (stdout, stderr, exit) = RunCliWithConfig(toml, null, "-e", "1/3");
+        Assert.Equal(0, exit);
+        Assert.Contains("Warning[config]", stderr);
+        // Default precision 12 → 12 significant digits
+        Assert.Equal("0.333333333333", stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_ConfigScientific_Batch_UsesScientific()
+    {
+        // Behavior 3: config notation=scientific → scientific output in batch
+        var toml = "[display]\nnotation = \"scientific\"\nprecision = 6\n";
+        var (stdout, _, exit) = RunCliWithConfig(toml, null, "-e", "12345.6");
+        Assert.Equal(0, exit);
+        Assert.Equal("1.23456e4", stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsConfigToml()
+    {
+        // DoD: --help documents config.toml path and recognised keys
+        var (stdout, _, exit) = RunCli("--help");
+        Assert.Equal(0, exit);
+        Assert.Contains("config.toml", stdout);
+        Assert.Contains("[display]", stdout);
+    }
 }
