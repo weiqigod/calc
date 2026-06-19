@@ -3553,6 +3553,7 @@ public class CliTests
     public void Cli_UnknownUnit_UnderlinesWholeToken_Exit3()
     {
         var r = RunCli("-e", "10 meters");
+        Assert.Equal(3, r.ExitCode);
         var err = r.Stderr.Replace("\r\n", "\n");
         Assert.Contains("  10 meters\n     ^^^^^^", err);
     }
@@ -3568,8 +3569,8 @@ public class CliTests
         var r = RunCli("-f", FixturePath("divzero-body.calc"));
         Assert.Equal(3, r.ExitCode);
         var err = r.Stderr.Replace("\r\n", "\n");
-        // Echoed line is line 2 of the script, not line 1
-        Assert.Contains("    let y = x / 0", err);
+        // Echoed line is line 2 of the script, not line 1 (2-space caret-block prefix + 4-space source indent = 6 spaces)
+        Assert.Contains("      let y = x / 0", err);
         Assert.Contains("^", err);
         Assert.Contains("in function 'f', called at line 4", err);
         Assert.Contains("hint: check that the divisor is non-zero", err);
