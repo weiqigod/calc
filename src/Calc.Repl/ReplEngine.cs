@@ -101,7 +101,10 @@ public sealed class ReplEngine
             });
             if (evalResult!.Error is { } err)
             {
-                _error.WriteLine(ErrorFormatter.Format(err));
+                // forEval is non-null on the eval path (see comment at lines 95-97).
+                // The out-of-range fallback in CaretBlock protects the case where
+                // NormaliseIfNeeded collapsed a multi-line continuation to a single line.
+                _error.WriteLine(ErrorFormatter.Format(err, forEval!));
             }
             else if (evalResult.Output.Length > 0)
             {
