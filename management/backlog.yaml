@@ -700,7 +700,9 @@ capabilities:
     phase: P5
     tasks:
       - id: P5-003
-        status: backlog
+        status: planned
+        planned_date: 2026-06-19
+        branch: feature/P5-003-help-function-signatures
 
   tab_completion:
     description: "Completion for functions, variables, units, REPL commands"
