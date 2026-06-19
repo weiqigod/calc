@@ -55,4 +55,13 @@ public class EnvironmentTests
         var error = Assert.Throws<CalcError>(() => env.Lookup("abc", default));
         Assert.Null(error.Suggestion);
     }
+
+    [Fact]
+    public void Lookup_NearMiss_MessageIncludesDidYouMean()
+    {
+        var env = Environment.Empty.Bind("xs", new IntegerValue(1));
+        var error = Assert.Throws<CalcError>(() => env.Lookup("x", default));
+        Assert.Equal("undefined variable 'x'; did you mean 'xs'?", error.Message);
+        Assert.Equal("xs", error.Suggestion);
+    }
 }
