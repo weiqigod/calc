@@ -102,9 +102,9 @@ public static class ValueFormatter
         var (prefix, radix) = integerBase switch
         {
             16 => ("0x", 16UL),
-            2  => ("0b", 2UL),
-            8  => ("0o", 8UL),
-            _  => ("", 10UL), // defensive: should never hit this path
+            2 => ("0b", 2UL),
+            8 => ("0o", 8UL),
+            _ => ("", 10UL), // defensive: should never hit this path
         };
 
         if (radix == 10UL)

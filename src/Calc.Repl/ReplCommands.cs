@@ -59,10 +59,10 @@ public static class ReplCommands
     private static CommandOutcome SetAngle(string arg, Session session) =>
         arg.Trim() switch
         {
-            "rad"  => Ack(session, s => s.SetAngleMode(AngleMode.Radians),  "angle mode set to rad"),
-            "deg"  => Ack(session, s => s.SetAngleMode(AngleMode.Degrees),  "angle mode set to deg"),
+            "rad" => Ack(session, s => s.SetAngleMode(AngleMode.Radians), "angle mode set to rad"),
+            "deg" => Ack(session, s => s.SetAngleMode(AngleMode.Degrees), "angle mode set to deg"),
             "grad" => Ack(session, s => s.SetAngleMode(AngleMode.Gradians), "angle mode set to grad"),
-            _      => CommandOutcome.Fail("Error[usage] :angle expects one of rad, deg, grad"),
+            _ => CommandOutcome.Fail("Error[usage] :angle expects one of rad, deg, grad"),
         };
 
     private static CommandOutcome SetBase(string arg, Session session)

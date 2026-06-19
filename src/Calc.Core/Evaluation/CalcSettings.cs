@@ -29,8 +29,8 @@ public sealed record CalcSettings
     /// </summary>
     public string AngleLabel => AngleMode switch
     {
-        AngleMode.Radians  => "rad",
-        AngleMode.Degrees  => "deg",
+        AngleMode.Radians => "rad",
+        AngleMode.Degrees => "deg",
         AngleMode.Gradians => "grad",
         // Defensive: the switch is exhaustive for the defined enum values.
         _ => "rad",
