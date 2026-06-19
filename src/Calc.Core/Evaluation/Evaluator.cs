@@ -26,6 +26,28 @@ public sealed class Evaluator
     private readonly ImmutableArray<CalcWarning>.Builder _warnings =
         ImmutableArray.CreateBuilder<CalcWarning>();
 
+    // P5-011: Spec §17 soft performance thresholds — advisory warnings emitted to stderr
+    // without affecting exit codes. Three thresholds: collection size, file size, recursion depth.
+
+    /// <summary>Spec §17: collections over this size get an advisory performance note (P5-011).
+    /// Distinct from the 1,000,000-element hard limit enforced in construction built-ins / EvalRange.</summary>
+    private const int PerfCollectionThreshold = 10_000;
+
+    /// <summary>Spec §17: user-function call chains over this depth get a single advisory warning (P5-011).</summary>
+    private const int PerfRecursionThreshold = 500;
+
+    /// <summary>Dedup set for performance warnings, scoped to one top-level evaluation
+    /// (cleared alongside _warnings). Same message text → emitted once per program run.</summary>
+    private readonly HashSet<string> _seenPerfWarnings = new(StringComparer.Ordinal);
+
+    /// <summary>Current depth of nested user-function calls in the active top-level evaluation.
+    /// Reset to 0 at the start of each EvaluateProgramWithWarnings call.</summary>
+    private int _callDepth;
+
+    /// <summary>Whether the stack-depth advisory has already been emitted in this top-level evaluation.
+    /// Reset to false at the start of each EvaluateProgramWithWarnings call.</summary>
+    private bool _stackWarned;
+
     // Shared unit registry: the parser registers user-defined units into the SAME
     // instance during parsing, so the evaluator's dimension assembly resolves them.
     // The parameterless constructor creates a fresh registry (built-ins only);
@@ -193,6 +215,9 @@ public sealed class Evaluator
         EvaluateProgramWithWarnings(Ast.Program program, Environment env)
     {
         _warnings.Clear();
+        _seenPerfWarnings.Clear();
+        _callDepth = 0;
+        _stackWarned = false;
         var results = ImmutableArray.CreateBuilder<CalcValue>(program.Statements.Length);
         foreach (var statement in program.Statements)
         {
@@ -249,6 +274,9 @@ public sealed class Evaluator
         EvaluateProgramItems(Ast.Program program)
     {
         _warnings.Clear();
+        _seenPerfWarnings.Clear();
+        _callDepth = 0;
+        _stackWarned = false;
         var env = Environment.Empty;
         foreach (var statement in program.Statements)
         {
@@ -318,6 +346,9 @@ public sealed class Evaluator
         // This is a session-level path (called once per EvaluateJson, not in a hot loop),
         // so the extra allocation is not a performance concern.
         _warnings.Clear();
+        _seenPerfWarnings.Clear();
+        _callDepth = 0;
+        _stackWarned = false;
         var items = ImmutableArray.CreateBuilder<(Ast.Expr, CalcValue?, string?)>();
         foreach (var statement in program.Statements)
         {
@@ -860,7 +891,9 @@ public sealed class Evaluator
                 builder.Add(Evaluate(argExpr, env));
             }
 
-            return BuiltinFunctions.Apply(callee.Name, builder.MoveToImmutable(), app.CalleeSpan, _angleMode, _complex, _strict);
+            var builtinResult = BuiltinFunctions.Apply(callee.Name, builder.MoveToImmutable(), app.CalleeSpan, _angleMode, _complex, _strict);
+            WarnIfLargeCollection(builtinResult);
+            return builtinResult;
         }
 
         // Bound non-function value used as a function → type error.
@@ -915,6 +948,16 @@ public sealed class Evaluator
         // scope, which is discarded afterwards — locals and nested functions never
         // leak. An error raised here is stamped with this frame (function name + the
         // call site's line) unless an inner frame already claimed it (spec §13).
+        // P5-011: track call depth for the advisory 500-level performance warning.
+        _callDepth++;
+        if (_callDepth > PerfRecursionThreshold && !_stackWarned)
+        {
+            _stackWarned = true;
+            _warnings.Add(new CalcWarning(
+                "performance",
+                $"recursion depth exceeded {PerfRecursionThreshold} levels (hard limit 1000); deep call chains may be slow"));
+        }
+
         try
         {
             foreach (var statement in fn.Body.Statements)
@@ -927,6 +970,10 @@ public sealed class Evaluator
         catch (CalcError error)
         {
             throw error.WithCallSite(new CallFrame(fn.Name, calleeSpan.Line));
+        }
+        finally
+        {
+            _callDepth--;
         }
     }
 
@@ -1312,6 +1359,27 @@ public sealed class Evaluator
         {
             _warnings.Add(new CalcWarning("shadow", $"'{name}' shadows a built-in function"));
         }
+    }
+
+    /// <summary>
+    /// P5-011: emit a deduplicated advisory <see cref="CalcWarning"/> of kind <c>"performance"</c>
+    /// when <paramref name="value"/> is a collection larger than <see cref="PerfCollectionThreshold"/>.
+    /// Dedup is by exact message text; duplicate text within the same top-level evaluation is silently
+    /// dropped so two <c>sum(zeros(20000))</c> calls produce only one warning.
+    /// </summary>
+    private void WarnIfLargeCollection(CalcValue value)
+    {
+        string? message = value switch
+        {
+            VectorValue v when v.Elements.Length > PerfCollectionThreshold
+                => $"vector has {v.Elements.Length} elements (over {PerfCollectionThreshold}); operations may be slow",
+            MatrixValue m when (long)m.Rows * m.Cols > PerfCollectionThreshold
+                => $"matrix has {m.Rows}×{m.Cols} elements (over {PerfCollectionThreshold}); operations may be slow",
+            _ => null,
+        };
+        if (message is null) return;
+        if (_seenPerfWarnings.Add(message))
+            _warnings.Add(new CalcWarning("performance", message));
     }
 
     private static CalcError ArityError(Types.FunctionValue fn, int argumentCount, SourceSpan span)
@@ -2695,7 +2763,9 @@ public sealed class Evaluator
             builder.Add(Evaluate(element, env));
         }
 
-        return NormalizeVectorUnits(builder.MoveToImmutable(), node.Span);
+        var vectorResult = NormalizeVectorUnits(builder.MoveToImmutable(), node.Span);
+        WarnIfLargeCollection(vectorResult);
+        return vectorResult;
     }
 
     // Spec §"Vector Display"; engineering §14.1. When the FIRST element carries a unit,
@@ -2834,7 +2904,9 @@ public sealed class Evaluator
             value += step;
         }
 
-        return new VectorValue(builder.MoveToImmutable());
+        var rangeResult = new VectorValue(builder.MoveToImmutable());
+        WarnIfLargeCollection(rangeResult);
+        return rangeResult;
     }
 
     // Number of integer values in [start..end] stepping by non-zero `step`, inclusive
@@ -2911,7 +2983,9 @@ public sealed class Evaluator
             }
         }
 
-        return new MatrixValue(rows, cols, builder.MoveToImmutable());
+        var matrixResult = new MatrixValue(rows, cols, builder.MoveToImmutable());
+        WarnIfLargeCollection(matrixResult);
+        return matrixResult;
     }
 
     // Evaluate a comprehension to a VectorValue (spec §7, §11; engineering §14.3).
@@ -2927,7 +3001,9 @@ public sealed class Evaluator
         // Re-collapse unit-bearing body results to shared-unit form (P3-019).
         // NormalizeVectorUnits is idempotent for dimensionless results and
         // re-normalises unit-bearing results (e.g. body yields 280 K, 350 K → [..] K).
-        return NormalizeVectorUnits(results.ToImmutable(), node.Span);
+        var comprehensionResult = NormalizeVectorUnits(results.ToImmutable(), node.Span);
+        WarnIfLargeCollection(comprehensionResult);
+        return comprehensionResult;
     }
 
     // Recurse through comprehension clauses left-to-right. At the innermost clause
