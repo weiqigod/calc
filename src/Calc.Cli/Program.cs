@@ -651,7 +651,8 @@ static int RunRepl()
 static int RunReplWithSettings(CalcSettings settings)
 {
     var engine = new Calc.Repl.ReplEngine(
-        Console.In, Console.Out, Console.Error, new Calc.Repl.HistoryFile(), settings);
+        Console.In, Console.Out, Console.Error, new Calc.Repl.HistoryFile(), settings,
+        interactive: !Console.IsInputRedirected, fileSystem: Calc.IO.FileSystem.Default);
     return engine.Run();
 }
 
