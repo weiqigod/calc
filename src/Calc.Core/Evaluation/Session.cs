@@ -390,6 +390,7 @@ public sealed class Session
         var items = ImmutableArray.CreateBuilder<JsonResultItem>();
         var errors = ImmutableArray.CreateBuilder<CalcError>();
         var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
+        var angleLabel = Settings.AngleLabel;
 
         foreach (var chunk in SplitStatements(source))
         {
@@ -402,7 +403,7 @@ public sealed class Session
                 if (err.Kind == ErrorKind.Timeout)
                 {
                     return new JsonRunResult(
-                        items.ToImmutable(), err, precision, "rad",
+                        items.ToImmutable(), err, precision, angleLabel,
                         warnings.Count == 0 ? default : warnings.ToImmutable(),
                         Notation: notation);
                 }
@@ -412,7 +413,7 @@ public sealed class Session
         }
 
         return new JsonRunResult(
-            items.ToImmutable(), null, precision, "rad",
+            items.ToImmutable(), null, precision, angleLabel,
             warnings.Count == 0 ? default : warnings.ToImmutable(),
             errors.ToImmutable(),
             notation);
