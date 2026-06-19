@@ -63,14 +63,19 @@ public class AngleBaseGoldenTests
             "1/3", CalcSettings.Default with { Precision = 4 }));
 
     // ── P5-006: golden tests for the unified-settings CLI path (DoD) ─────────
+    // The CLI builds a composed CalcSettings (angle + base together); these lock
+    // that both fields compose without interfering — distinct from the single-field
+    // tests above. (angle does not affect base display; base does not affect trig.)
 
     [Fact]
-    public void Settings_AngleDeg_Sin90_IsOne() =>
+    public void Settings_Unified_AngleDeg_DoesNotAffectBaseDisplay_Sin90_IsOne() =>
         Assert.Equal("1", CalcRunner.EvaluateWithSettings(
-            "sin(90)", CalcSettings.Default with { AngleMode = AngleMode.Degrees }));
+            "sin(90)",
+            CalcSettings.Default with { AngleMode = AngleMode.Degrees, IntegerBase = 16 }));
 
     [Fact]
-    public void Settings_Base16_255_IsHex() =>
+    public void Settings_Unified_Base16_UnaffectedByAngleMode_255_IsHex() =>
         Assert.Equal("0xff", CalcRunner.EvaluateWithSettings(
-            "255", CalcSettings.Default with { IntegerBase = 16 }));
+            "255",
+            CalcSettings.Default with { AngleMode = AngleMode.Degrees, IntegerBase = 16 }));
 }

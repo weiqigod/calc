@@ -3653,8 +3653,17 @@ public class CliTests
         Assert.Equal("1", stdout.Trim());
     }
 
+    [Fact]
+    public void Cli_AngleGrad_Sin100_PrintsOne()
+    {
+        var (stdout, _, exit) = RunCli("--angle", "grad", "-e", "sin(100)");
+        Assert.Equal(0, exit);
+        Assert.Equal("1", stdout.Trim());
+    }
+
     [Theory]
     [InlineData("16", "0xff")]
+    [InlineData("8", "0o377")]
     [InlineData("2", "0b11111111")]
     public void Cli_Base_255_PrintsInRadix(string radix, string expected)
     {
@@ -3675,8 +3684,11 @@ public class CliTests
     public void Cli_ComplexOff_SqrtNegOne_Accepted()
     {
         // P5-006: flag accepted + threaded only; domain-error behaviour is P5-007.
-        var (_, _, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
+        // sqrt(-1) still promotes to complex here because --complex off is not yet
+        // enforced — assert the current 0+1i output to lock that behaviour.
+        var (stdout, _, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
         Assert.Equal(0, exit);
+        Assert.Equal("0+1i", stdout.Trim());
     }
 
     [Theory]
