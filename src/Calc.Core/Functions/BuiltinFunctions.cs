@@ -135,7 +135,7 @@ public static class BuiltinFunctions
     private static readonly IReadOnlyDictionary<string, BuiltinInfo> Info =
         new Dictionary<string, BuiltinInfo>
         {
-            ["sqrt"] = new("1", "Square root. Promotes a negative real argument to complex.",
+            ["sqrt"] = new("1", "Square root. In the default mode, promotes a negative real to complex; in strict or --complex off mode, a negative argument raises Error[domain].",
                 new(["x"], 1), "elementary"),
             ["cbrt"] = new("1", "Cube root.",
                 new(["x"], 1), "elementary"),
