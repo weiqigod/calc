@@ -3600,6 +3600,20 @@ public class CliTests
     }
 
     /// <summary>
+    /// P5-002 integration: behavior 6 — a misspelled variable name must print a did-you-mean
+    /// suggestion inline in the error message (not as a separate hint line).
+    /// </summary>
+    [Fact]
+    public void Cli_MisspelledVariable_PrintsDidYouMeanInline_Exit3()
+    {
+        var (_, stderr, exit) = RunCli("-e", "let xs = 1; x");
+        var err = stderr.Replace("\r\n", "\n");
+        Assert.Equal(3, exit);
+        // At name position the message uses "undefined name"; DYM suggestion is inline.
+        Assert.Contains("undefined name 'x'; did you mean 'xs'?", err);
+    }
+
+    /// <summary>
     /// Behavior 4 + 6: a multi-line <c>-f</c> script with a division-by-zero error inside
     /// a function body must echo the offending line (line 2, not line 1) and place the
     /// call frame between the caret and the hint.
