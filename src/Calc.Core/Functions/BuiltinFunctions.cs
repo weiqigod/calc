@@ -410,7 +410,7 @@ public static class BuiltinFunctions
                 case "atan2":
                     if (args.Length != 2)
                         throw ArityError("atan2", expected: "2 arguments", got: args.Length, calleeSpan);
-                    return Atan2(args[0], args[1], calleeSpan, angle);
+                    return Atan2(args[0], args[1], calleeSpan, angle, strict);
                 // P5-007: strict exp/log unit validation
                 case "exp": return UnarySafe("exp", args, calleeSpan, (v, s) => Exp(v, s, strict));
                 case "ln": return UnarySafe("ln", args, calleeSpan, (v, s) => Ln(v, s, strict));
@@ -819,8 +819,16 @@ public static class BuiltinFunctions
     // -------------------------------------------------------------------------
 
     /// <summary>Quadrant-correct arctangent of y/x; result converted back to the session angle mode (spec §8).</summary>
-    private static CalcValue Atan2(CalcValue y, CalcValue x, SourceSpan span, AngleMode m = AngleMode.Radians) =>
-        FromDouble(FromRadians(Math.Atan2((double)ToDecimal(y, span), (double)ToDecimal(x, span)), m));
+    private static CalcValue Atan2(CalcValue y, CalcValue x, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
+    {
+        // P5-007: strict mode requires both arguments to be dimensionless or a pure angle unit.
+        if (strict)
+        {
+            RequireAngleOrDimensionless(y, "atan2", span);
+            RequireAngleOrDimensionless(x, "atan2", span);
+        }
+        return FromDouble(FromRadians(Math.Atan2((double)ToDecimal(y, span), (double)ToDecimal(x, span)), m));
+    }
 
     /// <summary>sqrt(x² + y²) computed without intermediate overflow (spec §8).</summary>
     private static CalcValue Hypot(CalcValue x, CalcValue y, SourceSpan span)
