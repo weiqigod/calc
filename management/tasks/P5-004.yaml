@@ -1,6 +1,6 @@
 id: P5-004
 title: "Tab completion for functions, variables, units, REPL commands, and file paths"
-status: planned
+status: review
 priority: 3
 created: 2026-06-19
 phase: "P5: Polish and Configuration"
