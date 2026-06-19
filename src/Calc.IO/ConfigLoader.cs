@@ -1,5 +1,6 @@
 namespace Calc.IO;
 
+using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Tommy;
 
@@ -51,10 +52,10 @@ public static class ConfigLoader
         catch (System.Exception ex) // Tommy's TomlParseException on syntax errors
         {
             return new ConfigResult(null, null, null, null,
-                new[] { $"Warning[config] ignoring config.toml ({ex.Message}); using defaults" });
+                new[] { new CalcWarning("config", $"ignoring config.toml ({ex.Message}); using defaults") });
         }
 
-        var warnings = new List<string>();
+        var warnings = new List<CalcWarning>();
         int? precision = null;
         NotationMode? notation = null;
         AngleMode? angleMode = null;
@@ -77,7 +78,7 @@ public static class ConfigLoader
                     // Recognized-future section: silently ignored per plan §6.
                     break;
                 default:
-                    warnings.Add($"Warning[config] ignoring unknown section '[{sectionKey}]'; using defaults");
+                    warnings.Add(new CalcWarning("config", $"ignoring unknown section '[{sectionKey}]'; using defaults"));
                     break;
             }
         }
@@ -87,7 +88,7 @@ public static class ConfigLoader
 
     private static void ParseDisplaySection(
         TomlTable? table,
-        List<string> warnings,
+        List<CalcWarning> warnings,
         ref int? precision,
         ref NotationMode? notation,
         ref AngleMode? angleMode)
@@ -102,7 +103,7 @@ public static class ConfigLoader
                     var precNode = table[key].AsInteger;
                     if (precNode is null)
                     {
-                        warnings.Add($"Warning[config] ignoring 'precision': expected an integer; using default");
+                        warnings.Add(new CalcWarning("config", "ignoring 'precision': expected an integer; using default"));
                     }
                     else
                     {
@@ -113,7 +114,7 @@ public static class ConfigLoader
                         }
                         else
                         {
-                            warnings.Add($"Warning[config] ignoring 'precision = {v}': must be >= 1; using default");
+                            warnings.Add(new CalcWarning("config", $"ignoring 'precision = {v}': must be >= 1; using default"));
                         }
                     }
                     break;
@@ -122,7 +123,7 @@ public static class ConfigLoader
                     var notStr = table[key].AsString?.Value;
                     if (notStr is null)
                     {
-                        warnings.Add($"Warning[config] ignoring 'notation': expected a string; using default");
+                        warnings.Add(new CalcWarning("config", "ignoring 'notation': expected a string; using default"));
                     }
                     else
                     {
@@ -135,7 +136,7 @@ public static class ConfigLoader
                         };
                         if (notation is null)
                         {
-                            warnings.Add($"Warning[config] ignoring 'notation = \"{notStr}\"': valid values: auto, scientific, engineering; using default");
+                            warnings.Add(new CalcWarning("config", $"ignoring 'notation = \"{notStr}\"': valid values: auto, scientific, engineering; using default"));
                         }
                     }
                     break;
@@ -144,7 +145,7 @@ public static class ConfigLoader
                     var angleStr = table[key].AsString?.Value;
                     if (angleStr is null)
                     {
-                        warnings.Add($"Warning[config] ignoring 'angle': expected a string; using default");
+                        warnings.Add(new CalcWarning("config", "ignoring 'angle': expected a string; using default"));
                     }
                     else
                     {
@@ -157,13 +158,13 @@ public static class ConfigLoader
                         };
                         if (angleMode is null)
                         {
-                            warnings.Add($"Warning[config] ignoring 'angle = \"{angleStr}\"': valid values: rad, deg, grad; using default");
+                            warnings.Add(new CalcWarning("config", $"ignoring 'angle = \"{angleStr}\"': valid values: rad, deg, grad; using default"));
                         }
                     }
                     break;
 
                 default:
-                    warnings.Add($"Warning[config] ignoring unknown key '[display] {key}'; using defaults");
+                    warnings.Add(new CalcWarning("config", $"ignoring unknown key '[display] {key}'; using defaults"));
                     break;
             }
         }
@@ -171,7 +172,7 @@ public static class ConfigLoader
 
     private static void ParseBehaviorSection(
         TomlTable? table,
-        List<string> warnings,
+        List<CalcWarning> warnings,
         ref int? historySize)
     {
         if (table is null) return;
@@ -184,7 +185,7 @@ public static class ConfigLoader
                     var hsNode = table[key].AsInteger;
                     if (hsNode is null)
                     {
-                        warnings.Add($"Warning[config] ignoring 'history_size': expected an integer; using default");
+                        warnings.Add(new CalcWarning("config", "ignoring 'history_size': expected an integer; using default"));
                     }
                     else
                     {
@@ -195,7 +196,7 @@ public static class ConfigLoader
                         }
                         else
                         {
-                            warnings.Add($"Warning[config] ignoring 'history_size = {v}': must be in [1, 1000000]; using default");
+                            warnings.Add(new CalcWarning("config", $"ignoring 'history_size = {v}': must be in [1, 1000000]; using default"));
                         }
                     }
                     break;
@@ -205,7 +206,7 @@ public static class ConfigLoader
                     break;
 
                 default:
-                    warnings.Add($"Warning[config] ignoring unknown key '[behavior] {key}'; using defaults");
+                    warnings.Add(new CalcWarning("config", $"ignoring unknown key '[behavior] {key}'; using defaults"));
                     break;
             }
         }

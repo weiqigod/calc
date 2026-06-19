@@ -86,7 +86,7 @@ static int Execute(string[] args)
 
 // ─── Argument parser ─────────────────────────────────────────────────────────
 
-static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings) ParseArgs(string[] args)
+static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarnings) ParseArgs(string[] args)
 {
     string? expr = null;
     var files = new List<string>();
@@ -113,7 +113,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "-f":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for -f; try --help", Array.Empty<string>());
+                    return (default, "missing argument for -f; try --help", Array.Empty<CalcWarning>());
                 }
 
                 files.Add(args[++i]);
@@ -122,7 +122,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "--format":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --format; try --help", Array.Empty<string>());
+                    return (default, "missing argument for --format; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var fmtArg = args[++i];
@@ -136,7 +136,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
                 }
                 else
                 {
-                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json", Array.Empty<string>());
+                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json", Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -144,7 +144,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "--notation":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --notation; try --help", Array.Empty<string>());
+                    return (default, "missing argument for --notation; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var notArg = args[++i];
@@ -164,7 +164,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
                 {
                     return (default,
                         $"unknown --notation value '{notArg}'; valid values: auto, scientific, engineering",
-                        Array.Empty<string>());
+                        Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -172,12 +172,12 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "--precision":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --precision; try --help", Array.Empty<string>());
+                    return (default, "missing argument for --precision; try --help", Array.Empty<CalcWarning>());
                 }
 
                 if (!int.TryParse(args[++i], out var p) || p < 1)
                 {
-                    return (default, $"--precision must be a positive integer", Array.Empty<string>());
+                    return (default, $"--precision must be a positive integer", Array.Empty<CalcWarning>());
                 }
 
                 precisionOpt = p;
@@ -194,7 +194,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "-o":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for -o; try --help", Array.Empty<string>());
+                    return (default, "missing argument for -o; try --help", Array.Empty<CalcWarning>());
                 }
 
                 output = args[++i];
@@ -203,12 +203,12 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "--timeout":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --timeout; try --help", Array.Empty<string>());
+                    return (default, "missing argument for --timeout; try --help", Array.Empty<CalcWarning>());
                 }
 
                 if (!int.TryParse(args[++i], out var ms) || ms < 1)
                 {
-                    return (default, "--timeout must be a positive integer", Array.Empty<string>());
+                    return (default, "--timeout must be a positive integer", Array.Empty<CalcWarning>());
                 }
 
                 timeoutMs = ms;
@@ -217,7 +217,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "--angle":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --angle; try --help", Array.Empty<string>());
+                    return (default, "missing argument for --angle; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var angleArg = args[++i];
@@ -236,7 +236,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
                 else
                 {
                     return (default, $"unknown --angle value '{angleArg}'; valid values: rad, deg, grad",
-                        Array.Empty<string>());
+                        Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -244,13 +244,13 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "--base":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --base; try --help", Array.Empty<string>());
+                    return (default, "missing argument for --base; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var baseArg = args[++i];
                 if (!int.TryParse(baseArg, out var radix) || radix is not (2 or 8 or 10 or 16))
                 {
-                    return (default, $"unknown --base value '{baseArg}'; valid values: 2, 8, 10, 16", Array.Empty<string>());
+                    return (default, $"unknown --base value '{baseArg}'; valid values: 2, 8, 10, 16", Array.Empty<CalcWarning>());
                 }
 
                 integerBase = radix;
@@ -259,7 +259,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "--complex":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --complex; try --help", Array.Empty<string>());
+                    return (default, "missing argument for --complex; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var complexArg = args[++i];
@@ -273,7 +273,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
                 }
                 else
                 {
-                    return (default, $"unknown --complex value '{complexArg}'; valid values: on, off", Array.Empty<string>());
+                    return (default, $"unknown --complex value '{complexArg}'; valid values: on, off", Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -281,7 +281,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
             case "--log-level":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for --log-level; try --help", Array.Empty<string>());
+                    return (default, "missing argument for --log-level; try --help", Array.Empty<CalcWarning>());
                 }
 
                 var levelArg = args[++i];
@@ -303,13 +303,13 @@ static (CliRequest Request, string? Error, IReadOnlyList<string> ConfigWarnings)
                 }
                 else
                 {
-                    return (default, $"unknown --log-level value '{levelArg}'; valid values: debug, info, warn, error", Array.Empty<string>());
+                    return (default, $"unknown --log-level value '{levelArg}'; valid values: debug, info, warn, error", Array.Empty<CalcWarning>());
                 }
 
                 break;
 
             default:
-                return (default, $"unknown option '{args[i]}'; try --help", Array.Empty<string>());
+                return (default, $"unknown option '{args[i]}'; try --help", Array.Empty<CalcWarning>());
         }
     }
 

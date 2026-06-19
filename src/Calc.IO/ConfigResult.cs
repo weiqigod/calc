@@ -1,5 +1,6 @@
 namespace Calc.IO;
 
+using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 
 /// <summary>The outcome of loading config.toml: an overlay of config-supplied values
@@ -10,9 +11,9 @@ public sealed record ConfigResult(
     NotationMode? Notation,
     AngleMode? AngleMode,
     int? HistorySize,
-    IReadOnlyList<string> Warnings)
+    IReadOnlyList<CalcWarning> Warnings)
 {
     /// <summary>No config present / nothing to overlay, no warnings.</summary>
     public static ConfigResult Empty { get; } =
-        new(null, null, null, null, Array.Empty<string>());
+        new(null, null, null, null, Array.Empty<CalcWarning>());
 }

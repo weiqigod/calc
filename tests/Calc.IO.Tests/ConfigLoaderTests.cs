@@ -1,3 +1,4 @@
+using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.IO;
 
@@ -71,7 +72,8 @@ public class ConfigLoaderTests
         Assert.Null(result.AngleMode);
         Assert.Null(result.HistorySize);
         Assert.Single(result.Warnings);
-        Assert.Contains("Warning[config]", result.Warnings[0]);
+        Assert.Equal("config", result.Warnings[0].Kind);
+        Assert.Contains("Warning[config]", result.Warnings[0].ToString());
     }
 
     [Fact]
@@ -84,8 +86,8 @@ public class ConfigLoaderTests
         var result = ConfigLoader.Parse(toml);
 
         Assert.Single(result.Warnings);
-        Assert.Contains("frobnicate", result.Warnings[0]);
-        Assert.Contains("Warning[config]", result.Warnings[0]);
+        Assert.Equal("config", result.Warnings[0].Kind);
+        Assert.Contains("frobnicate", result.Warnings[0].Message);
     }
 
     [Fact]
@@ -98,8 +100,8 @@ public class ConfigLoaderTests
         var result = ConfigLoader.Parse(toml);
 
         Assert.Single(result.Warnings);
-        Assert.Contains("bogus", result.Warnings[0]);
-        Assert.Contains("Warning[config]", result.Warnings[0]);
+        Assert.Equal("config", result.Warnings[0].Kind);
+        Assert.Contains("bogus", result.Warnings[0].Message);
     }
 
     [Fact]
@@ -110,8 +112,8 @@ public class ConfigLoaderTests
 
         Assert.Null(result.Precision);
         Assert.Single(result.Warnings);
-        Assert.Contains("Warning[config]", result.Warnings[0]);
-        Assert.Contains("precision", result.Warnings[0]);
+        Assert.Equal("config", result.Warnings[0].Kind);
+        Assert.Contains("precision", result.Warnings[0].Message);
     }
 
     [Fact]
@@ -122,6 +124,7 @@ public class ConfigLoaderTests
 
         Assert.Null(result.Precision);
         Assert.Single(result.Warnings);
+        Assert.Equal("config", result.Warnings[0].Kind);
     }
 
     [Fact]
@@ -132,7 +135,7 @@ public class ConfigLoaderTests
 
         Assert.Null(result.Precision);
         Assert.Single(result.Warnings);
-        Assert.Contains("precision", result.Warnings[0]);
+        Assert.Contains("precision", result.Warnings[0].Message);
     }
 
     [Fact]
@@ -143,7 +146,7 @@ public class ConfigLoaderTests
 
         Assert.Null(result.AngleMode);
         Assert.Single(result.Warnings);
-        Assert.Contains("angle", result.Warnings[0]);
+        Assert.Contains("angle", result.Warnings[0].Message);
     }
 
     [Fact]
@@ -154,7 +157,7 @@ public class ConfigLoaderTests
 
         Assert.Null(result.AngleMode);
         Assert.Single(result.Warnings);
-        Assert.Contains("angle", result.Warnings[0]);
+        Assert.Contains("angle", result.Warnings[0].Message);
     }
 
     [Fact]
@@ -165,7 +168,7 @@ public class ConfigLoaderTests
 
         Assert.Null(result.HistorySize);
         Assert.Single(result.Warnings);
-        Assert.Contains("history_size", result.Warnings[0]);
+        Assert.Contains("history_size", result.Warnings[0].Message);
     }
 
     [Fact]
