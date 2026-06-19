@@ -687,7 +687,9 @@ capabilities:
     phase: P5
     tasks:
       - id: P5-001
-        status: backlog
+        status: planned
+        planned_date: 2026-06-19
+        branch: feature/P5-001-error-caret-rendering
       - id: P5-002
         status: backlog
 
