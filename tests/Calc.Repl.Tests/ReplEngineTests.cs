@@ -16,7 +16,10 @@ public class ReplEngineTests
         var output = new StringWriter();
         var error = new StringWriter();
         var history = new RecordingHistory();
-        var code = new ReplEngine(new StringReader(input), output, error, history).Run();
+        // P5-010: inject an empty in-memory filesystem so the new init.calc probe in
+        // ReplEngine.Run() never reads a developer's real ~/.config/calc/init.calc.
+        var code = new ReplEngine(new StringReader(input), output, error, history,
+            CalcSettings.Default, interactive: false, fileSystem: new InMemoryFiles()).Run();
         return (output.ToString(), error.ToString(), code, history.Lines);
     }
 
