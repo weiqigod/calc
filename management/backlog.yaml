@@ -94,6 +94,9 @@ completed:
   - id: P4-010
     completed_date: 2026-06-18
     verified_by: ai
+  - id: P5-002
+    completed_date: 2026-06-19
+    verified_by: ai
   - id: P5-003
     completed_date: 2026-06-19
     verified_by: ai
@@ -696,8 +699,10 @@ capabilities:
         verified_by: ai
         branch: feature/P5-001-error-caret-rendering
       - id: P5-002
-        status: review
+        status: done
         planned_date: 2026-06-19
+        completed_date: 2026-06-19
+        verified_by: ai
         branch: feature/P5-002-hints-did-you-mean
 
   help_system:
