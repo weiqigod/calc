@@ -189,4 +189,122 @@ public class ErrorFormatterTests
                 + Environment.NewLine + "  in function 'f', called at line 4",
             ErrorFormatter.Format(error));
     }
+
+    // ── P5-001: source-aware Format overload (caret block rendering) ───────────
+
+    // Behavior 1 — single-line caret under the operator column
+    [Fact]
+    public void Format_WithSource_SingleLine_RendersEchoAndCaret()
+    {
+        var error = new CalcError(ErrorKind.UnitMismatch, new SourceSpan(1, 5, 1),
+            "cannot add length [L] and time [T]",
+            hint: "convert compatible units before adding");
+        Assert.Equal(
+            "Error[unit-mismatch] at col 5: cannot add length [L] and time [T]"
+                + Environment.NewLine + "  5 m + 3 s"
+                + Environment.NewLine + "      ^"               // 2 prefix + 4 indent (col 5 - 1 = 4 spaces)
+                + Environment.NewLine + "  hint: convert compatible units before adding",
+            ErrorFormatter.Format(error, "5 m + 3 s"));
+    }
+
+    // division-by-zero observable (golden anchor): caret under col 3
+    [Fact]
+    public void Format_WithSource_DivByZero_CaretUnderCol3()
+    {
+        var error = new CalcError(ErrorKind.DivisionByZero, new SourceSpan(1, 3, 1),
+            "division by zero", hint: "check that the divisor is non-zero");
+        Assert.Equal(
+            "Error[division-by-zero] at col 3: division by zero"
+                + Environment.NewLine + "  1 / 0"
+                + Environment.NewLine + "    ^"                  // 2 prefix + 2 indent (col 3 - 1 = 2 spaces)
+                + Environment.NewLine + "  hint: check that the divisor is non-zero",
+            ErrorFormatter.Format(error, "1 / 0"));
+    }
+
+    // Behavior 2 — span Length > 1 → repeated carets
+    [Fact]
+    public void Format_WithSource_SpanLengthGreaterThanOne_RepeatsCaret()
+    {
+        var error = new CalcError(ErrorKind.UnknownUnit, new SourceSpan(1, 4, 6),
+            "unknown unit 'meters'");
+        Assert.Equal(
+            "Error[unknown-unit] at col 4: unknown unit 'meters'"
+                + Environment.NewLine + "  10 meters"
+                + Environment.NewLine + "     ^^^^^^",           // 2 prefix + 3 indent (col 4 - 1), 6 carets
+            ErrorFormatter.Format(error, "10 meters"));
+    }
+
+    // Behavior 3 — None span → identical to source-less form, no caret
+    [Fact]
+    public void Format_WithSource_NoneSpan_OmitsCaretBlock()
+    {
+        var error = new CalcError(ErrorKind.FileNotFound, SourceSpan.None, "file 'x.calc' not found");
+        Assert.Equal(ErrorFormatter.Format(error), ErrorFormatter.Format(error, "anything"));
+        Assert.Equal("Error[file-not-found] file 'x.calc' not found",
+            ErrorFormatter.Format(error, "anything"));
+    }
+
+    // Behavior 4 — multi-line: echo the OFFENDING line (line 3), not line 1
+    [Fact]
+    public void Format_WithSource_MultiLine_EchoesOffendingLine()
+    {
+        var source = "let a = 1\nlet b = 2\nif a then b else 0";
+        var error = new CalcError(ErrorKind.Type, new SourceSpan(3, 5, 1), "expected boolean");
+        Assert.Equal(
+            "Error[type] at line 3, col 5: expected boolean"
+                + Environment.NewLine + "  if a then b else 0"
+                + Environment.NewLine + "      ^",               // 2 prefix + 4 indent (col 5 - 1)
+            ErrorFormatter.Format(error, source));
+    }
+
+    // Behavior 5 — explicit ordering: message, source, caret, hint
+    [Fact]
+    public void Format_WithSource_Ordering_MessageSourceCaretHint()
+    {
+        var error = new CalcError(ErrorKind.DivisionByZero, new SourceSpan(1, 3, 1),
+            "division by zero", hint: "check that the divisor is non-zero");
+        var lines = ErrorFormatter.Format(error, "1 / 0").Split(Environment.NewLine);
+        Assert.Equal(4, lines.Length);
+        Assert.StartsWith("Error[division-by-zero]", lines[0]);
+        Assert.Equal("  1 / 0", lines[1]);
+        Assert.Equal("    ^", lines[2]);
+        Assert.StartsWith("  hint:", lines[3]);
+    }
+
+    // Behavior 6 — CallSite frame sits BETWEEN caret and hint
+    [Fact]
+    public void Format_WithSource_WithCallSite_FrameBetweenCaretAndHint()
+    {
+        var source = "let f x =\n    let y = x / 0\n    y + 1\nf 5";
+        var error = new CalcError(ErrorKind.DivisionByZero, new SourceSpan(2, 15, 1),
+            "division by zero", hint: "check that the divisor is non-zero")
+        { CallSite = new CallFrame("f", 4) };
+        Assert.Equal(
+            "Error[division-by-zero] at line 2, col 15: division by zero"
+                + Environment.NewLine + "      let y = x / 0"   // 2 prefix + verbatim line
+                + Environment.NewLine + "                ^"      // 2 prefix + 14 indent (col 15 - 1)
+                + Environment.NewLine + "  in function 'f', called at line 4"
+                + Environment.NewLine + "  hint: check that the divisor is non-zero",
+            ErrorFormatter.Format(error, source));
+    }
+
+    // Edge — span Length 0 (end-of-input parse) → single caret, not zero-width
+    [Fact]
+    public void Format_WithSource_ZeroLengthSpan_RendersSingleCaret()
+    {
+        var error = new CalcError(ErrorKind.Parse, new SourceSpan(1, 4, 0), "unexpected end of input");
+        Assert.Equal(
+            "Error[parse] at col 4: unexpected end of input"
+                + Environment.NewLine + "  2 +"
+                + Environment.NewLine + "     ^",               // 2 prefix + 3 indent (col 4 - 1), one ^
+            ErrorFormatter.Format(error, "2 +"));
+    }
+
+    // Edge — line out of range → graceful fallback to source-less form (no caret block)
+    [Fact]
+    public void Format_WithSource_LineOutOfRange_FallsBackToSourceLess()
+    {
+        var error = new CalcError(ErrorKind.Runtime, new SourceSpan(5, 1, 1), "x");
+        Assert.Equal(ErrorFormatter.Format(error), ErrorFormatter.Format(error, "a\nb"));
+    }
 }

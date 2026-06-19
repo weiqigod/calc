@@ -105,7 +105,7 @@ public static class ReplCommands
 
         var result = session.TypeOf(arg);
         return result.Error is { } error
-            ? CommandOutcome.Fail(ErrorFormatter.Format(error))
+            ? CommandOutcome.Fail(ErrorFormatter.Format(error, arg))
             : CommandOutcome.Ok($"  {arg} : {result.Name}");
     }
 
