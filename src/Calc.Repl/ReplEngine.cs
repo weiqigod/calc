@@ -37,20 +37,28 @@ public sealed class ReplEngine
     private readonly TextWriter _output;
     private readonly TextWriter _error;
     private readonly IHistorySink _history;
+    private readonly CalcSettings _initialSettings;
 
-    /// <summary>Creates a REPL engine over the given streams and history sink.</summary>
+    /// <summary>Creates a REPL engine over the given streams and history sink with built-in default settings.</summary>
     public ReplEngine(TextReader input, TextWriter output, TextWriter error, IHistorySink history)
+        : this(input, output, error, history, CalcSettings.Default) { }
+
+    /// <summary>Creates a REPL engine seeded with config-derived initial settings (P5-009).</summary>
+    public ReplEngine(TextReader input, TextWriter output, TextWriter error, IHistorySink history,
+        CalcSettings initialSettings)
     {
         _input = input;
         _output = output;
         _error = error;
         _history = history;
+        _initialSettings = initialSettings;
     }
 
     /// <summary>Runs the loop until EOF. Returns process exit code 0.</summary>
     public int Run()
     {
         var session = new Session();
+        session.ApplySettings(_initialSettings);   // seed config-derived defaults (P5-009)
         // ScriptCommands owns an IFileWatcher (FileSystemWatcher + debounce timer);
         // dispose it when the REPL exits so the resources are released promptly.
         using var scripts = new ScriptCommands();
