@@ -334,6 +334,22 @@ public class ValueFormatterTests
         Assert.Equal("1.23457e9 km/h", ValueFormatter.Format(v, 6, NotationMode.Scientific));
     }
 
+    // P5-005: integer base display (hex/binary/octal).
+    [Theory]
+    [InlineData(255L, 16, "0xff")]
+    [InlineData(255L, 2, "0b11111111")]
+    [InlineData(255L, 8, "0o377")]
+    [InlineData(255L, 10, "255")]
+    [InlineData(0L, 16, "0x0")]
+    [InlineData(-255L, 16, "-0xff")]
+    [InlineData(1L, 2, "0b1")]
+    public void Format_IntegerWithBase_PrintsPrefixed(long v, int b, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(new IntegerValue(v), integerBase: b));
+
+    [Fact]
+    public void Format_FloatUnderBase16_FallsBackToDecimal() =>
+        Assert.Equal("2.5", ValueFormatter.Format(new ScalarValue(2.5m, IsFloat: true), integerBase: 16));
+
     // P2-012: a unit-bearing complex renders with parentheses around the number.
     [Theory]
     [InlineData("3", "4", "Ohm", "(3+4i) Ohm")]

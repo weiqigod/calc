@@ -87,4 +87,14 @@ public class SessionContinueTests
         Assert.Contains(jr.SafeResults, i => i.Name == "x");
         Assert.Single(jr.SafeErrors);
     }
+
+    [Fact]
+    public void EvaluateJsonContinue_AfterSetAngleDegrees_ReflectsAngleInResult()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Degrees);
+        var jr = s.EvaluateJsonContinue("sin(90)");
+        Assert.Equal("deg", jr.Angle);
+        Assert.Single(jr.SafeResults);
+    }
 }

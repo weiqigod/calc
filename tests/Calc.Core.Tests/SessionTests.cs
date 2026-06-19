@@ -543,4 +543,85 @@ public class SessionTests
         Assert.Null(result.Error);
         Assert.Equal("4", result.Output);
     }
+
+    // --- P5-005: CalcSettings via Session ---
+
+    [Fact]
+    public void Settings_Default_IsRadiansP12Base10()
+    {
+        var s = new Session();
+        Assert.Equal(CalcSettings.Default, s.Settings);
+    }
+
+    [Fact]
+    public void Evaluate_AfterSetAngleDegrees_SinNinety_ReturnsOne()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Degrees);
+        Assert.Equal("1", s.Evaluate("sin(90)").Output);
+    }
+
+    [Fact]
+    public void Evaluate_AfterSetBase16_PrintsHex()
+    {
+        var s = new Session();
+        s.SetIntegerBase(16);
+        Assert.Equal("0xff", s.Evaluate("255").Output);
+    }
+
+    [Fact]
+    public void Evaluate_AfterSetPrecision4_OneThird_PrintsFourSigDigits()
+    {
+        var s = new Session();
+        s.SetPrecision(4);
+        Assert.Equal("0.3333", s.Evaluate("1/3").Output);
+    }
+
+    [Fact]
+    public void SetAngleMode_UpdatesSettings()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Gradians);
+        Assert.Equal(AngleMode.Gradians, s.Settings.AngleMode);
+    }
+
+    [Fact]
+    public void SetIntegerBase_UpdatesSettings()
+    {
+        var s = new Session();
+        s.SetIntegerBase(2);
+        Assert.Equal(2, s.Settings.IntegerBase);
+    }
+
+    [Fact]
+    public void SetPrecision_UpdatesSettings()
+    {
+        var s = new Session();
+        s.SetPrecision(4);
+        Assert.Equal(4, s.Settings.Precision);
+    }
+
+    // --- P5-005 review fix: EvaluateJson must honour AngleMode ---
+
+    [Fact]
+    public void EvaluateJson_AfterSetAngleDegrees_SinNinety_ReturnsOne()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Degrees);
+        var jr = s.EvaluateJson("sin(90)");
+        Assert.Null(jr.Error);
+        Assert.Single(jr.Results);
+        // sin(90°) = 1 exactly (integer collapsing via FromRoot)
+        Assert.Equal(1L, ((IntegerValue)jr.Results[0].Value).Value);
+    }
+
+    [Fact]
+    public void EvaluateJson_AfterSetAngleDegrees_ReflectsAngleInResult()
+    {
+        var s = new Session();
+        s.SetAngleMode(AngleMode.Degrees);
+        var jr = s.EvaluateJson("sin(90)");
+        // The Angle metadata field in JsonRunResult should reflect the session's mode.
+        Assert.Equal("deg", jr.Angle);
+    }
 }

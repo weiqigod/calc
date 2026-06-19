@@ -1,6 +1,8 @@
 id: P5-005
 title: "Session settings model: :precision / :angle / :base commands, angle-aware trig, base display, dynamic prompt"
-status: backlog
+status: done
+completed_date: 2026-06-19
+verified_by: ai
 priority: 1
 created: 2026-06-19
 phase: "P5: Polish and Configuration"

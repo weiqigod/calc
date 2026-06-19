@@ -2,6 +2,7 @@ using System.Text;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Parsing;
+using Calc.Core.Types;
 
 namespace Calc.Repl;
 
@@ -15,14 +16,22 @@ namespace Calc.Repl;
 /// </summary>
 public sealed class ReplEngine
 {
-    /// <summary>The fixed prompt for this slice (rad angle mode, precision 12).</summary>
-    public const string Prompt = "calc(rad, p=12)> ";
-
     /// <summary>
     /// The continuation prompt shown while collecting an incomplete multiline input.
     /// Matches the spec §8.3 continuation marker.
     /// </summary>
     public const string ContinuationPrompt = "....> ";
+
+    /// <summary>
+    /// Renders the REPL prompt for the given session settings.
+    /// Format: <c>calc({angle}, p={precision})> </c> (trailing space).
+    /// Default settings produce <c>calc(rad, p=12)> </c>, byte-identical to the old
+    /// fixed <c>Prompt</c> constant, so existing tests and CLI regressions are unaffected.
+    /// </summary>
+    /// <param name="settings">The current session settings.</param>
+    /// <returns>The prompt string.</returns>
+    public static string PromptFor(CalcSettings settings) =>
+        $"calc({settings.AngleLabel}, p={settings.Precision})> ";
 
     private readonly TextReader _input;
     private readonly TextWriter _output;
@@ -49,7 +58,7 @@ public sealed class ReplEngine
 
         while (true)
         {
-            var (raw, forEval) = ReadUnit();
+            var (raw, forEval) = ReadUnit(session);
             if (raw is null)
             {
                 _output.WriteLine();   // tidy newline after the dangling prompt at EOF
@@ -135,7 +144,7 @@ public sealed class ReplEngine
     /// For <see cref="Completeness.ContinueBody"/> continuations the newlines are
     /// preserved in both strings — the indented-body parser requires them.
     /// </remarks>
-    private (string? Raw, string? ForEval) ReadUnit()
+    private (string? Raw, string? ForEval) ReadUnit(Session session)
     {
         var buffer = new StringBuilder();
         var first = true;
@@ -146,7 +155,9 @@ public sealed class ReplEngine
 
         while (true)
         {
-            _output.Write(first ? Prompt : ContinuationPrompt);
+            // The prompt reflects the live session settings so mid-session changes to
+            // :angle, :precision, or :base appear on the NEXT prompt after the command.
+            _output.Write(first ? PromptFor(session.Settings) : ContinuationPrompt);
             _output.Flush();
 
             var line = _input.ReadLine();

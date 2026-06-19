@@ -710,7 +710,11 @@ capabilities:
     phase: P5
     tasks:
       - id: P5-005
-        status: backlog
+        status: done
+        planned_date: 2026-06-19
+        completed_date: 2026-06-19
+        verified_by: ai
+        branch: feature/P5-005-session-settings
       - id: P5-006
         status: backlog
 

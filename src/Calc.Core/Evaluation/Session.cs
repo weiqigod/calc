@@ -31,6 +31,24 @@ public sealed class Session
     // re-introducing fresh ones (behavior 7: reload clears only the file's bindings).
     private readonly Dictionary<string, ImmutableHashSet<string>> _fileBindings = new();
 
+    /// <summary>
+    /// The current session settings (precision, angle mode, integer base, and
+    /// future complex/strict placeholders). Changed by the <c>Set*</c> mutators.
+    /// </summary>
+    public CalcSettings Settings { get; private set; } = CalcSettings.Default;
+
+    /// <summary>Updates the significant-digit precision for all subsequent evaluations.</summary>
+    /// <param name="precision">The new precision (must be ≥ 1 — enforced by the REPL command layer).</param>
+    public void SetPrecision(int precision) => Settings = Settings with { Precision = precision };
+
+    /// <summary>Updates the angle interpretation mode for trig functions.</summary>
+    /// <param name="mode">The new angle mode.</param>
+    public void SetAngleMode(AngleMode mode) => Settings = Settings with { AngleMode = mode };
+
+    /// <summary>Updates the display radix for integer scalars (2, 8, 10, or 16).</summary>
+    /// <param name="integerBase">The new base (validated by the REPL command layer).</param>
+    public void SetIntegerBase(int integerBase) => Settings = Settings with { IntegerBase = integerBase };
+
     /// <summary>Creates a session with a persistent value environment AND unit registry,
     /// so both <c>let</c> bindings and <c>unit</c> definitions survive across lines.</summary>
     public Session() => _evaluator = new Evaluator(_units);
@@ -108,6 +126,20 @@ public sealed class Session
     private readonly Stack<Environment> _undo = new();
 
     /// <summary>
+    /// Evaluates one source fragment using the session's current <see cref="Settings"/>
+    /// (precision, angle mode, integer base). This is the REPL entry point — changes
+    /// made by <c>:precision</c>, <c>:angle</c>, and <c>:base</c> are automatically
+    /// picked up by this overload without the caller needing to pass anything explicitly.
+    /// </summary>
+    /// <param name="source">The line (or multi-statement fragment) to evaluate.</param>
+    /// <returns>
+    /// The formatted output (one result per line, empty for binding-only or blank
+    /// input) and, on failure, the captured <see cref="CalcError"/>.
+    /// </returns>
+    public SessionResult Evaluate(string source) =>
+        Evaluate(source, Settings.Precision, NotationMode.Auto);
+
+    /// <summary>
     /// Evaluates one source fragment against this session's environment, advancing
     /// it (bindings/<c>ans</c>) on success. On a modelled failure the environment is
     /// left unchanged and the error is returned rather than thrown.
@@ -135,9 +167,12 @@ public sealed class Session
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens, _units).ParseProgram();
             var before = _environment;
-            // Use a per-call evaluator copy bound to the token; never persist the token
-            // into _evaluator so the session's persistent state is unaffected.
-            var evaluator = _evaluator.WithCancellation(cancellation);
+            // Use a per-call evaluator copy bound to the token and the current angle mode;
+            // never persist the token into _evaluator so the session's persistent state is
+            // unaffected. The integer base and precision are applied at format time.
+            var evaluator = _evaluator
+                .WithCancellation(cancellation)
+                .WithAngleMode(Settings.AngleMode);
             var (values, next, warnings) = evaluator.EvaluateProgramWithWarnings(program, before);
 
             // Push the prior environment only when the submission actually changed it,
@@ -150,7 +185,8 @@ public sealed class Session
 
             _environment = next; // commit only on success
             return new SessionResult(
-                string.Join('\n', values.Select(v => ValueFormatter.Format(v, precision, notation))),
+                string.Join('\n', values.Select(v =>
+                    ValueFormatter.Format(v, precision, notation, Settings.IntegerBase))),
                 null,
                 warnings);
         }
@@ -354,6 +390,7 @@ public sealed class Session
         var items = ImmutableArray.CreateBuilder<JsonResultItem>();
         var errors = ImmutableArray.CreateBuilder<CalcError>();
         var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
+        var angleLabel = Settings.AngleLabel;
 
         foreach (var chunk in SplitStatements(source))
         {
@@ -366,7 +403,7 @@ public sealed class Session
                 if (err.Kind == ErrorKind.Timeout)
                 {
                     return new JsonRunResult(
-                        items.ToImmutable(), err, precision, "rad",
+                        items.ToImmutable(), err, precision, angleLabel,
                         warnings.Count == 0 ? default : warnings.ToImmutable(),
                         Notation: notation);
                 }
@@ -376,7 +413,7 @@ public sealed class Session
         }
 
         return new JsonRunResult(
-            items.ToImmutable(), null, precision, "rad",
+            items.ToImmutable(), null, precision, angleLabel,
             warnings.Count == 0 ? default : warnings.ToImmutable(),
             errors.ToImmutable(),
             notation);
@@ -455,9 +492,11 @@ public sealed class Session
         NotationMode notation = NotationMode.Auto,
         CancellationToken cancellation = default)
     {
+        var angleLabel = Settings.AngleLabel;
+
         if (string.IsNullOrWhiteSpace(source))
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, "rad",
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, null, precision, angleLabel,
                 Notation: notation);
         }
 
@@ -466,8 +505,9 @@ public sealed class Session
             var tokens = new Lexer(source).Tokenize();
             var program = new Parser(tokens, _units).ParseProgram();
             var before = _environment;
-            // Per-call evaluator copy bound to the token; never persist into _evaluator.
-            var evaluator = _evaluator.WithCancellation(cancellation);
+            // Per-call evaluator copy bound to the cancellation token and session angle mode.
+            // Must chain both to match the behaviour of the text Evaluate path (line ~175).
+            var evaluator = _evaluator.WithCancellation(cancellation).WithAngleMode(Settings.AngleMode);
 
             var resultItems = evaluator.EvaluateProgramItems(program, before, out var next);
             var items = ImmutableArray.CreateBuilder<JsonResultItem>();
@@ -497,19 +537,19 @@ public sealed class Session
             }
 
             _environment = next; // commit only on success
-            return new JsonRunResult(items.ToImmutable(), null, precision, "rad",
+            return new JsonRunResult(items.ToImmutable(), null, precision, angleLabel,
                 evaluator.Warnings, Notation: notation);
         }
         catch (CalcError error)
         {
-            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, "rad",
+            return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty, error, precision, angleLabel,
                 Notation: notation);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             return new JsonRunResult(ImmutableArray<JsonResultItem>.Empty,
                 new CalcError(ErrorKind.Timeout, Ast.SourceSpan.None, "evaluation timed out"),
-                precision, "rad", Notation: notation);
+                precision, angleLabel, Notation: notation);
         }
     }
 

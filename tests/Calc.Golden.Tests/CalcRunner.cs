@@ -43,4 +43,21 @@ public static class CalcRunner
     /// <returns>The formatted result string.</returns>
     public static string EvaluateText(string input, int precision, NotationMode mode) =>
         new Session().Evaluate(input, precision, mode).Output;
+
+    /// <summary>
+    /// Evaluates an expression with a custom <see cref="CalcSettings"/> snapshot applied to
+    /// a fresh session. Used by <see cref="AngleBaseGoldenTests"/> to lock angle-mode trig
+    /// and integer-base display output.
+    /// </summary>
+    /// <param name="input">The expression source.</param>
+    /// <param name="settings">The session settings to apply before evaluation.</param>
+    /// <returns>The formatted result string.</returns>
+    public static string EvaluateWithSettings(string input, CalcSettings settings)
+    {
+        var s = new Session();
+        s.SetAngleMode(settings.AngleMode);
+        s.SetIntegerBase(settings.IntegerBase);
+        s.SetPrecision(settings.Precision);
+        return s.Evaluate(input).Output;
+    }
 }

@@ -1604,4 +1604,54 @@ public class BuiltinFunctionPropertyTests
     [InlineData("sum [5 m, 3 kg]")]
     public void Stats_IncompatibleUnitVector_RaisesUnitMismatch(string input) =>
         Assert.Equal(ErrorKind.UnitMismatch, Interpreter.TryRun(input).Error!.Kind);
+
+    // ─── P5-005: angle-aware trig ────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("sin", 90.0, AngleMode.Degrees, "1")]
+    [InlineData("sin", 100.0, AngleMode.Gradians, "1")]
+    [InlineData("cos", 0.0, AngleMode.Degrees, "1")]
+    // tan(45°) is extremely close to 1 but not exactly 1.0 in double arithmetic
+    // (tan(π/4) = 0.9999999999999999), so it renders as "1.0" (a float scalar).
+    [InlineData("tan", 45.0, AngleMode.Degrees, "1.0")]
+    public void Apply_ForwardTrig_ConvertsInput(string fn, double argD, AngleMode mode, string expected)
+    {
+        var arg = argD == Math.Truncate(argD)
+            ? (CalcValue)new IntegerValue((long)argD)
+            : new ScalarValue((decimal)argD, IsFloat: true);
+        var result = BuiltinFunctions.Apply(fn,
+            ImmutableArray.Create(arg), new SourceSpan(1, 1, 1), mode);
+        Assert.Equal(expected, ValueFormatter.Format(result));
+    }
+
+    [Fact]
+    public void Apply_Asin_One_InDegrees_ReturnsNinety()
+    {
+        var result = BuiltinFunctions.Apply("asin",
+            ImmutableArray.Create<CalcValue>(new IntegerValue(1)),
+            new SourceSpan(1, 1, 1), AngleMode.Degrees);
+        Assert.Equal("90", ValueFormatter.Format(result));
+    }
+
+    [Fact]
+    public void Apply_Atan2_InDegrees_ReturnsFortyFive()
+    {
+        // atan2(1, 1) in radians = pi/4 ≈ 0.785; in degrees should be 45
+        var result = BuiltinFunctions.Apply("atan2",
+            ImmutableArray.Create<CalcValue>(new IntegerValue(1), new IntegerValue(1)),
+            new SourceSpan(1, 1, 1), AngleMode.Degrees);
+        Assert.Equal("45", ValueFormatter.Format(result));
+    }
+
+    [Fact]
+    public void Apply_RadiansMode_BehaviorUnchanged()
+    {
+        // Default radians: sin(pi/6) ≈ 0.5 — must not regress
+        var pi = 3.14159265358979323846m;
+        var arg = new ScalarValue(pi / 6, IsFloat: true);
+        var result = BuiltinFunctions.Apply("sin",
+            ImmutableArray.Create<CalcValue>(arg),
+            new SourceSpan(1, 1, 1), AngleMode.Radians);
+        Assert.Equal("0.5", ValueFormatter.Format(result));
+    }
 }
