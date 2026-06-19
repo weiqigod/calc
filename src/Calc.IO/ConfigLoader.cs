@@ -107,14 +107,14 @@ public static class ConfigLoader
                     }
                     else
                     {
-                        var v = (int)precNode.Value;
-                        if (v >= 1)
+                        var v = (long)precNode.Value;          // cast to long first (Tommy yields Int64)
+                        if (v is >= 1 and <= 999)              // range check as long; 999 = .NET "F" specifier ceiling
                         {
-                            precision = v;
+                            precision = (int)v;                // only cast to int AFTER range check
                         }
                         else
                         {
-                            warnings.Add(new CalcWarning("config", $"ignoring 'precision = {v}': must be >= 1; using default"));
+                            warnings.Add(new CalcWarning("config", $"ignoring 'precision = {v}': must be in [1, 999]; using default"));
                         }
                     }
                     break;

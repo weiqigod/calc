@@ -3831,6 +3831,21 @@ public class CliTests
     }
 
     [Fact]
+    public void Cli_HugePrecisionInConfig_Rejected_WarnsDefaultUsed()
+    {
+        // Regression: an Int32-overflowing precision value must NOT crash the formatter
+        // (previously produced exit 3 via Format specifier exception). Config is never
+        // fatal: the value must be rejected with Warning[config], exit 0, and calc must
+        // fall back to the default precision (12 significant digits).
+        var toml = "[display]\nprecision = 9999999999\n";
+        var (stdout, stderr, exit) = RunCliWithConfig(toml, null, "-e", "1/3");
+        Assert.Equal(0, exit);
+        Assert.Contains("Warning[config]", stderr);
+        // Default precision 12 → 12 significant digits
+        Assert.Equal("0.333333333333", stdout.Trim());
+    }
+
+    [Fact]
     public void Cli_ConfigScientific_Batch_UsesScientific()
     {
         // Behavior 3: config notation=scientific → scientific output in batch

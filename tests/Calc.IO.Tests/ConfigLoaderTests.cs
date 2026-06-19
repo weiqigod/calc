@@ -139,6 +139,22 @@ public class ConfigLoaderTests
     }
 
     [Fact]
+    public void Parse_PrecisionHuge_Rejected()
+    {
+        // Regression: a TOML integer that overflows Int32 but fits Int64 and wraps to a
+        // positive value (9999999999 -> 1410065407 under an unchecked (int) cast) must be
+        // rejected via a long-domain range check, not silently accepted and then crash the
+        // formatter. Config is never fatal; mirrors Parse_HistorySizeHuge_Rejected.
+        var toml = "[display]\nprecision = 9999999999";
+        var result = ConfigLoader.Parse(toml);
+
+        Assert.Null(result.Precision);
+        Assert.Single(result.Warnings);
+        Assert.Equal("config", result.Warnings[0].Kind);
+        Assert.Contains("precision", result.Warnings[0].Message);
+    }
+
+    [Fact]
     public void Parse_AngleWrongCase_Rejected()
     {
         var toml = "[display]\nangle = \"DEG\"";
