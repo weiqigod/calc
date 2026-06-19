@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using Calc.Core.Types;
 
 namespace Calc.Core.Evaluation;
@@ -38,11 +39,12 @@ public static class ValueFormatter
     /// <param name="value">The value to render.</param>
     /// <param name="precision">Significant digits for decimal scalars.</param>
     /// <param name="mode">The notation mode (auto, scientific, or engineering).</param>
+    /// <param name="integerBase">The display radix for integer scalars (2, 8, 10, or 16). Default 10.</param>
     /// <returns>The display string.</returns>
     public static string Format(CalcValue value, int precision = DefaultPrecision,
-        NotationMode mode = NotationMode.Auto)
+        NotationMode mode = NotationMode.Auto, int integerBase = 10)
     {
-        var text = FormatMagnitude(value, precision, mode);
+        var text = FormatMagnitude(value, precision, mode, integerBase);
         if (value.Unit is not { DisplayName: { } unit })
         {
             return text;
@@ -61,12 +63,13 @@ public static class ValueFormatter
     // Format after this method returns. Widened to internal so JsonValueFormatter
     // can reuse the exact same number strings as the text formatter (single source
     // of truth for the .0 rule, bare integers, scientific auto-switch, complex).
+    // integerBase applies only to the IntegerValue arm in Auto mode.
     internal static string FormatMagnitude(CalcValue value, int precision,
-        NotationMode mode = NotationMode.Auto) => value switch
+        NotationMode mode = NotationMode.Auto, int integerBase = 10) => value switch
         {
-            // Integers stay bare in auto (42, not 4.2e1); route through notation only when explicit.
+            // Integers: use base display when auto; route through notation only when explicit.
             IntegerValue i => mode == NotationMode.Auto
-                ? i.Value.ToString(CultureInfo.InvariantCulture)
+                ? FormatInteger(i.Value, integerBase)
                 : FormatNumber((decimal)i.Value, precision, mode, isFloat: false),
             ScalarValue { IsFloat: true } s => FormatNumber(s.Value, precision, mode, isFloat: true),
             ScalarValue { IsFloat: false } s => FormatNumber(s.Value, precision, mode, isFloat: false),
@@ -84,6 +87,53 @@ public static class ValueFormatter
                 + "an arity error before reaching the formatter"),
             _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
         };
+
+    // Sign-then-magnitude radix formatter for IntegerValue. Handles long.MinValue safely
+    // by computing magnitude as an unsigned long. For base 10 falls through to the standard
+    // invariant-culture formatter. Prefix conventions: 0x/0b/0o for 16/2/8.
+    // The settings layer validates that integerBase is one of 2, 8, 10, 16 before reaching here.
+    private static string FormatInteger(long value, int integerBase)
+    {
+        if (integerBase == 10)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        var (prefix, radix) = integerBase switch
+        {
+            16 => ("0x", 16UL),
+            2  => ("0b", 2UL),
+            8  => ("0o", 8UL),
+            _  => ("", 10UL), // defensive: should never hit this path
+        };
+
+        if (radix == 10UL)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        var negative = value < 0;
+        // Handle long.MinValue: -(long.MinValue + 1) avoids the positive-overflow;
+        // then add 1 back via unsigned arithmetic.
+        var magnitude = negative
+            ? (ulong)(-(value + 1)) + 1UL
+            : (ulong)value;
+
+        if (magnitude == 0UL)
+        {
+            return prefix + "0";
+        }
+
+        const string Digits = "0123456789abcdef";
+        var sb = new StringBuilder();
+        while (magnitude > 0UL)
+        {
+            sb.Insert(0, Digits[(int)(magnitude % radix)]);
+            magnitude /= radix;
+        }
+
+        return (negative ? "-" : "") + prefix + sb;
+    }
 
     // Dispatch a scalar magnitude to the right renderer for the notation mode.
     private static string FormatNumber(decimal value, int precision, NotationMode mode, bool isFloat)
