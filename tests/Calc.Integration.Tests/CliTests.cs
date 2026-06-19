@@ -4278,4 +4278,110 @@ public class CliTests
         var (_, _, exit) = RunCliWithInitScript("let g = 9.80665", "g\n");
         Assert.Equal(3, exit);
     }
+
+    // --- P5-011: performance warnings — integration tests ---
+
+    [Fact]
+    public void Cli_SumZeros20000_WarnsToStderr_Exit0()
+    {
+        var (stdout, stderr, exit) = RunCli("-e", "sum(zeros(20000))");
+        Assert.Equal(0, exit);
+        Assert.Equal("0", stdout.Trim());
+        Assert.Contains("Warning[performance] vector has 20000 elements (over 10000); operations may be slow", stderr);
+    }
+
+    [Fact]
+    public void Cli_SumZeros5000_NoWarning()
+    {
+        var (stdout, stderr, exit) = RunCli("-e", "sum(zeros(5000))");
+        Assert.Equal(0, exit);
+        Assert.Equal("0", stdout.Trim());
+        Assert.DoesNotContain("performance", stderr);
+    }
+
+    [Fact]
+    public void Cli_LargeVector_LogLevelError_SuppressesWarning()
+    {
+        var (stdout, stderr, exit) = RunCli("--log-level", "error", "-e", "sum(zeros(20000))");
+        Assert.Equal(0, exit);
+        Assert.Equal("0", stdout.Trim());
+        Assert.DoesNotContain("Warning[performance]", stderr);
+    }
+
+    [Fact]
+    public void Cli_LargeVector_LogLevelWarn_ShowsWarning()
+    {
+        var (stdout, stderr, exit) = RunCli("--log-level", "warn", "-e", "sum(zeros(20000))");
+        Assert.Equal(0, exit);
+        Assert.Equal("0", stdout.Trim());
+        Assert.Contains("Warning[performance]", stderr);
+    }
+
+    [Fact]
+    public void Cli_LargeVector_LogLevelInfo_ShowsWarning()
+    {
+        var (stdout, stderr, exit) = RunCli("--log-level", "info", "-e", "sum(zeros(20000))");
+        Assert.Equal(0, exit);
+        Assert.Equal("0", stdout.Trim());
+        Assert.Contains("Warning[performance]", stderr);
+    }
+
+    [Fact]
+    public void Cli_LargeDataFile_WarnsToStderr_Exit0()
+    {
+        // Create a real temp CSV > 10 MB and load it
+        var tempFile = Path.Combine(Path.GetTempPath(), $"p5011_test_{Guid.NewGuid()}.csv");
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("value");
+            while (sb.Length < 10 * 1000 * 1000 + 1)
+                sb.AppendLine("1.0");
+            File.WriteAllText(tempFile, sb.ToString(), System.Text.Encoding.UTF8);
+
+            var (stdout, stderr, exit) = RunCli("-f", tempFile, "-e", "1");
+            Assert.Equal(0, exit);
+            Assert.Equal("1", stdout.Trim());
+            Assert.Contains("Warning[performance]", stderr);
+            Assert.Contains("over 10 MB", stderr);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void Cli_LargeCalcScript_WarnsToStderr()
+    {
+        // A .calc script file > 10 MB should emit a file-size warning
+        var tempFile = Path.Combine(Path.GetTempPath(), $"p5011_test_{Guid.NewGuid()}.calc");
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            while (sb.Length < 10 * 1000 * 1000 + 1)
+                sb.AppendLine("# padding comment");
+            sb.AppendLine("let x = 42");
+            File.WriteAllText(tempFile, sb.ToString(), System.Text.Encoding.UTF8);
+
+            var (stdout, stderr, exit) = RunCli("-f", tempFile, "-e", "x");
+            Assert.Equal(0, exit);
+            Assert.Equal("42", stdout.Trim());
+            Assert.Contains("Warning[performance]", stderr);
+            Assert.Contains("over 10 MB", stderr);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsPerformanceWarnings()
+    {
+        var (stdout, _, exit) = RunCli("--help");
+        Assert.Equal(0, exit);
+        Assert.Contains("performance", stdout, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("10,000", stdout);
+    }
 }

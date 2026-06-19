@@ -2080,6 +2080,14 @@ cross v w                            # [-3, 6, -3]
 - Files over 10 MB trigger a memory usage note
 - Recursion over 500 levels triggers a stack note
 
+Performance warnings are advisory: they go to stderr, the result is still computed normally,
+and the exit code remains 0. Use `--log-level error` to suppress them.
+
+```calc
+sum(zeros(20000))  #=> 0
+sum(zeros(5000))   #=> 0
+```
+
 ---
 
 ## 18. Performance Targets

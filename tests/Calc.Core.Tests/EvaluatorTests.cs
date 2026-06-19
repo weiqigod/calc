@@ -2636,4 +2636,177 @@ public class EvaluatorTests
         Assert.Equal(0m, c.Real);
         Assert.Equal(1m, c.Imaginary);
     }
+
+    // --- P5-011: performance warnings — collection size threshold ---
+
+    [Theory]
+    [InlineData("zeros(20000)")]
+    [InlineData("ones(10001)")]
+    [InlineData("1..20000")]
+    [InlineData("[i for i in 1..15000]")]
+    public void Eval_LargeVector_EmitsPerformanceWarning(string src)
+    {
+        var r = new Session().Evaluate(src);
+        Assert.Null(r.Error);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("over 10000"));
+    }
+
+    [Fact]
+    public void Eval_LargeVector_WarningTextMatchesObservable()
+    {
+        var r = new Session().Evaluate("zeros(20000)");
+        Assert.Null(r.Error);
+        var w = Assert.Single(r.SafeWarnings, w => w.Kind == "performance");
+        Assert.Equal("vector has 20000 elements (over 10000); operations may be slow", w.Message);
+    }
+
+    [Theory]
+    [InlineData("zeros(10000)")]
+    [InlineData("zeros(5000)")]
+    [InlineData("[1,2,3]")]
+    public void Eval_BelowThreshold_NoPerformanceWarning(string src)
+    {
+        var r = new Session().Evaluate(src);
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "performance");
+    }
+
+    [Fact]
+    public void Eval_Exactly10001_Warns()
+    {
+        var r = new Session().Evaluate("zeros(10001)");
+        Assert.Null(r.Error);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "performance");
+    }
+
+    [Fact]
+    public void Eval_Exactly10000_NoWarn()
+    {
+        var r = new Session().Evaluate("zeros(10000)");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "performance");
+    }
+
+    [Fact]
+    public void Eval_LargeMatrix_EmitsPerformanceWarning()
+    {
+        // identity(120) = 120×120 = 14400 elements — over 10000
+        var r = new Session().Evaluate("identity(120)");
+        Assert.Null(r.Error);
+        var w = Assert.Single(r.SafeWarnings, w => w.Kind == "performance");
+        Assert.Contains("matrix has 120×120 elements (over 10000)", w.Message);
+    }
+
+    [Fact]
+    public void Eval_SameLargeVectorTwice_WarnsOnce()
+    {
+        // Same expression evaluated in a single top-level call → dedup → one warning
+        var r = new Session().Evaluate("sum(zeros(20000)) + sum(zeros(20000))");
+        Assert.Null(r.Error);
+        var perfWarnings = r.SafeWarnings.Where(w => w.Kind == "performance").ToList();
+        Assert.Single(perfWarnings);
+    }
+
+    [Fact]
+    public void Eval_SecondEvalWithDifferentSize_ProducesItsOwnWarning()
+    {
+        // Each top-level Evaluate() resets the dedup set, so a second evaluation with a
+        // different size produces its own warning independent of the first.
+        var s = new Session();
+        s.Evaluate("zeros(20000)"); // first evaluation (separate top-level call)
+        var r = s.Evaluate("zeros(30000)"); // second evaluation → its own perf warning
+        Assert.Null(r.Error);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("30000"));
+    }
+
+    [Fact]
+    public void Eval_TwoDifferentLargeSizesInOneEvaluation_WarnsTwice()
+    {
+        // Two distinct large sizes in a single top-level evaluation produce two distinct
+        // messages → dedup set keeps both → two performance warnings.
+        var r = new Session().Evaluate("zeros(20000)\nzeros(30000)");
+        Assert.Null(r.Error);
+        var perfWarnings = r.SafeWarnings.Where(w => w.Kind == "performance").ToList();
+        Assert.Equal(2, perfWarnings.Count);
+        Assert.Contains(perfWarnings, w => w.Message.Contains("20000"));
+        Assert.Contains(perfWarnings, w => w.Message.Contains("30000"));
+    }
+
+    [Fact]
+    public void Eval_SumOfLargeVector_StillComputesResult()
+    {
+        var r = new Session().Evaluate("sum(zeros(20000))");
+        Assert.Null(r.Error);
+        Assert.Equal("0", r.Output);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "performance");
+    }
+
+    // --- P5-011: performance warnings — recursion depth threshold ---
+
+    [Fact]
+    public void Eval_DeepCallChain_Over500_EmitsStackWarningOnce()
+    {
+        // Build "let f0 x = x\nlet f1 x = f0 x\n...\nlet f600 x = f599 x\nf600 0"
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("let f0 x = x");
+        for (int i = 1; i <= 600; i++)
+            sb.AppendLine($"let f{i} x = f{i - 1} x");
+        sb.Append("f600 0");
+
+        var s = new Session();
+        var r = s.Evaluate(sb.ToString());
+        Assert.Null(r.Error);
+        var stackWarnings = r.SafeWarnings.Where(w => w.Kind == "performance" && w.Message.Contains("500 levels")).ToList();
+        Assert.Single(stackWarnings);
+    }
+
+    [Fact]
+    public void Eval_ShallowCallChain_Under500_NoStackWarning()
+    {
+        // 100-deep chain — should not trigger the 500-level threshold
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("let f0 x = x");
+        for (int i = 1; i <= 100; i++)
+            sb.AppendLine($"let f{i} x = f{i - 1} x");
+        sb.Append("f100 0");
+
+        var r = new Session().Evaluate(sb.ToString());
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("levels"));
+    }
+
+    [Fact]
+    public void Eval_DeepChain_StillReturnsResult()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("let f0 x = x");
+        for (int i = 1; i <= 550; i++)
+            sb.AppendLine($"let f{i} x = f{i - 1} x");
+        sb.Append("f550 42");
+
+        var r = new Session().Evaluate(sb.ToString());
+        Assert.Null(r.Error);
+        Assert.Equal("42", r.Output);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("500 levels"));
+    }
+
+    [Fact]
+    public void Eval_DepthCounterResetsAcrossEvaluations()
+    {
+        // A separate, later shallow evaluation should produce no stack warning
+        var s = new Session();
+        // First eval: deep chain
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("let f0 x = x");
+        for (int i = 1; i <= 550; i++)
+            sb.AppendLine($"let f{i} x = f{i - 1} x");
+        sb.Append("f550 0");
+        var r1 = s.Evaluate(sb.ToString());
+        Assert.Contains(r1.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("500 levels"));
+
+        // Second eval: shallow — counter was reset → no stack warning
+        var r2 = s.Evaluate("f100 0");
+        Assert.Null(r2.Error);
+        Assert.DoesNotContain(r2.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("levels"));
+    }
 }
