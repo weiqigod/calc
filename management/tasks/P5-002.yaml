@@ -1,0 +1,41 @@
+id: P5-002
+title: "Hints and did-you-mean across all ErrorKind variants"
+status: backlog
+priority: 3
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-001
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "factorial -1"` prints
+    `Error[domain] 'factorial' requires a non-negative integer, got -1` with a `  hint:` line.
+  - `dotnet run --project src/Calc.Cli -- -e "inv [1,2; 2,4]"` prints
+    `Error[singular-matrix] matrix is singular (determinant is 0); cannot invert` with a `  hint:` line.
+  - `dotnet run --project src/Calc.Cli -- -e "averge [1,2,3]"` prints
+    `Error[undefined] unknown function 'averge'; did you mean 'mean'?`.
+behaviors:
+  - "Given `factorial -1`, when evaluated, then `Error[domain]` is raised with a hint suggesting a non-negative integer (spec §13)."
+  - "Given `inv [1,2; 2,4]` (singular matrix), when evaluated, then `Error[singular-matrix]` is raised with a hint about the zero determinant."
+  - "Given `mean []`, when evaluated, then `Error[empty-collection] 'mean' requires a non-empty vector` is raised with a hint."
+  - "Given `1e308 * 10`, when evaluated, then `Error[overflow] result exceeds representable range` is raised with a hint about magnitude/representable range."
+  - "Given `let if = 5`, when evaluated, then `Error[reserved-word] 'if' is a reserved keyword and cannot be used as an identifier` is raised with a hint."
+  - "Given a misspelled built-in function name `averge`, when evaluated, then the `Error[undefined]` message includes `did you mean 'mean'?` (StringDistance), and a misspelled unit and a misspelled variable do likewise."
+  - "Given `sin 1 2` (wrong arity), when evaluated, then `Error[arity]` is raised with a hint stating the expected argument count."
+scope: |
+  Audit every site that throws CalcError in Calc.Core/Evaluation/Evaluator, Calc.Core/Functions
+  (BuiltinFunctions, HigherOrderFunctions), Calc.Core/Units, and Calc.Core/Parsing to ensure each spec §13
+  example error carries an actionable hint and (where a name/unit was misspelled) a did-you-mean built from
+  StringDistance over the relevant candidate set (built-in names, unit names, Environment binding keys).
+  Standardise hint text against the §13 example block. Keep did-you-mean flowing through the existing hint
+  channel. IN: hint coverage for domain/singular-matrix/empty-collection/overflow/reserved-word/arity/
+  lambda-not-value, did-you-mean for undefined names/functions/units. OUT: caret rendering (P5-001),
+  brand-new ErrorKind values (none needed — all §13 kinds already exist).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for each spec §13 example error (message + hint)
+  - Integration test exercises the real binary (a domain error and a did-you-mean both render correctly)
+complexity: medium
+estimated_effort: "4-6 hours"

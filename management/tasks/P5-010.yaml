@@ -1,0 +1,36 @@
+id: P5-010
+title: "Startup script: run init.calc on REPL start"
+status: backlog
+priority: 3
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-009
+observable: |
+  - With `$XDG_CONFIG_HOME/calc/init.calc` containing `let g = 9.80665`, starting the REPL and entering
+    `g` prints `9.80665`; i.e. `printf 'g\n' | XDG_CONFIG_HOME=... dotnet run --project src/Calc.Cli -- --repl`
+    prints `9.80665`.
+behaviors:
+  - "Given an init.calc that defines `let g = 9.80665`, when the REPL starts, then `g` is already bound and evaluating `g` prints `9.80665`."
+  - "Given an init.calc that defines a function, when the REPL starts, then that function is callable on the first prompt."
+  - "Given no init.calc present, when the REPL starts, then startup proceeds normally with no error or warning."
+  - "Given an init.calc containing a runtime/parse error, when the REPL starts, then a single non-fatal warning/error line is printed to stderr and the REPL still opens."
+  - "Given init.calc bindings, when `:reset` or `:clear` is later run, then the documented behaviour holds (pin the chosen semantics in tests)."
+  - "Given batch mode (`-e`/`-f`, non-interactive), when calc runs, then init.calc is NOT executed (startup script is REPL-only per spec §15)."
+scope: |
+  Add init.calc execution to the REPL startup in src/Calc.Cli/Program.cs RunRepl (or Calc.Repl/ReplEngine):
+  resolve `$XDG_CONFIG_HOME/calc/init.calc` (same resolver as config.toml), and if present, run it through the
+  Session before the first prompt so its bindings/functions persist. Reuse the existing ScriptLoader/Session
+  evaluation path. Failures are reported as a non-fatal stderr warning; the REPL always opens. init.calc is
+  REPL-only (skip in batch). IN: path resolution, pre-prompt execution, non-fatal failure, REPL-only gating.
+  OUT: config.toml parsing (P5-009), :reset semantics changes beyond pinning current behaviour.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help / docs note the init.calc startup path (REPL-only)"
+  - Fixture test added for init.calc bindings available on the first prompt
+  - Integration test exercises the real binary with XDG_CONFIG_HOME pointed at a fixture init.calc
+complexity: low
+estimated_effort: "2-3 hours"

@@ -1,0 +1,40 @@
+id: P5-009
+title: "Configuration file: load config.toml defaults for precision, notation, angle, history_size"
+status: backlog
+priority: 2
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-005
+observable: |
+  - With `$XDG_CONFIG_HOME` pointing at a dir containing `calc/config.toml` that sets
+    `[display]\nangle = "deg"`, `printf 'sin(90)\n' | dotnet run --project src/Calc.Cli -- --repl` prints `1`
+    and the prompt reads `calc(deg, p=6)> ` (precision default 6 from config).
+  - With a config setting `precision = 4`, `dotnet run --project src/Calc.Cli -- -e "1/3"` prints `0.3333`.
+behaviors:
+  - "Given a config.toml with `[display] angle = \"deg\"`, when the REPL starts, then the default angle mode is deg and `sin(90)` yields `1`."
+  - "Given a config.toml with `[display] precision = 4`, when an expression is evaluated in REPL or batch, then results use 4 significant digits unless overridden."
+  - "Given a config.toml with `[display] notation = \"scientific\"`, when a value is printed, then scientific notation is used by default."
+  - "Given both a config value and a conflicting CLI flag (e.g. config precision 4 but `--precision 8`), when run, then the CLI flag wins (documented precedence: flags > config > built-in defaults)."
+  - "Given no config.toml present, when calc starts, then built-in defaults apply and no error or warning is printed."
+  - "Given a config.toml with a syntax error or an unknown key, when calc starts, then a single `Warning[config]` line is written to stderr and calc continues with defaults (config is best-effort, never fatal)."
+  - "Given a config.toml with an out-of-range value (e.g. `precision = 0`), when loaded, then that key is rejected with a `Warning[config]` and the default is used."
+scope: |
+  Add a TOML dependency (Tomlet or Tommy per engineering §12 P5 note 2 — keep the schema small) and a
+  Calc.Cli (or Calc.IO) ConfigLoader that resolves `$XDG_CONFIG_HOME/calc/config.toml` (with the
+  ~/.config fallback, mirroring Calc.Repl/HistoryFile path resolution) and maps [display] precision/notation/
+  angle and [behavior] history_size into the CalcSettings defaults from P5-005. Apply precedence
+  flags > config > defaults at startup for both REPL and batch. Best-effort parsing: malformed/unknown/
+  out-of-range keys produce a Warning[config] via the existing warning channel, never an exit failure.
+  IN: TOML parse, XDG path, schema mapping, precedence, best-effort warnings. OUT: init.calc (P5-010),
+  [units] section (spec marks it future).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help / docs note the config.toml path and recognised keys"
+  - Golden/fixture test added for a sample config.toml affecting precision and angle defaults
+  - Integration test exercises the real binary with XDG_CONFIG_HOME pointed at a fixture config
+complexity: medium
+estimated_effort: "4-6 hours"

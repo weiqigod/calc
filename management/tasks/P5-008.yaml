@@ -1,0 +1,39 @@
+id: P5-008
+title: "Language versioning: --lang-version flag and #!calc lang=X.Y script pragma"
+status: backlog
+priority: 3
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-006
+observable: |
+  - `dotnet run --project src/Calc.Cli -- --lang-version 1.0 -e "2 + 2"` prints `4` and exits 0.
+  - `dotnet run --project src/Calc.Cli -- --lang-version 9.9 -e "2 + 2"` prints
+    `Error[unsupported] language version '9.9' is not supported; this build supports 1.0` to stderr and exits 2.
+  - `printf '#!calc lang=1.0\n2 + 2\n' | dotnet run --project src/Calc.Cli` prints `4` (pragma accepted, not evaluated).
+behaviors:
+  - "Given `--lang-version 1.0`, when any expression is evaluated, then behaviour is the current (latest) behaviour and exit is 0."
+  - "Given `--lang-version 9.9` (unknown), when run, then an unsupported-version/usage error names the supported versions and exits 2."
+  - "Given a script whose first line is `#!calc lang=1.0`, when run via -f or stdin, then the pragma line is consumed (not parsed as an expression) and the rest of the script evaluates normally."
+  - "Given a `#!calc lang=9.9` pragma declaring an unsupported version, when run, then the same unsupported-version error is raised before evaluation."
+  - "Given both `--lang-version` and a script pragma that conflict, when run, then the conflict is reported as an error (or a documented precedence is applied) rather than silently ignored."
+  - "Given a `#!...` line that is NOT a calc pragma (e.g. a generic shebang `#!/usr/bin/env calc`), when run, then it is treated as a comment/ignored and does not error."
+  - "Given `--help`, when run, then the Options section documents --lang-version and the pragma form."
+scope: |
+  Add --lang-version parsing/validation to src/Calc.Cli/Program.cs (CliRequest + ParseArgs) against a
+  SupportedVersions constant (currently {1.0}). Add first-line pragma recognition (`#!calc lang=X.Y`) at the
+  lexer/preprocessor seam in Calc.Core/Lexing or a thin pre-lex step so the pragma is stripped before
+  tokenisation while generic shebang lines are treated as comments. Define and document flag-vs-pragma
+  precedence and the conflict error (reuse ErrorKind.UnsupportedFormat or add an Unsupported kind if needed —
+  verify naming against spec §13 'unsupported'). IN: flag, pragma, version validation, conflict policy, help.
+  OUT: behavioural version-gating of features (only one version exists), config file (P5-009).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help Options section updated for --lang-version and the #!calc lang= pragma"
+  - Golden test added for supported/unsupported version handling and pragma stripping
+  - Integration test exercises the real binary (pragma'd script runs; unsupported version exits 2)
+complexity: medium
+estimated_effort: "3-6 hours"

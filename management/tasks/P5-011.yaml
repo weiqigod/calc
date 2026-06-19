@@ -1,0 +1,39 @@
+id: P5-011
+title: "Performance warnings: large collections, large files, deep recursion"
+status: backlog
+priority: 3
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-006
+observable: |
+  - `dotnet run --project src/Calc.Cli -- -e "sum(zeros(20000))"` prints `0` to stdout and writes
+    `Warning[performance] vector has 20000 elements (over 10000); operations may be slow` to stderr, exit 0.
+  - `dotnet run --project src/Calc.Cli -- -e "sum(zeros(5000))"` prints `0` with no warning.
+behaviors:
+  - "Given a vector/list constructed with more than 10,000 elements, when it is produced, then a `Warning[performance]` note is written to stderr and the result is still computed (spec §17)."
+  - "Given a collection of 10,000 or fewer elements, when produced, then no performance warning is emitted."
+  - "Given a data file over 10 MB loaded via -f/load, when imported, then a `Warning[performance]` memory-usage note is written to stderr and the load still succeeds."
+  - "Given a recursive user function that exceeds 500 call levels (but under the 1000 hard limit), when evaluated, then a `Warning[performance]` stack note is written to stderr once."
+  - "Given any performance warning, when emitted, then it goes to stderr (not stdout) and does NOT change the exit code (exit remains 0 on otherwise-successful runs)."
+  - "Given the same oversized collection produced repeatedly in one batch, when evaluated, then the warning is emitted without crashing and per the documented dedup policy."
+  - "Given `--log-level` set to suppress warnings (if that semantics is adopted in P5-006), when an oversized collection is produced, then the warning is gated accordingly."
+scope: |
+  Add performance-warning thresholds from spec §17 (lists > 10,000 elements; files > 10 MB; recursion > 500
+  levels) emitted as CalcWarning("performance", ...) through the existing SafeWarnings channel so they reach
+  stderr without affecting exit codes. Hook the collection threshold in Calc.Core/Types (VectorValue
+  construction) or the construction built-ins; the file-size threshold in Calc.IO (DataImporter/ScriptLoader);
+  the recursion-depth threshold in the Evaluator's call-depth tracking. Confirm the stderr-vs-stdout
+  destination and dedup policy and pin them in tests. IN: three thresholds, warning emission, stderr routing,
+  no exit-code change. OUT: the hard limits themselves (already enforced as errors in P1–P3), log-level
+  semantics (P5-006).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help / docs note the performance-warning thresholds (spec §17)"
+  - Golden test added for the oversized-collection warning text and the below-threshold no-warning case
+  - Integration test exercises the real binary (warning to stderr; stdout result and exit 0 unaffected)
+complexity: medium
+estimated_effort: "3-6 hours"

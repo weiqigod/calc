@@ -1,0 +1,36 @@
+id: P5-003
+title: "Help system: function signatures in --help, :help, and :info"
+status: backlog
+priority: 2
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies: []
+observable: |
+  - `dotnet run --project src/Calc.Cli -- --help` prints a Functions section that lists signatures,
+    e.g. `atan2(y, x) -> angle` / `clamp(x, lo, hi) -> value`, grouped by category.
+  - `printf ':info atan2\n' | dotnet run --project src/Calc.Cli -- --repl` prints
+    `  atan2 : built-in function, signature: atan2(y, x), arity: 2` followed by the description lines (spec §9).
+behaviors:
+  - "Given `:info atan2`, when run, then the output shows the function signature `atan2(y, x)`, its arity 2, and its description (spec §9 example)."
+  - "Given `:info` for a 1-or-2 arity function (`round`), when run, then the signature shows the optional argument (e.g. `round(x[, places])`)."
+  - "Given `:info` for a name that is not a built-in, when run, then `  'NAME' is not a built-in` is printed plus a did-you-mean when a close built-in exists."
+  - "Given `--help`, when run, then a Functions section lists each built-in's signature grouped by category (trig, stats, linear algebra, etc.)."
+  - "Given `:help`, when run in the REPL, then it advertises `:info NAME` and notes that signatures are available there."
+  - "Given a function whose signature respects --angle (`sin`), when `:info sin` is run, then the description still notes that it respects the angle mode."
+scope: |
+  Extend Calc.Core/Functions/BuiltinFunctions BuiltinInfo with a Signature field (parameter names + return
+  hint) for every entry in the Info table, and surface it through TryGetInfo. Update Calc.Repl/ReplCommands
+  Info() to render the signature line per spec §9, and add a did-you-mean for unknown :info targets. Add a
+  Functions section to src/Calc.Cli/Program.cs HelpText() generated from the Info table (single source of
+  truth) so help never drifts from the registry. IN: signature metadata, :info rendering, --help Functions
+  section, :help mention. OUT: tab completion (P5-004), error hints (P5-002).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help and :help text updated with the Functions/signature surface"
+  - Golden test added for the spec §9 `:info atan2` example output
+  - Integration test exercises the real binary (--help Functions section and a piped :info session)
+complexity: medium
+estimated_effort: "3-6 hours"

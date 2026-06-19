@@ -1,0 +1,40 @@
+id: P5-007
+title: "--complex on|off and --strict mode: domain errors, dimensionless trig, comparison strictness, underflow warning"
+status: backlog
+priority: 3
+created: 2026-06-19
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-006
+observable: |
+  - `dotnet run --project src/Calc.Cli -- --complex off -e "sqrt(-1)"` prints
+    `Error[domain] sqrt of a negative number requires complex mode` to stderr and exits 3.
+  - `dotnet run --project src/Calc.Cli -- --strict -e "sqrt(-1)"` likewise errors (no implicit complex promotion).
+  - `dotnet run --project src/Calc.Cli -- -e "sqrt(-1)"` (default) prints `0+1i`.
+behaviors:
+  - "Given default mode and `sqrt(-1)`, when evaluated, then it promotes to `0+1i` (unchanged baseline)."
+  - "Given `--complex off` and `sqrt(-1)`, when evaluated, then `Error[domain]` is raised instead of promoting to complex, with a hint to enable complex mode."
+  - "Given `--strict` and `sqrt(-1)`, when evaluated, then `Error[domain]` is raised (strict implies no implicit complex promotion, spec §12)."
+  - "Given `--strict` and `sin(5 m)` (a unit-bearing, non-angle argument), when evaluated, then a unit/domain error is raised (strict requires dimensionless input to exp/log/trig unless an explicit angle unit, spec §12)."
+  - "Given `--strict` and a comparison between incompatible units (e.g. `5 m < 3 s`), when evaluated, then an error is raised instead of a coercion attempt."
+  - "Given `--strict` and an operation whose result underflows to a denormal/zero magnitude, when evaluated, then a `Warning[underflow]` line is written to stderr and the result is still printed; exit code is 0."
+  - "Given `--strict`/`--complex off` toggled as REPL settings, when the next expression is evaluated, then the same rules apply (flag and REPL setting share one code path)."
+scope: |
+  Thread Complex (on/off) and Strict booleans from CalcSettings (P5-005/P5-006) into the evaluation path and
+  add localized, commented branch checks at each decision point (engineering §12 P5 note 3 — a flag checked
+  in place, NOT a separate evaluator): the sqrt/negative-root and log/asin/acos domain branch points in
+  Calc.Core/Functions/BuiltinFunctions and Calc.Core/Evaluation/Evaluator; the trig dimensionless-input check
+  in strict mode; the comparison-operator unit-compatibility branch; and a float-underflow detection that
+  emits a CalcWarning("underflow", ...) through the existing SafeWarnings channel. Resolve and document
+  whether --complex and --strict each independently gate complex promotion. IN: complex-off domain errors,
+  strict domain/trig/comparison rules, underflow warning. OUT: --lang-version (P5-008), CLI parsing (P5-006).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "--help text clarifies --strict and --complex behavioural effects"
+  - Golden test added for `--complex off`/`--strict` sqrt(-1) domain errors and default promotion
+  - Integration test exercises the real binary (strict comparison error and underflow warning to stderr)
+complexity: high
+estimated_effort: "6-12 hours"
