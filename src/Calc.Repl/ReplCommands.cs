@@ -18,6 +18,7 @@ public static class ReplCommands
     [
         ":quit", ":help", ":vars", ":units", ":clear", ":undo", ":type", ":info",
         ":precision", ":angle", ":base", ":load", ":reload", ":watch", ":unwatch", ":reset",
+        ":complex", ":strict",
     ];
 
     /// <summary>Whether the input line is a meta-command (starts with <c>:</c>).</summary>
@@ -54,6 +55,9 @@ public static class ReplCommands
             ":precision" => SetPrecision(arg, session),
             ":angle" => SetAngle(arg, session),
             ":base" => SetBase(arg, session),
+            // P5-007: complex-mode and strict-mode toggles.
+            ":complex" => SetComplex(arg, session),
+            ":strict" => SetStrict(arg, session),
             ":load" when scripts is not null => scripts.Load(arg, session),
             ":reload" when scripts is not null => scripts.Reload(session),
             ":watch" when scripts is not null => scripts.Watch(arg, session),
@@ -70,6 +74,24 @@ public static class ReplCommands
             "deg" => Ack(session, s => s.SetAngleMode(AngleMode.Degrees), "angle mode set to deg"),
             "grad" => Ack(session, s => s.SetAngleMode(AngleMode.Gradians), "angle mode set to grad"),
             _ => CommandOutcome.Fail("Error[usage] :angle expects one of rad, deg, grad"),
+        };
+
+    // P5-007: :complex on|off — toggle complex-number promotion.
+    private static CommandOutcome SetComplex(string arg, Session session) =>
+        arg.Trim() switch
+        {
+            "on"  => Ack(session, s => s.SetComplex(true),  "complex mode on"),
+            "off" => Ack(session, s => s.SetComplex(false), "complex mode off"),
+            _ => CommandOutcome.Fail("Error[usage] :complex expects on or off"),
+        };
+
+    // P5-007: :strict on|off — toggle strict evaluation mode.
+    private static CommandOutcome SetStrict(string arg, Session session) =>
+        arg.Trim() switch
+        {
+            "on"  => Ack(session, s => s.SetStrict(true),  "strict mode on"),
+            "off" => Ack(session, s => s.SetStrict(false), "strict mode off"),
+            _ => CommandOutcome.Fail("Error[usage] :strict expects on or off"),
         };
 
     private static CommandOutcome SetBase(string arg, Session session)
@@ -211,6 +233,9 @@ public static class ReplCommands
           :precision <n>   set significant digits (e.g. :precision 4)
           :angle <mode>    set angle mode: rad | deg | grad
           :base <radix>    set integer display base: 2 | 8 | 10 | 16
+          :complex on|off  toggle complex-number promotion (off: sqrt(-1) → Error[domain])
+          :strict on|off   toggle strict mode: no implicit complex promotion; trig/exp/log
+                           require dimensionless input; underflow to zero emits Warning[underflow]
 
         Enter expressions to evaluate them; `let` bindings and `ans` persist across lines.
 
