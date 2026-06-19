@@ -783,6 +783,15 @@ static string HelpText()
                 4 IO error (file not found, unsupported format, csv/json parse),
                 5 timeout (--timeout exceeded), 130 interrupted (SIGINT / Ctrl-C).
 
+    Configuration: on startup calc reads $XDG_CONFIG_HOME/calc/config.toml (falling
+    back to ~/.config/calc/config.toml). Recognised keys:
+      [display]  precision (integer >= 1), notation (auto|scientific|engineering),
+                 angle (rad|deg|grad)
+      [behavior] history_size (integer in [1, 1000000])
+    CLI flags override config; config overrides built-in defaults. A malformed or
+    unknown key prints a Warning[config] to stderr and is ignored (config is
+    never fatal).
+
     REPL: run `calc --repl` (or just `calc` in a terminal) to evaluate expressions
     interactively. `let` bindings and `ans` persist across lines; errors are printed
     and the session continues. Press Ctrl-D (EOF) to exit. Input history is saved to

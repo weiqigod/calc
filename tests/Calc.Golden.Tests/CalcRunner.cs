@@ -55,9 +55,7 @@ public static class CalcRunner
     public static string EvaluateWithSettings(string input, CalcSettings settings)
     {
         var s = new Session();
-        s.SetAngleMode(settings.AngleMode);
-        s.SetIntegerBase(settings.IntegerBase);
-        s.SetPrecision(settings.Precision);
+        s.ApplySettings(settings);   // seeds all settings including Notation (P5-009)
         return s.Evaluate(input).Output;
     }
 }
