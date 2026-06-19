@@ -3728,14 +3728,15 @@ public class CliTests
     }
 
     [Fact]
-    public void Cli_ComplexOff_SqrtNegOne_Accepted()
+    public void Cli_ComplexOff_SqrtNegOne_RaisesDomainExit3()
     {
-        // P5-006: flag accepted + threaded only; domain-error behaviour is P5-007.
-        // sqrt(-1) still promotes to complex here because --complex off is not yet
-        // enforced — assert the current 0+1i output to lock that behaviour.
-        var (stdout, _, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
-        Assert.Equal(0, exit);
-        Assert.Equal("0+1i", stdout.Trim());
+        // P5-007: --complex off enforces the domain error gate on sqrt(-1).
+        // The old P5-006 placeholder that asserted 0+1i is superseded by this test.
+        var (stdout, stderr, exit) = RunCli("--complex", "off", "-e", "sqrt(-1)");
+        Assert.Equal(3, exit);
+        Assert.Contains("Error[domain]", stderr);
+        Assert.Contains("requires complex mode", stderr);
+        Assert.Equal(string.Empty, stdout.Trim());
     }
 
     [Theory]

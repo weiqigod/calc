@@ -2456,6 +2456,52 @@ public class EvaluatorTests
         Assert.Throws<System.OperationCanceledException>(() => evaluator.EvaluateProgram(program));
     }
 
+    // --- P5-007: comparison of incompatible units (behavior 5) ---
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Compare_IncompatibleUnits_RaisesUnitMismatch_DefaultAndStrict(bool strict)
+    {
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = strict });
+        var r = s.Evaluate("5 m < 3 s");
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.UnitMismatch, r.Error!.Kind);
+    }
+
+    // --- P5-007: underflow warning in strict mode (behavior 6) ---
+
+    [Fact]
+    public void Multiply_StrictUnderflowToZero_EmitsWarning_AndReturnsZero()
+    {
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("1e-28 * 1e-28");
+        Assert.Null(r.Error);
+        Assert.Equal("0", r.Output);
+        Assert.Contains(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Multiply_NonStrictUnderflow_NoWarning()
+    {
+        var r = new Session().Evaluate("1e-28 * 1e-28");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
+    [Fact]
+    public void Multiply_StrictByZeroOperand_NoUnderflowWarning()
+    {
+        // 0 * 5 in strict mode — one operand is zero, so it's legitimate zero, NOT underflow.
+        var s = new Session();
+        s.ApplySettings(CalcSettings.Default with { Strict = true });
+        var r = s.Evaluate("0 * 5");
+        Assert.Null(r.Error);
+        Assert.DoesNotContain(r.SafeWarnings, w => w.Kind == "underflow");
+    }
+
     // --- P5-007: WithComplexStrict threading ---
 
     [Fact]
