@@ -924,7 +924,8 @@ public sealed class Evaluator
             {
                 throw new CalcError(
                     ErrorKind.Arity, span,
-                    $"'{name}' requires 3 arguments (a function and two operands), got {args.Length}");
+                    $"'{name}' requires 3 arguments (a function and two operands), got {args.Length}",
+                    hint: ErrorHints.Arity);
             }
 
             return name switch
@@ -940,7 +941,8 @@ public sealed class Evaluator
         {
             throw new CalcError(
                 ErrorKind.Arity, span,
-                $"'{name}' requires 2 arguments (a function and a collection), got {args.Length}");
+                $"'{name}' requires 2 arguments (a function and a collection), got {args.Length}",
+                hint: ErrorHints.Arity);
         }
 
         var fnArg = args[0];
@@ -1150,7 +1152,8 @@ public sealed class Evaluator
                 {
                     throw new CalcError(
                         ErrorKind.Arity, span,
-                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 1-argument function is required here");
+                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 1-argument function is required here",
+                        hint: ErrorHints.Arity);
                 }
 
                 // Mirror ApplyUserFunction exactly (closure scope, body statements,
@@ -1211,7 +1214,8 @@ public sealed class Evaluator
                 {
                     throw new CalcError(
                         ErrorKind.Arity, span,
-                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 2-argument function is required here");
+                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 2-argument function is required here",
+                        hint: ErrorHints.Arity);
                 }
 
                 // Mirror ApplyCallable exactly (closure scope, body statements,
