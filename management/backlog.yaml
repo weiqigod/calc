@@ -752,7 +752,9 @@ capabilities:
     phase: P5
     tasks:
       - id: P5-007
-        status: backlog
+        status: planned
+        planned_date: 2026-06-19
+        branch: feature/P5-007-complex-strict-modes
       - id: P5-008
         status: backlog
 
