@@ -1289,6 +1289,26 @@ public class CliTests
         Assert.Contains("m*s", result.Stdout);
     }
 
+    // Regression: the help once hardcoded "Supported units (this release): m km s h
+    // ft kg" while ~70 units actually resolved. The list is now rendered from the
+    // live catalog, so it must advertise representative units and category labels
+    // well beyond that stale six. Each of these resolves via -e (verified separately),
+    // so the help must not under-report them.
+    [Theory]
+    [InlineData("mile")]   // length, beyond the old list
+    [InlineData("tonne")]  // mass, beyond the old list
+    [InlineData("J")]      // energy category
+    [InlineData("Ohm")]    // electrical category
+    [InlineData("psi")]    // pressure category
+    [InlineData("energy")] // category label
+    [InlineData("electrical")]
+    public void Cli_Help_ListsFullUnitCatalog(string token)
+    {
+        var result = RunCli("--help");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains(token, result.Stdout);
+    }
+
     // P2-003: variables-with-units and application-vs-unit precedence integration tests
 
     [Fact]
