@@ -98,3 +98,21 @@ deliberately conservative and triggers well before anything is slow.
 The script builds Release, generates the CSVs under a temp directory, and prints
 the baseline + results table. Re-run after changes to the evaluator, the value
 model, or the CSV import path to spot regressions.
+
+## Regression tripwire
+
+[`smoke/perf.sh`](../smoke/perf.sh) is a pass/fail **tripwire** built on the same
+workload: it runs the 1M-row case once and fails (non-zero exit) if startup time,
+wall time, or peak memory exceed deliberately generous budgets (≈4× measured wall
+time, ≈2× measured RSS). It targets the ~3–10× regression class — an accidental
+O(n²) in the CSV path, or the value model ballooning — not tight numbers.
+
+```bash
+./smoke/perf.sh                          # defaults: 1M rows, 5.0s, 1500MB, 1.0s startup
+CALC_PERF_ROWS=5000000 ./smoke/perf.sh   # override size/budgets via env
+```
+
+It is intentionally **not** wired into the default CI gate (`scripts/ci-local.sh`
+/ `smoke/run.sh`) so it can never become a flaky blocker — run it by hand after
+touching the hot paths above. If a budget is breached and the new cost is
+justified, update the budgets in `smoke/perf.sh` and the numbers here together.
