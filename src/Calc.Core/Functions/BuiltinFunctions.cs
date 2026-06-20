@@ -650,6 +650,20 @@ public static class BuiltinFunctions
         _ => v,
     };
 
+    // Convert a forward-trig argument to radians. An argument carrying an explicit
+    // pure-angle unit (rad/deg/grad) is converted from THAT unit via its Scale —
+    // the unit's factor to the SI base radian (rad=1, deg=π/180, grad=π/200) — which
+    // overrides the session angle mode (spec §12: "Explicit units override: sin(1 rad)
+    // works regardless of angle mode"). A dimensionless argument (or any non-angle
+    // unit, which is unit-stripped as before) uses the session mode.
+    private static double ToRadiansArg(CalcValue arg, AngleMode m, SourceSpan span)
+    {
+        var magnitude = (double)ToDecimal(arg, span);
+        return arg.Unit is { } unit && IsPureAngle(unit)
+            ? magnitude * (double)unit.Scale
+            : ToRadians(magnitude, m);
+    }
+
     // Convert a radian result back to the session mode.
     private static double FromRadians(double r, AngleMode m) => m switch
     {
@@ -662,21 +676,21 @@ public static class BuiltinFunctions
     private static CalcValue Sin(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
     {
         if (strict) RequireAngleOrDimensionless(arg, "sin", span);
-        return FromDouble(Math.Sin(ToRadians((double)ToDecimal(arg, span), m)));
+        return FromDouble(Math.Sin(ToRadiansArg(arg, m, span)));
     }
 
     /// <summary>Returns cos(x), converting x from the session angle mode.</summary>
     private static CalcValue Cos(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
     {
         if (strict) RequireAngleOrDimensionless(arg, "cos", span);
-        return FromDouble(Math.Cos(ToRadians((double)ToDecimal(arg, span), m)));
+        return FromDouble(Math.Cos(ToRadiansArg(arg, m, span)));
     }
 
     /// <summary>Returns tan(x), converting x from the session angle mode.</summary>
     private static CalcValue Tan(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
     {
         if (strict) RequireAngleOrDimensionless(arg, "tan", span);
-        return FromDouble(Math.Tan(ToRadians((double)ToDecimal(arg, span), m)));
+        return FromDouble(Math.Tan(ToRadiansArg(arg, m, span)));
     }
 
     /// <summary>Returns asin(x); result converted back to the session angle mode. Domain [-1, 1].</summary>

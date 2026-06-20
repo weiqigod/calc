@@ -648,6 +648,57 @@ public class BuiltinFunctionsTests
         Assert.NotNull(result); // no exception
     }
 
+    // --- Explicit angle units override the session angle mode (spec §12) ---
+    // "Explicit units override: sin(1 rad) works regardless of angle mode."
+    // An argument carrying a pure-angle unit (rad/deg/grad) is converted from
+    // THAT unit to radians, bypassing the session AngleMode.
+
+    // Helper: build a scalar magnitude carrying the named unit (rad/deg/grad/m/…).
+    private static CalcValue WithUnit(decimal magnitude, string unit)
+    {
+        var units = new UnitRegistry();
+        var resolved = units.Resolve(unit)
+            ?? throw new InvalidOperationException($"{unit} unit not found");
+        return new ScalarValue(magnitude, IsFloat: false) with { Unit = resolved };
+    }
+
+    [Theory]
+    // deg/grad override a radians session mode …
+    [InlineData("sin", 90, "deg", AngleMode.Radians, "1")]
+    [InlineData("cos", 180, "deg", AngleMode.Radians, "-1")]
+    [InlineData("sin", 100, "grad", AngleMode.Radians, "1")]
+    // … and rad overrides a non-radians session mode (the spec's example).
+    [InlineData("sin", 1, "rad", AngleMode.Degrees, "0.841470984808")]
+    [InlineData("cos", 0, "rad", AngleMode.Gradians, "1")]
+    [InlineData("sin", 90, "deg", AngleMode.Gradians, "1")]
+    public void Apply_Trig_ExplicitAngleUnit_OverridesSessionMode(
+        string name, int magnitude, string unit, AngleMode mode, string expected)
+    {
+        var arg = WithUnit(magnitude, unit);
+        var result = BuiltinFunctions.Apply(name, ImmutableArray.Create(arg), Span(), mode);
+        Assert.Equal(expected, ValueFormatter.Format(result));
+    }
+
+    [Fact]
+    public void Apply_Sin_NonAngleUnit_UsesSessionMode_NotOverride()
+    {
+        // A non-angle unit (metre) is NOT an angle, so the override does not apply:
+        // 90 is interpreted via the session mode (degrees) → sin(90 deg) = 1,
+        // matching the pre-existing unit-stripping behaviour.
+        var arg = WithUnit(90m, "m");
+        var result = BuiltinFunctions.Apply("sin", ImmutableArray.Create(arg), Span(), AngleMode.Degrees);
+        Assert.Equal("1", ValueFormatter.Format(result));
+    }
+
+    [Fact]
+    public void Apply_Sin_Dimensionless_SessionMode_Unchanged()
+    {
+        // Regression: a dimensionless argument keeps the session-angle-mode behaviour.
+        var result = BuiltinFunctions.Apply(
+            "sin", ImmutableArray.Create<CalcValue>(new IntegerValue(90)), Span(), AngleMode.Degrees);
+        Assert.Equal("1", ValueFormatter.Format(result));
+    }
+
     // --- P5-007: strict unit check for atan2 (both arguments must be angle or dimensionless) ---
 
     [Fact]
