@@ -795,6 +795,7 @@ static int RunSource(string source, string? langVersion = null)
 static string HelpText()
 {
     var functions = RenderFunctionsSection();
+    var units = RenderUnitsSection();
     return $$"""
     calc - a command-line calculator
 
@@ -879,7 +880,8 @@ static string HelpText()
 
     Units: attach a unit to a number with a space — `<number> <unit>` (e.g. 5 m,
     9.8 m/s^2, 30 km/h). Compound units use * / and ^. Unknown units error (exit 3).
-    Supported units (this release): m  km  s  h  ft  kg
+    Built-in units by category (run :units in the REPL to list these, plus any you define):
+    {{units}}
     Unit arithmetic: operators combine dimensions (10 m * 5 s → 50 m*s,
     10 m / 5 s → 2.0 m/s, (5 m)^2 → 25 m^2, 10 m / 2 m → 5.0 dimensionless).
     Adding mismatched dimensions (e.g. 3 m + 2 s) is an error (exit 3).
@@ -1011,6 +1013,23 @@ static string RenderFunctionsSection()
         if (!first) sb.Append('\n');
         first = false;
         sb.Append("      ").Append(category).Append(": ").Append(string.Join(", ", signatures));
+    }
+    return sb.ToString();
+}
+
+// One line per unit category: "      <category>: u1, u2, ..." (6-space indent,
+// mirrors RenderFunctionsSection). Sourced from the live catalog so the help can
+// never drift from the units that actually resolve (the bug that listed only
+// "m km s h ft kg" while ~70 units shipped).
+static string RenderUnitsSection()
+{
+    var sb = new StringBuilder();
+    var first = true;
+    foreach (var (category, members) in new Session().UnitCategories)
+    {
+        if (!first) sb.Append('\n');
+        first = false;
+        sb.Append("      ").Append(category).Append(": ").Append(string.Join(", ", members));
     }
     return sb.ToString();
 }
