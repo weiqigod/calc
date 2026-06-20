@@ -253,6 +253,9 @@ own `let` bindings and functions are available on the first prompt.
 
 ## Documentation
 
+- **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — the complete, example-driven
+  guide to everything calc can do in the current build (every example verified
+  against the binary).
 - **[`calc-unified-spec.md`](calc-unified-spec.md)** — the authoritative product
   specification (full syntax and semantics).
 - **[`calc-engineering-design.md`](calc-engineering-design.md)** — implementation
