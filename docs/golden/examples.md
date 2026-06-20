@@ -170,6 +170,21 @@ rem 7 -3         #=> 1
 rem -7 -3        #=> 2
 ```
 
+## Explicit angle units override the angle mode (spec §12)
+
+An angle unit on a trig argument is converted from THAT unit, regardless of the
+session angle mode. In the default radians mode, `sin(90 deg)` therefore computes
+`sin(pi/2) = 1` — not `sin(90 rad) ≈ 0.894`.
+
+```calc
+sin(1 rad)       #=> 0.841470984808
+sin(30 deg)      #=> 0.5
+sin(90 deg)      #=> 1
+cos(180 deg)     #=> -1
+tan(45 deg)      #=> 1.0
+sin(100 grad)    #=> 1
+```
+
 ## Scientific notation + hex/binary literals — P1-013
 
 ```calc

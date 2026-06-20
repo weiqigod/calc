@@ -37,6 +37,28 @@ public class AngleBaseGoldenTests
         Assert.Equal("0.5", CalcRunner.EvaluateWithSettings(
             "sin(pi/6)", CalcSettings.Default));
 
+    // ── explicit angle unit overrides the session mode (spec §12) ────────────
+    // "Explicit units override: sin(1 rad) works regardless of angle mode."
+
+    [Fact]
+    public void Trig_SinOneRadian_InDegrees_OverridesToRadian() =>
+        // The spec's exact example: in degree mode, sin(1 rad) must compute sin of
+        // ONE radian (0.8415…), not sin(1 degree) (≈ 0.01745).
+        Assert.Equal("0.841470984808", CalcRunner.EvaluateWithSettings(
+            "sin(1 rad)", CalcSettings.Default with { AngleMode = AngleMode.Degrees }));
+
+    [Fact]
+    public void Trig_SinNinetyDeg_InGradians_OverridesToDegree() =>
+        // A deg unit overrides a gradians session mode: sin(90 deg) = 1.
+        Assert.Equal("1", CalcRunner.EvaluateWithSettings(
+            "sin(90 deg)", CalcSettings.Default with { AngleMode = AngleMode.Gradians }));
+
+    [Fact]
+    public void Trig_SinHundredGrad_InDegrees_OverridesToGradian() =>
+        // A grad unit overrides a degree session mode: sin(100 grad) = sin(pi/2) = 1.
+        Assert.Equal("1", CalcRunner.EvaluateWithSettings(
+            "sin(100 grad)", CalcSettings.Default with { AngleMode = AngleMode.Degrees }));
+
     // ── integer base display ─────────────────────────────────────────────────
 
     [Theory]
