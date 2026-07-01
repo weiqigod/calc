@@ -791,3 +791,81 @@ capabilities:
         completed_date: 2026-06-19
         verified_by: ai
         branch: feature/P5-011-performance-warnings
+
+  # The five capabilities below were filed on 2026-07-01 from a full-spec completeness
+  # audit run after all P1-P5 tasks above were marked done: 10 parallel agents verified
+  # every calc-unified-spec.md section against the real built binary (not just against
+  # the existing test suite), followed by root-cause investigation to group findings into
+  # vertical slices. See management/tasks/P1-028.yaml through P5-015.yaml for the
+  # individual findings and reproductions.
+
+  completeness_audit_fixes_p1:
+    description: "Parser/evaluator defects found by the 2026-07-01 spec-completeness audit (function application, multi-line syntax, REPL continuation)"
+    phase: P1
+    tasks:
+      - id: P1-028
+        status: backlog
+      - id: P1-029
+        status: backlog
+      - id: P1-030
+        status: backlog
+      - id: P1-031
+        status: backlog
+      - id: P1-032
+        status: backlog
+
+  completeness_audit_fixes_p2:
+    description: "Unit-system defects and CLI/spec gaps found by the 2026-07-01 spec-completeness audit"
+    phase: P2
+    tasks:
+      - id: P2-013
+        status: backlog
+      - id: P2-014
+        status: backlog
+      - id: P2-015
+        status: backlog
+      - id: P2-016
+        status: backlog
+      - id: P2-017
+        status: backlog
+      - id: P2-018
+        status: backlog
+
+  completeness_audit_fixes_p3:
+    description: "Collection/unit-awareness defects found by the 2026-07-01 spec-completeness audit"
+    phase: P3
+    tasks:
+      - id: P3-021
+        status: backlog
+      - id: P3-022
+        status: backlog
+      - id: P3-023
+        status: backlog
+      - id: P3-024
+        status: backlog
+
+  completeness_audit_fixes_p4:
+    description: "I/O and output-formatting defects found by the 2026-07-01 spec-completeness audit"
+    phase: P4
+    tasks:
+      - id: P4-012
+        status: backlog
+      - id: P4-013
+        status: backlog
+      - id: P4-014
+        status: backlog
+
+  completeness_audit_fixes_p5:
+    description: "Robustness, CLI-flag, and error-message defects found by the 2026-07-01 spec-completeness audit"
+    phase: P5
+    tasks:
+      - id: P5-012
+        status: backlog
+      - id: P5-013
+        status: backlog
+      - id: P5-014
+        status: backlog
+      - id: P5-015
+        status: backlog
+      - id: P5-016
+        status: backlog
