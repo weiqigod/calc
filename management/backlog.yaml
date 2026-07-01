@@ -813,6 +813,8 @@ capabilities:
         status: backlog
       - id: P1-032
         status: backlog
+      - id: P1-033
+        status: backlog
 
   completeness_audit_fixes_p2:
     description: "Unit-system defects and CLI/spec gaps found by the 2026-07-01 spec-completeness audit"
