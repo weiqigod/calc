@@ -1,0 +1,49 @@
+id: P1-029
+title: "Allow newlines inside if/then/else branches and bracket literals ([...], matrices, comprehensions)"
+status: backlog
+priority: 2
+created: 2026-07-01
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-006
+  - P1-019
+  - P1-020
+  - P3-001
+  - P3-005
+  - P3-009
+observable: |
+  A script with `if`/`then`/`else` branches and `[...]` elements on separate lines parses
+  and evaluates correctly, e.g. spec §16's grading/material-selector and Pythagorean-triples
+  examples run verbatim via `dotnet run --project src/Calc.Cli -- -f <script>.calc`
+  (currently: `Error[parse] at line N, col M: unexpected token '\n'` / `unexpected token`).
+behaviors:
+  - "Given an if/then/else expression whose then-body and else-body sit on their own indented lines below `then` and `else`, when parsed, then it evaluates identically to the single-line form."
+  - "Given a vector literal `[1, 2, 3]` written with each element on its own line inside the brackets, when parsed, then it evaluates to `[1, 2, 3]`."
+  - "Given a multi-line matrix literal (rows split across lines), when parsed, then it evaluates to the same matrix as the single-line form."
+  - "Given a multi-line comprehension (`for`/`if` clause on a following line), when parsed, then it evaluates identically to the single-line form."
+  - "Given the spec §16 grading-function example verbatim (multi-line if/elseif/else chain), when run via `-f`, then it produces the documented output."
+  - "Given the spec §16 Pythagorean-triples example verbatim (multi-line comprehension), when run via `-f`, then it produces the documented output."
+  - "Given existing single-line if/then/else and bracket-literal programs (all current golden tests), when run, then behavior is unchanged."
+scope: |
+  `Lexer.Tokenize` emits `Newline`/`Indent`/`Dedent` tokens with no bracket/paren-depth
+  awareness (confirmed: any line deeper than its predecessor gets `NEWLINE INDENT`,
+  regardless of context). `ParseIf` (`Parser.cs` ~882-894) calls `ParseExpr` directly after
+  `then`/`else` with no tolerance for an intervening `Newline`; `ParseVectorLiteral`
+  (~902-926), matrix-row parsing (~955-979), and comprehension parsing (~938-1021) all have
+  the identical latent gap — only `ParseFunctionBody`/`ParseIndentedBody` (376-510) currently
+  knows how to skip `Newline`/consume `Indent`/`Dedent`, and it is private to `let` bodies.
+  Fix by suppressing `Newline`/`Indent`/`Dedent` while paren/bracket nesting depth > 0 in the
+  lexer (the standard approach), or by inserting a shared newline-skipping helper at each of
+  the call sites above. This is a lexer-level change touching core `Newline` semantics —
+  treat as high-risk for regressions across the whole grammar; run the full existing test
+  suite, not just new cases.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden tests added for multi-line if/then/else, vector, matrix, and comprehension literals
+  - Integration test runs the spec §16 grading and Pythagorean-triples examples verbatim
+  - Full existing test suite passes unmodified (lexer-level change, regression-sensitive)
+complexity: high
+estimated_effort: "6-12 hours"

@@ -1,0 +1,27 @@
+id: P4-014
+title: "Correct spec §11 workflow example's claimed output"
+status: backlog
+priority: 4
+created: 2026-07-01
+phase: "P4: I/O, Batch, and Data Import"
+dependencies: []
+observable: |
+  `grep -A2 "resistance =>" calc-unified-spec.md` shows a `round(...)` call after the fix,
+  and running the corrected script verbatim via `-f` prints `0.4997 Ohm` matching the spec text
+  exactly.
+behaviors:
+  - "Given calc-unified-spec.md's Complete Data Analysis Workflow script (lines 1372-1409), when its final line is corrected to `round (resistance => Ohm) 4` (matching `sample/analysis.calc:26` and the passing integration tests), then the documented output `0.4997 Ohm` is accurate."
+  - "Given the corrected spec text, when the script is run verbatim via `-f`, then all three printed lines match the spec exactly."
+  - "Given `sample/analysis.calc` and the corrected spec text, when compared, then they describe the same script with no silent divergence."
+  - "Given the existing integration tests (`CliTests.cs` around lines 2905-2929) that already exercise the rounded fixture, when run, then they continue to pass unmodified — confirming the fixture already matches the corrected spec text."
+scope: |
+  `calc-unified-spec.md` §11 prose only. No `src/` changes. Identified by the 2026-07-01
+  completeness audit: the spec's literal script (ending in a bare `resistance => Ohm`) doesn't
+  produce the spec's own claimed output (`0.4997 Ohm`); the actual test fixture quietly adds a
+  `round(...,4)` call that the spec text omits.
+definition_of_done:
+  - Spec text corrected and internally consistent with its own claimed output
+  - Corrected script manually verified against the real binary
+  - Existing integration tests referenced above continue to pass unmodified
+complexity: low
+estimated_effort: "1-3 hours"

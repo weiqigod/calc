@@ -1,0 +1,40 @@
+id: P1-030
+title: "Support parenthesized multi-argument function calls f(a, b, c)"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-018
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "let f x y = x + y; f(2, 3)"` prints `5`
+  (currently: `Error[parse] at col 23: expected ')'`).
+behaviors:
+  - "Given `let f x y = x + y; f(2, 3)`, when evaluated, then the result is `5`."
+  - "Given `let g x = x^2; g(4)` (existing single-arg parenthesized call), when evaluated, then the result is `16`, unchanged."
+  - "Given `sqrt(49)` (existing builtin single-arg call), when evaluated, then the result is `7`, unchanged."
+  - "Given `(2 + 3)` (a grouped expression with no preceding callee), when evaluated, then it still means arithmetic grouping, not a call."
+  - "Given `nCr(10, 3)` (an existing multi-arg builtin, confirm no ambiguity), when evaluated, then it dispatches to the same result as `nCr 10 3`."
+scope: |
+  `Parser.cs` LParen prefix handling (~799-809) only supports `'(' expr ')'` grouping and the
+  two lambda forms — there is no comma-argument-list production. Investigation confirmed this
+  is not a regression: neither `calc-unified-spec.md` §20 (Grammar Sketch) nor
+  `calc-engineering-design.md` §4 define parenthesized comma-call syntax; the documented
+  canonical multi-arg form is space-juxtaposition (`f 2 3`). However, spec §4 line 186
+  explicitly documents `f(2, 3)` as valid ("call (parenthesized, also valid)"), so per
+  CLAUDE.md ("If the two disagree on behaviour, the product spec wins") the implementation
+  should be extended to match. Before implementing: confirm during planning whether this is
+  genuine tuple-call sugar (desugars to `f 2 3`) and update `calc-engineering-design.md` §20's
+  grammar sketch to formally define it — a naive parser change risks colliding with the
+  grouped-expression and lambda-disambiguation logic (`LooksLikeArrowLambda`,
+  `ContainsTopLevelUnderscoreBeforeRParen`, ~1089-1115).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - calc-engineering-design.md §4/§20 grammar sketch updated to document the new production
+  - Golden test added for `f(2, 3)` style multi-arg calls
+  - Integration test exercises the real binary
+complexity: medium
+estimated_effort: "3-6 hours"

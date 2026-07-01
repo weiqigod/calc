@@ -1,0 +1,30 @@
+id: P2-016
+title: "Add missing mol (amount-of-substance) unit to the built-in catalog"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-006
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "let R = 8.314 J/(mol*K); R"` succeeds
+  (currently: `Error[undefined] undefined name 'mol'`).
+behaviors:
+  - "Given `1 mol`, when evaluated, then it attaches the mole unit (a new amount-of-substance dimension) and prints `1 mol`."
+  - "Given `8.314 J/(mol*K)` (spec §16's ideal-gas-law example), when evaluated, then it parses and evaluates with no undefined-unit error."
+  - "Given `1000 mmol => mol`, when evaluated, then SI-prefix auto-application works for `mol` the same way it does for other base units, and prints `1 mol`."
+  - "Given `1 mol => kg` (a dimension mismatch), when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised."
+scope: |
+  The unit catalog (`src/Calc.Core/Units`, unit data referenced by `UnitCatalog`) has no
+  amount-of-substance dimension or `mol` entry. Add the new base dimension and the `mol`
+  catalog row following the existing pattern used for other base units (kg, m, s, A, K) per
+  engineering §6.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §16 ideal-gas-law example
+  - "`--help`/`:units` output includes `mol` in the listed catalog"
+complexity: low
+estimated_effort: "1-3 hours"

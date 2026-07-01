@@ -1,0 +1,37 @@
+id: P2-015
+title: "Preserve unit and unit-mismatch checking when a NaN operand appears in binary arithmetic"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P2: Units and Conversion"
+dependencies:
+  - P1-015
+  - P2-002
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "NaN m + 5 m"` prints `NaN m`
+  (currently: `NaN`, unit silently dropped).
+behaviors:
+  - "Given `NaN m + 5 m`, when evaluated, then the result is `NaN m` (spec §12 line 1510)."
+  - "Given `NaN m + 5 s` (incompatible dimensions), when evaluated, then a `CalcError` with `ErrorKind.UnitMismatch` is raised, not a silently returned bare `NaN`."
+  - "Given `NaN * 5 m`, when evaluated, then the result is `NaN m`."
+  - "Given `--format json` on `NaN m + 5 m`, when evaluated, then the JSON output includes `\"unit\":\"m\"`."
+scope: |
+  `src/Calc.Core/Evaluation/Evaluator.cs` has a `return new NaNValue();` short-circuit in
+  scalar `EvaluateBinary` (~1679-1681) that constructs a bare `NaNValue` with no `Unit` set
+  and skips the dimensional-compatibility check entirely. The equivalent short-circuits in
+  `ApplyScalarBinary` (~1919-1921) and `ApplyElementBinary` (~2223-2225) are structurally
+  identical but are currently masked in the vector `+`/`-` path since `EvaluateVectorBinary`
+  computes the result unit once at the container level via `UnitArithmetic.CombineAdditive`
+  — fix all three sites for consistency even where a live repro isn't visible today. Propagate
+  the operand unit (via `left.Unit ?? right.Unit`, matching whatever rule already governs
+  mixed-unit arithmetic elsewhere) and run the unit-compatibility check *before*
+  short-circuiting on NaN, at all three sites.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for `NaN <unit> + <value> <unit>` and the incompatible-unit case
+  - Integration test exercises the real binary including `--format json`
+complexity: medium
+estimated_effort: "3-6 hours"

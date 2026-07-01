@@ -1,0 +1,32 @@
+id: P4-012
+title: "Support nested load of .calc files from within a script"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-001
+  - P4-005
+observable: |
+  Given `constants.calc` (`let g = 9.8`) and `analysis.calc` (`load "constants.calc"\ng * 2`),
+  `dotnet run --project src/Calc.Cli -- -f analysis.calc` prints `19.6`
+  (currently: `Error[unsupported-format] nested .calc load from a script is not yet supported`, exit 4).
+behaviors:
+  - "Given `constants.calc` (`let g = 9.8`) and `analysis.calc` (`load \"constants.calc\"\\ng * 2`), when run via `-f analysis.calc`, then it prints `19.6`."
+  - "Given spec §14's own worked example (lines 1837-1842: `load \"constants.calc\"` then `load \"readings.csv\"`), when reproduced verbatim, then it runs without error."
+  - "Given a nested `load` of a `.calc` file that itself contains a parse error, when run, then the error correctly attributes the file and line of the nested script, not the outer script's coordinates."
+  - "Given nested `.csv`/`.json` loads (existing, already-working behavior), when run, then behavior is unchanged."
+  - "Given a circular nested load (`a.calc` loads `b.calc` loads `a.calc`), when run, then a clear `CalcError` is raised, not infinite recursion or a stack overflow."
+scope: |
+  `src/Calc.IO/ScriptLoader.cs` (~line 170) currently rejects nested `.calc` loads outright
+  with an explicit "not yet supported" error. Implement recursive script loading with the same
+  binding-merge semantics used for top-level `-f` file chaining, plus circular-load detection.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden/integration test added for spec §14's `load "constants.calc"` example
+  - Integration test covers the circular-load error case
+complexity: medium
+estimated_effort: "3-6 hours"

@@ -1,0 +1,34 @@
+id: P3-022
+title: "Preserve container unit through elementwise .+ .- .* ./ operators"
+status: backlog
+priority: 2
+created: 2026-07-01
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-007
+  - P3-018
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "[1 m, 2 m] .+ [3 m, 4 m]"` prints `[4, 6] m`
+  (currently: `[4, 6]`, unit dropped).
+behaviors:
+  - "Given `[1 m, 2 m] .+ [3 m, 4 m]`, when evaluated, then the result is `[4, 6] m`."
+  - "Given `[1 m, 2 m] .- [3 m, 4 m]`, when evaluated, then the result carries the `m` unit."
+  - "Given `[1 kg, 2 kg] .* [3, 4]` (unit vector times dimensionless vector), when evaluated, then the result carries `kg`."
+  - "Given `[1 m, 2 s] .+ [3 s, 4 m]` (a dimensionally inconsistent elementwise pairing), when evaluated, then behavior matches whatever unit-consistency rule the existing non-dotted `+` operator already enforces — no new gap is introduced."
+  - "Given `[NaN m, 5 m] .+ [1 m, 2 m]`, when evaluated, then the unit is preserved on both the NaN and non-NaN results (dovetails with P2-015)."
+scope: |
+  `src/Calc.Core/Evaluation/Evaluator.cs`'s elementwise-operator path (`ApplyElementBinary`)
+  never calls `UnitArithmetic.CombineAdditive` (or the multiplicative equivalent) to compute
+  and attach a container-level unit, unlike the non-dotted vector `+`/`-` path
+  (`EvaluateVectorBinary`, which does call `CombineAdditive`). Discovered incidentally during
+  the P2-015 investigation; independent of the NaN-specific unit-drop bug there — this affects
+  plain (non-NaN) unit-bearing elementwise arithmetic too.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for unit-bearing `.+`/`.-`/`.*`/`./`
+  - Integration test exercises the real binary
+complexity: medium
+estimated_effort: "3-6 hours"

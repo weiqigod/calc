@@ -1,0 +1,36 @@
+id: P5-012
+title: "Raise a graceful error before deep argument-position recursion overflows the stack"
+status: backlog
+priority: 1
+created: 2026-07-01
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-011
+observable: |
+  A deeply nested argument-position expression (e.g. 2000+ levels of `(1+1+...)` nesting)
+  evaluated via `dotnet run --project src/Calc.Cli --` prints a `CalcError` and exits 3,
+  instead of crashing the process with an uncatchable `Stack overflow.` and exit 134.
+behaviors:
+  - "Given a deeply nested argument-position expression (2000+ levels), when evaluated, then a `CalcError` is raised for exceeding the documented max recursion depth (spec §17: 1,000 calls), not a process-level `StackOverflowException`."
+  - "Given the existing return-position recursion warning (`f1 x = f0 x + 1` chained 700 deep), when evaluated, then behavior is unchanged, it still warns at the documented threshold."
+  - "Given a moderately nested expression well under the limit, when evaluated, then no warning or error fires and evaluation proceeds normally, no regression to the P5-011 perf-warning threshold."
+  - "Given the recursion-depth counter, when argument-position calls are evaluated, then depth is tracked BEFORE recursing into argument evaluation, not after — root cause: `_callDepth` is currently incremented after `Evaluate(args[i], ...)`, so argument-position recursion never trips the counter at all."
+scope: |
+  `src/Calc.Core/Evaluation/Evaluator.cs` (~line 952) increments `_callDepth` *after*
+  evaluating call arguments, so deeply-nested arguments recurse through `Evaluate` before the
+  depth counter ever increments — the P5-011 recursion warning (threshold
+  `PerfRecursionThreshold=500`) never fires for this call shape, and nothing stops the real
+  .NET call stack from overflowing first. Move the depth check/increment to before argument
+  evaluation, and ensure it converts to a hard `CalcError` (not just an advisory warning) at
+  the spec §17 limit. Touches a core evaluation invariant — must not regress the existing
+  P5-011 warning behavior or legitimate deep-but-valid recursion.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the hard recursion-depth limit producing a CalcError, not a crash
+  - Integration test exercises the real binary and asserts exit code 3, not 134
+  - Existing P5-011 recursion-warning tests continue to pass unmodified
+complexity: high
+estimated_effort: "6-12 hours"

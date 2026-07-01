@@ -1,0 +1,44 @@
+id: P1-033
+title: "Change :vars to list bindings in definition order instead of alphabetical order"
+status: backlog
+priority: 4
+created: 2026-07-01
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-024
+observable: |
+  `printf 'let g = 1\nlet h = 2\nlet readings = 3\nlet M = 4\n:vars\n:quit\n' | dotnet run --project src/Calc.Cli -- --repl`
+  lists bindings in the order `g, h, readings, M` (currently: alphabetical, `M, g, h, readings`,
+  via `StringComparer.Ordinal`).
+behaviors:
+  - "Given `let g = 1; let h = 2; let readings = 3; let M = 4` followed by `:vars`, when run at the REPL, then the bindings are listed in definition order (`g, h, readings, M`), not alphabetical order."
+  - "Given a binding that is redefined (shadowed) after other bindings exist (`let x = 1; let y = 2; let x = 3`), when `:vars` is run, then `x` appears at the position of its most recent (current) definition — after `y` — reflecting the binding actually visible, not its original position."
+  - "Given the REPL's `ans` binding (excluded from `:vars` today), when `:vars` is run, then `ans` continues to be excluded, unchanged."
+  - "Given `:type`/`:info` and any other command that lists bindings by name (confirm during implementation whether any other consumer of `Session.Bindings` relies on alphabetical order), when run, then behavior is either preserved or deliberately updated to match, with no silent inconsistency between commands."
+scope: |
+  `src/Calc.Core/Evaluation/Session.cs:225-230` (`Bindings` property, XML-doc-documented as
+  "in name order") explicitly sorts via `.OrderBy(b => b.Name, StringComparer.Ordinal)` before
+  handing rows to `ReplCommands.cs:200`, which backs `:vars`. The underlying
+  `src/Calc.Core/Evaluation/Environment.cs` (`Environment.Bindings`, ~line 48) is backed by an
+  `ImmutableDictionary<string, CalcValue>` (confirmed at line 16), which does NOT preserve
+  insertion order — so simply removing the `OrderBy` call is not sufficient. This requires
+  adding explicit order-tracking to `Environment` (e.g. a parallel `ImmutableArray<string>` of
+  names in definition order, or a per-binding sequence number), with rebinding/shadowing
+  moving a name to its new (most recent) position rather than duplicating or keeping the old
+  slot. Before implementing, check the other three call sites of `.Bindings`
+  (`src/Calc.IO/ScriptLoader.cs:227,233`, used for before/after diffing on `:load`/`:reload`)
+  to confirm they are order-insensitive (they appear to compare binding sets, not positions)
+  and are not silently broken by the underlying representation change. This decision was not
+  previously specified by calc-unified-spec.md §9 — the spec's own `:vars` example transcript
+  reads as definition order, but no explicit ordering rule was stated; add one now
+  (calc-unified-spec.md §9, near the `:vars` description) so future audits don't have to guess.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - calc-unified-spec.md §9 explicitly documents the :vars definition-order contract, including the shadowing/rebind rule
+  - Golden/REPL integration test locks the exact transcript in this task's observable field
+  - "`Session.cs`'s `Bindings` XML doc comment updated from \"in name order\" to reflect the new contract"
+complexity: medium
+estimated_effort: "3-6 hours"

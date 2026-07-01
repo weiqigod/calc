@@ -1,0 +1,35 @@
+id: P3-023
+title: "Make median, variance, and stdev unit-aware like mean and sum"
+status: backlog
+priority: 2
+created: 2026-07-01
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-015
+  - P3-018
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "median [180 cm, 175 cm, 183 cm]"` prints `180 cm`
+  (currently: `180`, unit dropped).
+behaviors:
+  - "Given `median [180 cm, 175 cm, 183 cm]`, when evaluated, then the result is `180 cm`, the same unit as the input, matching `mean`'s existing behavior."
+  - "Given `stdev [180 cm, 175 cm, 183 cm]`, when evaluated, then the result carries the `cm` unit (same unit as input)."
+  - "Given `variance [180 cm, 175 cm, 183 cm]`, when evaluated, then the result carries the SQUARED unit `cm^2` — variance of length-valued data is dimensionally length², which differs from median/stdev's same-unit rule."
+  - "Given `median []`/`variance []`/`stdev []` (empty collection, existing edge-case behavior), when evaluated, then the unit-awareness change does not alter the existing empty-collection error/NaN behavior."
+  - "Given `median [1, 2, 3]` (dimensionless input, existing behavior), when evaluated, then the result is unchanged, no spurious unit attached."
+scope: |
+  `src/Calc.Core/Functions/BuiltinFunctions.cs`: `Median` (~2188-2213, its own doc comment
+  admits unit support was deferred), `Variance` (~2222-2231), and `Stdev` (~2239-2248) never
+  call the `ReattachAggregateUnit` helper that `Mean` (~2152-2176) and `Sum` (~2122-2148)
+  already use. `Median` and `Stdev` can reuse `ReattachAggregateUnit` directly (their result
+  unit equals the input unit); `Variance` must instead attach the *squared* unit via
+  `UnitArithmetic.CombineMultiplicative(unit, unit, ...)` before reattaching, since its result
+  is not dimensionally equal to the input.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for unit-bearing median/variance/stdev, including the squared-unit case for variance
+  - Integration test exercises the real binary
+complexity: medium
+estimated_effort: "3-6 hours"

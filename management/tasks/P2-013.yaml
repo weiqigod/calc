@@ -1,0 +1,35 @@
+id: P2-013
+title: "Normalize compound unit display to a base unit when no derived-unit name matches"
+status: backlog
+priority: 2
+created: 2026-07-01
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-002
+  - P2-006
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "let g = 9.80665 m/s^2; let h t = 0.5*g*t^2; h (2 s)"`
+  prints `19.6133 m` (currently: `19.6133 m/s^2*s^2`).
+behaviors:
+  - "Given `let g = 9.80665 m/s^2; let h t = 0.5*g*t^2; h (2 s)`, when evaluated, then it prints `19.6133 m` (spec's own Quick Start / §9 REPL example)."
+  - "Given `(g * 2.5 s) => km/h` from the same example, when evaluated, then it converts and prints correctly per spec."
+  - "Given a multiplicative combination that matches a named derived unit (`5 N * 2 m`), when evaluated, then it still prints `10 J`, unchanged."
+  - "Given a combination whose leftover dimension matches neither a base nor a derived unit, when evaluated, then it falls back to the current compound-string display, with no regression for genuinely-compound results."
+scope: |
+  `src/Calc.Core/Units/UnitArithmetic.cs` `CombineMultiplicative` (~146-156) builds the
+  display name by string-concatenating operand spellings, then calls
+  `UnitRegistry.NormalizeDisplayName` (~166-177) to canonicalize it. `NormalizeDisplayName`
+  only matches against `UnitCatalog.Derived` (named compound units like N, J, W) and never
+  checks whether the resulting dimension vector reduces to a plain *base* unit (e.g.
+  Length¹ → "m"). The underlying magnitude/dimension math is already correct (confirmed:
+  explicit `=> m` conversion on the same value succeeds) — this is purely a display-string
+  gap. Add a base-unit lookup before falling back to the raw compound string.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added locking the spec's own `h (2 s)` Quick Start example
+  - Integration test exercises the real binary
+complexity: medium
+estimated_effort: "3-6 hours"
