@@ -1,0 +1,40 @@
+id: P5-016
+title: "Enforce documented System Limits (spec §17) that currently have no bounds check"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-011
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "let $(python3 -c 'print("x"*300)') = 5"` prints a
+  `CalcError` for exceeding the documented 255-character identifier limit (spec §17 line 2075),
+  instead of silently binding and exiting 0.
+behaviors:
+  - "Given an identifier longer than 255 characters (spec §17 line 2075), when parsed, then a `CalcError` is raised, not a silent successful binding."
+  - "Given a single source line longer than 10,000 characters (spec §17 line 2074), when parsed, then a `CalcError` is raised, not silent success."
+  - "Given a CSV file with more than 1,000 columns (spec §17 line 2072), when loaded, then a `CalcError` (or documented warning, per spec's exact wording) is raised, not silent success with the 1,001st column readable."
+  - "Given a script/data file larger than 100 MB (spec §17 line 2071), when loaded via `-f`, then a `CalcError` is raised — currently only a 10 MB *advisory performance warning* exists (`src/Calc.IO/ScriptLoader.cs:34,48`), there is no hard 100 MB cap at all."
+  - "Given a JSON document nested more than 50 levels deep (spec §17 line 2073), when loaded, then the error message reflects the spec's documented 50-level limit, not `System.Text.Json`'s generic default-64 `Error[json-parse] invalid JSON`."
+  - "Given the already-correctly-enforced vector-length limit (1,000,000 elements, confirmed working via `sum(zeros(1000001))` → `Error[overflow]`), when this task's changes are made, then that existing behavior is unchanged."
+scope: |
+  Five of the six limits in spec §17 System Limits have no enforcement at all (only the
+  1,000,000-element vector/collection limit is actually checked, confirmed via
+  `sum(zeros(1000001))` → `Error[overflow]`, exit 3). Add explicit bounds checks: identifier
+  length and line length in `src/Calc.Core/Lexing/Lexer.cs`; CSV column count and the 100 MB
+  file-size hard cap in `src/Calc.IO` (the existing 10 MB check in `ScriptLoader.cs:34,48` is
+  the unrelated P5-011 *advisory* performance-warning threshold, not this hard limit); JSON
+  nesting depth via `JsonReaderOptions.MaxDepth` (or equivalent) set to the spec's documented
+  50, with a spec-specific error message rather than relying on `System.Text.Json`'s built-in
+  default. Each is a small, independent, same-shaped fix (add a check, raise a specific
+  `CalcError`) — bundled into one task because none individually justifies its own vertical
+  slice, but each needs its own test.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden/unit test added for each of the five limits
+  - Integration test exercises the real binary for at least the identifier-length and file-size cases
+complexity: medium
+estimated_effort: "3-6 hours"

@@ -1,0 +1,29 @@
+id: P2-018
+title: "Correct spec §6 example text that contradicts the spec's own rules and actual output"
+status: backlog
+priority: 4
+created: 2026-07-01
+phase: "P2: Units and Conversion"
+dependencies: []
+observable: |
+  `grep -E "^unit (N|inch|min|L|Ohm) " calc-unified-spec.md` returns no matches after the fix
+  (renamed to non-colliding names); `python3 scripts/gen-golden.py --check` still reports
+  "fresh" (no golden examples reference the corrected lines, so none need regeneration).
+behaviors:
+  - "Given the custom-unit example block (calc-unified-spec.md lines 382-388), when read, then none of its illustrative unit names (`N`, `inch`, `min`, `L`, `Ohm`) collide with the built-in catalog — rename to `min2`/`myforce`/`L2`/`inch2`/`Ohm2` to match what `docs/golden/examples.md` (P2-010) already uses, since the current text literally violates the 'cannot redefine built-in units' rule stated two lines below it."
+  - "Given the `withUnit` vector example (calc-unified-spec.md line 403), when read, then the shown output matches the implementation's actual shared-suffix display format (`[101.3, 101.2] kPa`), not the currently-written per-element form (`[101.3 kPa, 101.2 kPa]`), which is inconsistent with the established vector-display convention (P3-017)."
+  - "Given the corrected examples, when run against the real binary (`dotnet run --project src/Calc.Cli -- -e \"<corrected example>\"`), then the printed output matches the corrected spec text exactly."
+  - "Given `docs/golden/examples.md`'s P2-010 block (which already uses `min2`/`myforce`/`L2`/`inch2`), when compared to the corrected spec text, then the two are now consistent with each other."
+scope: |
+  `calc-unified-spec.md` §6 (Units System) prose only. No `src/` changes. Identified by the
+  2026-07-01 completeness audit: the spec's own illustrative custom-unit example violates its
+  own "cannot redefine built-in units" rule stated immediately below it, and a separate
+  example's claimed `withUnit` vector output doesn't match the codebase's established
+  shared-unit vector display convention.
+definition_of_done:
+  - Spec text corrected and internally consistent (no longer contradicts its own stated rules)
+  - Corrected examples manually verified against the real binary
+  - "`python3 scripts/gen-golden.py --check` still reports fresh"
+  - docs/golden/examples.md cross-referenced and consistent with the corrected spec text
+complexity: low
+estimated_effort: "1-3 hours"

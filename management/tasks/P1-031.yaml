@@ -1,0 +1,33 @@
+id: P1-031
+title: "Fix REPL multiline body continuation corrupting input when a call follows without a blank line"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-023
+observable: |
+  `printf 'let f x =\n    let y = x*2\n    y+1\nf 3\n' | dotnet run --project src/Calc.Cli -- --repl`
+  prints `7` for the `f 3` line (currently: `Error[unknown-unit]` on a line where all
+  newlines have been flattened to spaces).
+behaviors:
+  - "Given a `let f x = ...` multi-line body immediately followed by `f 3` on the next line with no blank-line separator, when typed at the REPL, then the body submits as one multi-line definition and `f 3` submits as a separate statement, evaluating to the correct result."
+  - "Given the same input but WITH a blank line before `f 3` (existing documented workaround), when typed at the REPL, then behavior is unchanged."
+  - "Given spec §9's own multi-line function example (lines 1061-1076) verbatim, when typed at the REPL, then it produces the documented transcript."
+  - "Given a single-line `let f x = x + 1` immediately followed by `f 3` with no blank line, when typed at the REPL, then both submit and evaluate correctly (non-body continuation is unaffected)."
+scope: |
+  `src/Calc.Repl/ReplEngine.cs` `ReadUnit` (~199-273) sets `hadExpressionContinuation = true`
+  on the first line of a `let f x =` body before the lexer has seen the indent that
+  reclassifies the verdict as `ContinueBody`. The flag is never cleared once the verdict
+  becomes `ContinueBody`, so `NormaliseIfNeeded` (~280) wrongly flattens newlines out of the
+  buffer once a following statement is appended to it. Recompute/clear
+  `hadExpressionContinuation` based on the final continuation verdict, not the first line's
+  provisional one.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - REPL integration test scripts the exact spec §9 multi-line example end to end
+complexity: medium
+estimated_effort: "3-6 hours"

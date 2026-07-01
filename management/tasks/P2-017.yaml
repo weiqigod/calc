@@ -1,0 +1,34 @@
+id: P2-017
+title: "Implement the --units on|off CLI flag"
+status: backlog
+priority: 4
+created: 2026-07-01
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-001
+  - P5-006
+observable: |
+  `dotnet run --project src/Calc.Cli -- --units off -e "5 m + 3"` behaves per the spec's
+  documented `--units off` semantics (calc-unified-spec.md §3 CLI Reference, lines ~98-99);
+  `--help` lists the flag (currently: `unknown option '--units'; try --help`, exit 2).
+behaviors:
+  - "Given `--units off`, when a unit-bearing literal or expression is evaluated, then it behaves exactly as calc-unified-spec.md §3 (lines ~98-99) documents — re-read that table entry during planning and encode its literal semantics here, since this task was authored from an audit summary, not the literal spec text."
+  - "Given `--units on` (or the flag omitted, current default), when evaluated, then behavior is unchanged from today."
+  - "Given `--help`, when run, then `--units` appears with its documented purpose and default."
+  - "Given an invalid value (`--units maybe`), when run, then a clear CLI usage error is printed and the process exits 2."
+scope: |
+  `src/Calc.Cli` flag parsing needs a new `--units` option wired through to
+  `Calc.Core` evaluation/formatting per the exact semantics in
+  calc-unified-spec.md §3's CLI Reference table (read the literal table entry — not just this
+  summary — before implementing, since "off" could mean anything from "strip units on output
+  only" to "disable unit parsing entirely," and the precise behavior determines the scope).
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`--help` documents the flag"
+  - Golden test added for the spec's `--units` example(s)
+  - Integration test exercises the real binary including the invalid-value case
+complexity: medium
+estimated_effort: "3-6 hours"

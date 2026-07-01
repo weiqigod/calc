@@ -1,0 +1,41 @@
+id: P1-028
+title: "Bound arity: stop bare-identifier arguments from swallowing the outer call's remaining arguments"
+status: backlog
+priority: 1
+created: 2026-07-01
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-018
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "let f x y = x + y; let a = 2; let b = 3; f a b"` prints `5`
+  (currently: `Error[arity] 'f' requires 2 arguments... got 1`).
+behaviors:
+  - "Given `let f x y = x + y; let a = 2; let b = 3; f a b`, when evaluated, then the result is `5`, not an arity error."
+  - "Given `let addTax price = price*1.08; let prices = [10,20,30]; map addTax prices`, when evaluated, then it returns `[10.8, 21.6, 32.4]`, matching `map addTax [10,20,30]`."
+  - "Given `let v1 = [1,0,0]; let v2 = [0,1,0]; dot v1 v2`, when evaluated, then the result is `0`, not `Error[type] 'v1' is a value, not a function`."
+  - "Given `let v1 = [1,0,0]; let v2 = [0,1,0]; cross v1 v2`, when evaluated, then the result is `[0, 0, 1]`."
+  - "Given `let f x y = x + y; f 2 b` (mixed literal and variable argument, existing behavior), when evaluated, then behavior is unchanged."
+  - "Given `let payments = [10,20,30]; reduce (a b -> if a>b then a else b) (first payments) (drop 1 payments)`, when evaluated, then it returns `30`, matching the literal-argument equivalent."
+scope: |
+  `Parser.cs` `ParseApplication` (~lines 641-657) and `CanStartArgument` (~677+) have no
+  arity-bounding: a bare-identifier argument that is itself callable causes the greedy
+  juxtaposition loop to keep consuming subsequent identifiers meant for the *enclosing*
+  call, rather than stopping once the inner callee's own arity is satisfied. Root-cause
+  investigation confirmed this is not specific to `map`/`reduce`/`dot`/`cross` — it breaks
+  *any* multi-arg call (builtin or user-defined) whenever a non-final argument is a bare
+  identifier bound to a value. Needs an arity-aware argument-boundary decision (e.g. track
+  known/inferred arity of the callee at each application step, or otherwise bound the
+  right-recursion into a fresh application chain). Cross-reference: `CanStartArgument`'s
+  `TokenKind.Identifier` arm (line 693) is also the mechanism behind P1-032's bug (a bound
+  variable that shares a name with a unit symbol is wrongly refused as an argument) — assess
+  both together during planning since a proper fix likely touches the same function.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added locking `f a b`-shaped multi-arg calls with bare-identifier arguments
+  - Integration test exercises the real binary for the `map`/`dot`/`cross` regression cases
+  - Full regression pass over existing parser/application test suites (this is a high-blast-radius change)
+complexity: high
+estimated_effort: "6-12 hours"

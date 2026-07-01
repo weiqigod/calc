@@ -1,0 +1,34 @@
+id: P5-014
+title: "Support :precision/:angle session-setting directives inside batch .calc scripts"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P5: Polish and Configuration"
+dependencies:
+  - P5-005
+  - P5-006
+observable: |
+  The spec's own Quick Start `sample.calc` (calc-unified-spec.md lines 70-80, starting with
+  `:precision 8` / `:angle deg`) runs successfully via
+  `dotnet run --project src/Calc.Cli -- -f sample.calc`, instead of
+  `Error[parse] at col 1: unexpected character ':'` (exit 2).
+behaviors:
+  - "Given a `.calc` file whose first lines are `:precision 8` and `:angle deg`, when run via `-f`, then subsequent expressions in the same file use 8-digit precision and degree-mode trig, matching REPL behavior for the same commands."
+  - "Given the same directives typed interactively at the REPL (existing behavior), when run, then behavior is unchanged."
+  - "Given an unrecognized colon-directive in a batch script, when run, then a clear `CalcError` is raised, not a generic 'unexpected character' parse error."
+  - "Given the spec's Quick Start `sample.calc` verbatim, when run via `-f sample.calc`, then all four subsequent lines produce their documented output."
+scope: |
+  The `-f` batch-execution path (`Calc.IO`/`Calc.Cli`) currently only recognizes colon-commands
+  when reading interactively via `Calc.Repl`'s `ReplEngine`; batch scripts fail at the lexer
+  since `:` is not a valid expression-start token outside the REPL's command dispatch. Extend
+  session-setting colon-commands specifically (`:precision`/`:angle`/`:base` — not REPL-only
+  commands like `:vars`/`:undo`/`:clear` which have no batch-mode meaning) to be recognized in
+  batch scripts too.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden/integration test runs the spec's Quick Start `sample.calc` verbatim via `-f`
+complexity: medium
+estimated_effort: "3-6 hours"

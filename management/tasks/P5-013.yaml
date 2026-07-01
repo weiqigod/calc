@@ -1,0 +1,37 @@
+id: P5-013
+title: "Implement the --float64 evaluation engine"
+status: backlog
+priority: 5
+created: 2026-07-01
+phase: "P5: Polish and Configuration"
+dependencies: []
+observable: |
+  `dotnet run --project src/Calc.Cli -- --float64 -e "0.1 + 0.2"` runs using IEEE-754
+  double-precision arithmetic per spec §3 (lines 106-117), instead of
+  `unknown option '--float64'; try --help` (exit 2).
+behaviors:
+  - "Given `--float64 -e \"0.1 + 0.2\"`, when evaluated, then it prints the double-precision result with its characteristic representation, per spec §3's `--float64 Mode` subsection (lines 106-117 — re-read in full during planning, this task summarizes the audit finding, not the literal spec text)."
+  - "Given `--float64` combined with a large matrix operation (the documented reason the flag exists, per CLAUDE.md's `MathNet.Numerics`-backed float64 matrix path), when run, then it uses the float64 path."
+  - "Given the flag omitted (current default, `decimal`), when evaluated, then behavior is completely unchanged."
+  - "Given `--help`, when run, then `--float64` appears with its documented purpose."
+  - "Given `--float64` combined with unit-bearing arithmetic, when evaluated, then units continue to work, or the spec's documented interaction/restriction applies — confirm the exact scope during planning."
+scope: |
+  This is a substantial, largely-separate evaluation path (spec §3 lines 106-117 describe a
+  whole `--float64 Mode` subsection). CLAUDE.md's Numeric and Value Model section already
+  anticipates this: "`decimal` is the primary numeric type... The `--float64` engine is a
+  separate, deliberate path." No implementation trace currently exists
+  (`grep -rn "float64" src/` is empty). Likely shape: a parallel `double`-backed numeric
+  representation or evaluation mode threaded through `Calc.Core`, using the sanctioned
+  `MathNet.Numerics` dependency (CLAUDE.md §Dependencies) for the matrix path. Flag for
+  decomposition into multiple sub-tasks during `/plan` if the scope proves too large for one
+  vertical slice.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - "`--help` documents the flag"
+  - Golden test added for the spec's `--float64` example(s)
+  - Integration test exercises the real binary
+complexity: high
+estimated_effort: "6-12 hours"

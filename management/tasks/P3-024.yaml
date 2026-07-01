@@ -1,0 +1,34 @@
+id: P3-024
+title: "Give map's output vector a shared container unit instead of per-element units"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-010
+  - P3-017
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "let readings_k = [280, 295] K; map (x -> toCelsius x) readings_k"`
+  prints `[6.85, 21.85] degC` (currently: `[6.85 degC, 21.85 degC]`, per-element units).
+behaviors:
+  - "Given a `map` call whose lambda returns unit-bearing scalars that all share the same unit, when evaluated, then the result vector displays with the shared-suffix format (`[a, b, c] unit`), matching literal and sorted vectors (P3-017)."
+  - "Given a `map` call whose lambda returns dimensionless scalars, when evaluated, then the result displays with no unit, unchanged."
+  - "Given a `map` call whose lambda returns scalars with genuinely different units per element, when evaluated, then it matches whatever the non-map vector-construction path already does for this edge case (confirm the exact existing rule during planning and reuse it, rather than inventing new behavior)."
+  - "Given `--format json` on a unit-bearing `map` result, when evaluated, then the JSON schema matches the existing vector+unit JSON shape used elsewhere (P3-020/P4-008)."
+scope: |
+  `src/Calc.Core/Evaluation/Evaluator.cs` `EvalMap` (~1054-1088), vector case at ~1058-1069:
+  builds the result `VectorValue` (line 1068) with no container `Unit` set — an existing
+  comment there explicitly documents this as "no re-normalisation." `ValueFormatter.FormatVector`
+  (~155-165) only suppresses per-element unit printing when `value.Unit is not null`, so
+  `map`'s output never qualifies. Compute and attach a shared container unit when all elements
+  agree, reusing whatever logic literal-vector construction (`EvalVector`) already uses for
+  the same decision.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for unit-bearing `map` output display
+  - Integration test exercises the real binary including `--format json`
+complexity: medium
+estimated_effort: "3-6 hours"

@@ -1,0 +1,29 @@
+id: P4-013
+title: "Fix auto notation mode ignoring the scientific-notation threshold for integers"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P4: I/O, Batch, and Data Import"
+dependencies:
+  - P4-009
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "1234567890" --notation auto --precision 6`
+  prints `1.23457e9` (currently: `1234567890`, the auto-magnitude rule is not applied).
+behaviors:
+  - "Given `1234567890` with `--notation auto --precision 6`, when evaluated, then it prints in scientific form per the spec's auto-notation magnitude table (spec §10 line 1096)."
+  - "Given `1234567890.5` (a float of the same magnitude, existing correct behavior), when evaluated, then behavior is unchanged."
+  - "Given `--notation scientific` on the same integer (existing correct behavior), when evaluated, then behavior is unchanged."
+  - "Given a small integer (`42`) under `--notation auto`, when evaluated, then it still prints as a plain integer, no regression for in-range values."
+scope: |
+  `src/Calc.Core/Evaluation/ValueFormatter.cs` `FormatMagnitude` (~71-73) routes
+  `IntegerValue` through `FormatInteger` (a base-radix printer) unconditionally under `Auto`
+  mode, bypassing `FormatNumber`'s scientific-switch logic that non-auto modes correctly use.
+  Route large-magnitude integers through the same scientific-switch check floats already get.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added locking the `auto` column of the notation-modes table for integers (currently untested per audit)
+complexity: low
+estimated_effort: "1-3 hours"

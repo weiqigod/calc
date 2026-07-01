@@ -1,0 +1,35 @@
+id: P3-021
+title: "Disambiguate bracket-literal function arguments from matrix indexing for non-builtin callees"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies:
+  - P3-005
+  - P3-001
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "averge [1, 2, 3]"` prints
+  `Error[undefined] unknown function 'averge'; did you mean 'mean'?`
+  (currently: `Error[parse] expected ']' after index (matrices use at most two indices, M[i, j])`).
+behaviors:
+  - "Given `averge [1, 2, 3]` (undefined function, 3-element bracket), when evaluated, then the error is `Error[undefined] unknown function 'averge'; did you mean 'mean'?` (spec §13 lines 1755-1756)."
+  - "Given `mean [1, 2, 3]` (a recognized builtin, existing behavior), when evaluated, then behavior is unchanged."
+  - "Given `let v = [1,2,3,4]; v[1,2]` (genuine 2-D matrix indexing on a bound variable), when evaluated, then indexing behavior is unchanged, no regression."
+  - "Given `let foo x = x; foo [1,2,3]` (a user-defined function with a 3-element bracket argument), when evaluated, then it applies `foo` to the vector literal instead of raising an indexing parse error."
+scope: |
+  `Parser.cs` `CanStartArgument`'s `LBracket` arm (~689-692) only treats a bracket literal as
+  a call argument when the callee resolves as a known builtin or a higher-order head (`map`,
+  `filter`, etc.); for any other callee — an undefined identifier or a user-defined function —
+  a following `[` is always parsed as postfix indexing, which then rejects 3+ comma-separated
+  indices with a matrix-specific error. Extend the argument-vs-index disambiguation to also
+  apply when the callee is an undefined identifier or a user-defined function, not only
+  recognized builtins.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added locking the spec §13 `averge [1, 2, 3]` did-you-mean example
+  - Integration test exercises the real binary
+complexity: medium
+estimated_effort: "3-6 hours"

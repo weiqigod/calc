@@ -1,0 +1,38 @@
+id: P1-032
+title: "Fix bound variables that share a name with a unit symbol breaking function-argument parsing"
+status: backlog
+priority: 2
+created: 2026-07-01
+phase: "P1: Core Calculator"
+dependencies:
+  - P1-018
+  - P2-001
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "let A = [1,2;3,4]; det A"` prints `-2`
+  (currently: `Error[undefined] undefined name 'det'; did you mean 'det'?` — a self-referential,
+  useless suggestion).
+behaviors:
+  - "Given `let A = [1,2;3,4]; det A`, when evaluated, then it returns the determinant of `A`, not an undefined-name error."
+  - "Given `let A = [1,2;3,4]; transpose A`, when evaluated, then it returns the transposed matrix."
+  - "Given `let Z = [1,2;3,4]; det Z` (a non-colliding variable name, existing behavior), when evaluated, then behavior is unchanged."
+  - "Given `det (A)` (parenthesized workaround, existing behavior), when evaluated, then behavior is unchanged."
+  - "Given `5 A` where `A` is NOT bound to a variable (genuine unit attachment), when evaluated, then it still attaches the Ampere unit as before, with no regression to legitimate unit-attachment parsing."
+scope: |
+  `Parser.cs` `CanStartArgument`'s `Identifier` arm (line 693:
+  `_units.Resolve(Current.Lexeme) is null`) treats any identifier that resolves as a known
+  unit symbol as never being a valid argument, regardless of whether it is currently a bound
+  local variable. This misclassifies `det A` (with `A` bound to a matrix) as bare `det` with
+  no argument, which then fails plain-variable lookup. The check needs to consult the current
+  binding scope — is `A` a bound identifier at this point in the program? — before falling
+  back to unit-symbol classification. Cross-reference: this is the same function implicated in
+  P1-028's bug (over-eager consumption in the opposite direction); assess both together during
+  planning since a proper fix likely touches the same code.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for a unit-symbol-shadowing variable name used as a function argument
+  - Integration test exercises the real binary
+complexity: medium
+estimated_effort: "3-6 hours"

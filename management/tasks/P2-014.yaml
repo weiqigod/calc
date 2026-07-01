@@ -1,0 +1,33 @@
+id: P2-014
+title: "Allow general expressions as the coefficient in custom unit definitions"
+status: backlog
+priority: 3
+created: 2026-07-01
+phase: "P2: Units and Conversion"
+dependencies:
+  - P2-010
+observable: |
+  `dotnet run --project src/Calc.Cli -- -e "unit rpm = (2*pi/60) rad/s; 60 rpm => rad/s"`
+  succeeds (currently: `Error[parse] at col 13: expected a unit name`).
+behaviors:
+  - "Given `unit rpm = (2*pi/60) rad/s` (spec §6 line 386, verbatim), when defined, then it parses and registers successfully."
+  - "Given `unit rpm2 = 0.1047197551 rad/s` (bare literal coefficient, existing behavior), when defined, then behavior is unchanged."
+  - "Given `unit foo = 2*3 m` (an unparenthesized expression coefficient), when defined, then it parses consistently with the parenthesized form."
+  - "Given `unit bad = (1/0) s` (an expression coefficient that itself errors), when defined, then a `CalcError` is raised, not a crash."
+scope: |
+  `src/Calc.Core/Parsing/Parser.cs` (~175-183): the `unit` statement's coefficient reader only
+  accepts a bare `Integer`/`Float` token (`if (Current.Kind is TokenKind.Integer or
+  TokenKind.Float) { coefficient = ReadNumericCoefficient(); }`) before calling
+  `ParseUnitExpr()`. For a parenthesized expression coefficient, `Current.Kind` is `LeftParen`,
+  the `if` is skipped, coefficient defaults to `1`, and `ParseUnitExpr` then fails trying to
+  parse `(` as a unit name. Replace `ReadNumericCoefficient` with (or precede it with) a
+  general constant-foldable sub-expression parse.
+definition_of_done:
+  - All behavior tests pass
+  - Observable output works as specified
+  - Test coverage >= 80%
+  - No build warnings or analyzer errors
+  - Golden test added for the spec §6 `unit rpm = (2*pi/60) rad/s` example
+  - Integration test exercises the real binary
+complexity: medium
+estimated_effort: "3-6 hours"
