@@ -127,6 +127,7 @@ let area r = pi * r^2; area 5                                         #=> 78.539
 let quadratic a b c x = a*x^2 + b*x + c; quadratic 1 -2 1 3          #=> 4
 let myabs x = if x < 0 then -x else x; myabs (-7)                     #=> 7
 let f x = let y = x * 2; y + 1; f 5                                   #=> 11
+let f x y = x + y; let a = 2; let b = 3; f a b                        #=> 5
 ```
 
 ## Multi-line bodies with nested functions (spec §8) — P1-020
@@ -457,6 +458,8 @@ dot [1, 2, 3] [4, 5, 6]     #=> 32
 norm [3, 4]                 #=> 5.0
 cross [1, 2, 3] [4, 5, 6]   #=> [-3, 6, -3]
 solve [2, 1; 5, 3] [4, 7]   #=> [5, -6]
+let v1 = [1,0,0]; let v2 = [0,1,0]; dot v1 v2     #=> 0
+let v1 = [1,0,0]; let v2 = [0,1,0]; cross v1 v2   #=> [0, 0, 1]
 ```
 
 ## Matrix multiply and elementwise operators (spec §7, §16) — P3-007
@@ -483,6 +486,7 @@ let double x = x * 2; map double [1, 2, 3]   #=> [2, 4, 6]
 filter (_ > 0) [-2, -1, 0, 1, 2]             #=> [1, 2]
 filter (_ > 100) [1, 2, 3]                   #=> []
 map (_ * 2) [1, 2; 3, 4]                     #=> [2, 4; 6, 8]
+let addTax price = price*1.08; let prices = [10,20,30]; map addTax prices   #=> [10.8, 21.6, 32.4]
 ```
 
 ## Ranges and step ranges (spec §7) — P3-003
