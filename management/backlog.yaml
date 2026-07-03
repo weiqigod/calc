@@ -810,9 +810,11 @@ capabilities:
         completed_date: 2026-07-03
         verified_by: ai
       - id: P1-029
-        status: review
+        status: done
         planned_date: 2026-07-03
         branch: feature/P1-029-multiline-if-brackets
+        completed_date: 2026-07-03
+        verified_by: ai
       - id: P1-030
         status: backlog
       - id: P1-031
