@@ -866,7 +866,9 @@ capabilities:
     phase: P5
     tasks:
       - id: P5-012
-        status: backlog
+        status: planned
+        planned_date: 2026-07-03
+        branch: feature/P5-012-argument-recursion-guard
       - id: P5-013
         status: backlog
       - id: P5-014
