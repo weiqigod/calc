@@ -4439,4 +4439,52 @@ public class CliTests
         Assert.DoesNotContain("Stack overflow", result.Stdout + result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
+
+    // --- P1-029: multi-line if/then/else and bracket literals — spec §16 examples verbatim ---
+
+    [Fact]
+    public void Cli_RunFile_SpecSection16GradingFunction_Exit0PrintsB()
+    {
+        var script =
+            "let grade score =\n" +
+            "    if score >= 90 then \"A\"\n" +
+            "    else if score >= 80 then \"B\"\n" +
+            "    else if score >= 70 then \"C\"\n" +
+            "    else \"F\"\n" +
+            "\n" +
+            "grade 85";
+        var tmp = WriteTemp(script, ".calc");
+        try
+        {
+            var result = RunCli("-f", tmp);
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("B", result.Stdout.Trim());
+        }
+        finally { File.Delete(tmp); }
+    }
+
+    [Fact]
+    public void Cli_RunFile_SpecSection16PythagoreanTriples_Exit0()
+    {
+        var script =
+            "let triples = [\n" +
+            "    [a, b, c]\n" +
+            "    for a in 1..20,\n" +
+            "    for b in a..20,\n" +
+            "    for c in b..20,\n" +
+            "    if a^2 + b^2 == c^2\n" +
+            "]\n" +
+            "\n" +
+            "triples";
+        var tmp = WriteTemp(script, ".calc");
+        try
+        {
+            var result = RunCli("-f", tmp);
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(
+                "[[3, 4, 5], [5, 12, 13], [6, 8, 10], [8, 15, 17], [9, 12, 15], [12, 16, 20]]",
+                result.Stdout.Trim());
+        }
+        finally { File.Delete(tmp); }
+    }
 }
