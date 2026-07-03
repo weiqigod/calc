@@ -596,6 +596,30 @@ full pre-existing suite.
 See the Test Impact Summary table below for the complete traced list; expect
 zero regressions.
 
+## Deviations From Plan (execute phase)
+
+**Medium correction — one existing test relied on the old nested-application
+reading, missed by the plan's grep audit.**
+`BuiltinFunctionsTests.cs`'s `Transpose_Twice_IsIdentity` property test built
+its input via string interpolation: `$"transpose transpose {literal}"`. This
+is exactly the `f g x` bare-identifier-composition shape the fix changes the
+meaning of (old: `f(g(x))`; new: `f(g, x)`), but the plan's "grep across
+`tests/` and `docs/golden/*.md`" search (see Test Impact Summary and the
+"Semantic change with previously zero test coverage" note) did not catch it
+because the callee names are constructed via interpolation, not present as a
+literal `"transpose transpose"` source string in the file. Running the full
+suite after Step 1's implementation surfaced this as a real (not flaky)
+failure: `Error[undefined] undefined name 'transpose'; did you mean
+'transpose'?`, matching the new grammar's behavior exactly (a bare builtin
+name used as an argument is looked up as a value, not treated as a nested
+callee).
+
+**Fix:** parenthesize the inner call to match the new, correct grammar:
+`transpose (transpose {literal})`. This is the same fix pattern the plan
+already prescribes for all other nested-application cases (`f (g x)`). No
+production-code or scope change was needed — this is a test-only correction,
+committed separately from the implementation commit for traceability.
+
 ## Test Impact Summary
 
 Every existing multi-argument-call test was traced by hand against
