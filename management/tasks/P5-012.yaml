@@ -1,6 +1,6 @@
 id: P5-012
 title: "Raise a graceful error before deep argument-position recursion overflows the stack"
-status: planned
+status: in_progress
 planned_date: 2026-07-03
 branch: feature/P5-012-argument-recursion-guard
 priority: 1
