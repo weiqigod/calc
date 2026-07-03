@@ -349,6 +349,31 @@ public class ParserTests
         Assert.Equal(ErrorKind.Parse, error.Kind);
     }
 
+    // --- P1-029: if/then/else newline tolerance (spec §16 multi-line form) ---
+
+    [Fact]
+    public void Parse_IfThenElse_NewlineBeforeElse_ParsesSameAsSingleLine()
+    {
+        var ife = Assert.IsType<IfExpr>(Parse("if true then 1\nelse 2"));
+        AssertInteger(1, ife.Then);
+        AssertInteger(2, ife.Else);
+    }
+
+    [Fact]
+    public void Parse_IfMissingElse_StillThrowsParse_WithNewlineTolerance()
+    {
+        // Regression: newline-skipping must not turn a genuinely missing 'else' into silence.
+        var error = Assert.Throws<CalcError>(() => Parse("if true then 1"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+    }
+
+    [Fact]
+    public void Parse_IfThenNewlineThenExpr_StillRequiresElse()
+    {
+        var error = Assert.Throws<CalcError>(() => ParseProgram("if true then 1\n2"));
+        Assert.Contains("expected 'else'", error.Message);
+    }
+
     // P1-009: function application tests
 
     [Fact]
