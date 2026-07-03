@@ -640,13 +640,7 @@ public sealed class Parser
         // preserves `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
         while ((callee is Identifier or FunctionApplication) && CanStartArgument(callee))
         {
-            // Parse each argument at the Application floor: since Application (30)
-            // exceeds every infix operator's left binding power (the highest is
-            // Power at 22), ParseExpr(Application) is semantically equivalent to
-            // ParsePrefix() for all current operators but makes the precedence
-            // intent explicit and keeps BindingPower.Application as the authoritative
-            // constant for this rung.
-            var argument = ParseExpr(BindingPower.Application);
+            var argument = ParseArgument();
             callee = new FunctionApplication(callee, argument, calleeSpan)
             {
                 Span = SpanOf(callee, argument),
@@ -655,6 +649,21 @@ public sealed class Parser
 
         return callee;
     }
+
+    // Parse a single juxtaposition argument as a prefix ATOM (literal,
+    // identifier, parenthesised expression, lambda, vector/matrix literal,
+    // unary-prefixed value, if-expression, ...). An argument is deliberately
+    // NOT a fresh greedy application chain: that is what makes `f a b` mean
+    // f(a, b) — App(App(f, a), b) — rather than f(a(b)). Without this, a
+    // bare-identifier argument would open its own ParseApplication loop and
+    // swallow the enclosing call's remaining arguments (P1-028). Nested
+    // application must be parenthesised: `f (g x)`. This is equivalent to the
+    // former `ParseExpr(BindingPower.Application)` for every construct EXCEPT
+    // that greedy sub-application: at floor 30, postfix indexing (26) and unit
+    // attachment (24) were already suppressed, and no infix operator reaches
+    // that floor (the highest, Power, is 22) — the only behavioral difference
+    // is that this no longer re-enters ParseApplication's argument loop.
+    private Expr ParseArgument() => ParsePrefix();
 
     // A token begins a function argument when it starts a prefix atom. A leading
     // '-' is special: it is treated as a negative argument only when either

@@ -1954,6 +1954,52 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type,
             Assert.Throws<CalcError>(() => EvaluateLast("let x = 5; map x [1, 2, 3]")).Kind);
 
+    // P1-028: bound-arity bare-identifier argument tests
+
+    [Fact] // behavior 1 — the task's observable
+    public void Evaluate_MultiArgBareIdentifierArgs_ReturnsSum() =>
+        Assert.Equal(5L, Assert.IsType<IntegerValue>(
+            EvaluateLast("let f x y = x + y; let a = 2; let b = 3; f a b")).Value);
+
+    [Fact] // behavior 2 — bare-identifier map arg matches the literal-arg form
+    public void Evaluate_MapNamedFunctionIdentifierCollection_MatchesLiteralForm()
+    {
+        const string viaVars = "let addTax price = price*1.08; let prices = [10,20,30]; map addTax prices";
+        const string viaLiteral = "let addTax price = price*1.08; map addTax [10,20,30]";
+        Assert.Equal("[10.8, 21.6, 32.4]", ValueFormatter.Format(EvaluateLast(viaVars)));
+        Assert.Equal(ValueFormatter.Format(EvaluateLast(viaLiteral)), ValueFormatter.Format(EvaluateLast(viaVars)));
+    }
+
+    [Fact] // behavior 3
+    public void Evaluate_DotBareIdentifierArgs_ReturnsScalar() =>
+        Assert.Equal("0", ValueFormatter.Format(
+            EvaluateLast("let v1 = [1,0,0]; let v2 = [0,1,0]; dot v1 v2")));
+
+    [Fact] // behavior 4
+    public void Evaluate_CrossBareIdentifierArgs_ReturnsVector() =>
+        Assert.Equal("[0, 0, 1]", ValueFormatter.Format(
+            EvaluateLast("let v1 = [1,0,0]; let v2 = [0,1,0]; cross v1 v2")));
+
+    [Fact] // behavior 5 — mixed literal + variable argument, unchanged
+    public void Evaluate_MixedLiteralIdentifierArg_Unchanged() =>
+        Assert.Equal(5L, Assert.IsType<IntegerValue>(
+            EvaluateLast("let f x y = x + y; let b = 3; f 2 b")).Value);
+
+    [Fact] // behavior 6 — parenthesized-argument regression guard (already worked pre-fix)
+    public void Evaluate_ReduceParenthesizedArgs_ReturnsMax() =>
+        Assert.Equal(30L, Assert.IsType<IntegerValue>(EvaluateLast(
+            "let payments = [10,20,30]; reduce (a b -> if a>b then a else b) (first payments) (drop 1 payments)")).Value);
+
+    [Fact] // edge case: parenthesized nested call as a non-final argument
+    public void Evaluate_NestedParenApplication_Composes() =>
+        Assert.Equal(10L, Assert.IsType<IntegerValue>(
+            EvaluateLast("let inc x = x + 1; let f x y = x * y; let n = 4; f (inc n) 2")).Value);
+
+    [Fact] // edge case: three bare-identifier args nest correctly (not just two)
+    public void Evaluate_ThreeBareIdentifierArgs_ReturnsExpected() =>
+        Assert.Equal(9L, Assert.IsType<IntegerValue>(EvaluateLast(
+            "let sum3 x y z = x + y + z; let a = 2; let b = 3; let c = 4; sum3 a b c")).Value);
+
     // P3-011: higher-order reduce/zipWith/sortBy
 
     [Theory]

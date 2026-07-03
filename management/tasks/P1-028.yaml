@@ -1,6 +1,10 @@
 id: P1-028
 title: "Bound arity: stop bare-identifier arguments from swallowing the outer call's remaining arguments"
-status: backlog
+status: done
+planned_date: 2026-07-03
+completed_date: 2026-07-03
+verified_by: ai
+branch: feature/P1-028-bound-arity-argument-parsing
 priority: 1
 created: 2026-07-01
 phase: "P1: Core Calculator"

@@ -445,6 +445,21 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
+    // --- P1-028: bound-arity bare-identifier argument integration tests ---
+
+    [Theory]
+    [InlineData("let f x y = x + y; let a = 2; let b = 3; f a b", "5")] // task observable
+    [InlineData("let addTax price = price*1.08; let prices = [10,20,30]; map addTax prices", "[10.8, 21.6, 32.4]")]
+    [InlineData("let v1 = [1,0,0]; let v2 = [0,1,0]; dot v1 v2", "0")]
+    [InlineData("let v1 = [1,0,0]; let v2 = [0,1,0]; cross v1 v2", "[0, 0, 1]")]
+    public void Cli_BareIdentifierArgs_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
     [Fact]
     public void Cli_FunctionArityError_WritesStderrExit3()
     {
