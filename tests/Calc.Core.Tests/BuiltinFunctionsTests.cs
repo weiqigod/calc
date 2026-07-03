@@ -1085,7 +1085,9 @@ public class BuiltinFunctionPropertyTests
             string.Join(", ", Enumerable.Range(0, c)
                 .Select(j => (i * c + j).ToString(CultureInfo.InvariantCulture))));
         var literal = "[" + string.Join("; ", rowsTxt) + "]";
-        return Interpreter.Run($"transpose transpose {literal}")
+        // P1-028: unparenthesized `f g x` is now flat 2-arg application (f(g, x)),
+        // not nested composition (f(g(x))) — nesting requires explicit parens.
+        return Interpreter.Run($"transpose (transpose {literal})")
             == Interpreter.Run(literal);
     }
 
