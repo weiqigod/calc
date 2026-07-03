@@ -39,14 +39,16 @@ public static class InputCompleteness
             return Completeness.Complete;
         }
 
-        // 1. Unbalanced parentheses → continue (the open bracket is still pending).
+        // 1. Unbalanced parentheses or brackets → continue (the open bracket is still
+        //    pending; P1-029 extends this to '['/']' alongside the original '('/')' so
+        //    an unclosed multi-line vector/matrix/comprehension literal also continues).
         //    Only trigger when depth goes *positive* — a negative depth (extra close
         //    paren, e.g. "2 ) 3") is a genuine parse error, not recoverable.
         var depth = 0;
         foreach (var t in tokens)
         {
-            if (t.Kind == TokenKind.LParen) depth++;
-            else if (t.Kind == TokenKind.RParen) depth--;
+            if (t.Kind is TokenKind.LParen or TokenKind.LBracket) depth++;
+            else if (t.Kind is TokenKind.RParen or TokenKind.RBracket) depth--;
         }
 
         if (depth > 0) return Completeness.ContinueExpression;
