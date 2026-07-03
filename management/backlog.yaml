@@ -804,7 +804,7 @@ capabilities:
     phase: P1
     tasks:
       - id: P1-028
-        status: in_progress
+        status: review
         planned_date: 2026-07-03
         branch: feature/P1-028-bound-arity-argument-parsing
       - id: P1-029
