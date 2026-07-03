@@ -1,6 +1,10 @@
 id: P1-029
 title: "Allow newlines inside if/then/else branches and bracket literals ([...], matrices, comprehensions)"
-status: backlog
+status: done
+planned_date: 2026-07-03
+branch: feature/P1-029-multiline-if-brackets
+completed_date: 2026-07-03
+verified_by: ai
 priority: 2
 created: 2026-07-01
 phase: "P1: Core Calculator"

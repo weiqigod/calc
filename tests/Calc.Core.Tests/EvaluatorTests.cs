@@ -291,6 +291,46 @@ public class EvaluatorTests
         Assert.Equal(1L, value.Value);
     }
 
+    // P1-029: multi-line if/then/else (spec §16) — newline tolerance around branches.
+
+    [Theory]
+    [InlineData("if 3 > 5 then 1\nelse 2", "2")]                              // Form A: newline before else
+    [InlineData("if 5 > 0 then\n    1\nelse\n    2", "1")]                    // Form B: indented branch body
+    [InlineData("let f x =\n    if x > 0 then\n        1\n    else\n        0\nf 5", "1")] // composes with let body indentation
+    public void Evaluate_MultiLineIf_MatchesSingleLineSemantics(string source, string expected)
+    {
+        Assert.Equal(expected, Interpreter.Run(source));
+    }
+
+    [Fact]
+    public void Evaluate_SpecSection16GradingFunction_Verbatim_ProducesB()
+    {
+        var source =
+            "let grade score =\n" +
+            "    if score >= 90 then \"A\"\n" +
+            "    else if score >= 80 then \"B\"\n" +
+            "    else if score >= 70 then \"C\"\n" +
+            "    else \"F\"\n" +
+            "\n" +
+            "grade 85";
+        Assert.Equal("B", Interpreter.Run(source));
+    }
+
+    // P1-029: multi-line bracket literals (vector, matrix, comprehension, paren) —
+    // newlines inside '[' / '(' are insignificant continuation (engineering design §3.2).
+
+    [Theory]
+    [InlineData("[\n1,\n2,\n3\n]", "[1, 2, 3]")]
+    [InlineData("[\n1, 2;\n3, 4\n]", "[1, 2; 3, 4]")]
+    [InlineData("[x^2\nfor x in 1..3]", "[1, 4, 9]")]
+    [InlineData("(1 +\n2)", "3")]
+    [InlineData("[[1,\n2],\n[3,\n4]]", "[[1, 2], [3, 4]]")]
+    [InlineData("let f x =\n    [x,\n     x+1]\nf 5", "[5, 6]")]
+    public void Evaluate_MultiLineBracketLiteral_MatchesSingleLineSemantics(string source, string expected)
+    {
+        Assert.Equal(expected, Interpreter.Run(source));
+    }
+
     [Theory]
     [InlineData("true")]
     [InlineData("false")]

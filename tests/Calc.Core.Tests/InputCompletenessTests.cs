@@ -125,4 +125,32 @@ public class InputCompletenessTests
         Assert.Equal(Completeness.ContinueExpression,
             InputCompleteness.Classify("if true then 1 else"));
     }
+
+    // P1-029: bracket-depth companion to the lexer's newline suppression — an
+    // unclosed '[' at the REPL prompt must trigger continuation, not a premature parse.
+
+    [Fact]
+    public void Classify_UnclosedBracket_ReturnsContinueExpression()
+    {
+        Assert.Equal(Completeness.ContinueExpression, InputCompleteness.Classify("[1, 2"));
+    }
+
+    [Fact]
+    public void Classify_UnclosedBracketMultiLine_ReturnsContinueExpression()
+    {
+        Assert.Equal(Completeness.ContinueExpression, InputCompleteness.Classify("[\n1,\n2"));
+    }
+
+    [Fact]
+    public void Classify_ClosedBracket_ReturnsComplete()
+    {
+        Assert.Equal(Completeness.Complete, InputCompleteness.Classify("[1, 2]"));
+    }
+
+    [Fact]
+    public void Classify_UnclosedParen_StillReturnsContinueExpression()
+    {
+        // Regression: existing paren-depth behavior unchanged.
+        Assert.Equal(Completeness.ContinueExpression, InputCompleteness.Classify("(1 + 2"));
+    }
 }

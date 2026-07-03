@@ -45,19 +45,48 @@ public sealed class Lexer
         var column = 1;
         var i = 0;
 
+        // Bracket-depth-aware Newline/Indent/Dedent suppression (spec §16, engineering
+        // design §3.2: "inside brackets [] and (), indentation is ignored — continuation
+        // is implicit"). bracketDepth counts open '('/'[' not yet closed; a newline is
+        // insignificant (not emitted, and cannot start an INDENT/DEDENT check) whenever
+        // it occurs at depth > 0. lineStartsInBracket[n] records whether physical line n
+        // begins inside an open bracket, consumed later by ComputeLineDepths.
+        var bracketDepth = 0;
+        var lineCount = 1;
+        foreach (var ch in _source)
+        {
+            if (ch == '\n')
+            {
+                lineCount++;
+            }
+        }
+
+        var lineStartsInBracket = new bool[lineCount + 2]; // 1-based; line 1 starts outside
+
         while (i < _source.Length)
         {
             var c = _source[i];
 
-            // A newline is a significant statement separator: emit a token, then
+            // A newline is normally a significant statement separator: emit a token, then
             // advance to the next line. (Spaces, tabs, and a bare '\r' are skipped
-            // below, so "\r\n" yields exactly one Newline.)
+            // below, so "\r\n" yields exactly one Newline.) Inside an open bracket
+            // (bracketDepth > 0) the newline is insignificant continuation and is not
+            // emitted, but line/column bookkeeping still advances so spans stay correct.
             if (c == '\n')
             {
-                tokens.Add(new Token(TokenKind.Newline, "\n", new SourceSpan(line, column, 1), null));
+                if (bracketDepth == 0)
+                {
+                    tokens.Add(new Token(TokenKind.Newline, "\n", new SourceSpan(line, column, 1), null));
+                }
+
                 line++;
                 column = 1;
                 i++;
+                if (line < lineStartsInBracket.Length)
+                {
+                    lineStartsInBracket[line] = bracketDepth > 0;
+                }
+
                 continue;
             }
 
@@ -235,12 +264,26 @@ public sealed class Lexer
             }
 
             tokens.Add(new Token(singleKind.Value, c.ToString(), new SourceSpan(line, column, 1), null));
+
+            // Track bracket depth so the newline-suppression logic above knows when a
+            // '\n' sits inside an open '('/'[' . A stray closing bracket clamps at 0
+            // rather than going negative — the resulting parse error for the stray
+            // bracket itself is surfaced downstream by the parser, not swallowed here.
+            if (singleKind.Value is TokenKind.LParen or TokenKind.LBracket)
+            {
+                bracketDepth++;
+            }
+            else if (singleKind.Value is TokenKind.RParen or TokenKind.RBracket)
+            {
+                bracketDepth = Math.Max(0, bracketDepth - 1);
+            }
+
             column++;
             i++;
         }
 
         tokens.Add(new Token(TokenKind.Eof, string.Empty, new SourceSpan(line, column, 0), null));
-        return ApplyIndentation(tokens);
+        return ApplyIndentation(tokens, lineStartsInBracket);
     }
 
     // Rewrites the flat token stream into one carrying INDENT/DEDENT around the
@@ -260,9 +303,14 @@ public sealed class Lexer
     //
     // Stream example for "let f x =\n    y + 1\nf 5":
     //   let f x = NEWLINE(1) INDENT y + 1 DEDENT NEWLINE(2) f 5 EOF
-    private IReadOnlyList<Token> ApplyIndentation(IReadOnlyList<Token> tokens)
+    //
+    // <paramref name="lineStartsInBracket"/> marks physical lines that begin inside an
+    // open '('/'[' (continuation lines of a multi-line bracket literal, spec §16 /
+    // engineering design §3.2). Those lines are invisible to the offside rule — see
+    // ComputeLineDepths.
+    private IReadOnlyList<Token> ApplyIndentation(IReadOnlyList<Token> tokens, bool[] lineStartsInBracket)
     {
-        var lineDepths = ComputeLineDepths();    // depth per 1-based line, -1 for logical-blank
+        var lineDepths = ComputeLineDepths(lineStartsInBracket); // depth per 1-based line, -1 for logical-blank
         var result = new List<Token>(tokens.Count + 4);
         var indentStack = new Stack<int>();
         indentStack.Push(0);
@@ -364,15 +412,21 @@ public sealed class Lexer
 
     // For each 1-based line in the source, the count of leading whitespace
     // characters before the first significant character, or -1 if the line is
-    // logical-blank (empty, whitespace-only, or comment-only). A leading run that
-    // mixes spaces and tabs raises a parse error.
-    private int[] ComputeLineDepths()
+    // logical-blank (empty, whitespace-only, or comment-only) OR a bracket-continuation
+    // line (begins inside an open '('/'[', per <paramref name="lineStartsInBracket"/>).
+    // A leading run that mixes spaces and tabs raises a parse error, except on a
+    // bracket-continuation line, where indentation is purely cosmetic (spec §16 /
+    // engineering design §3.2) and the offside rule does not apply.
+    private int[] ComputeLineDepths(bool[] lineStartsInBracket)
     {
         var lines = _source.Split('\n');
         var depths = new int[lines.Length + 2];  // 1-based; index 0 unused, pad for safety
         for (var n = 0; n < lines.Length; n++)
         {
-            depths[n + 1] = LeadingDepth(lines[n].TrimEnd('\r'), n + 1);
+            var lineNumber = n + 1;
+            depths[lineNumber] = lineNumber < lineStartsInBracket.Length && lineStartsInBracket[lineNumber]
+                ? -1 // bracket-continuation line: invisible to the offside rule
+                : LeadingDepth(lines[n].TrimEnd('\r'), lineNumber);
         }
 
         return depths;
