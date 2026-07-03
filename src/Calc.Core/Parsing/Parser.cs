@@ -893,13 +893,45 @@ public sealed class Parser
         var ifToken = Advance(); // consume 'if'
         var condition = ParseExpr(BindingPower.Conditional);
         Expect(TokenKind.Then, "expected 'then' in if expression");
-        var thenBranch = ParseExpr(BindingPower.Conditional);
+        var thenBranch = ParseBranch();
+        SkipNewlines(); // spec §16: a newline may separate the then-branch from 'else'
         Expect(TokenKind.Else, "expected 'else' in if expression (both branches are required)");
-        var elseBranch = ParseExpr(BindingPower.Conditional);
+        var elseBranch = ParseBranch();
         return new IfExpr(condition, thenBranch, elseBranch)
         {
             Span = SpanOf(ifToken.Span, elseBranch),
         };
+    }
+
+    // Parse a then/else branch, tolerating a leading newline and an optional
+    // deeper-indented single-expression block (spec §16: the branch body may sit on its
+    // own line below 'then'/'else'). Mirrors ParseIndentedBody's balanced
+    // Indent...Dedent discipline but for a single return expression, so the block's
+    // Dedent is never left dangling for an enclosing ParseIndentedBody.
+    private Expr ParseBranch()
+    {
+        SkipNewlines();
+        if (Current.Kind == TokenKind.Indent)
+        {
+            Advance(); // consume Indent
+            var e = ParseExpr(BindingPower.Conditional);
+            SkipNewlines(); // absorb blank lines before the block-closing dedent
+            Expect(TokenKind.Dedent, "expected the branch body to close (dedent)");
+            return e;
+        }
+
+        return ParseExpr(BindingPower.Conditional);
+    }
+
+    // Skip a run of Newline tokens (only) at if/then/else branch boundaries. A dedicated
+    // helper (not SkipSeparators) so a ';' is NOT silently absorbed inside a conditional,
+    // where it would be malformed.
+    private void SkipNewlines()
+    {
+        while (Current.Kind == TokenKind.Newline)
+        {
+            Advance();
+        }
     }
 
     // vector = '[' [ expr { ',' expr } ] ']'   (spec §7, grammar §20).
