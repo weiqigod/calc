@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 
 namespace Calc.Integration.Tests;
 
@@ -4418,5 +4419,24 @@ public class CliTests
         Assert.Equal(0, exit);
         Assert.Contains("performance", stdout, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("10,000", stdout);
+    }
+
+    // --- P5-012: argument-position recursion guard — integration test ---
+
+    [Fact]
+    public void Cli_DeepArgumentRecursion_ExitsRecursionLimit_NotStackOverflow()
+    {
+        // f (f (f (... (f 0) ...))) nested past the 1,000-level eval guard but well below the
+        // parser's own ~3000-level nesting limit, so the subprocess (8 MB main-thread stack)
+        // parses it fine and the evaluator raises a modelled error -> exit 3, NOT an
+        // uncatchable StackOverflow (exit 134).
+        var src = "let f x = x\n" + string.Concat(Enumerable.Repeat("f (", 1500)) + "0" + new string(')', 1500);
+
+        var result = RunCli("-e", src);
+
+        Assert.Equal(3, result.ExitCode);                                       // not 134
+        Assert.Contains("Error[recursion-limit]", result.Stderr);
+        Assert.DoesNotContain("Stack overflow", result.Stdout + result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 }
