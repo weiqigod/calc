@@ -1818,6 +1818,26 @@ public class ParserTests
         Assert.Equal(ErrorKind.ReservedWord, error.Kind);
     }
 
+    // --- P1-029: comprehension trailing comma immediately before the 'if' filter ---
+
+    [Fact]
+    public void Parse_ComprehensionCommaBeforeFilter_ParsesThreeClausesAndFilter()
+    {
+        var comp = Assert.IsType<Comprehension>(
+            Parse("[[a,b,c] for a in 1..20, for b in a..20, for c in b..20, if a^2+b^2==c^2]"));
+        Assert.Equal(3, comp.Clauses.Length);
+        Assert.NotNull(comp.Filter);
+    }
+
+    [Fact]
+    public void Parse_ComprehensionCommaBeforeNonForNonIf_ThrowsParse()
+    {
+        // Regression: ',' still requires 'for' (or the new 'if' exception) — anything else stays an error.
+        var error = Assert.Throws<CalcError>(() => ParseProgram("[x for x in 1..5, 3]"));
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Contains("expected 'for' after ','", error.Message);
+    }
+
     // --- P4-001: load statement ---
 
     [Fact]
