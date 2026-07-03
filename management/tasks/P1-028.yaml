@@ -1,6 +1,6 @@
 id: P1-028
 title: "Bound arity: stop bare-identifier arguments from swallowing the outer call's remaining arguments"
-status: planned
+status: in_progress
 planned_date: 2026-07-03
 branch: feature/P1-028-bound-arity-argument-parsing
 priority: 1
