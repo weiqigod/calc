@@ -1007,6 +1007,11 @@ public sealed class Parser
         while (Current.Kind == TokenKind.Comma)
         {
             Advance(); // consume ','
+            // A trailing ',' immediately before the filter clause is allowed (spec §16
+            // Pythagorean-triples example): '..., if pred]'. Stop clause collection and
+            // let the filter check below consume the 'if'.
+            if (Current.Kind == TokenKind.If)
+                break;
             if (Current.Kind != TokenKind.For)
                 throw new CalcError(ErrorKind.Parse, Current.Span,
                     "expected 'for' after ',' in a comprehension",
