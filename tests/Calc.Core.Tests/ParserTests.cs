@@ -517,6 +517,48 @@ public class ParserTests
         AssertInteger(2, inner.Argument);
     }
 
+    [Fact] // P1-028: bare-identifier args nest left-assoc instead of being swallowed
+    public void Parse_BareIdentifierArgs_NestLeftAssociative()
+    {
+        // `f a b` → App(App(f, a), b) — not App(f, App(a, b))
+        var outer = Assert.IsType<FunctionApplication>(Parse("f a b"));
+        Assert.Equal("b", Assert.IsType<Identifier>(outer.Argument).Name);
+        var inner = Assert.IsType<FunctionApplication>(outer.Callee);
+        Assert.Equal("f", Assert.IsType<Identifier>(inner.Callee).Name);
+        Assert.Equal("a", Assert.IsType<Identifier>(inner.Argument).Name);
+    }
+
+    [Theory] // P1-028: higher-order + linear-algebra bare-identifier collection args
+    [InlineData("map addTax prices")]
+    [InlineData("dot v1 v2")]
+    [InlineData("cross v1 v2")]
+    public void Parse_TwoBareIdentifierArgs_ProducesTwoArgApplication(string src)
+    {
+        var outer = Assert.IsType<FunctionApplication>(Parse(src));
+        Assert.IsType<Identifier>(outer.Argument);                 // arg2: bare identifier
+        var inner = Assert.IsType<FunctionApplication>(outer.Callee);
+        Assert.IsType<Identifier>(inner.Argument);                 // arg1: bare identifier
+        Assert.IsType<Identifier>(inner.Callee);                   // head
+    }
+
+    [Fact] // P1-028: nested application still requires parentheses
+    public void Parse_NestedApplication_RequiresParens()
+    {
+        var outer = Assert.IsType<FunctionApplication>(Parse("f (g a) b"));
+        Assert.Equal("b", Assert.IsType<Identifier>(outer.Argument).Name);
+        var inner = Assert.IsType<FunctionApplication>(outer.Callee); // App(f, App(g,a))
+        Assert.IsType<FunctionApplication>(inner.Argument);           // arg1 = (g a)
+    }
+
+    [Fact] // P1-028 behavior 5 shape: mixed literal + identifier args unchanged
+    public void Parse_MixedLiteralIdentifierArgs_NestLeftAssociative()
+    {
+        var outer = Assert.IsType<FunctionApplication>(Parse("f 2 b"));
+        Assert.Equal("b", Assert.IsType<Identifier>(outer.Argument).Name);
+        var inner = Assert.IsType<FunctionApplication>(outer.Callee);
+        AssertInteger(2, inner.Argument);
+    }
+
     [Fact]
     public void Parse_NegativeArgumentInChain_ConsumesUnaryMinus()
     {
