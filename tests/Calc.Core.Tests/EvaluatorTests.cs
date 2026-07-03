@@ -316,6 +316,21 @@ public class EvaluatorTests
         Assert.Equal("B", Interpreter.Run(source));
     }
 
+    // P1-029: multi-line bracket literals (vector, matrix, comprehension, paren) —
+    // newlines inside '[' / '(' are insignificant continuation (engineering design §3.2).
+
+    [Theory]
+    [InlineData("[\n1,\n2,\n3\n]", "[1, 2, 3]")]
+    [InlineData("[\n1, 2;\n3, 4\n]", "[1, 2; 3, 4]")]
+    [InlineData("[x^2\nfor x in 1..3]", "[1, 4, 9]")]
+    [InlineData("(1 +\n2)", "3")]
+    [InlineData("[[1,\n2],\n[3,\n4]]", "[[1, 2], [3, 4]]")]
+    [InlineData("let f x =\n    [x,\n     x+1]\nf 5", "[5, 6]")]
+    public void Evaluate_MultiLineBracketLiteral_MatchesSingleLineSemantics(string source, string expected)
+    {
+        Assert.Equal(expected, Interpreter.Run(source));
+    }
+
     [Theory]
     [InlineData("true")]
     [InlineData("false")]

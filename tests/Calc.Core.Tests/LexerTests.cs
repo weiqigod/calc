@@ -842,4 +842,46 @@ public class LexerTests
         Assert.Equal(TokenKind.DotStar, tokens[rbIndex + 1].Kind);
         Assert.Equal(TokenKind.Integer, tokens[rbIndex + 2].Kind);
     }
+
+    // P1-029: bracket-depth-aware Newline/Indent/Dedent suppression (spec §16,
+    // engineering design §3.2 — "inside brackets [] and (), indentation is ignored").
+
+    [Fact]
+    public void Tokenize_MultiLineVector_HasNoNewlineInsideBrackets()
+    {
+        var kinds = Kinds("[1,\n2,\n3]");
+        Assert.DoesNotContain(TokenKind.Newline, kinds);
+    }
+
+    [Fact]
+    public void Tokenize_MultiLineParenExpr_HasNoNewlineInsideParens()
+    {
+        var kinds = Kinds("(1 +\n2)");
+        Assert.DoesNotContain(TokenKind.Newline, kinds);
+    }
+
+    [Fact]
+    public void Tokenize_MultiLineIndentedVector_HasNoIndentOrDedentInsideBrackets()
+    {
+        var kinds = Kinds("[\n  1,\n  2\n]");
+        Assert.DoesNotContain(TokenKind.Indent, kinds);
+        Assert.DoesNotContain(TokenKind.Dedent, kinds);
+    }
+
+    [Fact]
+    public void Tokenize_TwoStatementsOnSeparateLines_StillHasNewline()
+    {
+        // Regression: depth-0 newlines (no brackets involved) must still be emitted.
+        var kinds = Kinds("1\n2");
+        Assert.Contains(TokenKind.Newline, kinds);
+    }
+
+    [Fact]
+    public void Tokenize_NewlineAfterClosedBracket_IsStillEmitted()
+    {
+        // Regression: the newline immediately after ']' (depth back to 0) is a real
+        // statement separator.
+        var kinds = Kinds("[1,2]\n3");
+        Assert.Contains(TokenKind.Newline, kinds);
+    }
 }
