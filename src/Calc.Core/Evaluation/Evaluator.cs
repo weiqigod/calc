@@ -36,6 +36,11 @@ public sealed class Evaluator
     /// <summary>Spec §17: user-function call chains over this depth get a single advisory warning (P5-011).</summary>
     private const int PerfRecursionThreshold = 500;
 
+    /// <summary>Spec §17 hard cap on user-function call depth. Exceeding it raises
+    /// <see cref="ErrorKind.RecursionLimit"/> rather than letting the .NET call stack
+    /// overflow with an uncatchable StackOverflowException (P5-012).</summary>
+    private const int MaxRecursionDepth = 1000;
+
     /// <summary>Dedup set for performance warnings, scoped to one top-level evaluation
     /// (cleared alongside _warnings). Same message text → emitted once per program run.</summary>
     private readonly HashSet<string> _seenPerfWarnings = new(StringComparer.Ordinal);
@@ -935,41 +940,63 @@ public sealed class Evaluator
             throw ArityError(fn, args.Length, calleeSpan);
         }
 
-        // Arguments are evaluated in the CALLER's environment (call-by-value). An
-        // error here belongs to the caller, so it is NOT wrapped with a call frame.
-        var scope = fn.Closure;
-        for (var i = 0; i < fn.Parameters.Length; i++)
-        {
-            var value = Evaluate(args[i], callerEnv);
-            scope = scope.Bind(fn.Parameters[i], value);
-        }
-
-        // Body statements and the return expression evaluate in the growing body
-        // scope, which is discarded afterwards — locals and nested functions never
-        // leak. An error raised here is stamped with this frame (function name + the
-        // call site's line) unless an inner frame already claimed it (spec §13).
-        // P5-011: track call depth for the advisory 500-level performance warning.
+        // P5-012: enter the call frame BEFORE evaluating arguments. Argument-position
+        // nesting f(f(f(...))) recurses through Evaluate -> ApplyUserFunction while
+        // building each argument, so the depth counter must climb during that descent —
+        // otherwise it never trips and the real .NET call stack overflows uncatchably.
+        // P5-011: the same counter still drives the advisory 500-level warning.
         _callDepth++;
-        if (_callDepth > PerfRecursionThreshold && !_stackWarned)
-        {
-            _stackWarned = true;
-            _warnings.Add(new CalcWarning(
-                "performance",
-                $"recursion depth exceeded {PerfRecursionThreshold} levels (hard limit 1000); deep call chains may be slow"));
-        }
-
         try
         {
-            foreach (var statement in fn.Body.Statements)
+            // Spec §17 hard limit (1,000 calls): refuse to descend further with a modelled
+            // CalcError instead of letting the CLR raise an uncatchable StackOverflowException.
+            // This throws during the caller's argument evaluation (the loop below sits outside
+            // the inner body try/catch), so an argument-position limit surfaces without a
+            // spurious call frame; a return-position limit is stamped by the enclosing frame.
+            if (_callDepth > MaxRecursionDepth)
             {
-                scope = EvaluateBodyStatement(statement, scope);
+                throw new CalcError(
+                    ErrorKind.RecursionLimit,
+                    calleeSpan,
+                    $"recursion depth exceeded {MaxRecursionDepth} levels (spec §17 hard limit)",
+                    hint: "the call chain is too deep to evaluate; check for unbounded or excessively nested calls");
             }
 
-            return Evaluate(fn.Body.Return, scope);
-        }
-        catch (CalcError error)
-        {
-            throw error.WithCallSite(new CallFrame(fn.Name, calleeSpan.Line));
+            // P5-011: advisory 500-level performance warning (unchanged threshold + wording).
+            if (_callDepth > PerfRecursionThreshold && !_stackWarned)
+            {
+                _stackWarned = true;
+                _warnings.Add(new CalcWarning(
+                    "performance",
+                    $"recursion depth exceeded {PerfRecursionThreshold} levels (hard limit 1000); deep call chains may be slow"));
+            }
+
+            // Arguments are evaluated in the CALLER's environment (call-by-value). An
+            // error here belongs to the caller, so it is NOT wrapped with a call frame:
+            // this loop is deliberately OUTSIDE the inner body try/catch below.
+            var scope = fn.Closure;
+            for (var i = 0; i < fn.Parameters.Length; i++)
+            {
+                var value = Evaluate(args[i], callerEnv);
+                scope = scope.Bind(fn.Parameters[i], value);
+            }
+
+            // Body statements and the return expression evaluate in the growing body
+            // scope, discarded afterwards. An error raised here is stamped with this
+            // frame unless an inner frame already claimed it (spec §13).
+            try
+            {
+                foreach (var statement in fn.Body.Statements)
+                {
+                    scope = EvaluateBodyStatement(statement, scope);
+                }
+
+                return Evaluate(fn.Body.Return, scope);
+            }
+            catch (CalcError error)
+            {
+                throw error.WithCallSite(new CallFrame(fn.Name, calleeSpan.Line));
+            }
         }
         finally
         {

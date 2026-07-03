@@ -114,4 +114,13 @@ public enum ErrorKind
     /// exit code 2 (usage error).
     /// </summary>
     Unsupported,
+
+    /// <summary>
+    /// Evaluation exceeded the maximum user-function call depth (spec §17: 1,000
+    /// calls). Raised before the .NET call stack overflows so a deeply nested or
+    /// unbounded call chain fails as a modelled error instead of an uncatchable
+    /// <c>StackOverflowException</c>. Renders as <c>recursion-limit</c>; the CLI
+    /// maps it to exit code 3 (runtime error).
+    /// </summary>
+    RecursionLimit,
 }
