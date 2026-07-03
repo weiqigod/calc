@@ -884,4 +884,21 @@ public class LexerTests
         var kinds = Kinds("[1,2]\n3");
         Assert.Contains(TokenKind.Newline, kinds);
     }
+
+    [Theory]
+    [InlineData("]")]   // stray closing bracket
+    [InlineData(")")]   // stray closing paren — same shared bracketDepth counter
+    public void Tokenize_StrayClosingBracket_ClampsDepthAtZero(string stray)
+    {
+        // Finding 1 (P1-029 review): a stray/unbalanced ']' or ')' must clamp
+        // bracketDepth at 0 (Math.Max(0, ...)) rather than driving it negative.
+        // Without the clamp, every subsequent depth-0 '\n' would fail the
+        // `bracketDepth == 0` check and be silently suppressed — a systemic
+        // mis-tokenization of the rest of the file. Proof of no cascading
+        // suppression: after the stray bracket, all three following
+        // statement-separating newlines are still emitted. (The stray bracket
+        // itself is surfaced as a parse error downstream, not swallowed here.)
+        var kinds = Kinds($"{stray}\n1\n2\n3");
+        Assert.Equal(3, kinds.Count(k => k == TokenKind.Newline));
+    }
 }
