@@ -25,6 +25,16 @@ internal static class UnitCatalog
     public static ImmutableArray<(string Name, UnitDimension Dim)> Derived { get; }
 
     /// <summary>
+    /// SI base units: catalog entries whose dimension vector has exactly one
+    /// nonzero exponent, equal to 1, at base scale (1) with no offset — e.g.
+    /// {Length:1} → "m", {Time:1} → "s". In load order, so the first entry wins
+    /// when two names share an identical vector (K before deltaC). Backs P2-013's
+    /// base-unit display normalization; complements <see cref="Derived"/>, whose
+    /// entries always have two or more nonzero exponents (mutually exclusive shapes).
+    /// </summary>
+    public static ImmutableArray<(string Name, UnitDimension Dim)> Base { get; }
+
+    /// <summary>
     /// Built-in unit categories in file order (matching the spec §6 grouping:
     /// length, mass, time, temperature, …, electrical, angle). Each entry holds
     /// the category name (first word after <c>#</c> in the section header) and
@@ -37,6 +47,7 @@ internal static class UnitCatalog
     {
         var units = ImmutableDictionary.CreateBuilder<string, UnitDimension>(StringComparer.Ordinal);
         var derived = ImmutableArray.CreateBuilder<(string, UnitDimension)>();
+        var baseUnits = ImmutableArray.CreateBuilder<(string, UnitDimension)>();
 
         // Build category groups in parallel with the unit dict.
         // Category detection: the TSV file is structured as:
@@ -110,6 +121,7 @@ internal static class UnitCatalog
 
             units[name!] = dim;
             if (isDerived) { derived.Add((name!, dim)); }
+            if (IsBaseUnit(dim)) { baseUnits.Add((name!, dim)); }
         }
 
         // Close the last open category if any.
@@ -120,7 +132,31 @@ internal static class UnitCatalog
 
         Units = units.ToImmutable();
         Derived = derived.ToImmutable();
+        Base = baseUnits.ToImmutable();
         Categories = categoryBuilder.ToImmutable();
+    }
+
+    // A base unit: exactly one of the nine dimension exponents is nonzero, and it
+    // equals 1 (not m^2, not 1/s) — at base scale (1) with no offset. Enumerated
+    // explicitly (rather than counted) so every valid shape is visible at a glance
+    // and nothing but these nine vectors can ever match.
+    private static bool IsBaseUnit(in UnitDimension d)
+    {
+        if (d.Scale != 1m || d.Offset != 0m) { return false; }
+
+        return (d.Length, d.Mass, d.Time, d.Current, d.Temperature, d.Amount, d.Luminosity, d.Angle, d.Data) switch
+        {
+            (1, 0, 0, 0, 0, 0, 0, 0, 0) => true,
+            (0, 1, 0, 0, 0, 0, 0, 0, 0) => true,
+            (0, 0, 1, 0, 0, 0, 0, 0, 0) => true,
+            (0, 0, 0, 1, 0, 0, 0, 0, 0) => true,
+            (0, 0, 0, 0, 1, 0, 0, 0, 0) => true,
+            (0, 0, 0, 0, 0, 1, 0, 0, 0) => true,
+            (0, 0, 0, 0, 0, 0, 1, 0, 0) => true,
+            (0, 0, 0, 0, 0, 0, 0, 1, 0) => true,
+            (0, 0, 0, 0, 0, 0, 0, 0, 1) => true,
+            _ => false,
+        };
     }
 
     // Extract the category name: the first whitespace-delimited word after '#'.
