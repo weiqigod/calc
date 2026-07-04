@@ -1337,6 +1337,29 @@ public class ParserTests
         Assert.Equal("A", Assert.IsType<Identifier>(outer.Argument).Name);
     }
 
+    [Fact] // edge case: lambda param shadowing a unit symbol, used as an argument in the body
+    public void Parse_LambdaParamShadowingUnit_BodyUsesArgument()
+    {
+        // A is the lambda parameter; `det A` in the body is an application, not a unit attach.
+        var program = ParseProgram("map (A -> det A) [[1,2;3,4]]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[0]);
+        var inner = Assert.IsType<FunctionApplication>(app.Callee);
+        var lambda = Assert.IsType<ArrowLambda>(inner.Argument);
+        var bodyApp = Assert.IsType<FunctionApplication>(lambda.Body);
+        Assert.Equal("det", Assert.IsType<Identifier>(bodyApp.Callee).Name);
+        Assert.Equal("A", Assert.IsType<Identifier>(bodyApp.Argument).Name);
+    }
+
+    [Fact] // edge case: function parameter shadowing a unit symbol, used in the body
+    public void Parse_FunctionParamShadowingUnit_BodyUsesArgument()
+    {
+        var program = ParseProgram("let f A = det A");
+        var fn = Assert.IsType<FunctionDefinition>(program.Statements[0]);
+        var bodyApp = Assert.IsType<FunctionApplication>(fn.Body.Return);
+        Assert.Equal("det", Assert.IsType<Identifier>(bodyApp.Callee).Name);
+        Assert.Equal("A", Assert.IsType<Identifier>(bodyApp.Argument).Name);
+    }
+
     // P2-004: => (unit conversion) parsing tests.
 
     [Fact]
