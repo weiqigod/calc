@@ -1,8 +1,10 @@
 id: P3-023
 title: "Make median, variance, and stdev unit-aware like mean and sum"
-status: backlog
+status: planned
 priority: 2
 created: 2026-07-01
+planned_date: 2026-07-04
+branch: feature/P3-023-unit-aware-median-variance-stdev
 phase: "P3: Functions, Collections, and Linear Algebra"
 dependencies:
   - P3-015
