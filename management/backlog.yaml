@@ -820,7 +820,9 @@ capabilities:
       - id: P1-031
         status: backlog
       - id: P1-032
-        status: backlog
+        status: planned
+        planned_date: 2026-07-04
+        branch: feature/P1-032-unit-symbol-variable-shadowing
       - id: P1-033
         status: backlog
 
