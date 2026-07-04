@@ -1,9 +1,11 @@
 id: P2-013
 title: "Normalize compound unit display to a base unit when no derived-unit name matches"
-status: backlog
+status: planned
 priority: 2
 created: 2026-07-01
 phase: "P2: Units and Conversion"
+planned_date: 2026-07-04
+branch: feature/P2-013-normalize-base-unit-display
 dependencies:
   - P2-002
   - P2-006
