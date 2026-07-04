@@ -122,6 +122,7 @@ if 3 < 5 then 1 else 0 #=> 1
 ```calc
 let f x y = x + y; f 2 3                                              #=> 5
 let g x = x^2; g(4)                                                   #=> 16
+let f x y = x + y; f(2, 3)                                           #=> 5
 let g x = x^2; g 4                                                    #=> 16
 let area r = pi * r^2; area 5                                         #=> 78.5398163397
 let quadratic a b c x = a*x^2 + b*x + c; quadratic 1 -2 1 3          #=> 4
@@ -230,6 +231,7 @@ sqrt -1          #=> 0+1i
 factorial 5   #=> 120
 factorial 0   #=> 1
 nCr 10 3      #=> 120
+nCr(10, 3)    #=> 120
 nPr 10 3      #=> 720
 nCr 3 5       #=> 0
 nPr 3 5       #=> 0
