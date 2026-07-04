@@ -685,6 +685,16 @@ let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]                      
 let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds  #=> [85, 120, 60, 150, 200] km/h
 ```
 
+## Unit-bearing dotted elementwise operators (spec §6, §7) — P3-022
+
+```calc
+[1 m, 2 m] .+ [3 m, 4 m]      #=> [4, 6] m
+[5 m, 8 m] .- [3 m, 4 m]      #=> [2, 4] m
+[1 kg, 2 kg] .* [3, 4]        #=> [3, 8] kg
+[6 m, 8 m] ./ [2 s, 2 s]      #=> [3.0, 4.0] m/s
+[NaN m, 5 m] .+ [1 m, 2 m]    #=> [NaN, 7] m
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
