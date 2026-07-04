@@ -1833,6 +1833,66 @@ public class BuiltinFunctionPropertyTests
     public void Stats_IncompatibleUnitVector_RaisesUnitMismatch(string input) =>
         Assert.Equal(ErrorKind.UnitMismatch, Interpreter.TryRun(input).Error!.Kind);
 
+    // ─── P3-023: unit-aware median / variance / stdev ─────────────────────────
+
+    [Theory]
+    [InlineData("median [180 cm, 175 cm, 183 cm]", "180 cm")]      // odd -> element, unit carried (behavior 1)
+    [InlineData("median [2 cm, 4 cm]", "3 cm")]                    // even, integral mean -> tightened
+    [InlineData("median [180 cm, 183 cm]", "181.5 cm")]            // even, fractional mean -> float + unit
+    [InlineData("median [5 m, 300 cm]", "4 m")]                    // 300cm normalises to 3m; sorted [3,5]; mean 4
+    [InlineData("stdev [180 cm, 175 cm, 183 cm]", "4.04145188433 cm")]  // same unit (behavior 2)
+    [InlineData("stdev [2 cm, 4 cm]", "1.41421356237 cm")]         // non-integral float + unit
+    [InlineData("variance [180 cm, 175 cm, 183 cm]", "16.3333333333 cm^2")]  // SQUARED unit (behavior 3)
+    [InlineData("variance [2 cm, 4 cm]", "2 cm^2")]                // integral variance -> tightened squared unit
+    [InlineData("variance [1 km, 2 km, 3 km]", "1 km^2")]          // km^2 spelling preserved
+    public void UnitStats2_CarriesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    // nan-variants inherit unit-awareness via FilterNaN (bonus, free with Median/Stdev fix)
+    [Theory]
+    [InlineData("nanmedian [180 cm, NaN cm, 183 cm]", "181.5 cm")]
+    [InlineData("nanstdev [180 cm, NaN cm, 183 cm]", "2.12132034356 cm")]
+    public void NanStats2_UnitVector_CarriesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    // Regression guards: dimensionless unchanged (behavior 5)
+    [Theory]
+    [InlineData("median [1, 2, 3, 4, 5]", "3")]
+    [InlineData("median [1, 2, 3, 4]", "2.5")]
+    [InlineData("variance [1, 2, 3, 4, 5]", "2.5")]
+    [InlineData("stdev [1, 2, 3, 4, 5]", "1.58113883008")]
+    [InlineData("variance [2, 4]", "2.0")]
+    public void UnitStats2_Dimensionless_Unchanged(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
+    // Regression guards: empty-collection edge case unchanged (behavior 4)
+    [Theory]
+    [InlineData("median []")]
+    [InlineData("variance []")]
+    [InlineData("stdev []")]
+    public void UnitStats2_Empty_StillRaisesEmptyCollection(string input) =>
+        Assert.Equal(ErrorKind.EmptyCollection, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("variance [5 cm]")]   // n-1 = 0 -> Domain, even with a unit
+    [InlineData("stdev [5 cm]")]
+    public void UnitStats2_SingleElement_StillRaisesDomain(string input) =>
+        Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(input).Error!.Kind);
+
+    [Theory]
+    [InlineData("median [1 m, NaN m, 3 m]")]
+    [InlineData("variance [1 m, NaN m, 3 m]")]
+    [InlineData("stdev [1 m, NaN m, 3 m]")]
+    public void UnitStats2_WithNaN_StillPropagatesNaN(string input) =>
+        Assert.Equal("NaN", Interpreter.Run(input));
+
+    [Theory]
+    [InlineData("median [5 m, 3 kg]")]
+    [InlineData("variance [5 m, 3 kg]")]
+    [InlineData("stdev [5 m, 3 kg]")]
+    public void UnitStats2_IncompatibleUnits_RaisesUnitMismatch(string input) =>
+        Assert.Equal(ErrorKind.UnitMismatch, Interpreter.TryRun(input).Error!.Kind);
+
     // ─── P5-005: angle-aware trig ────────────────────────────────────────────
 
     [Theory]

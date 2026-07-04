@@ -251,7 +251,7 @@ public static class BuiltinFunctions
             // P3-015: statistics
             ["median"] = new("1", "Median of a non-empty vector (middle of the sorted copy; mean of the two middles for even counts). Propagates NaN.",
                 new(["v"], 1), "statistics"),
-            ["variance"] = new("1", "Sample variance (divisor n-1) of a vector with >= 2 elements (float-promoted). Propagates NaN.",
+            ["variance"] = new("1", "Sample variance (divisor n-1) of a vector with >= 2 elements (float-promoted); unit-bearing input yields squared units (cm -> cm^2). Propagates NaN.",
                 new(["v"], 1), "statistics"),
             ["stdev"] = new("1", "Sample standard deviation: sqrt(variance). Needs >= 2 elements. Propagates NaN.",
                 new(["v"], 1), "statistics"),
@@ -1516,30 +1516,42 @@ public static class BuiltinFunctions
     private static CalcValue ReattachVectorUnit(VectorValue vector, CalcValue element) =>
         vector.Unit is { } shared ? element with { Unit = shared } : element;
 
-    // Re-attach a vector's shared unit to a scalar aggregate (sum/mean).
+    // Re-attach a vector's shared unit to a scalar aggregate (sum/mean/median/stdev).
+    // Delegates to the unit-taking overload below using the vector's own unit — the common
+    // case where the aggregate's result is dimensionally equal to the input (spec §7).
+    //
+    // Dimensionless vectors (Unit null) return the result unchanged.
+    // NaN carries no unit and is returned as-is.
+    private static CalcValue ReattachAggregateUnit(VectorValue v, CalcValue result, bool tightenIntegral) =>
+        ReattachAggregateUnit(v.Unit, result, tightenIntegral);
+
+    // Re-attach an explicit unit to a scalar aggregate. Used directly when the result's unit
+    // differs from the input vector's unit — e.g. variance (P3-023), whose result is
+    // dimensionally the SQUARED input unit (cm -> cm^2 via UnitArithmetic.CombinePower), not
+    // the input unit itself.
     //
     // <paramref name="tightenIntegral"/> controls the "179 cm" rule (spec §7):
-    //   true  — mean path: if the float-promoted result is an exact integer, re-tighten to
-    //           IntegerValue+unit so "179.0 cm" formats as "179 cm".
+    //   true  — mean/median/stdev/variance path: if the float-promoted result is an exact
+    //           integer, re-tighten to IntegerValue+unit so "179.0 cm" formats as "179 cm".
     //   false — sum path: float-ness from a genuinely-float element is intentional; preserve
     //           it. Unit-vector elements are normalised to non-float at construction, so
     //           sum [1.5 m, 2.5 m] → "4 m" (not "4.0 m"); the float path applies only to
     //           dimensionless float vectors (e.g. sum [1.5, 2.5] → "4.0").
     //
-    // Dimensionless vectors (Unit null) return the result unchanged.
-    // NaN carries no unit and is returned as-is.
-    private static CalcValue ReattachAggregateUnit(VectorValue v, CalcValue result, bool tightenIntegral) =>
-        v.Unit is not { } unit
+    // A null unit (dimensionless) returns the result unchanged. NaN carries no unit and is
+    // returned as-is.
+    private static CalcValue ReattachAggregateUnit(UnitDimension? unit, CalcValue result, bool tightenIntegral) =>
+        unit is not { } u
             ? result
             : result switch
             {
-                IntegerValue i => i with { Unit = unit },
+                IntegerValue i => i with { Unit = u },
                 ScalarValue { Value: var d } when tightenIntegral
                     && d == Math.Truncate(d) && d >= long.MinValue && d <= long.MaxValue
-                    => new IntegerValue((long)d) { Unit = unit },
-                ScalarValue s => s with { Unit = unit },
+                    => new IntegerValue((long)d) { Unit = u },
+                ScalarValue s => s with { Unit = u },
                 NaNValue => result,
-                _ => result with { Unit = unit },
+                _ => result with { Unit = u },
             };
 
     /// <summary>reverse v — the vector with its elements reversed (spec §7).
@@ -2186,7 +2198,8 @@ public static class BuiltinFunctions
     /// <c>median v</c> — middle of a sorted copy of a non-empty vector (odd count),
     /// or the mean of the two middle elements (even count, float-promoted). Empty →
     /// <see cref="ErrorKind.EmptyCollection"/>; propagates NaN (spec §7). Unit-aware
-    /// median is deferred to P3-019; magnitudes are compared dimensionlessly here.
+    /// (P3-023): a unit-bearing vector carries its shared unit onto the result
+    /// (<c>median [180 cm, 175 cm, 183 cm] -&gt; 180 cm</c>), matching <see cref="Mean"/>.
     /// </summary>
     private static CalcValue Median(CalcValue arg, SourceSpan span, string fn = "median")
     {
@@ -2205,26 +2218,31 @@ public static class BuiltinFunctions
 
         var sorted = v.Elements.Select(e => ToDecimal(e, span)).OrderBy(d => d).ToArray();
         var n = sorted.Length;
-        if (n % 2 == 1)
-        {
-            return FromDecimal(sorted[n / 2]);   // integer middle prints bare
-        }
-
-        return new ScalarValue((sorted[n / 2 - 1] + sorted[n / 2]) / 2m, IsFloat: true);
+        CalcValue raw = n % 2 == 1
+            ? FromDecimal(sorted[n / 2])   // integer middle prints bare
+            : new ScalarValue((sorted[n / 2 - 1] + sorted[n / 2]) / 2m, IsFloat: true);
+        return ReattachAggregateUnit(v, raw, tightenIntegral: true);
     }
 
     /// <summary>
     /// <c>variance v</c> — sample variance (divisor n-1) of a vector with &gt;= 2 elements
     /// (spec §7: <c>variance [1,2,3,4,5] = 2.5</c>, float-promoted). Empty →
     /// <see cref="ErrorKind.EmptyCollection"/>; single element → <see cref="ErrorKind.Domain"/>
-    /// (n-1 = 0); propagates NaN.
+    /// (n-1 = 0); propagates NaN. Unit-aware (P3-023): the result carries the SQUARED input
+    /// unit — variance of length-valued data is dimensionally length² — computed via
+    /// <see cref="UnitArithmetic.CombinePower"/> (e.g.
+    /// <c>variance [180 cm, 175 cm, 183 cm] -&gt; 16.3333333333 cm^2</c>). Dimensionless input
+    /// is unaffected.
     /// </summary>
     private static CalcValue Variance(CalcValue arg, SourceSpan span)
     {
         var v = RequireVector(arg, "variance", span);
         if (TrySampleVariance(v, "variance", span, out var variance))
         {
-            return new ScalarValue(variance, IsFloat: true);
+            var raw = new ScalarValue(variance, IsFloat: true);
+            // cm -> cm^2 (null when v is dimensionless, leaving raw untouched).
+            var squaredUnit = UnitArithmetic.CombinePower(v.Unit, exponentUnit: null, exponentValue: 2m, span);
+            return ReattachAggregateUnit(squaredUnit, raw, tightenIntegral: true);
         }
 
         return new NaNValue();   // NaN element propagated
@@ -2234,14 +2252,18 @@ public static class BuiltinFunctions
     /// <c>stdev v</c> — sample standard deviation: sqrt of the sample variance (spec §7).
     /// Same domain rules as <see cref="Variance"/>; sqrt computed in double then re-decimal,
     /// mirroring <see cref="Norm"/>. The spec's "1.58" is a rounded note; actual output is
-    /// 12 significant digits. Propagates NaN.
+    /// 12 significant digits. Propagates NaN. Unit-aware (P3-023): the result carries the
+    /// SAME unit as the input (dimensionally, stdev has the same units as the data), e.g.
+    /// <c>stdev [180 cm, 175 cm, 183 cm] -&gt; 4.04145188433 cm</c> — unlike <see cref="Variance"/>,
+    /// which carries the squared unit.
     /// </summary>
     private static CalcValue Stdev(CalcValue arg, SourceSpan span, string fn = "stdev")
     {
         var v = RequireVector(arg, fn, span);
         if (TrySampleVariance(v, fn, span, out var variance))
         {
-            return new ScalarValue((decimal)Math.Sqrt((double)variance), IsFloat: true);
+            var raw = new ScalarValue((decimal)Math.Sqrt((double)variance), IsFloat: true);
+            return ReattachAggregateUnit(v, raw, tightenIntegral: true);
         }
 
         return new NaNValue();

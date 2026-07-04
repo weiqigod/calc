@@ -2525,6 +2525,29 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // ─── P3-023: unit-aware median / variance / stdev ─────────────────────────
+
+    [Theory]
+    [InlineData("median [180 cm, 175 cm, 183 cm]", "180 cm")]
+    [InlineData("stdev [180 cm, 175 cm, 183 cm]", "4.04145188433 cm")]
+    [InlineData("variance [180 cm, 175 cm, 183 cm]", "16.3333333333 cm^2")]
+    public void Cli_UnitStats2_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_VarianceIncompatibleUnits_Exit3()
+    {
+        var result = RunCli("-e", "variance [5 m, 3 kg]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // ─── P3-022: unit-bearing dotted elementwise operators ────────────────────
 
     [Theory]
