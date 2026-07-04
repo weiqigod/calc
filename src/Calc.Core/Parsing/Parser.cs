@@ -413,8 +413,22 @@ public sealed class Parser
             };
         }
 
-        // One or more parameters: a function definition with a body block.
-        var body = ParseFunctionBody();
+        // One or more parameters: a function definition with a body block. Parameters
+        // (and the function's own name) are in scope while the body is parsed, so a
+        // param/name that collides with a unit symbol is treated as a bound value, not
+        // a unit, inside the body (spec §920, P1-032).
+        var savedScope = PushScope(parameters);
+        _boundNames.Add(nameToken.Lexeme);
+        FunctionBody body;
+        try
+        {
+            body = ParseFunctionBody();
+        }
+        finally
+        {
+            PopScope(savedScope);
+        }
+
         return new FunctionDefinition(nameToken.Lexeme, parameters.ToImmutable(), body)
         {
             Span = SpanOf(letToken.Span, body.Return),
@@ -498,7 +512,9 @@ public sealed class Parser
         // expression is the return value (spec §8).
         while (Current.Kind == TokenKind.Let)
         {
-            statements.Add(ParseLet());
+            var local = ParseLet();
+            statements.Add(local);
+            RecordBinding(local); // visible to later body statements / the return expr (P1-032)
             ExpectSeparator("expected ';' between statements in a function body");
         }
 
@@ -537,7 +553,9 @@ public sealed class Parser
             // Body statements: local 'let' bindings and nested function definitions
             // (both produced by ParseLet). Both types are scoped to the body and do
             // not leak (spec §8).
-            statements.Add(ParseLet());
+            var local = ParseLet();
+            statements.Add(local);
+            RecordBinding(local); // visible to later body statements / the return expr (P1-032)
             ExpectSeparator("expected a newline between statements in a function body");
 
             // Skip any blank lines between statements (behavior 3).
@@ -1237,7 +1255,17 @@ public sealed class Parser
         }
 
         Expect(TokenKind.Arrow, "expected '->' in lambda");
-        var body = ParseExpr(0);   // arrow binds the entire body
+        var savedScope = PushScope(paramNames); // params shadow same-named units (spec §920)
+        Expr body;
+        try
+        {
+            body = ParseExpr(0);   // arrow binds the entire body
+        }
+        finally
+        {
+            PopScope(savedScope);
+        }
+
         var close = Current;
         Expect(TokenKind.RParen, "expected ')' to close the lambda");
         return new ArrowLambda(paramNames.ToImmutable(), body)
