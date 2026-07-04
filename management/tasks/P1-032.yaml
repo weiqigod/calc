@@ -1,7 +1,9 @@
 id: P1-032
 title: "Fix bound variables that share a name with a unit symbol breaking function-argument parsing"
-status: review
+status: done
 planned_date: 2026-07-04
+completed_date: 2026-07-04
+verified_by: ai
 branch: feature/P1-032-unit-symbol-variable-shadowing
 priority: 2
 created: 2026-07-01
