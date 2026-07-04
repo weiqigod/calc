@@ -545,7 +545,20 @@ public class EvaluatorTests
     [InlineData("let quadratic a b c x = a*x^2 + b*x + c; quadratic 1 -2 1 3", 4L)]
     [InlineData("let myabs x = if x < 0 then -x else x; myabs (-7)", 7L)]
     [InlineData("let f x = let y = x * 2; y + 1; f 5", 11L)]
+    [InlineData("let f x y = x + y; f(2, 3)", 5L)]              // P1-030 observable (task behavior 1)
+    [InlineData("let f x y z = x + y + z; f(1, 2, 3)", 6L)]      // P1-030: 3-arg call
+    [InlineData("let f x y = x + y; f(2 + 1, 4)", 7L)]           // P1-030: expression args
+    [InlineData("let f x y = x - y; f(-2, 3)", -5L)]             // P1-030: negative first arg needs no inner parens
     public void EvaluateProgram_UserFunction_ReturnsExpected(string src, long expected)
+    {
+        var value = Assert.IsType<IntegerValue>(EvaluateLast(src));
+        Assert.Equal(expected, value.Value);
+    }
+
+    [Theory] // P1-030 behavior 5: parenthesized multi-arg builtin call == space-separated
+    [InlineData("nCr(10, 3)", 120L)]
+    [InlineData("nCr 10 3", 120L)]
+    public void Evaluate_ParenAndSpaceMultiArgBuiltinCall_MatchExactly(string src, long expected)
     {
         var value = Assert.IsType<IntegerValue>(EvaluateLast(src));
         Assert.Equal(expected, value.Value);
@@ -569,6 +582,20 @@ public class EvaluatorTests
     public void EvaluateProgram_OverApplication_ThrowsArity()
     {
         var error = Assert.Throws<CalcError>(() => EvaluateAll("let f x = x; f 1 2"));
+        Assert.Equal(ErrorKind.Arity, error.Kind);
+    }
+
+    [Fact] // P1-030: f(2) on a 2-arg function is an arity error, same as `f 2` — no partial application
+    public void Evaluate_ParenUnderApplication_ThrowsArity()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("let f x y = x + y; f(2)"));
+        Assert.Equal(ErrorKind.Arity, error.Kind);
+    }
+
+    [Fact] // P1-030: sqrt(1, 2) — too many args to a unary builtin via the paren-list form — is an arity error
+    public void Evaluate_BuiltinParenOverArity_ThrowsArity()
+    {
+        var error = Assert.Throws<CalcError>(() => EvaluateAll("sqrt(1, 2)"));
         Assert.Equal(ErrorKind.Arity, error.Kind);
     }
 
