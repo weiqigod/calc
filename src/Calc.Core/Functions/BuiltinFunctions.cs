@@ -251,7 +251,7 @@ public static class BuiltinFunctions
             // P3-015: statistics
             ["median"] = new("1", "Median of a non-empty vector (middle of the sorted copy; mean of the two middles for even counts). Propagates NaN.",
                 new(["v"], 1), "statistics"),
-            ["variance"] = new("1", "Sample variance (divisor n-1) of a vector with >= 2 elements (float-promoted). Propagates NaN.",
+            ["variance"] = new("1", "Sample variance (divisor n-1) of a vector with >= 2 elements (float-promoted); unit-bearing input yields squared units (cm -> cm^2). Propagates NaN.",
                 new(["v"], 1), "statistics"),
             ["stdev"] = new("1", "Sample standard deviation: sqrt(variance). Needs >= 2 elements. Propagates NaN.",
                 new(["v"], 1), "statistics"),

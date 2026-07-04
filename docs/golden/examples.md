@@ -695,6 +695,18 @@ let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs 
 [NaN m, 5 m] .+ [1 m, 2 m]    #=> [NaN, 7] m
 ```
 
+## Unit-aware median, variance, and stdev (spec §7) — P3-023
+
+median/stdev carry the input unit; variance carries the SQUARED unit
+(variance of length data is dimensionally length²).
+
+```calc
+median [180 cm, 175 cm, 183 cm]     #=> 180 cm
+stdev [180 cm, 175 cm, 183 cm]      #=> 4.04145188433 cm
+variance [180 cm, 175 cm, 183 cm]   #=> 16.3333333333 cm^2
+median [1, 2, 3, 4, 5]              #=> 3
+```
+
 ## Not yet evaluable (land in later slices)
 
 These are hand-verified against the spec but the build cannot evaluate them yet,
