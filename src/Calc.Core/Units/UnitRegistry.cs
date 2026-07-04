@@ -175,4 +175,32 @@ public sealed class UnitRegistry
 
         return null;
     }
+
+    /// <summary>
+    /// Returns the SI base-unit symbol when <paramref name="dim"/> reduces to a single
+    /// base dimension at exponent 1 with base scale and no offset (e.g. {Length:1,
+    /// Scale:1} → "m", {Time:1, Scale:1} → "s", P2-013). Returns <see langword="null"/>
+    /// otherwise — higher powers (m^2), compound dimensions (m/s), and non-base scales
+    /// (km) keep their existing spelling. Complements <see cref="NormalizeDisplayName"/>;
+    /// the two shapes never both match (every <see cref="UnitCatalog.Derived"/> entry has
+    /// two or more nonzero exponents). Applied only to the arithmetic-derived display name
+    /// built by <see cref="UnitArithmetic.CombineMultiplicative"/> — never to user-authored
+    /// unit spellings, so an imported <c>deltaC</c> reading is never silently relabelled.
+    /// </summary>
+    /// <param name="dim">The dimension to look up.</param>
+    /// <returns>The base-unit symbol, or <see langword="null"/> if none matches.</returns>
+    public string? NormalizeBaseUnitName(in UnitDimension dim)
+    {
+        foreach (var (name, baseDim) in UnitCatalog.Base)
+        {
+            if (AreDimensionsCompatible(dim, baseDim)
+                && dim.Scale == baseDim.Scale
+                && dim.Offset == baseDim.Offset)
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
 }
