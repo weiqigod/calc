@@ -135,4 +135,32 @@ public sealed class UnitCatalogTests
     [Fact]
     public void Categories_DropsEmptyAndProseOnlyComments() =>
         Assert.All(UnitCatalog.Categories, c => Assert.NotEmpty(c.Members));
+
+    // ─── P2-013: Base (single-dimension, exponent-1, base-scale units) ──────
+
+    [Fact]
+    public void Base_ContainsSiBaseUnits()
+    {
+        var names = UnitCatalog.Base.Select(b => b.Name).ToHashSet();
+        Assert.Superset(new HashSet<string> { "m", "kg", "s", "A", "K", "rad", "B" }, names);
+    }
+
+    [Fact]
+    public void Base_ExcludesScaledOffsetAndHigherPowerUnits()
+    {
+        var names = UnitCatalog.Base.Select(b => b.Name).ToHashSet();
+        Assert.DoesNotContain("km", names);     // scale 1000, not base scale
+        Assert.DoesNotContain("degC", names);   // offset 273.15
+        Assert.DoesNotContain("N", names);      // two nonzero exponents (derived, not base)
+        Assert.DoesNotContain("mph", names);    // two nonzero exponents
+    }
+
+    [Fact]
+    public void Base_KelvinPrecedesDeltaC_SameVectorFirstMatchWins()
+    {
+        // K and deltaC share {Temperature:1, Scale:1, Offset:0}; file order (K appears
+        // first in the temperature section of units.tsv) makes K the canonical match.
+        var index = UnitCatalog.Base.Select(b => b.Name).ToList();
+        Assert.True(index.IndexOf("K") < index.IndexOf("deltaC"));
+    }
 }
