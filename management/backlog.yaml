@@ -816,7 +816,7 @@ capabilities:
         completed_date: 2026-07-03
         verified_by: ai
       - id: P1-030
-        status: planned
+        status: in_progress
         planned_date: 2026-07-04
         branch: feature/P1-030-parenthesized-multi-arg-calls
       - id: P1-031
