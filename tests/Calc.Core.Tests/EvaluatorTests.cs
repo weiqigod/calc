@@ -2523,6 +2523,56 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
     }
 
+    // P3-022: unit-aware dotted elementwise vector⊕vector (mirrors P3-018's non-dotted tests)
+
+    [Theory]
+    [InlineData("[1 m, 2 m] .+ [3 m, 4 m]", "[4, 6] m")]            // behavior 1 (observable)
+    [InlineData("[1 m, 2 m] .- [3 m, 4 m]", "[-2, -2] m")]          // behavior 2
+    [InlineData("[1 kg, 2 kg] .* [3, 4]", "[3, 8] kg")]             // behavior 3 (unit x dimensionless)
+    [InlineData("[6 m, 8 m] ./ [2 s, 2 s]", "[3.0, 4.0] m/s")]      // ./ combines units (m/s)
+    [InlineData("[1 km, 2 km] .+ [500 m, 500 m]", "[1.5, 2.5] km")] // right pre-scaled to left
+    [InlineData("[NaN m, 5 m] .+ [1 m, 2 m]", "[NaN, 7] m")]        // behavior 5 (NaN + unit)
+    [InlineData("[1000 m, 2000 m] ./ [1 km, 1 km]", "[1, 2]")]      // full dimension cancel: magnitude fix-up folds the m/km scale ratio (Evaluator.cs:2254-2257)
+    [InlineData("[NaN km, 2 km] ./ [1 m, 1 m]", "[NaN, 2000]")]     // full cancel + NaN-skip guard: NaN preserved, 2 km scaled via fix-up
+    public void Evaluate_UnitDottedElementwise_CarriesUnit(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Theory]
+    [InlineData("[1 m, 2 m] .+ [3 s, 4 s]")]   // behavior 4: dimension mismatch (m vs s)
+    [InlineData("[1 m, 2 m] .- [3, 4]")]        // unit vs dimensionless
+    public void Evaluate_UnitDottedElementwiseMismatch_RaisesUnitMismatch(string input)
+    {
+        var error = Interpreter.TryRun(input).Error;
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
+    // Regression guard: dimensionless dotted elementwise must be byte-identical to today
+    // (CombineAdditive/CombineMultiplicative(null, null) => (null, 1m), no unit attached).
+    [Theory]
+    [InlineData("[1,2,3] .+ [10,20,30]", "[11, 22, 33]")]
+    [InlineData("[1,2,3] .* [4,5,6]", "[4, 10, 18]")]
+    [InlineData("[1, NaN, 3] .* [1,1,1]", "[1, NaN, 3]")]
+    public void Evaluate_DimensionlessDottedElementwise_Unchanged(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    // P3-022 Step 3: unit-preserving/-checking scalar broadcast for dotted operators
+    // (consistency completion -- closes the analogous gap in BroadcastVectorScalar so the
+    // dotted broadcast path matches EvaluateVectorBinary's non-dotted broadcast exactly).
+    [Theory]
+    [InlineData("[1 kg, 2 kg] .* 3", "[3, 6] kg")]
+    [InlineData("[10 m, 20 m] .+ 5 m", "[15, 25] m")]
+    public void Evaluate_UnitDottedBroadcast_PreservesUnit(string input, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+
+    [Fact]
+    public void Evaluate_UnitDottedBroadcastBareScalar_RaisesUnitMismatch()
+    {
+        var error = Interpreter.TryRun("[10 m, 20 m] .+ 5").Error;
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.UnitMismatch, error.Kind);
+    }
+
     // --- P4-001: load statement ---
 
     [Fact]

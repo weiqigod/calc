@@ -2525,6 +2525,29 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // ─── P3-022: unit-bearing dotted elementwise operators ────────────────────
+
+    [Theory]
+    [InlineData("[1 m, 2 m] .+ [3 m, 4 m]", "[4, 6] m")]      // observable
+    [InlineData("[1 kg, 2 kg] .* [3, 4]", "[3, 8] kg")]
+    [InlineData("[6 m, 8 m] ./ [2 s, 2 s]", "[3.0, 4.0] m/s")]
+    public void Cli_UnitDottedElementwise_Succeeds(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_UnitDottedElementwiseMismatch_Exit3()
+    {
+        var result = RunCli("-e", "[1 m, 2 m] .+ [3 s, 4 s]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // ─── P3-019: unit-aware sort, filter, sortBy, and comprehensions ───────────
 
     [Theory]
