@@ -507,4 +507,51 @@ public sealed class UnitArithmeticTests
         // km*h is not a derived unit: compound name must not be replaced
         Assert.Equal("km*h", unit!.Value.DisplayName);
     }
+
+    // ─── P2-013: base-unit normalization (leftover reduces to a single base unit) ──
+
+    [Fact] // observable core: acceleration × time² → metre (was "m/s^2*s^2")
+    public void CombineMultiplicative_WithRegistry_AccelTimesTimeSquared_NamesMetre()
+    {
+        var registry = new UnitRegistry();
+        var accel = new UnitDimension(1, 0, -2, 0, 0, 0, 0, 0, 0, 1m, 0m, "m/s^2");
+        var s2 = registry.Resolve("s")!.Value.Pow(2);   // s^2: Time=2, Scale=1
+
+        var (unit, fixup) = UnitArithmetic.CombineMultiplicative(accel, s2, +1, TestSpan, registry);
+
+        Assert.NotNull(unit);
+        Assert.Equal("m", unit!.Value.DisplayName);
+        Assert.Equal(1, unit!.Value.Length);
+        Assert.Equal(1m, fixup);
+    }
+
+    [Fact] // division to base: m^2 / m → m (positive side effect; no test locked "m^2/m")
+    public void CombineMultiplicative_WithRegistry_LengthSquaredOverLength_NamesMetre()
+    {
+        var registry = new UnitRegistry();
+        var m2 = Meter.Pow(2);
+        var (unit, _) = UnitArithmetic.CombineMultiplicative(m2, Meter, -1, TestSpan, registry);
+        Assert.Equal("m", unit!.Value.DisplayName);
+        Assert.Equal(1, unit!.Value.Length);
+    }
+
+    [Fact] // regression: genuinely-compound leftover (two exponents) keeps compound naming
+    public void CombineMultiplicative_WithRegistry_MetreTimesSecond_KeepsCompound()
+    {
+        var registry = new UnitRegistry();
+        var (unit, _) = UnitArithmetic.CombineMultiplicative(Meter, Second, +1, TestSpan, registry);
+        Assert.Equal("m*s", unit!.Value.DisplayName);
+    }
+
+    [Fact] // regression: km-scaled leftover must NOT be relabelled "m" (would misreport magnitude)
+    public void CombineMultiplicative_WithRegistry_KmAccelTimesTimeSquared_KeepsCompound()
+    {
+        var registry = new UnitRegistry();
+        var kmAccel = new UnitDimension(1, 0, -2, 0, 0, 0, 0, 0, 0, 1000m, 0m, "km/s^2");
+        // UnitDimension.Pow() clears DisplayName by contract (callers set it via `with`,
+        // matching how the real evaluator's CombinePower assigns UnitNaming.Power("s", 2)).
+        var s2 = registry.Resolve("s")!.Value.Pow(2) with { DisplayName = "s^2" };
+        var (unit, _) = UnitArithmetic.CombineMultiplicative(kmAccel, s2, +1, TestSpan, registry);
+        Assert.Equal("km/s^2*s^2", unit!.Value.DisplayName);
+    }
 }
