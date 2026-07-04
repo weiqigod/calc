@@ -1283,6 +1283,60 @@ public class ParserTests
         Assert.Equal(expected, literal.Value);
     }
 
+    // P1-032: bound variables that share a name with a unit symbol are valid arguments
+
+    [Fact] // behavior 1: bound unit-named var is an argument, not a unit attachment
+    public void Parse_BoundUnitNamedVar_IsApplicationNotUnitAttachment()
+    {
+        var program = ParseProgram("let A = [1,2;3,4]; det A");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[1]);
+        Assert.Equal("det", Assert.IsType<Identifier>(app.Callee).Name);
+        Assert.Equal("A", Assert.IsType<Identifier>(app.Argument).Name);
+    }
+
+    [Fact] // behavior 2
+    public void Parse_BoundUnitNamedVar_Transpose_IsApplication()
+    {
+        var program = ParseProgram("let A = [1,2;3,4]; transpose A");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[1]);
+        Assert.Equal("transpose", Assert.IsType<Identifier>(app.Callee).Name);
+        Assert.Equal("A", Assert.IsType<Identifier>(app.Argument).Name);
+    }
+
+    [Fact] // behavior 3: non-colliding bound name, unchanged
+    public void Parse_NonCollidingBoundVar_IsApplication()
+    {
+        var program = ParseProgram("let Z = [1,2;3,4]; det Z");
+        Assert.IsType<FunctionApplication>(program.Statements[1]);
+    }
+
+    [Fact] // behavior 4: parenthesized workaround, unchanged
+    public void Parse_ParenthesizedBoundVar_IsApplication()
+    {
+        var program = ParseProgram("let A = [1,2;3,4]; det (A)");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[1]);
+        Assert.Equal("A", Assert.IsType<Identifier>(app.Argument).Name);
+    }
+
+    [Fact] // behavior 5: UNBOUND unit symbol still attaches as a unit
+    public void Parse_UnboundUnitSymbol_StillUnitAttachment() =>
+        Assert.IsType<UnitAttachment>(Parse("5 A"));
+
+    [Fact] // regression: unbound unit after a call still attaches postfix (P1-028-era shape)
+    public void Parse_UnboundUnitAfterCall_StillPostfixAttachment()
+    {
+        var program = ParseProgram("let f x = x * 2\nf 5 m");
+        Assert.IsType<UnitAttachment>(program.Statements[1]);
+    }
+
+    [Fact] // discriminator: a BOUND unit-named trailing arg becomes an argument, not a unit
+    public void Parse_BoundUnitNamedTrailingArg_BecomesArgument()
+    {
+        var program = ParseProgram("let f x y = x + y\nlet A = 5\nf 2 A");
+        var outer = Assert.IsType<FunctionApplication>(program.Statements[2]);
+        Assert.Equal("A", Assert.IsType<Identifier>(outer.Argument).Name);
+    }
+
     // P2-004: => (unit conversion) parsing tests.
 
     [Fact]
