@@ -2532,6 +2532,8 @@ public class EvaluatorTests
     [InlineData("[6 m, 8 m] ./ [2 s, 2 s]", "[3.0, 4.0] m/s")]      // ./ combines units (m/s)
     [InlineData("[1 km, 2 km] .+ [500 m, 500 m]", "[1.5, 2.5] km")] // right pre-scaled to left
     [InlineData("[NaN m, 5 m] .+ [1 m, 2 m]", "[NaN, 7] m")]        // behavior 5 (NaN + unit)
+    [InlineData("[1000 m, 2000 m] ./ [1 km, 1 km]", "[1, 2]")]      // full dimension cancel: magnitude fix-up folds the m/km scale ratio (Evaluator.cs:2254-2257)
+    [InlineData("[NaN km, 2 km] ./ [1 m, 1 m]", "[NaN, 2000]")]     // full cancel + NaN-skip guard: NaN preserved, 2 km scaled via fix-up
     public void Evaluate_UnitDottedElementwise_CarriesUnit(string input, string expected) =>
         Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
 
