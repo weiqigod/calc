@@ -856,7 +856,7 @@ capabilities:
       - id: P3-021
         status: backlog
       - id: P3-022
-        status: planned
+        status: in_progress
         planned_date: 2026-07-04
         branch: feature/P3-022-elementwise-unit-preservation
       - id: P3-023
