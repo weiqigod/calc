@@ -17,6 +17,8 @@ public class CliTests
     [InlineData("-2^2", "-4")]
     [InlineData("-7 % 3", "2")]
     [InlineData("5 ^ -1", "0.2")]
+    [InlineData("let f x y = x + y; f(2, 3)", "5")]   // P1-030 observable
+    [InlineData("nCr(10, 3)", "120")]                  // P1-030 builtin equivalence (behavior 5)
     public void Cli_EvalExpression_PrintsResultExit0(string expression, string expected)
     {
         var result = RunCli("-e", expression);
