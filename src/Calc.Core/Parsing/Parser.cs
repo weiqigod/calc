@@ -26,6 +26,16 @@ public sealed class Parser
     // When true, 'if' is NOT treated as a function argument so that the comprehension
     // filter clause 'if pred' is not accidentally consumed as part of the source.
     private bool _inComprehensionSource;
+    // Names currently in lexical scope: caller-seeded known bindings (e.g. a REPL
+    // session's already-bound names, for cross-line continuity) plus top-level
+    // let/function names, function parameters, local lets, and lambda parameters
+    // accumulated as parsing proceeds. Consulted by CanStartArgument so a bound name
+    // that collides with a unit symbol (e.g. `A` = Ampere) is still accepted as a
+    // function argument — `det A` — per spec §920 ("a variable in scope shadows the
+    // same-named unit"). P1-032. Mutable: nested scopes swap in a copy and restore it
+    // on exit (PushScope/PopScope), mirroring the _inUnderscoreLambdaBody save/restore
+    // idiom already used in this class.
+    private HashSet<string> _boundNames;
 
     /// <summary>Initializes a parser over a tokenized source.</summary>
     /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
@@ -34,10 +44,24 @@ public sealed class Parser
     /// <summary>Creates a parser with an explicit unit registry (test seam).</summary>
     /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
     /// <param name="units">The unit registry for resolving unit names in unit expressions.</param>
-    public Parser(IReadOnlyList<Token> tokens, UnitRegistry units)
+    public Parser(IReadOnlyList<Token> tokens, UnitRegistry units) : this(tokens, units, null) { }
+
+    /// <summary>
+    /// Creates a parser seeded with names already bound in an outer scope (e.g. a REPL
+    /// session's environment), so a bound name that collides with a unit symbol is
+    /// treated as a function argument rather than a postfix unit attachment (spec §920,
+    /// P1-032).
+    /// </summary>
+    /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
+    /// <param name="units">The unit registry for resolving unit names in unit expressions.</param>
+    /// <param name="knownBindings">Names already in scope, or <see langword="null"/> for none.</param>
+    public Parser(IReadOnlyList<Token> tokens, UnitRegistry units, IEnumerable<string>? knownBindings)
     {
         _tokens = tokens;
         _units = units;
+        _boundNames = knownBindings is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(knownBindings, StringComparer.Ordinal);
     }
 
     private Token Current => _tokens[_pos];
@@ -56,7 +80,9 @@ public sealed class Parser
         SkipSeparators();
         while (Current.Kind != TokenKind.Eof)
         {
-            statements.Add(ParseStatement());
+            var statement = ParseStatement();
+            statements.Add(statement);
+            RecordBinding(statement); // later statements may reference this name (P1-032)
 
             // After a statement, the next token must be a separator or end-of-input.
             if (Current.Kind is not (TokenKind.Semicolon or TokenKind.Newline or TokenKind.Eof))
@@ -69,6 +95,39 @@ public sealed class Parser
 
         return new Ast.Program(statements.ToImmutable());
     }
+
+    // Adds a let-binding or function-definition statement's bound name to the current
+    // scope so later sibling statements (and, inside a body, the return expression) can
+    // reference it as an argument even when it collides with a unit symbol (P1-032). A
+    // no-op for non-binding statements (e.g. a bare expression statement).
+    private void RecordBinding(Expr statement)
+    {
+        switch (statement)
+        {
+            case LetBinding lb: _boundNames.Add(lb.Name); break;
+            case FunctionDefinition fd: _boundNames.Add(fd.Name); break;
+        }
+    }
+
+    // Enters a nested lexical scope that additionally binds `names` (function
+    // parameters, lambda parameters). Returns the outer set so the caller can restore
+    // it via PopScope. Copying on enter and restoring on exit makes shadowing correct
+    // (a parameter shadowing an outer bound name is dropped when the scope exits,
+    // leaving the outer binding intact) and confines local-let additions made during
+    // the scope to that scope only.
+    private HashSet<string> PushScope(IEnumerable<string> names)
+    {
+        var outer = _boundNames;
+        _boundNames = new HashSet<string>(outer, StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            _boundNames.Add(name);
+        }
+
+        return outer;
+    }
+
+    private void PopScope(HashSet<string> outer) => _boundNames = outer;
 
     // The soft keyword string for the `unit` statement (lexes as Identifier).
     private const string UnitKeyword = "unit";
@@ -677,12 +736,14 @@ public sealed class Parser
     // it: `myabs (-7)` rather than `myabs -7`.
     //
     // Unit names (Identifiers that resolve to a known unit in the registry) are NOT
-    // treated as argument starters: they are postfix unit attachments handled in
-    // ParseExpr, not expressions passed as arguments. This is what makes `f 5 m`
-    // parse as `(f 5) m` — after consuming `5`, the loop sees `m` (a unit) and exits,
-    // leaving `m` for the ParseExpr postfix to attach to the accumulated application.
-    // A bare unit identifier (`f m` where `m` is meant as a unit) is not a valid
-    // argument form; use `f (1 m)` to pass a unit-bearing value.
+    // treated as argument starters UNLESS the name is currently bound in scope: a bound
+    // name shadows a same-named unit (spec §920), so `let A = [...]; det A` treats `A`
+    // as the matrix argument, not a postfix Ampere attachment (P1-032). An unbound unit
+    // symbol is still left for the postfix unit-attachment path in ParseExpr, so
+    // `f 5 m` parses as `(f 5) m` — after consuming `5`, the loop sees `m` (a unit, not
+    // bound) and exits, leaving `m` for the ParseExpr postfix to attach to the
+    // accumulated application. A bare unit identifier (`f m`, `m` unbound) is still not
+    // a valid argument form; use `f (1 m)` to pass a unit-bearing value.
     private bool CanStartArgument(Expr callee) => Current.Kind switch
     {
         TokenKind.Minus =>
@@ -699,7 +760,8 @@ public sealed class Parser
             (callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name))
             || HeadIsHigherOrder(callee)
             || HeadIsBuiltin(callee),
-        TokenKind.Identifier => _units.Resolve(Current.Lexeme) is null,
+        TokenKind.Identifier =>
+            _boundNames.Contains(Current.Lexeme) || _units.Resolve(Current.Lexeme) is null,
         // Inside an underscore-lambda body a bare '_' is a placeholder reference and
         // therefore a valid argument starter (`(abs _)`, `(sqrt _)` => App(fn, Identifier("_"))).
         // Outside the body it stays a parse error, handled by the Underscore case in ParsePrefix.
