@@ -407,6 +407,21 @@ preserves the unit.
 abs((3+4i) Ohm)             #=> 5 Ohm
 ```
 
+## Compound-unit display normalizes to a base unit (spec Quick Start, §9) — P2-013
+
+`CombineMultiplicative` now checks the leftover dimension against the built-in SI
+base units (m, kg, s, A, K, rad, B) before falling back to the raw compound
+spelling — e.g. a `Length^1` leftover at base scale renders `"m"` instead of
+`"m/s^2*s^2"`. Named derived units (N, J, W, …) and genuinely-compound leftovers
+(two or more nonzero exponents, or a non-base scale like km) are unaffected.
+
+```calc
+let g = 9.80665 m/s^2; let h t = 0.5*g*t^2; h (2 s)   #=> 19.6133 m
+let g = 9.80665 m/s^2; (g * 2.5 s) => km/h            #=> 88.25985 km/h
+5 N * 2 m                                              #=> 10 J
+6 m^2 / 2 m                                            #=> 3.0 m
+```
+
 ## Vectors (spec §7) — P3-001
 
 1-D vector literals, 0-based indexing, and the empty vector.

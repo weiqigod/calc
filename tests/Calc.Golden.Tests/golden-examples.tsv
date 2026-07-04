@@ -203,129 +203,133 @@ withUnit m 5	5 m	docs/golden/examples.md:394
 (3+4i) Ohm + (1+2i) Ohm	(4+6i) Ohm	docs/golden/examples.md:405
 (3+4i) Ohm * (2 A)	(6+8i) V	docs/golden/examples.md:406
 abs((3+4i) Ohm)	5 Ohm	docs/golden/examples.md:407
-[1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:415
-[1, 2, 3][0]	1	docs/golden/examples.md:416
-[1, 2, 3][2]	3	docs/golden/examples.md:417
-[]	[]	docs/golden/examples.md:418
-[1.5, 2, 3]	[1.5, 2, 3]	docs/golden/examples.md:419
-[1, 2, 3][1+1]	3	docs/golden/examples.md:420
-[1, 2, 3] + [4, 5, 6]	[5, 7, 9]	docs/golden/examples.md:428
-[1, 2, 3] - [1, 1, 1]	[0, 1, 2]	docs/golden/examples.md:429
-[1, 2, 3] * 2	[2, 4, 6]	docs/golden/examples.md:430
-2 * [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:431
-[1, 2, 3] + 5	[6, 7, 8]	docs/golden/examples.md:432
-[1, 2, 3] / 2	[0.5, 1.0, 1.5]	docs/golden/examples.md:433
-[1, 2; 3, 4]	[1, 2; 3, 4]	docs/golden/examples.md:441
-[1, 2; 3, 4][0, 1]	2	docs/golden/examples.md:442
-[1, 2; 3, 4][1, 0]	3	docs/golden/examples.md:443
-transpose [1, 2; 3, 4]	[1, 3; 2, 4]	docs/golden/examples.md:444
-shape [1, 2; 3, 4]	[2, 2]	docs/golden/examples.md:445
-shape [1, 2, 3]	[3]	docs/golden/examples.md:446
-length [1, 2; 3, 4]	4	docs/golden/examples.md:447
-det [1, 2; 3, 4]	-2.0	docs/golden/examples.md:455
-inv [1, 2; 3, 4]	[-2, 1; 1.5, -0.5]	docs/golden/examples.md:456
-dot [1, 2, 3] [4, 5, 6]	32	docs/golden/examples.md:457
-norm [3, 4]	5.0	docs/golden/examples.md:458
-cross [1, 2, 3] [4, 5, 6]	[-3, 6, -3]	docs/golden/examples.md:459
-solve [2, 1; 5, 3] [4, 7]	[5, -6]	docs/golden/examples.md:460
-let v1 = [1,0,0]; let v2 = [0,1,0]; dot v1 v2	0	docs/golden/examples.md:461
-let v1 = [1,0,0]; let v2 = [0,1,0]; cross v1 v2	[0, 0, 1]	docs/golden/examples.md:462
-let A = [1,2;3,4]; det A	-2.0	docs/golden/examples.md:463
-let A = [1,2;3,4]; transpose A	[1, 3; 2, 4]	docs/golden/examples.md:464
-[1,2; 3,4] * [5,6; 7,8]	[19, 22; 43, 50]	docs/golden/examples.md:472
-[1,2; 3,4] * [5,6,7; 8,9,10]	[21, 24, 27; 47, 54, 61]	docs/golden/examples.md:473
-[1,2; 3,4] .* [5,6; 7,8]	[5, 12; 21, 32]	docs/golden/examples.md:474
-[1,2,3] .^ 2	[1, 4, 9]	docs/golden/examples.md:475
-[1,2; 3,4] .+ [10,20; 30,40]	[11, 22; 33, 44]	docs/golden/examples.md:476
-[1,2,3] .* [4,5,6]	[4, 10, 18]	docs/golden/examples.md:477
-map (x -> x * 2) [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:485
-map (_ * 2) [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:486
-let double x = x * 2; map double [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:487
-filter (_ > 0) [-2, -1, 0, 1, 2]	[1, 2]	docs/golden/examples.md:488
-filter (_ > 100) [1, 2, 3]	[]	docs/golden/examples.md:489
-map (_ * 2) [1, 2; 3, 4]	[2, 4; 6, 8]	docs/golden/examples.md:490
-let addTax price = price*1.08; let prices = [10,20,30]; map addTax prices	[10.8, 21.6, 32.4]	docs/golden/examples.md:491
-[1..5]	[1, 2, 3, 4, 5]	docs/golden/examples.md:499
-[0..2..10]	[0, 2, 4, 6, 8, 10]	docs/golden/examples.md:500
-1..5	[1, 2, 3, 4, 5]	docs/golden/examples.md:501
-[5..1]	[]	docs/golden/examples.md:502
-[1..2..10]	[1, 3, 5, 7, 9]	docs/golden/examples.md:503
-[10..-2..0]	[10, 8, 6, 4, 2, 0]	docs/golden/examples.md:504
-[3..3]	[3]	docs/golden/examples.md:505
-[x^2 for x in 1..5]	[1, 4, 9, 16, 25]	docs/golden/examples.md:515
-[x^2 for x in 1..10 if x % 2 == 0]	[4, 16, 36, 64, 100]	docs/golden/examples.md:516
-[a + b for a in 1..3, for b in 1..a]	[2, 3, 4, 4, 5, 6]	docs/golden/examples.md:517
-[x for x in 1..5 if x > 100]	[]	docs/golden/examples.md:518
-reduce (x y -> x + y) 0 [1, 2, 3, 4]	10	docs/golden/examples.md:526
-reduce (x y -> x * y) 1 [1, 2, 3, 4]	24	docs/golden/examples.md:527
-reduce (acc x -> acc + x^2) 0 [1, 2, 3]	14	docs/golden/examples.md:528
-reduce (x y -> x + y) 0 []	0	docs/golden/examples.md:529
-zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]	[5, 7, 9]	docs/golden/examples.md:530
-sortBy (_ * -1) [3, 1, 4]	[4, 3, 1]	docs/golden/examples.md:531
-sum [1, 2, 3, 4, 5]	15	docs/golden/examples.md:540
-sum []	0	docs/golden/examples.md:541
-mean [1, 2, 3, 4, 5]	3.0	docs/golden/examples.md:542
-count [1, 2, 3, 4, 5]	5	docs/golden/examples.md:543
-length [1, NaN, 3]	3	docs/golden/examples.md:544
-count [1, NaN, 3]	2	docs/golden/examples.md:545
-min [3, 1, 4, 1, 5]	1	docs/golden/examples.md:546
-max [3, 1, 4, 1, 5]	5	docs/golden/examples.md:547
-min 3 7	3	docs/golden/examples.md:548
-max 3 7	7	docs/golden/examples.md:549
-sum [1, NaN, 3]	NaN	docs/golden/examples.md:550
-mean [1, NaN, 3]	NaN	docs/golden/examples.md:551
-median [1, 2, 3, 4, 5]	3	docs/golden/examples.md:561
-median [1, 2, 3, 4]	2.5	docs/golden/examples.md:562
-median [3, 1, 2]	2	docs/golden/examples.md:563
-variance [1, 2, 3, 4, 5]	2.5	docs/golden/examples.md:564
-stdev [1, 2, 3, 4, 5]	1.58113883008	docs/golden/examples.md:565
-median [1, NaN, 3]	NaN	docs/golden/examples.md:566
-variance [1, NaN, 3]	NaN	docs/golden/examples.md:567
-stdev [1, NaN, 3]	NaN	docs/golden/examples.md:568
-nansum [1, NaN, 3]	4	docs/golden/examples.md:580
-nansum [NaN, NaN]	0	docs/golden/examples.md:581
-nanmean [1, NaN, 3]	2.0	docs/golden/examples.md:582
-nanmedian [1, NaN, 3]	2.0	docs/golden/examples.md:583
-nanstdev [1, NaN, 3]	1.41421356237	docs/golden/examples.md:584
-any [true, false, true]	true	docs/golden/examples.md:585
-any [false, false]	false	docs/golden/examples.md:586
-all [true, true, true]	true	docs/golden/examples.md:587
-all [true, false, true]	false	docs/golden/examples.md:588
-zeros 5	[0, 0, 0, 0, 0]	docs/golden/examples.md:597
-ones 3	[1, 1, 1]	docs/golden/examples.md:598
-identity 3	[1, 0, 0; 0, 1, 0; 0, 0, 1]	docs/golden/examples.md:599
-linspace 0 1 5	[0, 0.25, 0.5, 0.75, 1]	docs/golden/examples.md:600
-zeros 0	[]	docs/golden/examples.md:601
-linspace 0 1 1	[0]	docs/golden/examples.md:602
-length [1, 2, 3]	3	docs/golden/examples.md:611
-length []	0	docs/golden/examples.md:612
-first [1, 2, 3]	1	docs/golden/examples.md:613
-last [1, 2, 3]	3	docs/golden/examples.md:614
-reverse [1, 2, 3]	[3, 2, 1]	docs/golden/examples.md:615
-take 3 [1, 2, 3, 4, 5]	[1, 2, 3]	docs/golden/examples.md:616
-take 10 [1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:617
-drop 2 [1, 2, 3, 4, 5]	[3, 4, 5]	docs/golden/examples.md:618
-drop 10 [1, 2, 3]	[]	docs/golden/examples.md:619
-sort [3, 1, 4, 1, 5]	[1, 1, 3, 4, 5]	docs/golden/examples.md:629
-sort []	[]	docs/golden/examples.md:630
-unique [1, 2, 2, 3, 3, 3]	[1, 2, 3]	docs/golden/examples.md:631
-unique []	[]	docs/golden/examples.md:632
-zip [1, 2, 3] [4, 5, 6]	[1, 4; 2, 5; 3, 6]	docs/golden/examples.md:633
-flatten [[1, 4], [2, 5], [3, 6]]	[1, 4, 2, 5, 3, 6]	docs/golden/examples.md:634
-contains [1, 2, 3] 2	true	docs/golden/examples.md:635
-contains [1, 2, 3] 9	false	docs/golden/examples.md:636
-[60, 85, 120] km/h	[60, 85, 120] km/h	docs/golden/examples.md:642
-[5 m, 300 cm]	[5, 3] m	docs/golden/examples.md:643
-[5 m, 10 m]	[5, 10] m	docs/golden/examples.md:644
-[10 m/s, 20 m/s][1]	20 m/s	docs/golden/examples.md:645
-[1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:646
-mean [180 cm, 175 cm, 183 cm, 178 cm]	179 cm	docs/golden/examples.md:652
-sum [10 m/s, 20 m/s, 30 m/s]	60 m/s	docs/golden/examples.md:653
-mean [5 m, 300 cm]	4 m	docs/golden/examples.md:654
-[10 m/s, 20 m/s] + [5 m/s, 5 m/s]	[15, 25] m/s	docs/golden/examples.md:655
-[10 m, 20 m] * 2	[20, 40] m	docs/golden/examples.md:656
-sort [5 m, 300 cm, 1 km]	[3, 5, 1000] m	docs/golden/examples.md:666
-sort [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]	[60, 85, 120, 150, 200] km/h	docs/golden/examples.md:667
-let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds	[120, 85, 60] km/h	docs/golden/examples.md:668
-let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]	[350] K	docs/golden/examples.md:669
-let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds	[85, 120, 60, 150, 200] km/h	docs/golden/examples.md:670
+let g = 9.80665 m/s^2; let h t = 0.5*g*t^2; h (2 s)	19.6133 m	docs/golden/examples.md:419
+let g = 9.80665 m/s^2; (g * 2.5 s) => km/h	88.25985 km/h	docs/golden/examples.md:420
+5 N * 2 m	10 J	docs/golden/examples.md:421
+6 m^2 / 2 m	3.0 m	docs/golden/examples.md:422
+[1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:430
+[1, 2, 3][0]	1	docs/golden/examples.md:431
+[1, 2, 3][2]	3	docs/golden/examples.md:432
+[]	[]	docs/golden/examples.md:433
+[1.5, 2, 3]	[1.5, 2, 3]	docs/golden/examples.md:434
+[1, 2, 3][1+1]	3	docs/golden/examples.md:435
+[1, 2, 3] + [4, 5, 6]	[5, 7, 9]	docs/golden/examples.md:443
+[1, 2, 3] - [1, 1, 1]	[0, 1, 2]	docs/golden/examples.md:444
+[1, 2, 3] * 2	[2, 4, 6]	docs/golden/examples.md:445
+2 * [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:446
+[1, 2, 3] + 5	[6, 7, 8]	docs/golden/examples.md:447
+[1, 2, 3] / 2	[0.5, 1.0, 1.5]	docs/golden/examples.md:448
+[1, 2; 3, 4]	[1, 2; 3, 4]	docs/golden/examples.md:456
+[1, 2; 3, 4][0, 1]	2	docs/golden/examples.md:457
+[1, 2; 3, 4][1, 0]	3	docs/golden/examples.md:458
+transpose [1, 2; 3, 4]	[1, 3; 2, 4]	docs/golden/examples.md:459
+shape [1, 2; 3, 4]	[2, 2]	docs/golden/examples.md:460
+shape [1, 2, 3]	[3]	docs/golden/examples.md:461
+length [1, 2; 3, 4]	4	docs/golden/examples.md:462
+det [1, 2; 3, 4]	-2.0	docs/golden/examples.md:470
+inv [1, 2; 3, 4]	[-2, 1; 1.5, -0.5]	docs/golden/examples.md:471
+dot [1, 2, 3] [4, 5, 6]	32	docs/golden/examples.md:472
+norm [3, 4]	5.0	docs/golden/examples.md:473
+cross [1, 2, 3] [4, 5, 6]	[-3, 6, -3]	docs/golden/examples.md:474
+solve [2, 1; 5, 3] [4, 7]	[5, -6]	docs/golden/examples.md:475
+let v1 = [1,0,0]; let v2 = [0,1,0]; dot v1 v2	0	docs/golden/examples.md:476
+let v1 = [1,0,0]; let v2 = [0,1,0]; cross v1 v2	[0, 0, 1]	docs/golden/examples.md:477
+let A = [1,2;3,4]; det A	-2.0	docs/golden/examples.md:478
+let A = [1,2;3,4]; transpose A	[1, 3; 2, 4]	docs/golden/examples.md:479
+[1,2; 3,4] * [5,6; 7,8]	[19, 22; 43, 50]	docs/golden/examples.md:487
+[1,2; 3,4] * [5,6,7; 8,9,10]	[21, 24, 27; 47, 54, 61]	docs/golden/examples.md:488
+[1,2; 3,4] .* [5,6; 7,8]	[5, 12; 21, 32]	docs/golden/examples.md:489
+[1,2,3] .^ 2	[1, 4, 9]	docs/golden/examples.md:490
+[1,2; 3,4] .+ [10,20; 30,40]	[11, 22; 33, 44]	docs/golden/examples.md:491
+[1,2,3] .* [4,5,6]	[4, 10, 18]	docs/golden/examples.md:492
+map (x -> x * 2) [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:500
+map (_ * 2) [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:501
+let double x = x * 2; map double [1, 2, 3]	[2, 4, 6]	docs/golden/examples.md:502
+filter (_ > 0) [-2, -1, 0, 1, 2]	[1, 2]	docs/golden/examples.md:503
+filter (_ > 100) [1, 2, 3]	[]	docs/golden/examples.md:504
+map (_ * 2) [1, 2; 3, 4]	[2, 4; 6, 8]	docs/golden/examples.md:505
+let addTax price = price*1.08; let prices = [10,20,30]; map addTax prices	[10.8, 21.6, 32.4]	docs/golden/examples.md:506
+[1..5]	[1, 2, 3, 4, 5]	docs/golden/examples.md:514
+[0..2..10]	[0, 2, 4, 6, 8, 10]	docs/golden/examples.md:515
+1..5	[1, 2, 3, 4, 5]	docs/golden/examples.md:516
+[5..1]	[]	docs/golden/examples.md:517
+[1..2..10]	[1, 3, 5, 7, 9]	docs/golden/examples.md:518
+[10..-2..0]	[10, 8, 6, 4, 2, 0]	docs/golden/examples.md:519
+[3..3]	[3]	docs/golden/examples.md:520
+[x^2 for x in 1..5]	[1, 4, 9, 16, 25]	docs/golden/examples.md:530
+[x^2 for x in 1..10 if x % 2 == 0]	[4, 16, 36, 64, 100]	docs/golden/examples.md:531
+[a + b for a in 1..3, for b in 1..a]	[2, 3, 4, 4, 5, 6]	docs/golden/examples.md:532
+[x for x in 1..5 if x > 100]	[]	docs/golden/examples.md:533
+reduce (x y -> x + y) 0 [1, 2, 3, 4]	10	docs/golden/examples.md:541
+reduce (x y -> x * y) 1 [1, 2, 3, 4]	24	docs/golden/examples.md:542
+reduce (acc x -> acc + x^2) 0 [1, 2, 3]	14	docs/golden/examples.md:543
+reduce (x y -> x + y) 0 []	0	docs/golden/examples.md:544
+zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6]	[5, 7, 9]	docs/golden/examples.md:545
+sortBy (_ * -1) [3, 1, 4]	[4, 3, 1]	docs/golden/examples.md:546
+sum [1, 2, 3, 4, 5]	15	docs/golden/examples.md:555
+sum []	0	docs/golden/examples.md:556
+mean [1, 2, 3, 4, 5]	3.0	docs/golden/examples.md:557
+count [1, 2, 3, 4, 5]	5	docs/golden/examples.md:558
+length [1, NaN, 3]	3	docs/golden/examples.md:559
+count [1, NaN, 3]	2	docs/golden/examples.md:560
+min [3, 1, 4, 1, 5]	1	docs/golden/examples.md:561
+max [3, 1, 4, 1, 5]	5	docs/golden/examples.md:562
+min 3 7	3	docs/golden/examples.md:563
+max 3 7	7	docs/golden/examples.md:564
+sum [1, NaN, 3]	NaN	docs/golden/examples.md:565
+mean [1, NaN, 3]	NaN	docs/golden/examples.md:566
+median [1, 2, 3, 4, 5]	3	docs/golden/examples.md:576
+median [1, 2, 3, 4]	2.5	docs/golden/examples.md:577
+median [3, 1, 2]	2	docs/golden/examples.md:578
+variance [1, 2, 3, 4, 5]	2.5	docs/golden/examples.md:579
+stdev [1, 2, 3, 4, 5]	1.58113883008	docs/golden/examples.md:580
+median [1, NaN, 3]	NaN	docs/golden/examples.md:581
+variance [1, NaN, 3]	NaN	docs/golden/examples.md:582
+stdev [1, NaN, 3]	NaN	docs/golden/examples.md:583
+nansum [1, NaN, 3]	4	docs/golden/examples.md:595
+nansum [NaN, NaN]	0	docs/golden/examples.md:596
+nanmean [1, NaN, 3]	2.0	docs/golden/examples.md:597
+nanmedian [1, NaN, 3]	2.0	docs/golden/examples.md:598
+nanstdev [1, NaN, 3]	1.41421356237	docs/golden/examples.md:599
+any [true, false, true]	true	docs/golden/examples.md:600
+any [false, false]	false	docs/golden/examples.md:601
+all [true, true, true]	true	docs/golden/examples.md:602
+all [true, false, true]	false	docs/golden/examples.md:603
+zeros 5	[0, 0, 0, 0, 0]	docs/golden/examples.md:612
+ones 3	[1, 1, 1]	docs/golden/examples.md:613
+identity 3	[1, 0, 0; 0, 1, 0; 0, 0, 1]	docs/golden/examples.md:614
+linspace 0 1 5	[0, 0.25, 0.5, 0.75, 1]	docs/golden/examples.md:615
+zeros 0	[]	docs/golden/examples.md:616
+linspace 0 1 1	[0]	docs/golden/examples.md:617
+length [1, 2, 3]	3	docs/golden/examples.md:626
+length []	0	docs/golden/examples.md:627
+first [1, 2, 3]	1	docs/golden/examples.md:628
+last [1, 2, 3]	3	docs/golden/examples.md:629
+reverse [1, 2, 3]	[3, 2, 1]	docs/golden/examples.md:630
+take 3 [1, 2, 3, 4, 5]	[1, 2, 3]	docs/golden/examples.md:631
+take 10 [1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:632
+drop 2 [1, 2, 3, 4, 5]	[3, 4, 5]	docs/golden/examples.md:633
+drop 10 [1, 2, 3]	[]	docs/golden/examples.md:634
+sort [3, 1, 4, 1, 5]	[1, 1, 3, 4, 5]	docs/golden/examples.md:644
+sort []	[]	docs/golden/examples.md:645
+unique [1, 2, 2, 3, 3, 3]	[1, 2, 3]	docs/golden/examples.md:646
+unique []	[]	docs/golden/examples.md:647
+zip [1, 2, 3] [4, 5, 6]	[1, 4; 2, 5; 3, 6]	docs/golden/examples.md:648
+flatten [[1, 4], [2, 5], [3, 6]]	[1, 4, 2, 5, 3, 6]	docs/golden/examples.md:649
+contains [1, 2, 3] 2	true	docs/golden/examples.md:650
+contains [1, 2, 3] 9	false	docs/golden/examples.md:651
+[60, 85, 120] km/h	[60, 85, 120] km/h	docs/golden/examples.md:657
+[5 m, 300 cm]	[5, 3] m	docs/golden/examples.md:658
+[5 m, 10 m]	[5, 10] m	docs/golden/examples.md:659
+[10 m/s, 20 m/s][1]	20 m/s	docs/golden/examples.md:660
+[1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:661
+mean [180 cm, 175 cm, 183 cm, 178 cm]	179 cm	docs/golden/examples.md:667
+sum [10 m/s, 20 m/s, 30 m/s]	60 m/s	docs/golden/examples.md:668
+mean [5 m, 300 cm]	4 m	docs/golden/examples.md:669
+[10 m/s, 20 m/s] + [5 m/s, 5 m/s]	[15, 25] m/s	docs/golden/examples.md:670
+[10 m, 20 m] * 2	[20, 40] m	docs/golden/examples.md:671
+sort [5 m, 300 cm, 1 km]	[3, 5, 1000] m	docs/golden/examples.md:681
+sort [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]	[60, 85, 120, 150, 200] km/h	docs/golden/examples.md:682
+let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds	[120, 85, 60] km/h	docs/golden/examples.md:683
+let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]	[350] K	docs/golden/examples.md:684
+let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds	[85, 120, 60, 150, 200] km/h	docs/golden/examples.md:685
