@@ -862,9 +862,11 @@ capabilities:
         completed_date: 2026-07-04
         verified_by: ai
       - id: P3-023
-        status: review
+        status: done
         planned_date: 2026-07-04
         branch: feature/P3-023-unit-aware-median-variance-stdev
+        completed_date: 2026-07-04
+        verified_by: ai
       - id: P3-024
         status: backlog
 

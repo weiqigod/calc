@@ -1,6 +1,6 @@
 id: P3-023
 title: "Make median, variance, and stdev unit-aware like mean and sum"
-status: review
+status: done
 priority: 2
 created: 2026-07-01
 planned_date: 2026-07-04
@@ -35,3 +35,5 @@ definition_of_done:
   - Integration test exercises the real binary
 complexity: medium
 estimated_effort: "3-6 hours"
+completed_date: 2026-07-04
+verified_by: ai
