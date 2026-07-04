@@ -1516,30 +1516,42 @@ public static class BuiltinFunctions
     private static CalcValue ReattachVectorUnit(VectorValue vector, CalcValue element) =>
         vector.Unit is { } shared ? element with { Unit = shared } : element;
 
-    // Re-attach a vector's shared unit to a scalar aggregate (sum/mean).
+    // Re-attach a vector's shared unit to a scalar aggregate (sum/mean/median/stdev).
+    // Delegates to the unit-taking overload below using the vector's own unit — the common
+    // case where the aggregate's result is dimensionally equal to the input (spec §7).
+    //
+    // Dimensionless vectors (Unit null) return the result unchanged.
+    // NaN carries no unit and is returned as-is.
+    private static CalcValue ReattachAggregateUnit(VectorValue v, CalcValue result, bool tightenIntegral) =>
+        ReattachAggregateUnit(v.Unit, result, tightenIntegral);
+
+    // Re-attach an explicit unit to a scalar aggregate. Used directly when the result's unit
+    // differs from the input vector's unit — e.g. variance (P3-023), whose result is
+    // dimensionally the SQUARED input unit (cm -> cm^2 via UnitArithmetic.CombinePower), not
+    // the input unit itself.
     //
     // <paramref name="tightenIntegral"/> controls the "179 cm" rule (spec §7):
-    //   true  — mean path: if the float-promoted result is an exact integer, re-tighten to
-    //           IntegerValue+unit so "179.0 cm" formats as "179 cm".
+    //   true  — mean/median/stdev/variance path: if the float-promoted result is an exact
+    //           integer, re-tighten to IntegerValue+unit so "179.0 cm" formats as "179 cm".
     //   false — sum path: float-ness from a genuinely-float element is intentional; preserve
     //           it. Unit-vector elements are normalised to non-float at construction, so
     //           sum [1.5 m, 2.5 m] → "4 m" (not "4.0 m"); the float path applies only to
     //           dimensionless float vectors (e.g. sum [1.5, 2.5] → "4.0").
     //
-    // Dimensionless vectors (Unit null) return the result unchanged.
-    // NaN carries no unit and is returned as-is.
-    private static CalcValue ReattachAggregateUnit(VectorValue v, CalcValue result, bool tightenIntegral) =>
-        v.Unit is not { } unit
+    // A null unit (dimensionless) returns the result unchanged. NaN carries no unit and is
+    // returned as-is.
+    private static CalcValue ReattachAggregateUnit(UnitDimension? unit, CalcValue result, bool tightenIntegral) =>
+        unit is not { } u
             ? result
             : result switch
             {
-                IntegerValue i => i with { Unit = unit },
+                IntegerValue i => i with { Unit = u },
                 ScalarValue { Value: var d } when tightenIntegral
                     && d == Math.Truncate(d) && d >= long.MinValue && d <= long.MaxValue
-                    => new IntegerValue((long)d) { Unit = unit },
-                ScalarValue s => s with { Unit = unit },
+                    => new IntegerValue((long)d) { Unit = u },
+                ScalarValue s => s with { Unit = u },
                 NaNValue => result,
-                _ => result with { Unit = unit },
+                _ => result with { Unit = u },
             };
 
     /// <summary>reverse v — the vector with its elements reversed (spec §7).
