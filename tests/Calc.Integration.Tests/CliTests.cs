@@ -461,6 +461,31 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 
+    // --- P1-032: unit-symbol-shadowing bound variable as a function argument ---
+
+    [Theory]
+    [InlineData("let A = [1,2;3,4]; det A", "-2.0")]               // observable / behavior 1
+    [InlineData("let A = [1,2;3,4]; transpose A", "[1, 3; 2, 4]")]  // behavior 2
+    [InlineData("let Z = [1,2;3,4]; det Z", "-2.0")]                // behavior 3
+    [InlineData("let A = [1,2;3,4]; det (A)", "-2.0")]              // behavior 4
+    [InlineData("let N = [1,2,3]; sum N", "6")]                     // edge case: newton-named vector
+    public void Cli_UnitShadowingVar_PrintsResultExit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact] // behavior 5: unbound unit symbol is unaffected — no regression
+    public void Cli_UnboundUnitSymbol_StillAttachesUnit()
+    {
+        var result = RunCli("-e", "5 A");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("5 A", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
     [Fact]
     public void Cli_FunctionArityError_WritesStderrExit3()
     {

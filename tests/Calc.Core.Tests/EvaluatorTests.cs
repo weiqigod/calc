@@ -2040,6 +2040,38 @@ public class EvaluatorTests
         Assert.Equal(9L, Assert.IsType<IntegerValue>(EvaluateLast(
             "let sum3 x y z = x + y + z; let a = 2; let b = 3; let c = 4; sum3 a b c")).Value);
 
+    // P1-032: unit-symbol-shadowing bound variables as function arguments
+
+    [Fact] // behavior 1 — the task's observable
+    public void Evaluate_DetOfBoundUnitNamedMatrix_ReturnsDeterminant() =>
+        Assert.Equal("-2.0", ValueFormatter.Format(EvaluateLast("let A = [1,2;3,4]; det A")));
+
+    [Fact] // behavior 2
+    public void Evaluate_TransposeOfBoundUnitNamedMatrix_ReturnsTranspose() =>
+        Assert.Equal("[1, 3; 2, 4]", ValueFormatter.Format(EvaluateLast("let A = [1,2;3,4]; transpose A")));
+
+    [Fact] // behavior 3: non-colliding bound name, unchanged
+    public void Evaluate_NonCollidingBoundVar_Unchanged() =>
+        Assert.Equal("-2.0", ValueFormatter.Format(EvaluateLast("let Z = [1,2;3,4]; det Z")));
+
+    [Fact] // behavior 4: parenthesized workaround, unchanged
+    public void Evaluate_ParenthesizedBoundVar_Unchanged() =>
+        Assert.Equal("-2.0", ValueFormatter.Format(EvaluateLast("let A = [1,2;3,4]; det (A)")));
+
+    [Fact] // behavior 5: 5 A with A UNBOUND stays an ampere attachment
+    public void Evaluate_UnboundUnitAttachment_Unchanged() =>
+        Assert.Equal("5 A", ValueFormatter.Format(EvaluateLast("5 A")));
+
+    [Theory] // edge case: non-matrix values bound to unit-colliding names, used as arguments
+    [InlineData("let N = [1,2,3]; sum N", "6")]      // N = newton
+    [InlineData("let V = [3,4]; norm V", "5.0")]      // V = volt
+    public void Evaluate_BoundUnitNamedCollection_AsArgument(string src, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(EvaluateLast(src)));
+
+    [Fact] // edge case: nested call with the bound unit-colliding var inside the parens
+    public void Evaluate_NestedCallWithBoundUnitNamedVar() =>
+        Assert.Equal("-2.0", ValueFormatter.Format(EvaluateLast("let A = [1,2;3,4]; det (transpose A)")));
+
     // P3-011: higher-order reduce/zipWith/sortBy
 
     [Theory]

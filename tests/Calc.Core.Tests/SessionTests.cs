@@ -665,4 +665,15 @@ public class SessionTests
         s.ApplySettings(CalcSettings.Default with { Notation = NotationMode.Scientific, Precision = 6 });
         Assert.Equal("1.23456e4", s.Evaluate("12345.6").Output);
     }
+
+    // --- P1-032: unit-symbol-shadowing bound variable across REPL lines ---
+
+    [Fact] // a binding on a prior line lets `det A` resolve on a later line
+    public void Evaluate_UnitNamedBindingFromPriorLine_UsedAsArgument()
+    {
+        var session = new Session();
+        session.Evaluate("let A = [1,2;3,4]");
+        var result = session.Evaluate("det A");
+        Assert.Equal("-2.0", result.Output);
+    }
 }

@@ -460,6 +460,8 @@ cross [1, 2, 3] [4, 5, 6]   #=> [-3, 6, -3]
 solve [2, 1; 5, 3] [4, 7]   #=> [5, -6]
 let v1 = [1,0,0]; let v2 = [0,1,0]; dot v1 v2     #=> 0
 let v1 = [1,0,0]; let v2 = [0,1,0]; cross v1 v2   #=> [0, 0, 1]
+let A = [1,2;3,4]; det A                          #=> -2.0
+let A = [1,2;3,4]; transpose A                    #=> [1, 3; 2, 4]
 ```
 
 ## Matrix multiply and elementwise operators (spec §7, §16) — P3-007
