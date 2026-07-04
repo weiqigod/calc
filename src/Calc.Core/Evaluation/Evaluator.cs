@@ -2158,7 +2158,7 @@ public sealed class Evaluator
     // identical shape; a matrix mixed with a vector is a DimensionMismatch. Each element
     // pair flows through ApplyElementBinary.
     // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
-    private static CalcValue EvaluateElementwise(
+    private CalcValue EvaluateElementwise(
         CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
         bool complex = true, bool strict = false)
     {
@@ -2190,13 +2190,7 @@ public sealed class Evaluator
                         hint: "elementwise operations require vectors of the same length");
                 }
 
-                var vBuilder = ImmutableArray.CreateBuilder<CalcValue>(lv.Elements.Length);
-                for (var idx = 0; idx < lv.Elements.Length; idx++)
-                {
-                    vBuilder.Add(ApplyElementBinary(lv.Elements[idx], rv.Elements[idx], op, operatorSpan, complex, strict));
-                }
-
-                return new VectorValue(vBuilder.MoveToImmutable());
+                return CombineVectorElementwise(lv, rv, op, operatorSpan, complex, strict);
 
             case (MatrixValue, _) when right is not VectorValue:
                 return BroadcastMatrixScalar(left, right, op, operatorSpan, complex, strict);   // M .op scalar
@@ -2219,7 +2213,62 @@ public sealed class Evaluator
         }
     }
 
-    // Broadcast a scalar across all elements of a vector for a dotted operator.
+    // P3-022: elementwise vector⊕vector for a DOTTED operator, computing the CONTAINER-level
+    // result unit, mirroring EvaluateVectorBinary's non-dotted vv path (Evaluator.cs:1969-2014)
+    // so dotted and non-dotted arithmetic share ONE unit-combination rule.
+    //   .+ .-  -> CombineAdditive: equal dimensions required (UnitMismatch otherwise); result
+    //             adopts the LEFT unit; right elements are pre-scaled to the left's scale.
+    //   .* ./  -> CombineMultiplicative: exponent vectors add/subtract; derived-unit display
+    //             normalization via the registry; a magnitude fix-up is folded in on full
+    //             dimension cancellation (mirrors the scalar '*' path, Evaluator.cs:1824-1831).
+    //   .^     -> unchanged, unit-less (unit-bearing base under .^ is out of scope here).
+    private CalcValue CombineVectorElementwise(
+        VectorValue lv, VectorValue rv, BinaryOperator op, SourceSpan operatorSpan,
+        bool complex, bool strict)
+    {
+        UnitDimension? resultUnit = null;
+        var rightFactor = 1m;      // additive: pre-scale right elements into the left's scale
+        var magnitudeFixup = 1m;   // multiplicative: fold residual scale on full cancellation
+
+        if (op is BinaryOperator.DotAdd or BinaryOperator.DotSub)
+        {
+            (resultUnit, rightFactor) = Units.UnitArithmetic.CombineAdditive(
+                lv.Unit, rv.Unit, isAdd: op == BinaryOperator.DotAdd, operatorSpan);
+        }
+        else if (op is BinaryOperator.DotMul or BinaryOperator.DotDiv)
+        {
+            (resultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
+                lv.Unit, rv.Unit, sign: op == BinaryOperator.DotMul ? +1 : -1, operatorSpan, _units);
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(lv.Elements.Length);
+        for (var i = 0; i < lv.Elements.Length; i++)
+        {
+            // NaN dominates regardless; skip scaling it (ToDecimal(NaN) would throw).
+            var rightElem = rightFactor == 1m || rv.Elements[i] is NaNValue
+                ? rv.Elements[i]
+                : ScaleValue(rv.Elements[i], rightFactor);
+
+            var elem = ApplyElementBinary(lv.Elements[i], rightElem, op, operatorSpan, complex, strict);
+
+            if (magnitudeFixup != 1m && elem is not NaNValue)
+            {
+                elem = ScaleValue(elem, magnitudeFixup);
+            }
+
+            builder.Add(elem);
+        }
+
+        return resultUnit is { } u
+            ? new VectorValue(builder.MoveToImmutable()) { Unit = u }
+            : new VectorValue(builder.MoveToImmutable());
+    }
+
+    // Broadcast a scalar across all elements of a vector for a dotted operator. P3-022:
+    // .+ .- unit-check/pre-scale the scalar against the vector (mirrors
+    // EvaluateVectorBinary's broadcast arm, Evaluator.cs:2024-2041); .* ./ carry the vector's
+    // unit unchanged (a unit-bearing scalar under .* ./ is a known limitation deferred with
+    // sort, matching the non-dotted '*' / '/' broadcast, P3-019).
     // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
     private static CalcValue BroadcastVectorScalar(
         CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
@@ -2229,14 +2278,27 @@ public sealed class Evaluator
             ? (v, right, true)
             : ((VectorValue)right, left, false);
 
+        var effectiveScalar = scalar;
+        if (op is BinaryOperator.DotAdd or BinaryOperator.DotSub)
+        {
+            var (_, scalarFactor) = Units.UnitArithmetic.CombineAdditive(
+                vector.Unit, scalar.Unit, isAdd: op == BinaryOperator.DotAdd, operatorSpan);
+            if (scalarFactor != 1m && scalar is not NaNValue)
+            {
+                effectiveScalar = ScaleValue(scalar, scalarFactor);
+            }
+        }
+
         var builder = ImmutableArray.CreateBuilder<CalcValue>(vector.Elements.Length);
         foreach (var element in vector.Elements)
         {
-            var (l, r) = vectorOnLeft ? (element, scalar) : (scalar, element);
+            var (l, r) = vectorOnLeft ? (element, effectiveScalar) : (effectiveScalar, element);
             builder.Add(ApplyElementBinary(l, r, op, operatorSpan, complex, strict));
         }
 
-        return new VectorValue(builder.MoveToImmutable());
+        return vector.Unit is { } vu
+            ? new VectorValue(builder.MoveToImmutable()) { Unit = vu }
+            : new VectorValue(builder.MoveToImmutable());
     }
 
     // Apply one elementwise operator to a pair of scalar-ish values. NaN dominates.
