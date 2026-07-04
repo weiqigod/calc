@@ -833,7 +833,11 @@ capabilities:
     phase: P2
     tasks:
       - id: P2-013
-        status: backlog
+        status: done
+        planned_date: 2026-07-04
+        completed_date: 2026-07-04
+        verified_by: ai
+        branch: feature/P2-013-normalize-base-unit-display
       - id: P2-014
         status: backlog
       - id: P2-015

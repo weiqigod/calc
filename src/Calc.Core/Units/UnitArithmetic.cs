@@ -73,9 +73,11 @@ public static class UnitArithmetic
     /// dimension with a reconstructed compound <see cref="UnitDimension.DisplayName"/>,
     /// OR (null unit, scaleFixup) when every exponent cancels to zero — in which case
     /// the residual scale ratio is returned so the caller folds it into the magnitude.
-    /// When <paramref name="registry"/> is supplied, the compound display name is
-    /// replaced by the canonical derived-unit name when vector+scale match exactly
-    /// (engineering §6.2 step 1) — e.g. kg*m/s^2 → "N".
+    /// When <paramref name="registry"/> is supplied, the display name is replaced by
+    /// the canonical derived-unit name when vector+scale match exactly (engineering
+    /// §6.2 step 1, e.g. kg*m/s^2 → "N"), else by the plain base-unit name when the
+    /// leftover reduces to a single SI base dimension at base scale (P2-013, e.g.
+    /// m/s^2 × s^2 → "m").
     /// </summary>
     /// <param name="left">The left operand's unit dimension (null = dimensionless).</param>
     /// <param name="right">The right operand's unit dimension (null = dimensionless).</param>
@@ -149,9 +151,13 @@ public static class UnitArithmetic
             ? UnitNaming.Multiply(leftName, rightName)
             : UnitNaming.Divide(leftName, rightName);
 
-        // Prefer a canonical derived-unit name when the registry provides one and the
-        // vector+scale match exactly (engineering §6.2 step 1). Fall back to compound.
-        var displayName = registry?.NormalizeDisplayName(combined) ?? compoundName;
+        // Prefer a canonical derived-unit name (engineering §6.2 step 1); else a plain
+        // base-unit name when the leftover reduces to a single SI base dimension at
+        // base scale (P2-013, e.g. Length^1 @ scale 1 → "m"); else fall back to the
+        // compound spelling for genuinely-compound leftovers (engineering §6.2 step 2).
+        var displayName = registry?.NormalizeDisplayName(combined)
+            ?? registry?.NormalizeBaseUnitName(combined)
+            ?? compoundName;
 
         return (combined with { DisplayName = displayName }, 1m);
     }

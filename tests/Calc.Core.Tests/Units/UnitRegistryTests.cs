@@ -270,6 +270,56 @@ public class UnitRegistryTests
         Assert.Null(new UnitRegistry().NormalizeDisplayName(dim));
     }
 
+    // ─── P2-013: NormalizeBaseUnitName (single base dimension, exponent 1) ───
+
+    [Theory]
+    [InlineData(1, 0, 0, 0, 0, 0, 0, "m")]   // Length^1 @ scale 1 → m
+    [InlineData(0, 0, 1, 0, 0, 0, 0, "s")]   // Time^1 @ scale 1 → s
+    [InlineData(0, 1, 0, 0, 0, 0, 0, "kg")]  // Mass^1 @ scale 1 → kg
+    [InlineData(0, 0, 0, 1, 0, 0, 0, "A")]   // Current^1 @ scale 1 → A
+    [InlineData(0, 0, 0, 0, 1, 0, 0, "K")]   // Temperature^1 @ scale 1 → K (not deltaC)
+    public void NormalizeBaseUnitName_SingleBaseDimensionScale1_ReturnsSymbol(
+        int l, int m, int t, int current, int temp, int amount, int lum, string expected)
+    {
+        var dim = new UnitDimension(l, m, t, current, temp, amount, lum, 0, 0, 1m, 0m, "compound");
+        Assert.Equal(expected, new UnitRegistry().NormalizeBaseUnitName(dim));
+    }
+
+    [Fact]
+    public void NormalizeBaseUnitName_HigherPower_ReturnsNull() // m^2 → null, stays "m^2"
+    {
+        var dim = new UnitDimension(2, 0, 0, 0, 0, 0, 0, 0, 0, 1m, 0m, "m^2");
+        Assert.Null(new UnitRegistry().NormalizeBaseUnitName(dim));
+    }
+
+    [Fact]
+    public void NormalizeBaseUnitName_CompoundLengthTime_ReturnsNull() // m/s → null
+    {
+        var dim = new UnitDimension(1, 0, -1, 0, 0, 0, 0, 0, 0, 1m, 0m, "m/s");
+        Assert.Null(new UnitRegistry().NormalizeBaseUnitName(dim));
+    }
+
+    [Fact]
+    public void NormalizeBaseUnitName_NonBaseScale_ReturnsNull() // km-scaled leftover → null
+    {
+        var dim = new UnitDimension(1, 0, 0, 0, 0, 0, 0, 0, 0, 1000m, 0m, "km");
+        Assert.Null(new UnitRegistry().NormalizeBaseUnitName(dim));
+    }
+
+    [Fact]
+    public void NormalizeBaseUnitName_DerivedShape_ReturnsNull() // N-shaped vector → null
+    {
+        var dim = new UnitDimension(1, 1, -2, 0, 0, 0, 0, 0, 0, 1m, 0m, "kg*m/s^2");
+        Assert.Null(new UnitRegistry().NormalizeBaseUnitName(dim));
+    }
+
+    [Fact]
+    public void NormalizeBaseUnitName_NonZeroOffset_ReturnsNull() // guards against offset relabel
+    {
+        var dim = new UnitDimension(0, 0, 0, 0, 1, 0, 0, 0, 0, 1m, 5m, "K+5");
+        Assert.Null(new UnitRegistry().NormalizeBaseUnitName(dim));
+    }
+
     // P2-010: IsBuiltin and IsUserDefined collision query helpers
     [Theory]
     [InlineData("m")]

@@ -1585,6 +1585,35 @@ public class CliTests
         Assert.Contains("Error[unit-mismatch]", result.Stderr);
     }
 
+    // P2-013: compound-unit display normalizes to a base unit when no derived-unit
+    // name matches (spec Quick Start / §9: h (2 s) → 19.6133 m).
+
+    [Theory]
+    [InlineData(
+        "let g = 9.80665 m/s^2; let h t = 0.5*g*t^2; h (2 s)",
+        "19.6133 m")]
+    [InlineData(
+        "let g = 9.80665 m/s^2; (g * 2.5 s) => km/h",
+        "88.25985 km/h")]
+    [InlineData("5 N * 2 m", "10 J")]      // derived-unit match still wins (no regression)
+    [InlineData("10 m * 5 s", "50 m*s")]   // genuinely-compound leftover unchanged
+    [InlineData("6 m^2 / 2 m", "3.0 m")]   // division leftover also normalizes to base
+    public void Cli_CompoundLeftoverDisplay_PrintsExpected_Exit0(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_QuickStartObservable_DoesNotRegressToOldCompoundString()
+    {
+        // Locks the fix precisely: guards against the exact pre-fix buggy spelling.
+        var result = RunCli("-e", "let g = 9.80665 m/s^2; let h t = 0.5*g*t^2; h (2 s)");
+        Assert.Equal(0, result.ExitCode);
+        Assert.DoesNotContain("m/s^2*s^2", result.Stdout);
+    }
+
     [Fact]
     public void Cli_Repl_UnitsCommand_ListsCategories_Exit0()
     {
