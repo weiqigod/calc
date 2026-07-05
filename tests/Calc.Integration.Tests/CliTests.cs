@@ -1156,6 +1156,35 @@ public class CliTests
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
+    // P2-015: a NaN operand no longer silently drops its unit in binary arithmetic.
+
+    [Fact]
+    public void Cli_NaNUnit_TextFormat_PrintsUnit()
+    {
+        var result = RunCli("-e", "NaN m + 5 m");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("NaN m", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_NaNUnit_JsonFormat_EmitsUnitKey()
+    {
+        var result = RunCli("-e", "NaN m + 5 m", "--format", "json");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("\"value\":\"NaN\"", result.Stdout);
+        Assert.Contains("\"unit\":\"m\"", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_NaNIncompatibleUnits_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "NaN m + 5 s");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[unit-mismatch]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // P1-017: string literals
     [Theory]
     [InlineData("\"hello\"", "hello")]
