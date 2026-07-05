@@ -822,8 +822,10 @@ capabilities:
         verified_by: ai
         branch: feature/P1-030-parenthesized-multi-arg-calls
       - id: P1-031
-        status: review
+        status: done
         planned_date: 2026-07-05
+        completed_date: 2026-07-05
+        verified_by: ai
         branch: feature/P1-031-repl-multiline-continuation-fix
       - id: P1-032
         status: done
