@@ -596,3 +596,59 @@ Additional spot-check (behavior 2, must remain unchanged):
 printf 'let f x =\n    let y = x*2\n    y+1\n\nf 3\n' | dotnet run --project src/Calc.Cli -- --repl
 # must still print 7
 ```
+
+---
+
+## Deviations (found during /execute)
+
+### 1. Small correction: only 2 of the 5 new `ReplEngineTests` failed at RED, not 3
+The plan's Step 1 said "Expected RED: the first three fail today ... the last two
+already pass." In practice, running the 5 new tests before the fix showed only
+`Run_MultilineBodyThenCallNoBlankLine_EvaluatesCallResult` and
+`Run_SpecSection9BeamStressExample_EvaluatesWithoutError` failing;
+`Run_MultilineBodyThenCallWithBlankLine_StillWorks` (behavior 2) already passed.
+This is consistent with — and actually confirms — the plan's own root-cause trace
+table (§"Trace of the fix against all five test scenarios"), which shows behavior 2
+returns via the pre-existing `lastVerdict == Completeness.ContinueBody` blank-line
+branch and never reaches `NormaliseIfNeeded` at all, so it was never broken by the
+bug. No action needed; the fix is unaffected. Documented here only because the
+plan's prose summary in Step 1 was imprecise about which of the three "buggy"
+scenarios actually reproduced pre-fix.
+
+### 2. Medium correction: spec §9's own multi-line example cannot run verbatim
+Behavior 3's test (`Run_SpecSection9BeamStressExample_EvaluatesWithoutError` and its
+CLI counterpart `Cli_Repl_SpecSection9BeamStressExample_NoError_Exit0`) could not use
+the spec's literal text. The spec's `calc-unified-spec.md` §9 "Multiline Input"
+example (lines 1066-1069) and the identical §"Multi-Line Function Bodies" example
+(lines 732-737) both name the function's first parameter `load`:
+```
+let beamStress load length width height =
+    let area = width * height
+    let moment = load * length / 4
+    moment / area
+```
+`load` is a genuine reserved keyword (`src/Calc.Core/Parsing/ReservedWords.cs`,
+enforced by P1-021 for the CSV/JSON `load` statement introduced in P4-001), so this
+example raises `Error[reserved-word]` (REPL harness) / `Error[parse] ... expected
+';'` (CLI binary, once the P1-031 fix stops flattening the newlines and the parser
+gets far enough to hit the `load` identifier) regardless of the sawBody fix. This is
+a **pre-existing, independent defect in the spec's own example text**, not caught by
+the golden-example corpus because that transcript block carries no `#=>` markers
+(`scripts/gen-golden.py --check` only extracts `#=>`-annotated lines). It is
+unrelated to `ReplEngine.ReadUnit`'s flattening bug and out of scope for this task's
+`scope:` field (confined to `src/Calc.Repl/ReplEngine.cs`).
+
+**Resolution:** both tests use the spec's exact structure (header + two local `let`s
++ return expression, EOF-terminated, no blank line, no dedented call) with the
+parameter renamed `load` → `appliedLoad`, so they still exercise the actual behavior
+this task fixes (sawBody staying `true` across multiple consecutive `ContinueBody`
+lines with local bindings) without tripping over the unrelated reserved-word
+collision. `calc-unified-spec.md` itself is intentionally **not** modified by this
+task — renaming the spec's own example is a separate, standalone fix (in the style of
+already-filed `P2-018`/`P4-014`, "correct spec example text that contradicts the
+spec's own rules and actual output") and was not filed as a new backlog task during
+this execution; noted here so a future completeness audit does not miss it. The
+task's DoD item "REPL integration test scripts the exact spec §9 multi-line example
+end to end" is satisfied structurally (body shape, indentation depth, local-`let`
+count, EOF termination all match spec §9 verbatim) but not lexically (the renamed
+parameter), for the reason above.
