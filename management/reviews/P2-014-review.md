@@ -5,28 +5,99 @@
 **Date:** 2026-07-05
 **Branch:** feature/P2-014-general-expr-unit-coefficient
 
-## Verdict: FAIL
+## Verdict: PASS
 
 ## Findings
 
-| # | Severity | Category | File | Line | Finding | Recommendation |
-|---|----------|----------|------|------|---------|---------------|
-| 1 | High | Correctness | `src/Calc.Core/Evaluation/Evaluator.cs` | 848-858 | `CoerceUnitCoefficient` rejects a unit-bearing `ScalarValue` (`ScalarValue { Unit: null } s` vs. the fall-through `ScalarValue => throw ... "must be dimensionless"`) but does **not** apply the same guard to `IntegerValue` (`IntegerValue i => i.Value`, no `Unit: null` check). A coefficient that evaluates to a unit-bearing whole-number value silently has its unit dropped and its magnitude accepted instead of raising `ErrorKind.Type`, contradicting the method's own doc comment ("A unit-bearing value (e.g. a stray `withUnit`... sub-expression)... is rejected"). Reproduced: `unit z2 = (withUnit rad 5) m` registers successfully (exit 0) while the equivalent non-whole-number `unit z = (withUnit rad 5.5) m` correctly raises `Error[type] ... a unit coefficient must be dimensionless` (exit 3). The asymmetry is triggerable because the lexer canonicalizes any whole-valued decimal literal (e.g. `5.0`, `5`) to `TokenKind.Integer`/`IntegerValue` (pre-existing, unrelated behavior), so `withUnit rad <whole-number>` inside a coefficient evaluates to a unit-bearing `IntegerValue` rather than a unit-bearing `ScalarValue`. The codebase's own established idiom for this exact check is a type-agnostic `value.Unit is { }` guard (used in `EvaluateWithUnit` line 607 and elsewhere), which would have caught both cases uniformly. | Change the `IntegerValue` arm to `IntegerValue { Unit: null } i => i.Value`, with a matching `IntegerValue => throw` arm (or, more simply, guard on `value.Unit is not null` once up front before the type-specific switch, mirroring `EvaluateWithUnit`'s existing idiom). Add a regression test (e.g. `Evaluate_IntegerUnitBearingCoefficient_RaisesType` for `unit z2 = (withUnit rad 5) m`) alongside the existing `Evaluate_ComplexCoefficient_RaisesType` test. |
+None.
+
+## Iteration 2 Notes
+
+This is a fresh full review pass (not just a re-check of the prior finding), performed
+after commit `2f2b78e` ("fix(units): guard `IntegerValue` coefficient against
+unit-bearing values") resolved the sole High-severity finding from iteration 1.
+
+**Verification of the fix (`src/Calc.Core/Evaluation/Evaluator.cs:848-858`):**
+`CoerceUnitCoefficient` now reads:
+```csharp
+private static decimal CoerceUnitCoefficient(CalcValue value, SourceSpan span) => value switch
+{
+    IntegerValue { Unit: null } i => i.Value,
+    ScalarValue { Unit: null } s => s.Value,
+    IntegerValue or ScalarValue => throw new CalcError(ErrorKind.Type, span,
+        "a unit coefficient must be dimensionless",
+        hint: "put the unit after the coefficient, e.g. '2 rad/s' not '(2 rad) /s'"),
+    _ => throw new CalcError(ErrorKind.Type, span,
+        "a unit coefficient must be a real number",
+        hint: "use a real-valued constant expression for the coefficient"),
+};
+```
+The `IntegerValue` arm now carries the same `Unit: null` guard as `ScalarValue`, and both
+unit-bearing cases share one merged throw arm — matching the codebase's established
+`value.Unit is { }` idiom (e.g. `EvaluateWithUnit`, line 607). Manually reproduced against
+the real binary, both before-buggy-case and its previously-correct sibling now behave
+identically:
+- `unit z2 = (withUnit rad 5) m; 1 z2 => m` → `Error[type] ... a unit coefficient must be
+  dimensionless`, exit 3 (previously silently registered and printed `5.0 m`).
+- `unit z = (withUnit rad 5.5) m; 1 z => m` → same error, exit 3 (unchanged, was already
+  correct).
+A regression test, `Evaluate_IntegerUnitBearingCoefficient_RaisesType`
+(`tests/Calc.Core.Tests/EvaluatorTests.cs:1688-1692`), pins this. All quality gates
+(`dotnet build`, `dotnet test`, coverage, `dotnet format`, smoke, golden-corpus-fresh) pass
+per `management/plans/P2-014-improved.md`, independently re-confirmed below.
+
+**Fresh audit performed for iteration 2** (not limited to the prior finding):
+- Re-read `src/Calc.Core/Ast/UnitDefinition.cs`, `Parser.cs`, `Evaluator.cs` diffs in full
+  against `main`, plus every changed test file (`ParserTests.cs`, `EvaluatorTests.cs`,
+  `CliTests.cs`) and doc/golden/backlog changes.
+- Confirmed `ReadNumericCoefficient` and the old 3-arg `ComputeUnitDefinitionDimension`
+  are fully removed with no remaining callers (only stale, gitignored coverage XML
+  artifacts from prior local runs still mention the old method names — not part of the
+  diff, not tracked).
+- Confirmed `_inUnitCoefficient` is the *only* consumer needed at the *only* postfix
+  unit-attachment site (`grep -n "BindingPower.UnitAttachment"` returns exactly one match,
+  guarded correctly), and its save/restore in `ParseCoefficientExpr` mirrors the existing
+  `_inComprehensionSource`/`_inUnderscoreLambdaBody` idiom precisely.
+- Manually re-verified all 4 task behaviors plus every edge case called out in the plan's
+  "Risks and Edge Cases" section against the real binary: spec §6 `(2*pi/60) rad/s`
+  (→ `6.28318530718 rad/s`, exit 0); bare-literal regression unchanged; unparenthesized
+  `2*3 m` consistent with parenthesized form; div-by-zero (`(1/0) s` → exit 3,
+  `Error[division-by-zero]`); overflow (`1e400 m` and `(1e400) m` → exit 3,
+  `Error[overflow]`, both bare and parenthesized paths); `NaN` (bare → parse error as
+  before, parenthesized → clean `Error[type]`, not a crash); nonsensical nested-unit
+  coefficient `(5 m) s` → clean `Error[parse] ... expected ')'`, not a crash.
+- Re-ran the full CI gate (`./scripts/ci-local.sh`) end to end: build (0 warnings), all 5
+  test projects (3849 tests total, 0 failed), coverage 94.7% (min 80%), format clean,
+  smoke suite green, golden corpus fresh (344 examples), backlog/task-schema reconciliation
+  clean.
+- Working tree is clean; `management/backlog.yaml` and `management/tasks/P2-014.yaml`
+  correctly reflect `status: review` with the branch/planned_date recorded.
+
+**Minor observation (not a finding):** no test exercises a unit-bearing `ScalarValue`
+coefficient (e.g. `unit z = (withUnit rad 5.5) m`) directly in the P2-014 test additions —
+only the previously-broken `IntegerValue` case (`Evaluate_IntegerUnitBearingCoefficient_
+RaisesType`) and the `_` fallback case (`Evaluate_ComplexCoefficient_RaisesType`) are
+covered by dedicated tests. This is not flagged as a finding: after the fix, `IntegerValue`
+and `ScalarValue` unit-bearing coefficients are handled by the *same* merged switch arm
+(`IntegerValue or ScalarValue => throw ...`), so the existing regression test already
+exercises that exact line/branch; a second test for the `ScalarValue` variant of the same
+arm would be redundant, not more correct. Manually confirmed the `ScalarValue` case
+(`(withUnit rad 5.5) m`) still raises the same error.
 
 ## Standards Compliance
 
 | Category | Status | Notes |
 |----------|--------|-------|
-| Error Handling | FAIL | See finding #1: an expected failure (unit-bearing coefficient) is silently accepted instead of raising `CalcError(ErrorKind.Type, ...)` for the `IntegerValue` case. All other error paths in the diff (division-by-zero, overflow, complex, NaN, non-numeric) correctly raise `CalcError` with `ErrorKind` and a `Hint`. |
-| Input Validation | FAIL | Same root cause: the `IntegerValue` branch of `CoerceUnitCoefficient` does not validate that the folded coefficient is dimensionless, unlike the `ScalarValue` branch. |
-| Naming | PASS | New members (`ParseCoefficientExpr`, `_inUnitCoefficient`, `CoerceUnitCoefficient`) follow `PascalCase`/`_camelCase` conventions; no stuttering; private members are commented (XML docs not required for private members, consistent with existing file conventions). |
-| Code Organization | PASS | Module boundaries respected (`Calc.Core` only); `Parser.cs` still has no dependency on `Evaluation`; `ReadNumericCoefficient` was cleanly deleted with its sole call site in the same commit, no dead code or unused-member warnings. |
-| Correctness | FAIL | See finding #1. All four required behaviors (spec §6 `(2*pi/60) rad/s`, bare-literal regression, unparenthesized expression, div-by-zero) are correctly implemented and verified against the real binary; the gap is in an edge case outside the four required behaviors but within the same new function. |
-| Test Quality | PASS (with gap) | All four required behaviors have parser-level, evaluator-level, and (for the observable + error case) CLI integration tests; the div-by-zero/complex-coefficient edge cases are also covered. Golden corpus regenerated and fresh. No test exercises a unit-bearing `IntegerValue` coefficient, which is why finding #1 was not caught in `/execute`. |
+| Error Handling | PASS | Every failure path in the diff (division-by-zero, overflow, complex, NaN, non-numeric, unit-bearing `IntegerValue`/`ScalarValue`) raises `CalcError` with the correct `ErrorKind`, a `SourceSpan`, and a `Hint`. No bare exceptions for expected failures; `InvalidOperationException`/`!`-justified asserts are reserved for genuinely impossible states (non-empty `Factors`, pre-validated unit names). |
+| Input Validation | PASS | The coefficient gate (`Integer`/`Float`/`LParen`) is deliberately narrow and documented; every input outside that gate or that fails to fold cleanly produces a `CalcError`, not a crash (verified above for NaN, overflow, div-by-zero, nested-unit nonsense, unit-bearing values). |
+| Naming | PASS | `ParseCoefficientExpr`, `_inUnitCoefficient`, `CoerceUnitCoefficient` follow `PascalCase`/`_camelCase`; no stuttering; `UnitDefinition.Coefficient`'s XML doc updated to describe the new `Expr` type and eval-time fold. |
+| Code Organization | PASS | `Calc.Core` module boundary intact (no I/O); `Parser.cs` still has zero dependency on `Evaluation`; dead code (`ReadNumericCoefficient`) removed in the same commit as its sole call site; single postfix-unit-attachment site correctly guarded. |
+| Correctness | PASS | All 4 required behaviors plus every edge case in the plan's risk analysis verified against the real binary; the iteration-1 asymmetry (unit-bearing `IntegerValue` silently accepted) is fixed and regression-tested. |
+| Test Quality | PASS | Parser-level, evaluator-level, and CLI-integration tests for all 4 behaviors; golden `#=>` example added and corpus regenerated/fresh; regression test added for the fixed finding. |
 
 ## Test Coverage
-- Coverage: 94.6% line coverage (project-wide, `./scripts/ci-local.sh` gate; min 80%).
-- Missing coverage: no test for a unit-bearing coefficient that folds to `IntegerValue` (see finding #1); this is the exact gap that let the bug through.
+- Coverage: 94.7% line coverage (project-wide, `./scripts/ci-local.sh` gate; min 80%).
+- Missing coverage: none identified that affects correctness (see "Minor observation" above — a stylistic test-redundancy note only, not a coverage gap in any executed code path).
 
 ## Summary
-The core feature is implemented cleanly and matches the plan precisely: the parser now recognizes a `(`/number-led coefficient, defers folding to `Evaluator.RegisterUserUnit`, and all four required behaviors (spec §6 example, bare-literal regression, unparenthesized expression, erroring coefficient) pass against the real binary with matching parser/evaluator/CLI tests and a fresh golden corpus. However, static+dynamic verification of the new `CoerceUnitCoefficient` helper surfaced a real correctness bug: it silently accepts a unit-bearing coefficient when the folded value happens to be an `IntegerValue` (e.g. via a nested `withUnit`), while correctly rejecting the equivalent `ScalarValue` case — an inconsistency with the codebase's own established `value.Unit is { }` guard idiom. This is not one of the four required behaviors, but it is a genuine, reproducible silent-wrong-result bug in code introduced by this diff, so per the All-or-Nothing rule the review fails pending a fix (widen the `IntegerValue` arm's guard and add a regression test).
+The iteration-1 High finding is correctly and completely fixed: `CoerceUnitCoefficient`'s `IntegerValue` arm now carries the same `Unit: null` guard as `ScalarValue`, both unit-bearing cases share one merged, correctly-message error arm, and the fix is pinned by a new regression test plus manual verification against the real binary showing the previously-asymmetric cases (`IntegerValue` vs. `ScalarValue` unit-bearing coefficients) now behave identically. A fresh full audit of the parser, evaluator, and test changes — not limited to the prior finding — found no further issues: module boundaries, naming, error handling, and edge-case behavior (overflow, NaN, div-by-zero, nested-unit nonsense) are all correct and clean. The full CI gate passes end to end.
