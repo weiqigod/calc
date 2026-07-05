@@ -1460,25 +1460,64 @@ public sealed class Parser
         var displayBuilder = new StringBuilder();
         var startSpan = Current.Span;
 
-        factors.Add(ParseUnitAtom(sign: 1, displayBuilder));
+        var endSpan = ParseUnitFactor(sign: 1, displayBuilder, factors);
         while (Current.Kind is TokenKind.Star or TokenKind.Slash
-               && NextTokenKind() == TokenKind.Identifier)
+               && (NextTokenKind() == TokenKind.Identifier
+                   || (NextTokenKind() == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier)))
         {
             var isStar = Current.Kind == TokenKind.Star;
             displayBuilder.Append(isStar ? '*' : '/');
             var sign = isStar ? 1 : -1;
             Advance();
-            factors.Add(ParseUnitAtom(sign, displayBuilder));
+            endSpan = ParseUnitFactor(sign, displayBuilder, factors);
         }
 
-        var endFactor = factors[^1];
         var displayName = displayBuilder.ToString();
         return new UnitExpr(factors.ToImmutable(), displayName)
         {
             Span = new SourceSpan(startSpan.Line, startSpan.Column,
-                endFactor.Span.Column + endFactor.Span.Length - startSpan.Column,
+                endSpan.Column + endSpan.Length - startSpan.Column,
                 startSpan.FileName)
         };
+    }
+
+    // UnitFactor ← UnitAtom | '(' UnitExpr ')'   (spec §20 unit_factor, P2-016).
+    // UnitExpr.Factors has no nested-group shape — BuildUnitDimension/ComputeUnitDefinitionDimension
+    // only ever fold a FLAT factor list — so a parenthesized group's inner factors are folded
+    // into the SAME 'factors' builder, with the outer 'sign' distributed into every inner
+    // factor's exponent: '/(mol*K)' contributes mol^-1 and K^-1 (division distributes over a
+    // product), and '/(a/b)' contributes a^-1 and b^+1 (division distributes over a division
+    // by flipping the inner sign) — matching how 'x/(a/b) = x*b/a' would fold if spelled out
+    // as 'x/a*b'. Returns the span of the last token actually consumed (either the atom's own
+    // span, or — for a group — the closing ')' token's span), so the caller's overall
+    // UnitExpr.Span correctly extends past a trailing ')' instead of stopping at the last atom.
+    private SourceSpan ParseUnitFactor(int sign, StringBuilder displayBuilder, ImmutableArray<UnitFactor>.Builder factors)
+    {
+        if (Current.Kind != TokenKind.LParen)
+        {
+            var atom = ParseUnitAtom(sign, displayBuilder);
+            factors.Add(atom);
+            return atom.Span;
+        }
+
+        Advance(); // consume '('
+        displayBuilder.Append('(');
+        ParseUnitFactor(sign, displayBuilder, factors);
+        while (Current.Kind is TokenKind.Star or TokenKind.Slash
+               && (NextTokenKind() == TokenKind.Identifier
+                   || (NextTokenKind() == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier)))
+        {
+            var isStar = Current.Kind == TokenKind.Star;
+            displayBuilder.Append(isStar ? '*' : '/');
+            var innerSign = isStar ? sign : -sign;
+            Advance();
+            ParseUnitFactor(innerSign, displayBuilder, factors);
+        }
+
+        var closeToken = Current;
+        Expect(TokenKind.RParen, "expected ')' to close unit group");
+        displayBuilder.Append(')');
+        return closeToken.Span;
     }
 
     // UnitAtom ← UNIT_IDENT ('^' INTEGER)?    Resolves the name against the registry NOW,
@@ -1540,10 +1579,19 @@ public sealed class Parser
     }
 
     // Returns the kind of the token one position ahead of Current without advancing.
-    // Used for lookahead in ParseUnitExpr to distinguish unit-separator '*'/'/' from
-    // arithmetic '*'/'/' (which is followed by a number, not a unit identifier).
+    // Used for lookahead in ParseUnitExpr/ParseUnitFactor to distinguish unit-separator
+    // '*'/'/' from arithmetic '*'/'/' (which is followed by a number or a value-expression
+    // '(', not a unit identifier or a unit GROUP '(').
     private TokenKind NextTokenKind() =>
         _pos + 1 < _tokens.Count ? _tokens[_pos + 1].Kind : TokenKind.Eof;
+
+    // Returns the kind of the token 'offset' positions ahead of Current without advancing.
+    // Generalizes NextTokenKind (offset=1) to a 2-ahead lookahead so ParseUnitExpr/
+    // ParseUnitFactor can tell a parenthesized UNIT group ('/(mol*K)', first inner token an
+    // Identifier) from a parenthesized VALUE group ('/(2 s)', first inner token a Number) —
+    // unit names never start with a numeric coefficient, so this lookahead is unambiguous.
+    private TokenKind TokenKindAt(int offset) =>
+        _pos + offset < _tokens.Count ? _tokens[_pos + offset].Kind : TokenKind.Eof;
 
     private Token Advance() => _tokens[_pos++];
 
