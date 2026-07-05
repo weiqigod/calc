@@ -820,15 +820,42 @@ public sealed class Evaluator
 
         // ! justified: unitDef.Definition.Factors is non-empty (the parser requires at least one unit atom).
         var dim = acc!.Value;
+
+        // Fold the constant-foldable coefficient expression to a real scale. Evaluated
+        // against Environment.Empty so only literals + built-in constants (pi, e, tau,
+        // phi, via the Constants fallback inside ResolveName) and arithmetic
+        // participate — user `let` bindings are intentionally out of scope (spec §6
+        // coefficients are constant; see plan P2-014 for the rationale). Division-by-zero,
+        // overflow, and non-numeric-coefficient errors surface here as a CalcError
+        // (exit 3), not a crash.
+        var coefficient = CoerceUnitCoefficient(
+            Evaluate(unitDef.Coefficient, Environment.Empty), unitDef.Coefficient.Span);
+
         var registered = dim with
         {
-            Scale = dim.Scale * unitDef.Coefficient,
+            Scale = dim.Scale * coefficient,
             DisplayName = unitDef.Name,
             Offset = 0m,
         };
 
         _units.RegisterUnit(unitDef.Name, registered);
     }
+
+    // A unit coefficient must fold to a real, dimensionless scalar. A unit-bearing value
+    // (e.g. a stray withUnit or unit-suffixed sub-expression), a complex value, NaN, or
+    // any non-number is rejected with a Type error rather than silently producing a
+    // wrong scale.
+    private static decimal CoerceUnitCoefficient(CalcValue value, SourceSpan span) => value switch
+    {
+        IntegerValue i => i.Value,
+        ScalarValue { Unit: null } s => s.Value,
+        ScalarValue => throw new CalcError(ErrorKind.Type, span,
+            "a unit coefficient must be dimensionless",
+            hint: "put the unit after the coefficient, e.g. '2 rad/s' not '(2 rad) /s'"),
+        _ => throw new CalcError(ErrorKind.Type, span,
+            "a unit coefficient must be a real number",
+            hint: "use a real-valued constant expression for the coefficient"),
+    };
 
     // Resolve a bare name: a user binding wins, then a built-in constant, else
     // undefined. A bare FunctionValue reference is a zero-argument application and

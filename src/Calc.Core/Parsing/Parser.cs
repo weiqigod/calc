@@ -26,6 +26,11 @@ public sealed class Parser
     // When true, 'if' is NOT treated as a function argument so that the comprehension
     // filter clause 'if pred' is not accidentally consumed as part of the source.
     private bool _inComprehensionSource;
+    // When true, the parser is reading the dimensionless coefficient of a `unit`
+    // definition; postfix unit attachment is suppressed so the trailing unit
+    // expression is not swallowed into the coefficient (P2-014). Save/restore in
+    // ParseCoefficientExpr, mirroring _inComprehensionSource.
+    private bool _inUnitCoefficient;
     // Names currently in lexical scope: caller-seeded known bindings (e.g. a REPL
     // session's already-bound names, for cross-line continuity) plus top-level
     // let/function names, function parameters, local lets, and lambda parameters
@@ -230,26 +235,52 @@ public sealed class Parser
 
         Expect(TokenKind.Equals, "expected '=' in unit definition");
 
-        // Optional leading numeric coefficient (60 s, 0.001 m^3, 2.54 cm).
-        var coefficient = 1m;
-        if (Current.Kind is TokenKind.Integer or TokenKind.Float)
+        // Optional leading coefficient. A bare unit RHS begins with an Identifier
+        // (kg*m/s^2); a coefficient begins with a number or '(' — an arbitrary
+        // constant-foldable value sub-expression: (2*pi/60), 2*3, 0.001. It is parsed
+        // but NOT folded here (the parser has no evaluator); RegisterUserUnit folds it
+        // at eval time. Absent coefficient defaults to the literal 1.
+        Expr coefficient = new NumberLiteral(1m, IsInteger: true) { Span = Current.Span };
+        if (Current.Kind is TokenKind.Integer or TokenKind.Float or TokenKind.LParen)
         {
-            coefficient = ReadNumericCoefficient();
+            coefficient = ParseCoefficientExpr();
         }
 
         // RHS unit expression: resolves every atom against the registry immediately,
         // so an unknown RHS unit fails here with ErrorKind.UnknownUnit.
         var unitExpr = ParseUnitExpr();
 
-        // Compute the dimension from the RHS, fold in the coefficient as extra scale,
-        // and register so subsequent statements resolve `name`.
-        var dimension = ComputeUnitDefinitionDimension(unitExpr, coefficient, name);
+        // Register the name and its coefficient-INDEPENDENT dimension now so later
+        // statements in this parse resolve it (dimension exponents don't need the
+        // coefficient). The numeric Scale is a base (coefficient = 1) placeholder here;
+        // Evaluator.RegisterUserUnit finalizes it before the unit is ever used.
+        var dimension = ComputeUnitDefinitionDimension(unitExpr, name);
         _units.RegisterUnit(name, dimension);
 
         return new UnitDefinition(name, coefficient, unitExpr)
         {
             Span = SpanOf(unitToken.Span, unitExpr),
         };
+    }
+
+    // Parse the dimensionless coefficient of a unit definition as an arbitrary value
+    // sub-expression, with postfix unit attachment suppressed (via _inUnitCoefficient)
+    // so the trailing unit expression is left for ParseUnitExpr rather than being
+    // swallowed into the coefficient. Returns an unevaluated Expr; RegisterUserUnit
+    // folds it to a real scale at eval time (arithmetic, pi/e/tau/phi, div-by-zero,
+    // overflow, and type checks are all reused from the evaluator, not duplicated here).
+    private Expr ParseCoefficientExpr()
+    {
+        var saved = _inUnitCoefficient;
+        _inUnitCoefficient = true;
+        try
+        {
+            return ParseExpr(0);
+        }
+        finally
+        {
+            _inUnitCoefficient = saved;
+        }
     }
 
     // withunit_expr = 'withUnit' unit_expr expr   (spec §2158, syntactically special)
@@ -264,32 +295,15 @@ public sealed class Parser
         return new WithUnit(unit, value) { Span = SpanOf(keyword.Span, value) };
     }
 
-    // Read a literal numeric coefficient after '='. Handles Integer and Float tokens.
-    // Rejects the ScalarOverflow sentinel (out-of-range float literal) with an error.
-    private decimal ReadNumericCoefficient()
-    {
-        var token = Current;
-        Advance();
-        return token.Value switch
-        {
-            long l => (decimal)l,
-            decimal d => d,
-            Lexing.ScalarOverflow => throw new CalcError(
-                ErrorKind.Overflow, token.Span,
-                "unit coefficient exceeds representable range",
-                hint: "use a smaller numeric coefficient"),
-            _ => throw new InvalidOperationException(
-                $"unexpected numeric token value type {token.Value?.GetType().Name ?? "null"}"),
-        };
-    }
-
     // Fold a UnitExpr into a single UnitDimension for registration. Mirrors the
-    // evaluator's BuildUnitDimension fold (which resolves at eval time from the same
+    // evaluator's RegisterUserUnit fold (which resolves at eval time from the same
     // registry); we duplicate the fold here so the parser can register the unit name
-    // immediately and allow subsequent statements to resolve it. The coefficient is
-    // multiplied into the accumulated Scale, and DisplayName is set to `name` so that
-    // values bearing the new unit display it by its defined name.
-    private UnitDimension ComputeUnitDefinitionDimension(UnitExpr unitExpr, decimal coefficient, string name)
+    // immediately and allow subsequent statements to resolve it. DisplayName is set to
+    // `name` so that values bearing the new unit display it by its defined name. The
+    // coefficient is NOT folded here (P2-014): it may be an arbitrary expression that
+    // only the evaluator can fold, so this dimension carries a base (x1) Scale that
+    // Evaluator.RegisterUserUnit overwrites before the unit is ever used.
+    private UnitDimension ComputeUnitDefinitionDimension(UnitExpr unitExpr, string name)
     {
         UnitDimension? acc = null;
         foreach (var factor in unitExpr.Factors)
@@ -313,11 +327,9 @@ public sealed class Parser
             }
         }
 
-        // Fold in the leading coefficient as an extra scale multiplier.
-        // Set DisplayName to `name` so values display the user-defined unit name.
         // ! justified: unitExpr.Factors is non-empty (ParseUnitExpr requires at least one).
         var dim = acc!.Value;
-        return dim with { Scale = dim.Scale * coefficient, DisplayName = name, Offset = 0m };
+        return dim with { DisplayName = name, Offset = 0m };
     }
 
     // letbind   = 'let' ident { ident } '=' body
@@ -656,7 +668,7 @@ public sealed class Parser
         // not a unit) would also enter ParseUnitExpr and raise UnknownUnit — but that
         // case never reaches here: ParseApplication has already consumed all argument
         // identifiers before ParseExpr inspects the postfix position.
-        if (BindingPower.UnitAttachment >= minBp && Current.Kind == TokenKind.Identifier)
+        if (!_inUnitCoefficient && BindingPower.UnitAttachment >= minBp && Current.Kind == TokenKind.Identifier)
         {
             var unit = ParseUnitExpr();
             left = new UnitAttachment(left, unit) { Span = SpanOf(left, unit) };

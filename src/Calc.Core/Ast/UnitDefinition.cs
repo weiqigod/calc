@@ -8,9 +8,13 @@ namespace Calc.Core.Ast;
 /// the name in the unit namespace and produces no output (like <c>let</c>).
 /// </summary>
 /// <param name="Name">The new unit name.</param>
-/// <param name="Coefficient">The leading scalar coefficient (1 when absent).</param>
+/// <param name="Coefficient">
+/// The constant-foldable coefficient expression (the literal <c>1</c> when absent).
+/// Parsed but not folded — <c>Evaluator.RegisterUserUnit</c> evaluates it against an
+/// empty environment to produce the real scale factor at registration time.
+/// </param>
 /// <param name="Definition">The compound unit expression on the right-hand side.</param>
 public sealed record UnitDefinition(
     string Name,
-    decimal Coefficient,
+    Expr Coefficient,
     UnitExpr Definition) : Expr;
