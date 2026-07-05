@@ -1920,8 +1920,12 @@ public sealed class Evaluator
     //   - Div: same CombineMultiplicative call the non-NaN Div path uses (sign: -1); this
     //     runs before the divisor is inspected, so `NaN / 0` still short-circuits to NaN
     //     here rather than reaching the DivisionByZero guard.
-    //   - Pow: mirrors the non-NaN unit check via CombinePower, unless the exponent itself is
-    //     NaN (an exponent value cannot be extracted from a NaN operand).
+    //   - Pow: mirrors the non-NaN unit check via CombinePower. The exponent-unit-nullity
+    //     check runs unconditionally — even when the exponent itself is NaN — so a
+    //     unit-bearing NaN exponent (e.g. `5 ^ NaN kg`) still raises UnitMismatch exactly
+    //     like the non-NaN control `5 ^ 2 m` does (P2-015 review finding #1). Only the
+    //     magnitude-dependent integer-exponent check is skipped when the exponent is NaN,
+    //     since a decimal value cannot be extracted from a NaN operand. See PowNaNUnit.
     //   - Mod (and anything else): unit-dropping, matching the non-NaN Modulo path, which
     //     also keeps `NaN % 0 → NaN` rather than reaching the modulo-by-zero guard.
     private UnitDimension? CombineNaNUnit(
@@ -1932,10 +1936,7 @@ public sealed class Evaluator
             BinaryOperator.Mul => MultiplicativeNaNUnit(left.Unit, right.Unit, operatorSpan),
             BinaryOperator.Div => Units.UnitArithmetic.CombineMultiplicative(
                 left.Unit, right.Unit, sign: -1, operatorSpan, _units).Unit,
-            BinaryOperator.Pow => right is NaNValue
-                ? null
-                : Units.UnitArithmetic.CombinePower(
-                    left.Unit, right.Unit, ToDecimalOperand(right, operatorSpan), operatorSpan),
+            BinaryOperator.Pow => PowNaNUnit(left.Unit, right, operatorSpan),
             _ => null, // Mod (and any future arithmetic operator): unit-dropping.
         };
 
@@ -1966,6 +1967,25 @@ public sealed class Evaluator
         return Units.UnitArithmetic.CombineMultiplicative(
             left, right, sign: +1, operatorSpan, _units).Unit;
     }
+
+    // Power result unit for a NaN operand (see CombineNaNUnit remarks; P2-015 review
+    // finding #1). UnitArithmetic.CombinePower checks the exponent's unit-nullity BEFORE
+    // it ever reads the exponent's magnitude, so that check runs unconditionally here too
+    // — even when the exponent operand is NaN — otherwise a unit-bearing NaN exponent
+    // (e.g. `5 ^ NaN kg`) would silently suppress a genuine UnitMismatch that the non-NaN
+    // control `5 ^ 2 m` already raises. A NaN exponent's magnitude cannot be extracted
+    // (ToDecimalOperand throws for NaNValue), so a dummy 0m stands in for it; CombinePower
+    // never reads exponentValue before throwing when the exponent carries a unit, so 0m is
+    // inert there. When the exponent is dimensionless, 0m makes CombinePower treat it as
+    // `base^0` (always dimensionless), which reproduces the pre-fix "drop the unit" result
+    // for a dimensionless NaN exponent (`5 ^ NaN`, `NaN ^ 2`, `2 ^ NaN`, `(5 m) ^ NaN` all
+    // unaffected). A non-NaN exponent uses its real extracted value, unchanged from before.
+    private UnitDimension? PowNaNUnit(UnitDimension? leftUnit, CalcValue right, SourceSpan operatorSpan) =>
+        Units.UnitArithmetic.CombinePower(
+            leftUnit,
+            right.Unit,
+            right is NaNValue ? 0m : ToDecimalOperand(right, operatorSpan),
+            operatorSpan);
 
     private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op, SourceSpan operatorSpan)
     {

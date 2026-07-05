@@ -974,6 +974,43 @@ public class EvaluatorTests
         Assert.Contains("[T]", err.Message);
     }
 
+    // P2-015 review finding #1 (Critical): CombineNaNUnit's Pow arm must not silently
+    // swallow the "exponent must be dimensionless" check when the exponent operand itself
+    // is a NaN carrying a unit — `5 ^ NaN m` was returning bare `NaN` (exit 0) instead of
+    // raising UnitMismatch, exactly like the non-NaN control `5 ^ 2 m` already does.
+    [Theory]
+    [InlineData("5 ^ NaN m")]
+    [InlineData("5 ^ NaN kg")]
+    [InlineData("NaN ^ (2 m)")]   // reverse-styled: base is NaN, exponent carries a unit
+    public void Eval_NaNPowUnitBearingExponent_RaisesUnitMismatch(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Contains("dimensionless", err.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // P2-015 review finding #1: coverage for the Pow/NaN combinations that were already
+    // correct (base carries the unit, exponent is a concrete non-NaN value) but had zero
+    // test coverage — the exact gap that let the exponent-side bug above go undetected.
+    [Fact]
+    public void Eval_NaNBasePow_IntegerExponent_PreservesUnitSquared() =>
+        Assert.Equal("NaN m^2", ValueFormatter.Format(Evaluate("(NaN m) ^ 2")));
+
+    [Fact]
+    public void Eval_NaNBasePow_FractionalExponent_RaisesUnitMismatch()
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate("(NaN m) ^ 2.5"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+    }
+
+    // P2-015: dimensionless NaN exponent must remain unaffected by the fix above.
+    [Theory]
+    [InlineData("5 ^ NaN")]
+    [InlineData("NaN ^ 2")]
+    [InlineData("2 ^ NaN")]
+    public void Eval_NaNPowDimensionless_StaysBareNaN(string src) =>
+        Assert.IsType<NaNValue>(Evaluate(src));
+
     [Theory]
     [InlineData("NaN == NaN", false)]
     [InlineData("NaN != NaN", true)]
