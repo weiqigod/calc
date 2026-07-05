@@ -1303,6 +1303,36 @@ public class ParserTests
         Assert.IsType<BinaryOp>(expr); // not folded into a single UnitAttachment's UnitExpr
     }
 
+    [Fact]
+    public void ParseUnitAttachment_UnclosedParenGroup_RaisesParseError()
+    {
+        // "1 J/(mol*K" — the group is never closed, so ParseUnitFactor's
+        // Expect(RParen) fails at end-of-input (col 11, just past 'K').
+        var err = Assert.Throws<CalcError>(() => Parse("1 J/(mol*K"));
+        Assert.Equal(ErrorKind.Parse, err.Kind);
+        Assert.Equal("expected ')' to close unit group", err.Message);
+        Assert.Equal(11, err.Span.Column);
+    }
+
+    [Fact]
+    public void ParseUnitAttachment_TwoLevelNestedParenGroup_DistributesDivisionAtEachLevel()
+    {
+        // "1 m/(s*(kg/A))" — division distributes through both levels, flipping
+        // sign at each nested division: m^+1, s^-1, kg^-1, A^+1 (source order).
+        var attach = Assert.IsType<UnitAttachment>(Parse("1 m/(s*(kg/A))"));
+        var factors = attach.Unit.Factors;
+        Assert.Equal(4, factors.Length);
+        Assert.Equal("m", factors[0].Name);
+        Assert.Equal(1, factors[0].Exponent);
+        Assert.Equal("s", factors[1].Name);
+        Assert.Equal(-1, factors[1].Exponent);
+        Assert.Equal("kg", factors[2].Name);
+        Assert.Equal(-1, factors[2].Exponent);
+        Assert.Equal("A", factors[3].Name);
+        Assert.Equal(1, factors[3].Exponent);
+        Assert.Equal("m/(s*(kg/A))", attach.Unit.DisplayName);
+    }
+
     // P2-003: Application-vs-unit precedence and variables with units
 
     [Fact]
