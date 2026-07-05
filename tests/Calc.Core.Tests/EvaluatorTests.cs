@@ -1943,6 +1943,17 @@ public class EvaluatorTests
         Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
     }
 
+    // P2-015 (Step 2): locks that the container-level unit (not the per-element NaN
+    // short-circuit in ApplyScalarBinary/ApplyElementBinary) governs the result unit for a
+    // NaN element — this must already pass before Step 2's edit (a true no-op for today's
+    // inputs, since elements reaching those helpers are always dimensionless) and stay
+    // green after it.
+    [Fact]
+    public void Eval_VectorNaNElement_ContainerUnitSurvives()
+    {
+        Assert.Equal("[2, NaN, 4] m", ValueFormatter.Format(Evaluate("[1, NaN, 3] m + [1, 1, 1] m")));
+    }
+
     [Theory]
     [InlineData("[1,2] + [1,2,3]")]   // longer right
     [InlineData("[] + [1]")]          // empty vs non-empty
