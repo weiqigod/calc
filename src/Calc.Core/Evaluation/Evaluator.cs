@@ -2034,10 +2034,13 @@ public sealed class Evaluator
     private static CalcValue ApplyScalarBinary(
         CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
     {
-        // NaN dominance, mirroring EvaluateBinary so a NaN element propagates per element.
+        // NaN dominance, mirroring EvaluateBinary. Vector/matrix elements are dimensionless
+        // (the shared unit lives on the container, which runs the unit-mismatch check before
+        // delegating here), so left.Unit ?? right.Unit is null today; kept for structural
+        // consistency with the scalar path and for future per-element units (P3-019).
         if (left is NaNValue || right is NaNValue)
         {
-            return new NaNValue();
+            return new NaNValue { Unit = left.Unit ?? right.Unit };
         }
 
         return op switch
@@ -2401,9 +2404,11 @@ public sealed class Evaluator
         CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
         bool complex = true, bool strict = false)
     {
+        // NaN dominance, mirroring EvaluateBinary/ApplyScalarBinary — see the parity note
+        // there. Elements reaching this method are dimensionless today.
         if (left is NaNValue || right is NaNValue)
         {
-            return new NaNValue();
+            return new NaNValue { Unit = left.Unit ?? right.Unit };
         }
 
         return op switch
