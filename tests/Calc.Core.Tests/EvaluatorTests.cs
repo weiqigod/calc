@@ -1682,6 +1682,16 @@ public class EvaluatorTests
         Assert.Equal(ErrorKind.Type, ex.Kind);
     }
 
+    // review finding (P2-014): a unit-bearing coefficient that folds to an IntegerValue
+    // (rather than a ScalarValue) must be rejected the same way a unit-bearing ScalarValue
+    // coefficient already is - the unit must not be silently dropped.
+    [Fact]
+    public void Evaluate_IntegerUnitBearingCoefficient_RaisesType()
+    {
+        var ex = Assert.Throws<CalcError>(() => Interpreter.Run("unit z2 = (withUnit rad 5) m"));
+        Assert.Equal(ErrorKind.Type, ex.Kind);
+    }
+
     // P2-011: withUnit evaluation tests
 
     [Theory]

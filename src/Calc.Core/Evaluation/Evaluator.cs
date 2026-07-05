@@ -847,9 +847,9 @@ public sealed class Evaluator
     // wrong scale.
     private static decimal CoerceUnitCoefficient(CalcValue value, SourceSpan span) => value switch
     {
-        IntegerValue i => i.Value,
+        IntegerValue { Unit: null } i => i.Value,
         ScalarValue { Unit: null } s => s.Value,
-        ScalarValue => throw new CalcError(ErrorKind.Type, span,
+        IntegerValue or ScalarValue => throw new CalcError(ErrorKind.Type, span,
             "a unit coefficient must be dimensionless",
             hint: "put the unit after the coefficient, e.g. '2 rad/s' not '(2 rad) /s'"),
         _ => throw new CalcError(ErrorKind.Type, span,
