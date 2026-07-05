@@ -1926,18 +1926,18 @@ public sealed class Evaluator
     //     also keeps `NaN % 0 → NaN` rather than reaching the modulo-by-zero guard.
     private UnitDimension? CombineNaNUnit(
         CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan) => op switch
-    {
-        BinaryOperator.Add or BinaryOperator.Sub =>
-            AdditiveNaNUnit(left.Unit, right.Unit, op == BinaryOperator.Add, operatorSpan),
-        BinaryOperator.Mul => MultiplicativeNaNUnit(left.Unit, right.Unit, operatorSpan),
-        BinaryOperator.Div => Units.UnitArithmetic.CombineMultiplicative(
-            left.Unit, right.Unit, sign: -1, operatorSpan, _units).Unit,
-        BinaryOperator.Pow => right is NaNValue
-            ? null
-            : Units.UnitArithmetic.CombinePower(
-                left.Unit, right.Unit, ToDecimalOperand(right, operatorSpan), operatorSpan),
-        _ => null, // Mod (and any future arithmetic operator): unit-dropping.
-    };
+        {
+            BinaryOperator.Add or BinaryOperator.Sub =>
+                AdditiveNaNUnit(left.Unit, right.Unit, op == BinaryOperator.Add, operatorSpan),
+            BinaryOperator.Mul => MultiplicativeNaNUnit(left.Unit, right.Unit, operatorSpan),
+            BinaryOperator.Div => Units.UnitArithmetic.CombineMultiplicative(
+                left.Unit, right.Unit, sign: -1, operatorSpan, _units).Unit,
+            BinaryOperator.Pow => right is NaNValue
+                ? null
+                : Units.UnitArithmetic.CombinePower(
+                    left.Unit, right.Unit, ToDecimalOperand(right, operatorSpan), operatorSpan),
+            _ => null, // Mod (and any future arithmetic operator): unit-dropping.
+        };
 
     // Additive result unit for a NaN operand (see CombineNaNUnit remarks). A mismatch is
     // only checked when BOTH sides carry a unit; a bare NaN adopts whichever unit the other
