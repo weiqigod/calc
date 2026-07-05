@@ -1836,6 +1836,28 @@ public class CliTests
         Assert.Contains("Error[unit-in-function-body]", r.Stderr);
     }
 
+    // --- P2-014: general expression coefficient in custom unit definitions ---
+
+    // DoD: real binary, observable succeeds
+    [Fact]
+    public void Cli_ExprCoefficientUnit_PrintsResultExit0()
+    {
+        var result = RunCli("-e", "unit rpm = (2*pi/60) rad/s; 60 rpm => rad/s");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("6.28318530718 rad/s", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    // erroring coefficient -> clean CalcError exit 3, not a crash
+    [Fact]
+    public void Cli_DivByZeroCoefficient_WritesStderrExit3()
+    {
+        var result = RunCli("-e", "unit bad = (1/0) s");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[division-by-zero]", result.Stderr);
+        Assert.Equal(string.Empty, result.Stdout.Trim());
+    }
+
     // ─── P2-007: SI prefix auto-application (integration) ─────────────────────
 
     /// <summary>

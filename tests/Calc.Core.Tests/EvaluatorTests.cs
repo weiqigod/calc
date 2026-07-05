@@ -1646,6 +1646,42 @@ public class EvaluatorTests
         Assert.Equal("3 min2", Interpreter.Run("let widget = 5; unit min2 = 60 s; 3 min2"));
     }
 
+    // P2-014: general expression coefficient in custom unit definitions
+
+    // observable: parenthesized expression coefficient with pi
+    [Fact]
+    public void Evaluate_ParenExprCoefficient_ConvertsUserUnit() =>
+        Assert.Equal("6.28318530718 rad/s",
+            Interpreter.Run("unit rpm = (2*pi/60) rad/s; 60 rpm => rad/s"));
+
+    // behavior 3: unparenthesized coeff parses/evaluates like the parenthesized form
+    [Theory]
+    [InlineData("unit foo = 2*3 m; 1 foo => m", "6 m")]
+    [InlineData("unit foo = (2*3) m; 1 foo => m", "6 m")]
+    public void Evaluate_ExprCoefficient_Consistent(string src, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(src));
+
+    // behavior 2 regression: bare literal coefficient unchanged
+    [Fact]
+    public void Evaluate_BareLiteralCoefficient_Unchanged() =>
+        Assert.Equal("1.5 h", Interpreter.Run("unit min2 = 60 s; 90 min2 => h"));
+
+    // behavior 4: erroring coefficient raises CalcError, not a crash
+    [Fact]
+    public void Evaluate_DivByZeroCoefficient_RaisesDivisionByZero()
+    {
+        var ex = Assert.Throws<CalcError>(() => Interpreter.Run("unit bad = (1/0) s"));
+        Assert.Equal(ErrorKind.DivisionByZero, ex.Kind);
+    }
+
+    // edge: complex coefficient is not a valid dimensionless scale
+    [Fact]
+    public void Evaluate_ComplexCoefficient_RaisesType()
+    {
+        var ex = Assert.Throws<CalcError>(() => Interpreter.Run("unit x = (3+4i) rad/s"));
+        Assert.Equal(ErrorKind.Type, ex.Kind);
+    }
+
     // P2-011: withUnit evaluation tests
 
     [Theory]
