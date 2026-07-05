@@ -578,6 +578,21 @@ When parsing a `let` binding:
 
 This is clean because the lexer has already resolved indentation into tokens.
 
+**Problem 6: Parenthesized multi-argument calls vs. grouped expression / lambda forms (P1-030)**
+
+`f(2, 3)` must call `f` with two arguments, `f(2 + 3)` must call `f` with the single value 5, and a standalone `(2 + 3)` (no preceding callee) is grouping — all three begin with the same `(`.
+
+Strategy: the ambiguity is resolved not in the `(` null-denotation handler but at the application call site. The existing juxtaposition loop already fires for an applicable callee (an `IDENT` or an in-progress application chain) followed by `(`. When that happens, look ahead — bracket-depth-aware, without consuming tokens — for a comma at depth 1 before the matching `)`. If found, parse a comma-separated argument list and fold each argument into the same left-nested application chain the space-separated form produces: `f(a, b, c) ≡ f a b c ≡ App(App(App(f, a), b), c)`. This is pure sugar: no new AST node, no evaluator change, so arity checking (there is no partial application — spec §1) and error-span anchoring are identical to the space-separated form.
+
+If there is no top-level comma, control falls through unchanged to the existing single-argument path: `(` is parsed as an ordinary atom — grouped expression, arrow lambda, or underscore lambda. None of the three can contain a top-level comma (there is no comma operator in the language), so this lookahead never misfires against either lambda form, and a parenthesized comma list with no preceding callee (`(2, 3)`) is never reachable through this path — it remains a parse error, since the grammar has no tuple type.
+
+```
+After an applicable callee, when Current is '(':
+  Scan ahead (bracket-depth-aware, non-consuming) for a top-level ',' before the matching ')'.
+  If found:  →  parse a comma-separated argument list; fold into curried application (P1-030)
+  Else:      →  unchanged: '(' is parsed as the existing grouped-expression / lambda atom
+```
+
 ### 4.6 Full Grammar in PEG Notation
 
 The following is a precise, mechanically implementable grammar. It replaces the sketch in product spec §20 with a formal PEG grammar annotated with binding powers for the Pratt parser sections.
@@ -617,6 +632,14 @@ LambdaOrGroup ← IDENT+ '->' Expr       # arrow lambda
               / '_' BodyWithUnderscore  # underscore lambda
               / Expr                    # grouped expression
 
+# Parenthesized call-argument list (P1-030) — sugar for curried application, not a
+# tuple (the grammar has no tuple type). Selected only when a top-level comma is
+# present (bracket-depth-aware lookahead) inside the '(' immediately following an
+# applicable callee (IDENT or in-progress application chain); a comma-free '(' Expr ')'
+# in the same position is the ordinary LambdaOrGroup case above (g(4), sqrt(49)
+# unchanged).
+CallArgs      ← '(' Expr (',' Expr)* ')'   # f(a, b, c) ≡ f a b c ≡ App(App(App(f,a),b),c)
+
 # Collection disambiguation
 CollectionInner ← ε                                    # empty vector: []
                 / Expr '..' Expr                       # range: [a..b]
@@ -633,7 +656,7 @@ IfExpr       ← 'if' Expr 'then' Expr 'else' Expr
 
 # Infix operators (left denotation, handled by Pratt loop)
 # Listed by binding power (highest = tightest):
-#   bp 28: function application (juxtaposition)
+#   bp 28: function application (juxtaposition, or '(' CallArgs ')' — P1-030)
 #   bp 26: indexing [i]
 #   bp 24: unit attachment (postfix)
 #   bp 22/21: ^ .^ (right-assoc)

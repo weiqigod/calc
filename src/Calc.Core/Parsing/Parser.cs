@@ -717,6 +717,27 @@ public sealed class Parser
         // preserves `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
         while ((callee is Identifier or FunctionApplication) && CanStartArgument(callee))
         {
+            // P1-030: a '(' immediately following an applicable callee that contains a
+            // top-level comma is a parenthesized argument list — sugar for curried
+            // application: f(a, b, c) ≡ f a b c ≡ App(App(App(f,a),b),c). This is checked
+            // BEFORE the ordinary single-argument path so the comma gets a chance to mean
+            // something; a comma-free '(' (grouped expression, or either lambda form,
+            // neither of which can contain a top-level comma) falls through unchanged to
+            // the existing ParseArgument()/ParsePrefix() single-argument path below,
+            // preserving g(4), sqrt(49), (x -> ...), and (_ * 2) byte-for-byte.
+            if (Current.Kind == TokenKind.LParen && ParenHasTopLevelComma())
+            {
+                foreach (var arg in ParseCallArguments())
+                {
+                    callee = new FunctionApplication(callee, arg, calleeSpan)
+                    {
+                        Span = SpanOf(callee, arg),
+                    };
+                }
+
+                continue;
+            }
+
             var argument = ParseArgument();
             callee = new FunctionApplication(callee, argument, calleeSpan)
             {
@@ -725,6 +746,55 @@ public sealed class Parser
         }
 
         return callee;
+    }
+
+    // Returns true when the parens beginning at the current unconsumed '(' contain a
+    // comma at bracket depth 1 (directly inside this '(') before the matching ')'.
+    // Distinguishes a call-argument list f(a, b) from a grouped expression f(a + b) or a
+    // single-argument parenthesized call f(a) (neither has a top-level comma). Nested
+    // parens/brackets are skipped via depth tracking, so f([1,2,3]) and f(g(1,2)) are NOT
+    // mis-detected as top-level-comma calls. Mirrors the existing
+    // ContainsTopLevelUnderscoreBeforeRParen depth-tracking idiom. Does NOT advance _pos;
+    // _pos is positioned AT the unconsumed '(' when this is called (unlike
+    // ContainsTopLevelUnderscoreBeforeRParen, which is called after the '(' is consumed).
+    private bool ParenHasTopLevelComma()
+    {
+        var depth = 0;
+        for (var i = _pos; i < _tokens.Count; i++)
+        {
+            var k = _tokens[i].Kind;
+            if (k is TokenKind.LParen or TokenKind.LBracket) depth++;
+            else if (k == TokenKind.RBracket) depth--;
+            else if (k == TokenKind.RParen) { depth--; if (depth == 0) return false; }
+            else if (k == TokenKind.Comma && depth == 1) return true;
+            else if (k == TokenKind.Eof) return false;
+        }
+
+        return false;
+    }
+
+    // callargs = '(' expr { ',' expr } ')'   (spec §20: args = expr { ',' expr }).
+    // Current is at the unconsumed '('; ParenHasTopLevelComma has already confirmed a
+    // top-level comma is present. Each argument is a full expression (ParseExpr(0)), so
+    // f(2 + 1, 4) and f(-2, 3) work without inner parens — unlike the space-separated
+    // form, which needs `f (-2) 3` for a negative first argument. A trailing comma
+    // (f(a, b,)) is not a valid production here: after consuming the trailing comma,
+    // ParseExpr(0) is invoked on the closing ')' and the default arm of ParsePrefix's
+    // switch raises "unexpected token ')'" — still Error[parse] (exit 2), just via the
+    // existing generic path rather than a bespoke message.
+    private ImmutableArray<Expr> ParseCallArguments()
+    {
+        Advance(); // consume '('
+        var args = ImmutableArray.CreateBuilder<Expr>();
+        args.Add(ParseExpr(0));
+        while (Current.Kind == TokenKind.Comma)
+        {
+            Advance(); // consume ','
+            args.Add(ParseExpr(0));
+        }
+
+        Expect(TokenKind.RParen, "expected ')' to close the argument list");
+        return args.ToImmutable();
     }
 
     // Parse a single juxtaposition argument as a prefix ATOM (literal,

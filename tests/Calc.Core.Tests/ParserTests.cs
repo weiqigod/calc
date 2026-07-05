@@ -617,6 +617,73 @@ public class ParserTests
         AssertInteger(4, app.Argument);
     }
 
+    [Fact] // P1-030
+    public void Parse_ParenMultiArgCall_NestsLikeJuxtaposition()
+    {
+        // f(2, 3) => App(App(f, 2), 3) — identical shape to `f 2 3`
+        var outer = Assert.IsType<FunctionApplication>(Parse("f(2, 3)"));
+        AssertInteger(3, outer.Argument);
+        var inner = Assert.IsType<FunctionApplication>(outer.Callee);
+        Assert.Equal("f", Assert.IsType<Identifier>(inner.Callee).Name);
+        AssertInteger(2, inner.Argument);
+    }
+
+    [Theory] // P1-030: three+ args, nested calls, negative/expression args, unit args
+    [InlineData("f(1, 2, 3)")]
+    [InlineData("f(g(1, 2), 3)")]
+    [InlineData("f(-2, 3)")]
+    [InlineData("f(2 + 1, 3 * 4)")]
+    [InlineData("f(2 m, 3 s)")]
+    public void Parse_ParenMultiArgCall_Parses(string src) =>
+        Assert.IsType<FunctionApplication>(Parse(src));
+
+    [Fact] // P1-030: vector argument is one argument, not three (bracket-depth guard)
+    public void Parse_ParenCallWithVectorArg_IsSingleArgument()
+    {
+        var app = Assert.IsType<FunctionApplication>(Parse("f([1, 2, 3])"));
+        Assert.IsType<VectorLiteral>(app.Argument);
+    }
+
+    [Fact] // P1-030: two vector arguments (top-level comma outside the brackets)
+    public void Parse_ParenCallWithTwoVectorArgs_ProducesTwoArgApplication()
+    {
+        var outer = Assert.IsType<FunctionApplication>(Parse("dot([1, 2], [3, 4])"));
+        Assert.IsType<VectorLiteral>(outer.Argument);
+        var inner = Assert.IsType<FunctionApplication>(outer.Callee);
+        Assert.IsType<VectorLiteral>(inner.Argument);
+    }
+
+    [Fact] // P1-030 regression guard: single-arg paren call is unchanged (P1-018 behavior)
+    public void Parse_ParenSingleArgCall_StillGrouping()
+    {
+        var app = Assert.IsType<FunctionApplication>(Parse("g(4)"));
+        AssertInteger(4, app.Argument); // (4) is the grouped inner value, not a 1-tuple
+    }
+
+    [Fact] // P1-030 regression guard: grouped expression with no callee is still arithmetic
+    public void Parse_GroupedExpression_NotACall() =>
+        Assert.IsType<BinaryOp>(Parse("(2 + 3)"));
+
+    [Fact] // P1-030: a parenthesized lambda as the first element of a paren-call argument
+           // list disambiguates correctly — the lambda's own comma-free inner parens are not
+           // confused with the outer call's top-level comma, and vice versa.
+    public void Parse_ParenCallWithLambdaArg_DisambiguatesCorrectly()
+    {
+        // f((x -> x * 2), 5) => App(App(f, ArrowLambda([x], x*2)), 5)
+        var outer = Assert.IsType<FunctionApplication>(Parse("f((x -> x * 2), 5)"));
+        AssertInteger(5, outer.Argument);
+        var inner = Assert.IsType<FunctionApplication>(outer.Callee);
+        Assert.IsType<ArrowLambda>(inner.Argument);
+    }
+
+    [Fact] // P1-030: bare parenthesized comma list with no callee stays a parse error (no tuple type)
+    public void Parse_BareCommaTuple_ThrowsParse() =>
+        Assert.Equal(ErrorKind.Parse, Assert.Throws<CalcError>(() => Parse("(2, 3)")).Kind);
+
+    [Fact] // P1-030: trailing comma in a call argument list is a parse error
+    public void Parse_TrailingCommaCall_ThrowsParse() =>
+        Assert.Equal(ErrorKind.Parse, Assert.Throws<CalcError>(() => Parse("f(2, 3,)")).Kind);
+
     [Fact]
     public void ParseStatement_FunctionDefMissingBody_ThrowsParse()
     {

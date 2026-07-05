@@ -1,6 +1,10 @@
 id: P1-030
 title: "Support parenthesized multi-argument function calls f(a, b, c)"
-status: backlog
+status: done
+planned_date: 2026-07-04
+completed_date: 2026-07-05
+verified_by: ai
+branch: feature/P1-030-parenthesized-multi-arg-calls
 priority: 3
 created: 2026-07-01
 phase: "P1: Core Calculator"
