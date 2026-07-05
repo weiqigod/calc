@@ -1524,8 +1524,8 @@ public sealed class Parser
     // 2-token lookahead unambiguously excludes a value group like '(2 s)').
     private bool AtUnitSeparator() =>
         Current.Kind is TokenKind.Star or TokenKind.Slash
-        && (NextTokenKind() == TokenKind.Identifier
-            || (NextTokenKind() == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier));
+        && (TokenKindAt(1) == TokenKind.Identifier
+            || (TokenKindAt(1) == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier));
 
     // UnitAtom ← UNIT_IDENT ('^' INTEGER)?    Resolves the name against the registry NOW,
     // so an unknown unit fails at parse time with the atom's column (behavior 5).
@@ -1585,18 +1585,13 @@ public sealed class Parser
         return new UnitFactor(name, exponent, nameToken.Span with { Length = factorEnd.Column + factorEnd.Length - nameToken.Span.Column });
     }
 
-    // Returns the kind of the token one position ahead of Current without advancing.
-    // Used for lookahead in ParseUnitExpr/ParseUnitFactor to distinguish unit-separator
-    // '*'/'/' from arithmetic '*'/'/' (which is followed by a number or a value-expression
-    // '(', not a unit identifier or a unit GROUP '(').
-    private TokenKind NextTokenKind() =>
-        _pos + 1 < _tokens.Count ? _tokens[_pos + 1].Kind : TokenKind.Eof;
-
     // Returns the kind of the token 'offset' positions ahead of Current without advancing.
-    // Generalizes NextTokenKind (offset=1) to a 2-ahead lookahead so ParseUnitExpr/
-    // ParseUnitFactor can tell a parenthesized UNIT group ('/(mol*K)', first inner token an
-    // Identifier) from a parenthesized VALUE group ('/(2 s)', first inner token a Number) —
-    // unit names never start with a numeric coefficient, so this lookahead is unambiguous.
+    // A 1-ahead lookahead distinguishes a unit-separator '*'/'/' (followed by a unit
+    // Identifier or a unit GROUP '(') from an arithmetic one (followed by a number or a
+    // value-expression '('); a 2-ahead lookahead then tells a parenthesized UNIT group
+    // ('/(mol*K)', first inner token an Identifier) from a parenthesized VALUE group
+    // ('/(2 s)', first inner token a Number) — unit names never start with a numeric
+    // coefficient, so this lookahead is unambiguous.
     private TokenKind TokenKindAt(int offset) =>
         _pos + offset < _tokens.Count ? _tokens[_pos + offset].Kind : TokenKind.Eof;
 
