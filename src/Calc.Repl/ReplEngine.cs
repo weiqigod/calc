@@ -194,7 +194,13 @@ public sealed class ReplEngine
     /// has embedded <c>'\n'</c> replaced with <c>' '</c> so the parser does not see
     /// statement-separator Newline tokens inside an expression.
     /// For <see cref="Completeness.ContinueBody"/> continuations the newlines are
-    /// preserved in both strings — the indented-body parser requires them.
+    /// preserved in both strings — the indented-body parser requires them. This holds
+    /// even when the buffer also saw an earlier or later <see cref="Completeness.ContinueExpression"/>
+    /// verdict (e.g. the provisional one from a bare <c>let f x =</c> header line before
+    /// the lexer has seen the indent that reclassifies it, or a following statement
+    /// appended after the body dedents) — once any <see cref="Completeness.ContinueBody"/>
+    /// verdict is observed, newline preservation dominates for the rest of the buffer
+    /// (P1-031).
     /// </remarks>
     private (string? Raw, string? ForEval) ReadUnit(Session session, ILineReader lineReader)
     {
@@ -204,6 +210,14 @@ public sealed class ReplEngine
         // Track whether any ContinueExpression path was taken so we can normalise
         // newlines in the for-eval string (but NOT in the raw history string).
         var hadExpressionContinuation = false;
+        // P1-031: sticky once the buffer opens an indented function body. A body's
+        // newlines are structural (the off-side lexer needs real Newline/Indent/
+        // Dedent tokens, and a dedented trailing statement is a genuine statement
+        // separator, not an expression continuation) — so once ContinueBody is
+        // observed, it must dominate any earlier or later ContinueExpression verdict
+        // (e.g. the provisional one from a bare `let f x =` header line, before the
+        // lexer has seen the indent that reclassifies it).
+        var sawBody = false;
 
         while (true)
         {
@@ -218,7 +232,7 @@ public sealed class ReplEngine
                 // parse error, but the session is never silently aborted).
                 if (first) return (null, null);
                 var rawEof = buffer.ToString();
-                return (rawEof, NormaliseIfNeeded(rawEof, hadExpressionContinuation));
+                return (rawEof, NormaliseIfNeeded(rawEof, hadExpressionContinuation && !sawBody));
             }
 
             // Explicit backslash continuation (spec §8.3 item 5): strip a single
@@ -264,19 +278,26 @@ public sealed class ReplEngine
             {
                 hadExpressionContinuation = true;
             }
+            else if (lastVerdict == Completeness.ContinueBody)
+            {
+                sawBody = true;
+            }
 
             if (lastVerdict == Completeness.Complete)
             {
                 var raw = buffer.ToString();
-                return (raw, NormaliseIfNeeded(raw, hadExpressionContinuation));
+                return (raw, NormaliseIfNeeded(raw, hadExpressionContinuation && !sawBody));
             }
         }
     }
 
     // When a multiline buffer was accumulated via ContinueExpression (bracket depth,
-    // trailing operator, backslash, or dangling if), replace embedded '\n' with ' '
-    // so the evaluator does not see statement-separator Newline tokens inside an
-    // expression. The raw string (for history) keeps its newlines untouched.
+    // trailing operator, backslash, or dangling if) and never opened an indented
+    // function body, replace embedded '\n' with ' ' so the evaluator does not see
+    // statement-separator Newline tokens inside an expression. The raw string (for
+    // history) keeps its newlines untouched. P1-031: a body's newlines are always
+    // structural, so `normalise` is passed as `hadExpressionContinuation && !sawBody`
+    // by the caller — sawBody dominates regardless of what happens before or after it.
     private static string NormaliseIfNeeded(string raw, bool normalise) =>
         normalise ? raw.Replace('\n', ' ') : raw;
 

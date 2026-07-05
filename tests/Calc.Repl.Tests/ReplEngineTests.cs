@@ -134,6 +134,74 @@ public class ReplEngineTests
         Assert.Contains("1\n", output);
     }
 
+    // --- P1-031: multiline body continuation without a blank-line separator ---
+
+    [Fact]
+    public void Run_MultilineBodyThenCallNoBlankLine_EvaluatesCallResult()
+    {
+        // behavior 1 (the bug): no blank line between the body and the call.
+        var (output, error, code, _) =
+            Run("let f x =\n    let y = x*2\n    y+1\nf 3\n");
+        Assert.Equal(0, code);
+        Assert.Contains("7", output);
+        Assert.DoesNotContain("Error", error);
+    }
+
+    [Fact]
+    public void Run_MultilineBodyThenCallWithBlankLine_StillWorks()
+    {
+        // behavior 2: existing blank-line workaround must not regress.
+        var (output, error, code, _) =
+            Run("let f x =\n    let y = x*2\n    y+1\n\nf 3\n");
+        Assert.Equal(0, code);
+        Assert.Contains("7", output);
+        Assert.DoesNotContain("Error", error);
+    }
+
+    [Fact]
+    public void Run_SpecSection9BeamStressExample_EvaluatesWithoutError()
+    {
+        // behavior 3: spec §9 "Multiline Input" example (calc-unified-spec.md lines
+        // 1066-1069), EOF-terminated (no trailing blank line, no dedented call — just
+        // Ctrl-D after the last body line). NOTE: the spec's own transcript names the
+        // first parameter "load", which collides with the reserved keyword `load`
+        // (src/Calc.Core/Parsing/ReservedWords.cs, added by P1-021 for the CSV/JSON
+        // load statement). That collision is a pre-existing, unrelated defect in the
+        // spec text itself (not caught by golden tests — this transcript block has no
+        // `#=>` markers) and is out of scope for P1-031, which only fixes the sawBody/
+        // hadExpressionContinuation flattening bug. Renamed to "appliedLoad" here so
+        // this test exercises the actual multi-line-body-with-two-local-lets shape
+        // this task's fix targets, without tripping over the unrelated reserved-word
+        // issue. See management/plans/P1-031-plan.md "Deviations" for the full note.
+        var (output, error, code, _) = Run(
+            "let beamStress appliedLoad length width height =\n" +
+            "    let area = width * height\n" +
+            "    let moment = appliedLoad * length / 4\n" +
+            "    moment / area\n");
+        Assert.Equal(0, code);
+        Assert.DoesNotContain("Error", error);
+        Assert.Contains(ReplEngine.ContinuationPrompt, output); // '....>' shown for body lines
+    }
+
+    [Fact]
+    public void Run_SingleLineLetThenCallNoBlankLine_BothEvaluateCorrectly()
+    {
+        // behavior 4: non-body (single-line) let + call is unaffected by the fix.
+        var (output, _, code, _) = Run("let f x = x + 1\nf 3\n");
+        Assert.Equal(0, code);
+        Assert.Contains("4", output);
+    }
+
+    [Fact]
+    public void Run_TrailingOperatorContinuation_StillFlattensAcrossNewline()
+    {
+        // regression guard: a pure expression continuation (no body involved) must
+        // still have its embedded newline replaced with a space.
+        var (output, _, code, _) = Run("2 +\n3\n");
+        Assert.Equal(0, code);
+        Assert.Contains("5", output);
+    }
+
     // --- P1-024: REPL commands ---
 
     [Fact]
