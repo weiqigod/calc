@@ -249,6 +249,10 @@ NaN != NaN                       #=> true
 NaN < 5                          #=> false
 NaN > 5                          #=> false
 let missing = NaN; missing + 5   #=> NaN
+NaN m + 5 m                      #=> NaN m
+NaN * 5 m                        #=> NaN m
+NaN + 5 m                        #=> NaN m
+5 m + NaN                        #=> NaN m
 ```
 
 ## String literals (spec §12) — P1-017
