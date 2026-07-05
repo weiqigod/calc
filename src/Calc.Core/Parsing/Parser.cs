@@ -1461,9 +1461,7 @@ public sealed class Parser
         var startSpan = Current.Span;
 
         var endSpan = ParseUnitFactor(sign: 1, displayBuilder, factors);
-        while (Current.Kind is TokenKind.Star or TokenKind.Slash
-               && (NextTokenKind() == TokenKind.Identifier
-                   || (NextTokenKind() == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier)))
+        while (AtUnitSeparator())
         {
             var isStar = Current.Kind == TokenKind.Star;
             displayBuilder.Append(isStar ? '*' : '/');
@@ -1503,9 +1501,7 @@ public sealed class Parser
         Advance(); // consume '('
         displayBuilder.Append('(');
         ParseUnitFactor(sign, displayBuilder, factors);
-        while (Current.Kind is TokenKind.Star or TokenKind.Slash
-               && (NextTokenKind() == TokenKind.Identifier
-                   || (NextTokenKind() == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier)))
+        while (AtUnitSeparator())
         {
             var isStar = Current.Kind == TokenKind.Star;
             displayBuilder.Append(isStar ? '*' : '/');
@@ -1519,6 +1515,17 @@ public sealed class Parser
         displayBuilder.Append(')');
         return closeToken.Span;
     }
+
+    // True when Current is a unit-expression separator ('*' or '/') that continues the
+    // CURRENT unit expression, rather than starting an unrelated arithmetic operation or a
+    // parenthesized VALUE group. A separator continues the unit expression when it is
+    // followed directly by a unit atom (an Identifier), or by a parenthesized UNIT group
+    // ('(' then an Identifier — unit names never start with a numeric coefficient, so this
+    // 2-token lookahead unambiguously excludes a value group like '(2 s)').
+    private bool AtUnitSeparator() =>
+        Current.Kind is TokenKind.Star or TokenKind.Slash
+        && (NextTokenKind() == TokenKind.Identifier
+            || (NextTokenKind() == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier));
 
     // UnitAtom ← UNIT_IDENT ('^' INTEGER)?    Resolves the name against the registry NOW,
     // so an unknown unit fails at parse time with the atom's column (behavior 5).
