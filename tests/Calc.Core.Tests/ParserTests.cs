@@ -1483,7 +1483,8 @@ public class ParserTests
         var program = ParseWith("unit min2 = 60 s", units);
         var def = Assert.IsType<UnitDefinition>(Assert.Single(program.Statements));
         Assert.Equal("min2", def.Name);
-        Assert.Equal(60m, def.Coefficient);
+        var coeff = Assert.IsType<NumberLiteral>(def.Coefficient);
+        Assert.Equal(60m, coeff.Value);
         Assert.NotNull(units.Resolve("min2"));   // registered during parse
     }
 
@@ -1539,6 +1540,28 @@ public class ParserTests
         var units = new UnitRegistry();
         ParseWith("unit widget = 2 m", units);
         Assert.NotNull(units.Resolve("widget"));
+    }
+
+    // P2-014: parenthesized expression coefficient parses and registers
+    [Fact]
+    public void ParseUnitDefinition_ParenExprCoefficient_ProducesNode()
+    {
+        var units = new UnitRegistry();
+        var program = ParseWith("unit rpm = (2*pi/60) rad/s", units);
+        var def = Assert.IsType<UnitDefinition>(Assert.Single(program.Statements));
+        Assert.Equal("rpm", def.Name);
+        Assert.IsType<BinaryOp>(def.Coefficient);      // (2*pi/60) folds to a Div BinaryOp
+        Assert.NotNull(units.Resolve("rpm"));           // registered during parse
+    }
+
+    // behavior 3: unparenthesized arithmetic coefficient also registers
+    [Theory]
+    [InlineData("unit foo = 2*3 m", "foo")]
+    public void ParseUnitDefinition_UnparenExprCoefficient_Registers(string src, string name)
+    {
+        var units = new UnitRegistry();
+        ParseWith(src, units);
+        Assert.NotNull(units.Resolve(name));
     }
 
     // ParseWith is a test helper: lex, then parse with the given registry.
