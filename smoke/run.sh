@@ -69,6 +69,10 @@ check "repl: multiline let f x = body; f 5 prints 10" "true" \
 check "repl: unclosed paren (1 +\\n2) prints 3" "true" \
   "$(printf '(1 +\n2)\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '3' && echo 'true' || echo 'false')"
 
+# P1-031: multiline body immediately followed by a call, no blank line
+check "repl: multiline body immediately followed by call (no blank line) prints 7" "true" \
+  "$(printf 'let f x =\n    let y = x*2\n    y+1\nf 3\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '7' && echo 'true' || echo 'false')"
+
 # P1-014: complex numbers
 check "complex: 3+4i"             "3+4i"  "$(run -e '3+4i' | tr -d '[:space:]')"
 check "complex: abs (3+4i)"       "5"     "$(run -e 'abs (3+4i)' | tr -d '[:space:]')"
