@@ -1,6 +1,8 @@
 id: P1-031
 title: "Fix REPL multiline body continuation corrupting input when a call follows without a blank line"
-status: backlog
+status: planned
+planned_date: 2026-07-05
+branch: feature/P1-031-repl-multiline-continuation-fix
 priority: 3
 created: 2026-07-01
 phase: "P1: Core Calculator"
