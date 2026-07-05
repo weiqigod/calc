@@ -153,4 +153,17 @@ public class InputCompletenessTests
         // Regression: existing paren-depth behavior unchanged.
         Assert.Equal(Completeness.ContinueExpression, InputCompleteness.Classify("(1 + 2"));
     }
+
+    // P1-031: pins the exact verdict transition ReplEngine.ReadUnit depends on — a
+    // dedented trailing statement closes an open body (HasOpenBody sees depth 0 on the
+    // last non-blank line) and the whole buffer is a complete 2-statement program.
+    // Classify itself is already correct; this test documents the contract so a future
+    // regression in the classifier cannot silently reopen the ReplEngine bug class.
+
+    [Fact]
+    public void Classify_BodyThenDedentedCall_ReturnsComplete()
+    {
+        Assert.Equal(Completeness.Complete,
+            InputCompleteness.Classify("let f x =\n    x*2\nf 3"));
+    }
 }
