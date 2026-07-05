@@ -8,6 +8,16 @@ parser, which has no evaluator) and folded to a real scale in `Evaluator.Registe
 reusing the evaluator's arithmetic, constant lookup (`pi`/`e`/`tau`/`phi`), and
 division-by-zero/overflow/type-error handling.
 
+## Deviations (found during /execute)
+
+- **Step 3 test expected value fixed:** `Evaluate_ExprCoefficient_Consistent`'s expected
+  strings were `"6 m"`; the actual (and correct, pre-existing) output is `"6.0 m"`. The
+  `=>` conversion operator (`EvaluateUnitConversion`, `Evaluator.cs`) unconditionally
+  returns `new ScalarValue(magnitude, IsFloat: true)` for every conversion, integer or
+  not — this is existing behavior unrelated to P2-014 (the same pattern already holds
+  for `"10 myforce => N"` → `"10.0 N"` in `Evaluate_CompoundUserUnit_ConvertsToDerived`).
+  Small correction: updated both `[InlineData]` expected values to `"6.0 m"`.
+
 ## Task Details
 - **ID:** P2-014
 - **Title:** Allow general expressions as the coefficient in custom unit definitions
@@ -480,8 +490,8 @@ public void Evaluate_ParenExprCoefficient_ConvertsUserUnit() =>
 
 // behavior 3: unparenthesized coeff parses/evaluates like the parenthesized form
 [Theory]
-[InlineData("unit foo = 2*3 m; 1 foo => m", "6 m")]
-[InlineData("unit foo = (2*3) m; 1 foo => m", "6 m")]
+[InlineData("unit foo = 2*3 m; 1 foo => m", "6.0 m")]
+[InlineData("unit foo = (2*3) m; 1 foo => m", "6.0 m")]
 public void Evaluate_ExprCoefficient_Consistent(string src, string expected) =>
     Assert.Equal(expected, Interpreter.Run(src));
 

@@ -1656,8 +1656,8 @@ public class EvaluatorTests
 
     // behavior 3: unparenthesized coeff parses/evaluates like the parenthesized form
     [Theory]
-    [InlineData("unit foo = 2*3 m; 1 foo => m", "6 m")]
-    [InlineData("unit foo = (2*3) m; 1 foo => m", "6 m")]
+    [InlineData("unit foo = 2*3 m; 1 foo => m", "6.0 m")]
+    [InlineData("unit foo = (2*3) m; 1 foo => m", "6.0 m")]
     public void Evaluate_ExprCoefficient_Consistent(string src, string expected) =>
         Assert.Equal(expected, Interpreter.Run(src));
 
