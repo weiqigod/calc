@@ -847,7 +847,11 @@ capabilities:
         verified_by: ai
         branch: feature/P2-013-normalize-base-unit-display
       - id: P2-014
-        status: backlog
+        status: done
+        planned_date: 2026-07-05
+        completed_date: 2026-07-05
+        verified_by: ai
+        branch: feature/P2-014-general-expr-unit-coefficient
       - id: P2-015
         status: backlog
       - id: P2-016

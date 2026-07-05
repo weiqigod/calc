@@ -368,6 +368,7 @@ unit min2 = 60 s; 90 min2 => h            #=> 1.5 h
 unit myforce = kg*m/s^2; 10 myforce => N  #=> 10.0 N
 unit L2 = 0.001 m^3; 5 L2 => m^3          #=> 0.005 m^3
 unit inch2 = 2.54 cm; 10 inch2 => cm      #=> 25.4 cm
+unit rpm = (2*pi/60) rad/s; 60 rpm => rad/s  #=> 6.28318530718 rad/s
 ```
 
 ## SI prefix auto-application (spec §6) — P2-007
