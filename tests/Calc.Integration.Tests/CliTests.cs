@@ -676,6 +676,38 @@ public class CliTests
         Assert.Contains("cancel", result.Stdout);
     }
 
+    // --- P1-031: multiline body continuation without a blank-line separator ---
+
+    [Fact]
+    public void Cli_Repl_MultilineBodyThenCallNoBlankLine_Prints7_Exit0()
+    {
+        // Task observable (management/tasks/P1-031.yaml): body immediately followed
+        // by 'f 3' with no blank line must print 7, not Error[unknown-unit].
+        var result = RunCliWithStdin(
+            "let f x =\n    let y = x*2\n    y+1\nf 3\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("7", result.Stdout);
+        Assert.DoesNotContain("Error", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_Repl_SpecSection9BeamStressExample_NoError_Exit0()
+    {
+        // behavior 3: spec §9 lines 1066-1069, scripted end to end. Parameter renamed
+        // from the spec's "load" to "appliedLoad" — "load" is a reserved keyword
+        // (P1-021), a pre-existing, unrelated defect in the spec's own transcript
+        // (not caught by golden tests; that block has no #=> markers) and out of
+        // scope for this task. See management/plans/P1-031-plan.md "Deviations".
+        var result = RunCliWithStdin(
+            "let beamStress appliedLoad length width height =\n" +
+            "    let area = width * height\n" +
+            "    let moment = appliedLoad * length / 4\n" +
+            "    moment / area\n", "--repl");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("....>", result.Stdout);
+        Assert.DoesNotContain("Error", result.Stderr);
+    }
+
     // --- P1-027: piped stdin as a script (exit codes 0/2/3) ---
 
     [Fact]
