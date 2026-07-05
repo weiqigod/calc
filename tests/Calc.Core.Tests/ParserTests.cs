@@ -1257,6 +1257,52 @@ public class ParserTests
         Assert.Equal(expectedExponent, Assert.Single(ua.Unit.Factors).Exponent);
     }
 
+    // ─── P2-016: parenthesized unit groups (spec §16 ideal-gas-law example) ──
+
+    [Fact]
+    public void ParseUnitAttachment_ParenthesizedDenominator_DistributesDivision()
+    {
+        var attach = Assert.IsType<UnitAttachment>(Parse("8.314 J/(mol*K)"));
+        var factors = attach.Unit.Factors;
+        Assert.Equal(3, factors.Length);
+        Assert.Equal("J", factors[0].Name);
+        Assert.Equal(1, factors[0].Exponent);
+        Assert.Equal("mol", factors[1].Name);
+        Assert.Equal(-1, factors[1].Exponent);
+        Assert.Equal("K", factors[2].Name);
+        Assert.Equal(-1, factors[2].Exponent);
+        Assert.Equal("J/(mol*K)", attach.Unit.DisplayName);
+    }
+
+    [Fact]
+    public void ParseUnitAttachment_NestedParenGroup_DistributesDivisionThroughDivision()
+    {
+        // x/(a/b) = x*b/a: division through an inner division flips the inner sign.
+        var attach = Assert.IsType<UnitAttachment>(Parse("1 m/(s/kg)"));
+        var factors = attach.Unit.Factors;
+        Assert.Equal(3, factors.Length);
+        Assert.Equal("s", factors[1].Name);
+        Assert.Equal(-1, factors[1].Exponent);
+        Assert.Equal("kg", factors[2].Name);
+        Assert.Equal(1, factors[2].Exponent);
+    }
+
+    [Fact]
+    public void ParseUnitAttachment_ParenGroup_SpanIncludesClosingParen()
+    {
+        // Regression guard for the span-truncation bug caught during planning: the group's
+        // ')' must be included in UnitExpr.Span, or downstream error spans undercount by 1.
+        var attach = Assert.IsType<UnitAttachment>(Parse("8.314 J/(mol*K)"));
+        Assert.Equal("J/(mol*K)".Length, attach.Unit.Span.Length);
+    }
+
+    [Fact] // regression: a value-level division by a parenthesized VALUE still wins
+    public void ParseExpr_DivByParenthesizedValueGroup_StaysArithmetic()
+    {
+        var expr = Parse("10 m / (2 s)");
+        Assert.IsType<BinaryOp>(expr); // not folded into a single UnitAttachment's UnitExpr
+    }
+
     // P2-003: Application-vs-unit precedence and variables with units
 
     [Fact]
