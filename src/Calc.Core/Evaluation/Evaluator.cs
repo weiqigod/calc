@@ -1730,9 +1730,14 @@ public sealed class Evaluator
         // zero-guards so `NaN / 0` → NaN (IEEE: an operand that is already not-a-number
         // has no division to reject). Relational operators are handled above with their
         // own IEEE rules, so they never reach here.
+        //
+        // P2-015: the result unit is no longer dropped. CombineNaNUnit mirrors the
+        // per-operator unit combination the non-NaN branches below use, so a NaN operand
+        // never silently drops a unit (spec §12/§"Special Values") and a genuine
+        // incompatible-unit combination still raises UnitMismatch (e.g. `NaN m + 5 s`).
         if (left is NaNValue || right is NaNValue)
         {
-            return new NaNValue();
+            return new NaNValue { Unit = CombineNaNUnit(left, right, node.Op, node.OperatorSpan) };
         }
 
         // Complex arithmetic and promotion: if either operand is complex, run the
@@ -1901,6 +1906,66 @@ public sealed class Evaluator
         ScalarValue s => s.Value == 0m,
         _ => false,
     };
+
+    // P2-015: the unit a NaN-dominated binary result carries. Mirrors the per-operator unit
+    // combination of the non-NaN branches above so a NaN operand never silently drops a unit
+    // nor suppresses a genuine UnitMismatch.
+    //   - Additive (+/-): result adopts left.Unit ?? right.Unit. The full additive
+    //     compatibility check (including the temperature rules) only runs when BOTH operands
+    //     carry a unit — CombineAdditive itself treats "one side null" as an unconditional
+    //     mismatch, which would wrongly reject `NaN + 5 m` (spec: NaN + x → NaN, §"Special
+    //     Values"). See AdditiveNaNUnit.
+    //   - Multiplicative (*): combine dimension vectors exactly like the non-NaN '*' path,
+    //     including the absolute-temperature scaling rejection.
+    //   - Div: same CombineMultiplicative call the non-NaN Div path uses (sign: -1); this
+    //     runs before the divisor is inspected, so `NaN / 0` still short-circuits to NaN
+    //     here rather than reaching the DivisionByZero guard.
+    //   - Pow: mirrors the non-NaN unit check via CombinePower, unless the exponent itself is
+    //     NaN (an exponent value cannot be extracted from a NaN operand).
+    //   - Mod (and anything else): unit-dropping, matching the non-NaN Modulo path, which
+    //     also keeps `NaN % 0 → NaN` rather than reaching the modulo-by-zero guard.
+    private UnitDimension? CombineNaNUnit(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan) => op switch
+    {
+        BinaryOperator.Add or BinaryOperator.Sub =>
+            AdditiveNaNUnit(left.Unit, right.Unit, op == BinaryOperator.Add, operatorSpan),
+        BinaryOperator.Mul => MultiplicativeNaNUnit(left.Unit, right.Unit, operatorSpan),
+        BinaryOperator.Div => Units.UnitArithmetic.CombineMultiplicative(
+            left.Unit, right.Unit, sign: -1, operatorSpan, _units).Unit,
+        BinaryOperator.Pow => right is NaNValue
+            ? null
+            : Units.UnitArithmetic.CombinePower(
+                left.Unit, right.Unit, ToDecimalOperand(right, operatorSpan), operatorSpan),
+        _ => null, // Mod (and any future arithmetic operator): unit-dropping.
+    };
+
+    // Additive result unit for a NaN operand (see CombineNaNUnit remarks). A mismatch is
+    // only checked when BOTH sides carry a unit; a bare NaN adopts whichever unit the other
+    // side has, so `NaN + 5 m` and `5 m + NaN` both succeed as `NaN m`.
+    private UnitDimension? AdditiveNaNUnit(
+        UnitDimension? left, UnitDimension? right, bool isAdd, SourceSpan operatorSpan)
+    {
+        if (left is null || right is null)
+        {
+            return left ?? right;
+        }
+
+        var tempAdd = Units.TemperatureRules.ApplyAdditive(left, right, isAdd, operatorSpan, _units);
+        return tempAdd is { } t
+            ? t.Unit
+            : Units.UnitArithmetic.CombineAdditive(left, right, isAdd, operatorSpan).Unit;
+    }
+
+    // Multiplicative result unit for a NaN operand. Rejects scaling an absolute temperature,
+    // matching the non-NaN '*' path (RejectIfScalingAbsolute throws or returns false; the
+    // return value is discarded exactly as the non-NaN Mul branch above does).
+    private UnitDimension? MultiplicativeNaNUnit(
+        UnitDimension? left, UnitDimension? right, SourceSpan operatorSpan)
+    {
+        Units.TemperatureRules.RejectIfScalingAbsolute(left, right, operatorSpan);
+        return Units.UnitArithmetic.CombineMultiplicative(
+            left, right, sign: +1, operatorSpan, _units).Unit;
+    }
 
     private static CalcValue IntegerArithmetic(long left, long right, BinaryOperator op, SourceSpan operatorSpan)
     {
