@@ -946,6 +946,34 @@ public class EvaluatorTests
     public void Eval_ArithmeticWithNaN_PropagatesNaN(string src) =>
         Assert.IsType<NaNValue>(Evaluate(src));
 
+    // P2-015: NaN no longer silently drops the operand's unit in binary arithmetic
+    // (spec §"Special Values": "NaN preserves its unit — NaN m + 5 m → NaN m").
+    [Theory]
+    [InlineData("NaN m + 5 m", "NaN m")]
+    [InlineData("NaN m - 5 m", "NaN m")]
+    [InlineData("5 m + NaN", "NaN m")]     // bare NaN adopts the unit (spec §1507/§1510)
+    [InlineData("NaN + 5 m", "NaN m")]
+    [InlineData("NaN * 5 m", "NaN m")]     // behavior #3
+    [InlineData("5 m * NaN", "NaN m")]
+    [InlineData("NaN m * 3", "NaN m")]
+    [InlineData("1 km + NaN m", "NaN km")] // both units, compatible → adopts left (km)
+    public void Eval_NaNWithUnit_PreservesUnit(string src, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(src)));
+
+    // P2-015: a genuine incompatible-unit combination must still raise UnitMismatch even
+    // when one operand is NaN — the NaN short-circuit must not suppress the check.
+    [Theory]
+    [InlineData("NaN m + 5 s")]   // behavior #2
+    [InlineData("NaN m - 5 s")]
+    [InlineData("5 s + NaN m")]
+    public void Eval_NaNIncompatibleUnits_RaisesUnitMismatch(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Contains("[L]", err.Message);
+        Assert.Contains("[T]", err.Message);
+    }
+
     [Theory]
     [InlineData("NaN == NaN", false)]
     [InlineData("NaN != NaN", true)]
