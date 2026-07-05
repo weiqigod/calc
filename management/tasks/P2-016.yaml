@@ -1,8 +1,10 @@
 id: P2-016
 title: "Add missing mol (amount-of-substance) unit to the built-in catalog"
-status: backlog
+status: planned
 priority: 3
 created: 2026-07-01
+planned_date: 2026-07-05
+branch: feature/P2-016-add-mol-unit
 phase: "P2: Units and Conversion"
 dependencies:
   - P2-006

@@ -859,7 +859,9 @@ capabilities:
         verified_by: ai
         branch: feature/P2-015-nan-unit-preservation
       - id: P2-016
-        status: backlog
+        status: planned
+        planned_date: 2026-07-05
+        branch: feature/P2-016-add-mol-unit
       - id: P2-017
         status: backlog
       - id: P2-018
