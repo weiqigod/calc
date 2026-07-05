@@ -1328,6 +1328,16 @@ public class EvaluatorTests
         Assert.Equal("cannot convert length to mass", error.Message);
     }
 
+    // P2-016: mol (amount-of-substance) is a genuinely incompatible dimension vs. mass.
+    [Fact]
+    public void Eval_MolToKg_RaisesUnitMismatch()
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate("1 mol => kg"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Contains("amount", err.Message);
+        Assert.Contains("mass", err.Message);
+    }
+
     [Fact]
     public void Convert_DimensionlessSource_UnitMismatch()
     {

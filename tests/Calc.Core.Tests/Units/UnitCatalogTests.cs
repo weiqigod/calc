@@ -108,6 +108,7 @@ public sealed class UnitCatalogTests
         "mg", "g", "kg", "tonne", "oz", "lb", "ton",
         "ms", "s", "min", "h", "day", "week", "month", "year",
         "K", "degC", "degF", "deltaC", "deltaF",
+        "mol",
         "mL", "L", "gal", "qt", "pt", "cup", "fl_oz",
         "mph", "knot",
         "N", "lbf", "kgf",
@@ -162,5 +163,30 @@ public sealed class UnitCatalogTests
         // first in the temperature section of units.tsv) makes K the canonical match.
         var index = UnitCatalog.Base.Select(b => b.Name).ToList();
         Assert.True(index.IndexOf("K") < index.IndexOf("deltaC"));
+    }
+
+    // ─── P2-016: mol (amount-of-substance base unit) ────────────────────────
+
+    [Fact]
+    public void Units_Mol_HasAmountDimension1()
+    {
+        var dim = UnitCatalog.Units["mol"];
+        Assert.Equal(1, dim.Amount);
+        Assert.Equal(0, dim.Mass);
+        Assert.Equal(1m, dim.Scale);
+        Assert.Equal(0m, dim.Offset);
+        Assert.Equal("mol", dim.DisplayName);
+    }
+
+    [Fact]
+    public void Base_ContainsMol() =>
+        Assert.Contains("mol", UnitCatalog.Base.Select(b => b.Name));
+
+    [Fact]
+    public void Categories_IncludeAmount_WithMol()
+    {
+        var cats = UnitCatalog.Categories.ToDictionary(c => c.Category, c => c.Members);
+        Assert.Contains("amount", cats.Keys);
+        Assert.Contains("mol", cats["amount"]);
     }
 }

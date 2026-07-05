@@ -439,6 +439,29 @@ public class UnitRegistryTests
         Assert.Equal(1000m, r.ConversionFactor(r.Resolve("kN")!.Value, r.Resolve("N")!.Value));
     }
 
+    // ─── P2-016: mol (amount-of-substance base unit) ────────────────────────
+
+    [Fact]
+    public void Resolve_Mol_HasAmountDimension1()
+    {
+        var mol = new UnitRegistry().Resolve("mol");
+        Assert.NotNull(mol);
+        Assert.Equal(1, mol!.Value.Amount);
+        Assert.Equal(1m, mol!.Value.Scale);
+        Assert.Equal("mol", mol!.Value.DisplayName);
+    }
+
+    [Theory]
+    [InlineData("mmol", 0.001)]
+    [InlineData("kmol", 1000)]
+    public void Resolve_PrefixedMol_HasExpectedScale(string name, decimal scale)
+    {
+        var dim = new UnitRegistry().Resolve(name);
+        Assert.NotNull(dim);
+        Assert.Equal(1, dim!.Value.Amount);
+        Assert.Equal(scale, dim!.Value.Scale);
+    }
+
     // P2-012: BuiltinCategories and UserDefinedNames for the :units REPL command.
 
     [Fact]

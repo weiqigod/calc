@@ -1406,12 +1406,39 @@ public class CliTests
     [InlineData("psi")]    // pressure category
     [InlineData("energy")] // category label
     [InlineData("electrical")]
+    [InlineData("mol")]    // P2-016
+    [InlineData("amount")] // P2-016
     public void Cli_Help_ListsFullUnitCatalog(string token)
     {
         var result = RunCli("--help");
         Assert.Equal(0, result.ExitCode);
         Assert.Contains(token, result.Stdout);
     }
+
+    // ─── P2-016: mol (amount-of-substance) unit + spec §16 ideal-gas-law example ──
+
+    [Fact] // OBSERVABLE
+    public void Cli_IdealGasConstant_Evaluates()
+    {
+        var result = RunCli("-e", "let R = 8.314 J/(mol*K); R");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("8.314 J/(mol*K)", result.Stdout.Trim());
+    }
+
+    [Theory]
+    [InlineData("1 mol", "1 mol")]                     // behavior 1
+    [InlineData("8.314 J/(mol*K)", "8.314 J/(mol*K)")] // behavior 2
+    [InlineData("1000 mmol => mol", "1.0 mol")]        // behavior 3 (=> always renders IsFloat)
+    public void Cli_MolExpressions_ProduceExpectedOutput(string expr, string expected)
+    {
+        var result = RunCli("-e", expr);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Stdout.Trim());
+    }
+
+    [Fact] // behavior 4
+    public void Cli_MolToKg_DimensionMismatch_Exit3() =>
+        Assert.Equal(3, RunCli("-e", "1 mol => kg").ExitCode);
 
     // P2-003: variables-with-units and application-vs-unit precedence integration tests
 

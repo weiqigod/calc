@@ -427,6 +427,7 @@ Error[already-has-unit] value already has unit 'kg'; cannot attach 'm'
 - **Mass**: mg, g, kg, tonne, oz, lb, ton
 - **Time**: ms, s, min, h, day, week, month, year
 - **Temperature**: K, degC, degF (see Temperature Conversions); deltaC, deltaF for differences
+- **Amount**: mol
 - **Volume**: mL, L, m^3, gal, qt, pt, cup, fl_oz
 - **Speed**: m/s, km/h, mph, knot
 - **Force**: N, lbf, kgf
@@ -2136,7 +2137,8 @@ unary        = [ '!' | '-' ] apply ;
 apply        = postfix { primary | '(' [ args ] ')' } ;
 postfix      = primary { index } ;
 index        = '[' expr { ',' expr } ']' ;
-unit_expr    = unit_atom { ( '*' | '/' ) unit_atom } ;
+unit_expr    = unit_factor { ( '*' | '/' ) unit_factor } ;
+unit_factor  = unit_atom | '(' unit_expr ')' ;
 unit_atom    = UNIT_IDENT [ '^' INTEGER ] ;
 primary      = NUMBER [ unit_expr ]
              | BOOLEAN

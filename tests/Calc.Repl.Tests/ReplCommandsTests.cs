@@ -239,7 +239,9 @@ public class ReplCommandsTests
         var outcome = ReplCommands.Dispatch(":units", new Session());
         Assert.False(outcome.Exit);
         Assert.Contains("length", outcome.Output);
-        Assert.Contains("Ohm", outcome.Output);   // electrical category member
+        Assert.Contains("Ohm", outcome.Output);      // electrical category member
+        Assert.Contains("amount", outcome.Output);   // P2-016
+        Assert.Contains("mol", outcome.Output);      // P2-016
     }
 
     [Fact]
