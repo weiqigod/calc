@@ -1,6 +1,6 @@
 id: P2-015
 title: "Preserve unit and unit-mismatch checking when a NaN operand appears in binary arithmetic"
-status: planned
+status: in_progress
 planned_date: 2026-07-05
 branch: feature/P2-015-nan-unit-preservation
 priority: 3
