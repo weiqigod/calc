@@ -717,7 +717,7 @@ median [1, 2, 3, 4, 5]              #=> 3
 ## Amount-of-substance unit and ideal-gas constant (spec §16) — P2-016
 
 ```calc
-1 mol                        #=> 1 mol
+1 mol                         #=> 1 mol
 8.314 J/(mol*K)               #=> 8.314 J/(mol*K)
 let R = 8.314 J/(mol*K); R    #=> 8.314 J/(mol*K)
 1000 mmol => mol              #=> 1.0 mol
