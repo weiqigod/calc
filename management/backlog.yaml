@@ -853,7 +853,11 @@ capabilities:
         verified_by: ai
         branch: feature/P2-014-general-expr-unit-coefficient
       - id: P2-015
-        status: backlog
+        status: done
+        planned_date: 2026-07-05
+        completed_date: 2026-07-05
+        verified_by: ai
+        branch: feature/P2-015-nan-unit-preservation
       - id: P2-016
         status: backlog
       - id: P2-017

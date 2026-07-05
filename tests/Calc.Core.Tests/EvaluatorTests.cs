@@ -946,6 +946,71 @@ public class EvaluatorTests
     public void Eval_ArithmeticWithNaN_PropagatesNaN(string src) =>
         Assert.IsType<NaNValue>(Evaluate(src));
 
+    // P2-015: NaN no longer silently drops the operand's unit in binary arithmetic
+    // (spec §"Special Values": "NaN preserves its unit — NaN m + 5 m → NaN m").
+    [Theory]
+    [InlineData("NaN m + 5 m", "NaN m")]
+    [InlineData("NaN m - 5 m", "NaN m")]
+    [InlineData("5 m + NaN", "NaN m")]     // bare NaN adopts the unit (spec §1507/§1510)
+    [InlineData("NaN + 5 m", "NaN m")]
+    [InlineData("NaN * 5 m", "NaN m")]     // behavior #3
+    [InlineData("5 m * NaN", "NaN m")]
+    [InlineData("NaN m * 3", "NaN m")]
+    [InlineData("1 km + NaN m", "NaN km")] // both units, compatible → adopts left (km)
+    public void Eval_NaNWithUnit_PreservesUnit(string src, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(Evaluate(src)));
+
+    // P2-015: a genuine incompatible-unit combination must still raise UnitMismatch even
+    // when one operand is NaN — the NaN short-circuit must not suppress the check.
+    [Theory]
+    [InlineData("NaN m + 5 s")]   // behavior #2
+    [InlineData("NaN m - 5 s")]
+    [InlineData("5 s + NaN m")]
+    public void Eval_NaNIncompatibleUnits_RaisesUnitMismatch(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Contains("[L]", err.Message);
+        Assert.Contains("[T]", err.Message);
+    }
+
+    // P2-015 review finding #1 (Critical): CombineNaNUnit's Pow arm must not silently
+    // swallow the "exponent must be dimensionless" check when the exponent operand itself
+    // is a NaN carrying a unit — `5 ^ NaN m` was returning bare `NaN` (exit 0) instead of
+    // raising UnitMismatch, exactly like the non-NaN control `5 ^ 2 m` already does.
+    [Theory]
+    [InlineData("5 ^ NaN m")]
+    [InlineData("5 ^ NaN kg")]
+    [InlineData("NaN ^ (2 m)")]   // reverse-styled: base is NaN, exponent carries a unit
+    public void Eval_NaNPowUnitBearingExponent_RaisesUnitMismatch(string src)
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate(src));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+        Assert.Contains("dimensionless", err.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // P2-015 review finding #1: coverage for the Pow/NaN combinations that were already
+    // correct (base carries the unit, exponent is a concrete non-NaN value) but had zero
+    // test coverage — the exact gap that let the exponent-side bug above go undetected.
+    [Fact]
+    public void Eval_NaNBasePow_IntegerExponent_PreservesUnitSquared() =>
+        Assert.Equal("NaN m^2", ValueFormatter.Format(Evaluate("(NaN m) ^ 2")));
+
+    [Fact]
+    public void Eval_NaNBasePow_FractionalExponent_RaisesUnitMismatch()
+    {
+        var err = Assert.Throws<CalcError>(() => Evaluate("(NaN m) ^ 2.5"));
+        Assert.Equal(ErrorKind.UnitMismatch, err.Kind);
+    }
+
+    // P2-015: dimensionless NaN exponent must remain unaffected by the fix above.
+    [Theory]
+    [InlineData("5 ^ NaN")]
+    [InlineData("NaN ^ 2")]
+    [InlineData("2 ^ NaN")]
+    public void Eval_NaNPowDimensionless_StaysBareNaN(string src) =>
+        Assert.IsType<NaNValue>(Evaluate(src));
+
     [Theory]
     [InlineData("NaN == NaN", false)]
     [InlineData("NaN != NaN", true)]
@@ -1913,6 +1978,17 @@ public class EvaluatorTests
     public void Evaluate_VectorArithmetic_ReturnsExpected(string input, string expected)
     {
         Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
+    }
+
+    // P2-015 (Step 2): locks that the container-level unit (not the per-element NaN
+    // short-circuit in ApplyScalarBinary/ApplyElementBinary) governs the result unit for a
+    // NaN element — this must already pass before Step 2's edit (a true no-op for today's
+    // inputs, since elements reaching those helpers are always dimensionless) and stay
+    // green after it.
+    [Fact]
+    public void Eval_VectorNaNElement_ContainerUnitSurvives()
+    {
+        Assert.Equal("[2, NaN, 4] m", ValueFormatter.Format(Evaluate("[1, NaN, 3] m + [1, 1, 1] m")));
     }
 
     [Theory]
