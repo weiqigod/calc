@@ -1,8 +1,10 @@
 id: P2-014
 title: "Allow general expressions as the coefficient in custom unit definitions"
-status: backlog
+status: planned
 priority: 3
 created: 2026-07-01
+planned_date: 2026-07-05
+branch: feature/P2-014-general-expr-unit-coefficient
 phase: "P2: Units and Conversion"
 dependencies:
   - P2-010
