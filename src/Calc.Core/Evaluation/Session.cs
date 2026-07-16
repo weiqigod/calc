@@ -181,7 +181,8 @@ public sealed class Session
         try
         {
             var tokens = new Lexer(source).Tokenize();
-            var program = new Parser(tokens, _units, _environment.BoundNames).ParseProgram();
+            var program = new Parser(tokens, _units, _environment.BoundNames,
+                _environment.CallableNames).ParseProgram();
             var before = _environment;
             // Use a per-call evaluator copy bound to the token and the current angle mode;
             // never persist the token into _evaluator so the session's persistent state is
@@ -249,7 +250,8 @@ public sealed class Session
         try
         {
             var tokens = new Lexer(expression).Tokenize();
-            var program = new Parser(tokens, _units, _environment.BoundNames).ParseProgram();
+            var program = new Parser(tokens, _units, _environment.BoundNames,
+                _environment.CallableNames).ParseProgram();
 
             // Special case: a bare identifier that resolves to a FunctionValue in the
             // current environment. The normal evaluator raises ArityError for a
@@ -528,7 +530,8 @@ public sealed class Session
         try
         {
             var tokens = new Lexer(source).Tokenize();
-            var program = new Parser(tokens, _units, _environment.BoundNames).ParseProgram();
+            var program = new Parser(tokens, _units, _environment.BoundNames,
+                _environment.CallableNames).ParseProgram();
             var before = _environment;
             // Per-call evaluator copy bound to the cancellation token, session angle mode,
             // and complex/strict toggles. Must chain all to match the text Evaluate path.

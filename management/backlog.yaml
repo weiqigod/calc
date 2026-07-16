@@ -880,7 +880,9 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-021
-        status: backlog
+        status: in_progress
+        planned_date: 2026-07-16
+        branch: feature/P1-033-complete-remaining-backlog
       - id: P3-022
         status: done
         planned_date: 2026-07-04
@@ -894,7 +896,9 @@ capabilities:
         completed_date: 2026-07-04
         verified_by: ai
       - id: P3-024
-        status: backlog
+        status: in_progress
+        planned_date: 2026-07-16
+        branch: feature/P1-033-complete-remaining-backlog
 
   completeness_audit_fixes_p4:
     description: "I/O and output-formatting defects found by the 2026-07-01 spec-completeness audit"

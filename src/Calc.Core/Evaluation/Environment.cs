@@ -61,6 +61,13 @@ public sealed record Environment
     public IEnumerable<string> BoundNames => _bindings.Keys;
 
     /// <summary>
+    /// The names currently bound to user-defined functions. The parser uses this
+    /// runtime type information to distinguish <c>f [1,2]</c> from value indexing.
+    /// </summary>
+    public IEnumerable<string> CallableNames =>
+        _bindingOrder.Where(name => _bindings[name] is FunctionValue);
+
+    /// <summary>
     /// The currently bound name/value pairs in definition order. Rebinding a name moves
     /// it to the end, representing the newest visible definition.
     /// </summary>

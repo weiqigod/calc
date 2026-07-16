@@ -1146,11 +1146,12 @@ public sealed class Evaluator
                     foreach (var element in v.Elements)
                     {
                         // Re-attach shared unit so the lambda body sees unit-bearing elements
-                        // (spec §8a); map returns per-element-unit results (no re-normalisation).
+                        // (spec §8a). The completed result is normalized below so homogeneous
+                        // unit results use the shared-container representation (P3-024).
                         builder.Add(ApplyCallable(fnArg, ReattachElementUnit(v, element), span, env));
                     }
 
-                    return new VectorValue(builder.MoveToImmutable());
+                    return NormalizeMappedVectorUnits(builder.MoveToImmutable(), span);
                 }
 
             case MatrixValue m:
@@ -3087,6 +3088,28 @@ public sealed class Evaluator
         }
 
         return new VectorValue(normalized.MoveToImmutable()) { Unit = shared };
+    }
+
+    // Map results normally use the same compatibility/conversion rules as literal
+    // vectors. Identical offset units (notably every result of `toCelsius`) are safe to
+    // collapse without conversion, though the general literal normalizer correctly
+    // rejects conversion between absolute-temperature scales.
+    private VectorValue NormalizeMappedVectorUnits(
+        ImmutableArray<CalcValue> elements,
+        SourceSpan span)
+    {
+        if (!elements.IsEmpty && elements[0].Unit is { } shared
+            && elements.All(element => element.Unit == shared))
+        {
+            return new VectorValue(elements
+                .Select(element => element with { Unit = null })
+                .ToImmutableArray())
+            {
+                Unit = shared,
+            };
+        }
+
+        return NormalizeVectorUnits(elements, span);
     }
 
     // Produce a unit-free numeric element whose display matches an unconverted literal:
