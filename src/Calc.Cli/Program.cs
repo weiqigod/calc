@@ -557,7 +557,7 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             // directory. Wire the same resolver the REPL :load and ScriptLoader.Load use
             // so `calc -f analysis.calc` can contain `load "readings.csv"` without error.
             var scriptDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
-            loader.WireImportResolver(session, scriptDir);
+            loader.WireImportResolver(session, scriptDir, Path.GetFullPath(path));
 
             // P5-011: emit file-size advisory before evaluating the script text.
             EmitWarnings(ScriptLoader.PerfWarningFor(Path.GetFullPath(path), text), req.LogLevel);

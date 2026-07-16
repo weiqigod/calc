@@ -727,10 +727,14 @@ public sealed record BindingSummary(string Name, string Summary)
 /// <summary>
 /// The result of resolving a <c>load</c> statement path through the import resolver.
 /// Returned from the resolver delegate registered via <see cref="Session.SetImportResolver"/>
-/// and consumed by the evaluator to merge columns into scope.
+/// and consumed by the evaluator to merge columns or evaluate nested script source.
 /// </summary>
 /// <param name="CanonicalPath">The canonical (absolute) path of the loaded file.</param>
-/// <param name="Bindings">The name/value pairs to introduce into scope.</param>
+/// <param name="Bindings">Data-file name/value pairs to introduce into scope.</param>
+/// <param name="ScriptSource">Nested <c>.calc</c> source, or <see langword="null"/> for data.</param>
+/// <param name="NestedResolver">Resolver scoped to the nested script's directory and load stack.</param>
 public sealed record ImportResult(
     string CanonicalPath,
-    ImmutableArray<(string Name, CalcValue Value)> Bindings);
+    ImmutableArray<(string Name, CalcValue Value)> Bindings,
+    string? ScriptSource = null,
+    Func<string, ImportResult>? NestedResolver = null);

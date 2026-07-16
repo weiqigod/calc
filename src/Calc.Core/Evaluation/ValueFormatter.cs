@@ -67,8 +67,10 @@ public static class ValueFormatter
     internal static string FormatMagnitude(CalcValue value, int precision,
         NotationMode mode = NotationMode.Auto, int integerBase = 10) => value switch
         {
-            // Integers: use base display when auto; route through notation only when explicit.
-            IntegerValue i => mode == NotationMode.Auto
+            // Non-decimal bases own the Auto display. Base-10 integers use the same
+            // magnitude threshold as integer-origin scalars, so large values switch
+            // to scientific notation instead of bypassing the Auto rule (P4-013).
+            IntegerValue i => mode == NotationMode.Auto && integerBase != 10
                 ? FormatInteger(i.Value, integerBase)
                 : FormatNumber((decimal)i.Value, precision, mode, isFloat: false),
             ScalarValue { IsFloat: true } s => FormatNumber(s.Value, precision, mode, isFloat: true),

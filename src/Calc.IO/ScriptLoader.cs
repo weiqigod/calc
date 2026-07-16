@@ -115,7 +115,12 @@ public sealed class ScriptLoader
 
         return kind switch
         {
-            DataImporter.ImportKind.Calc => Execute(text, full, session) with { PerformanceWarnings = perf },
+            DataImporter.ImportKind.Calc => Execute(
+                text,
+                full,
+                session,
+                loadStack.Add(full)) with
+            { PerformanceWarnings = perf },
             DataImporter.ImportKind.Json => ExecuteJson(text, full, session) with { PerformanceWarnings = perf },
             _ => ExecuteData(text, kind, full, session) with { PerformanceWarnings = perf },
         };
@@ -132,13 +137,24 @@ public sealed class ScriptLoader
     /// The directory that relative <c>load</c> paths inside the script resolve against.
     /// Typically the directory of the <c>.calc</c> file being run.
     /// </param>
-    public void WireImportResolver(Session session, string scriptDir) =>
-        session.SetImportResolver(BuildImportResolver(scriptDir));
+    /// <param name="scriptPath">
+    /// Optional canonical path of the root script. When supplied, nested loads can
+    /// detect a cycle back to that root file.
+    /// </param>
+    public void WireImportResolver(Session session, string scriptDir, string? scriptPath = null)
+    {
+        var loadStack = scriptPath is null
+            ? ImmutableHashSet<string>.Empty
+            : ImmutableHashSet<string>.Empty.Add(_files.GetFullPath(scriptPath));
+        session.SetImportResolver(BuildImportResolver(scriptDir, loadStack));
+    }
 
     // Build the import-resolver closure that backs both WireImportResolver (CLI -f path)
     // and Execute (ScriptLoader.Load path). Extracted so both paths share one
     // implementation — the "single source of truth" for spec §11 relative-path logic.
-    private Func<string, Calc.Core.Evaluation.ImportResult> BuildImportResolver(string scriptDir) =>
+    private Func<string, Calc.Core.Evaluation.ImportResult> BuildImportResolver(
+        string scriptDir,
+        ImmutableHashSet<string> loadStack) =>
         resolvedPath =>
         {
             // Honour absolute paths as-is; resolve relative paths against the script dir.
@@ -146,6 +162,15 @@ public sealed class ScriptLoader
                 ? resolvedPath
                 : Path.Combine(scriptDir, resolvedPath);
             var full = _files.GetFullPath(target);
+
+            if (loadStack.Contains(full))
+            {
+                throw new Calc.Core.Errors.CalcError(
+                    ErrorKind.CircularLoad,
+                    Calc.Core.Ast.SourceSpan.None,
+                    $"circular load detected: '{resolvedPath}' is already being loaded");
+            }
+
             var kind = DataImporter.Classify(resolvedPath);
             if (kind == DataImporter.ImportKind.Unsupported)
             {
@@ -153,22 +178,6 @@ public sealed class ScriptLoader
                     ErrorKind.UnsupportedFormat,
                     Calc.Core.Ast.SourceSpan.None,
                     $"unsupported file type '{Path.GetExtension(resolvedPath)}'; expected .calc, .csv, .tsv, or .json");
-            }
-
-            // Nested `load "other.calc"` from within a .calc script is not yet supported.
-            // The resolver/ImportResult protocol only carries data-column bindings, and the
-            // evaluator unconditionally runs MergeImport on the returned result, so routing
-            // a .calc script through here would bypass the circular-load guard (which lives
-            // in Load, not Execute) and corrupt per-file provenance. Spec §11 allows it;
-            // wiring it safely is deferred to a later task. Return a modelled user-facing
-            // error rather than the InvalidOperationException that ProcessData would throw.
-            if (kind == DataImporter.ImportKind.Calc)
-            {
-                throw new Calc.Core.Errors.CalcError(
-                    ErrorKind.UnsupportedFormat,
-                    Calc.Core.Ast.SourceSpan.None,
-                    "nested .calc load from a script is not yet supported",
-                    hint: "load .calc files directly via :load; nested .csv/.tsv/.json loads work");
             }
 
             if (!_files.Exists(full))
@@ -180,6 +189,16 @@ public sealed class ScriptLoader
             }
 
             var text = _files.ReadAllText(full);
+
+            if (kind == DataImporter.ImportKind.Calc)
+            {
+                var nestedDir = Path.GetDirectoryName(full) ?? string.Empty;
+                return new Calc.Core.Evaluation.ImportResult(
+                    full,
+                    ImmutableArray<(string Name, Calc.Core.Types.CalcValue Value)>.Empty,
+                    text,
+                    BuildImportResolver(nestedDir, loadStack.Add(full)));
+            }
 
             // Route JSON files through JsonPipeline; CSV/TSV through CsvPipeline.
             // Advisory warnings are dropped on the in-script load path (no warning carrier
@@ -212,7 +231,11 @@ public sealed class ScriptLoader
     // Wires an import resolver so that in-script `load "file.csv"` statements work.
     // scriptFullPath is the canonical (absolute) path of the .calc file being executed;
     // relative load paths inside the script are resolved against its directory (spec §11).
-    private LoadResult Execute(string source, string scriptFullPath, Session session)
+    private LoadResult Execute(
+        string source,
+        string scriptFullPath,
+        Session session,
+        ImmutableHashSet<string> loadStack)
     {
         // Spec §11: "relative to the script's directory (for scripts)".
         // Compute once so the closure captures the correct directory.
@@ -220,7 +243,7 @@ public sealed class ScriptLoader
 
         // Wire the import resolver using the shared factory so in-script `load "file.csv"`
         // calls back through the same code path as WireImportResolver (CLI -f .calc path).
-        session.SetImportResolver(BuildImportResolver(scriptDir));
+        session.SetImportResolver(BuildImportResolver(scriptDir, loadStack));
 
         // Snapshot binding names (and their values via BindingSummary) before the load,
         // so we can detect both newly introduced names and re-bound (shadowed) names.

@@ -373,7 +373,7 @@ public class BuiltinFunctionsTests
     [InlineData("factorial 0", "1")]
     [InlineData("factorial 1", "1")]
     [InlineData("factorial 10", "3628800")]
-    [InlineData("factorial 20", "2432902008176640000")] // largest fitting long
+    [InlineData("factorial 20", "2.4329e18")] // largest fitting long; auto notation applies (P4-013)
     public void Run_Factorial_ProducesExpected(string src, string expected) =>
         Assert.Equal(expected, Interpreter.Run(src));
 

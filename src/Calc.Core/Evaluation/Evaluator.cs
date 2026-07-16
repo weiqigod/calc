@@ -5,6 +5,7 @@ using System.Threading;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Functions;
+using Calc.Core.Lexing;
 using Calc.Core.Parsing;
 using Calc.Core.Types;
 using Calc.Core.Units;
@@ -504,8 +505,42 @@ public sealed class Evaluator
                 hint: "use the REPL (:load) or a .calc script to load data files");
         }
 
-        // Resolve through the injected delegate (Calc.IO wires this).
+        // Resolve through the injected delegate (Calc.IO wires this). A data file
+        // returns bindings; a nested .calc file returns source plus a child resolver.
         var importResult = _importResolver(loadStmt.Path);
+
+        if (importResult.ScriptSource is { } scriptSource)
+        {
+            if (importResult.NestedResolver is null || _mergeAction is null)
+            {
+                throw new InvalidOperationException(
+                    "a script ImportResult requires both a nested resolver and merge action");
+            }
+
+            try
+            {
+                var tokens = new Lexer(scriptSource).Tokenize();
+                var program = new Parser(
+                    tokens,
+                    _units,
+                    env.BoundNames,
+                    env.CallableNames).ParseProgram();
+                var nestedEvaluator = WithImportResolver(
+                    importResult.NestedResolver,
+                    _mergeAction);
+                var (_, nestedEnvironment, nestedWarnings) =
+                    nestedEvaluator.EvaluateProgramWithWarnings(program, env);
+                env = nestedEnvironment;
+                _warnings.AddRange(nestedWarnings);
+            }
+            catch (CalcError error)
+            {
+                // Preserve a deeper nested file attribution if one is already present.
+                throw error.WithFileName(importResult.CanonicalPath);
+            }
+
+            return;
+        }
 
         // Merge-back through the function wired by Session.SetImportResolver; this
         // updates the per-file provenance map (unbinding old columns from the prior

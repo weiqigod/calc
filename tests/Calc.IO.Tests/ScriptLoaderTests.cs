@@ -193,7 +193,7 @@ public class ScriptLoaderTests
     {
         var fs = new InMemoryFiles();
         fs.Add("/scripts/analysis.calc", "load \"constants.calc\"\n");
-        fs.Add("/scripts/constants.calc", "let g = 9.8\nlet broken = (\n");
+        fs.Add("/scripts/constants.calc", "let g = 9.8\nlet broken = @\n");
         var result = new ScriptLoader(fs).Load("/scripts/analysis.calc", new Session());
 
         Assert.False(result.Succeeded);

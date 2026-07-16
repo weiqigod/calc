@@ -3203,7 +3203,7 @@ public class CliTests
         {
             var constants = Path.Combine(dir, "constants.calc");
             var analysis = Path.Combine(dir, "analysis.calc");
-            File.WriteAllText(constants, "let g = 9.8\nlet broken = (\n");
+            File.WriteAllText(constants, "let g = 9.8\nlet broken = @\n");
             File.WriteAllText(analysis, "load \"constants.calc\"\n");
 
             var r = RunCli("-f", analysis);

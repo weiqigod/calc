@@ -1397,7 +1397,7 @@ let resistance = mean_voltage / mean_current
 
 mean_voltage
 mean_current
-resistance => Ohm
+round (resistance => Ohm) 4
 ```
 
 **Running it:**
