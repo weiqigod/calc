@@ -1,6 +1,6 @@
 id: P3-021
 title: "Disambiguate bracket-literal function arguments from matrix indexing for non-builtin callees"
-status: in_progress
+status: review
 planned_date: 2026-07-16
 branch: feature/P1-033-complete-remaining-backlog
 priority: 3

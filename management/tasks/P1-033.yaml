@@ -1,6 +1,6 @@
 id: P1-033
 title: "Change :vars to list bindings in definition order instead of alphabetical order"
-status: in_progress
+status: review
 planned_date: 2026-07-16
 branch: feature/P1-033-complete-remaining-backlog
 priority: 4

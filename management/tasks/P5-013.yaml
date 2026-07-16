@@ -1,6 +1,8 @@
 id: P5-013
 title: "Implement the --float64 evaluation engine"
-status: in_progress
+status: review
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
 priority: 5
 created: 2026-07-01
 phase: "P5: Polish and Configuration"

@@ -1,6 +1,6 @@
 id: P2-018
 title: "Correct spec §6 example text that contradicts the spec's own rules and actual output"
-status: in_progress
+status: review
 planned_date: 2026-07-16
 branch: feature/P1-033-complete-remaining-backlog
 priority: 4

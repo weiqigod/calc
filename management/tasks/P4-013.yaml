@@ -1,6 +1,6 @@
 id: P4-013
 title: "Fix auto notation mode ignoring the scientific-notation threshold for integers"
-status: in_progress
+status: review
 priority: 3
 created: 2026-07-01
 planned_date: 2026-07-16

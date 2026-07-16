@@ -1,6 +1,6 @@
 id: P5-016
 title: "Enforce documented System Limits (spec §17) that currently have no bounds check"
-status: in_progress
+status: review
 priority: 3
 created: 2026-07-01
 planned_date: 2026-07-16
