@@ -1001,7 +1001,10 @@ public sealed class Parser
                         IsInteger: true,
                         RawText: token.Lexeme.Contains('e', StringComparison.OrdinalIgnoreCase)
                             ? token.Lexeme
-                            : null) { Span = token.Span },
+                            : null)
+                    {
+                        Span = token.Span,
+                    },
                     decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
                 };
@@ -1022,12 +1025,18 @@ public sealed class Parser
                         IsInteger: false,
                         IsFloat: true,
                         IsOverflow: true,
-                        RawText: token.Lexeme) { Span = token.Span },
+                        RawText: token.Lexeme)
+                    {
+                        Span = token.Span,
+                    },
                     decimal d => new NumberLiteral(
                         d,
                         IsInteger: false,
                         IsFloat: true,
-                        RawText: token.Lexeme) { Span = token.Span },
+                        RawText: token.Lexeme)
+                    {
+                        Span = token.Span,
+                    },
                     _ => throw new InvalidOperationException("float token without a numeric value"),
                 };
 

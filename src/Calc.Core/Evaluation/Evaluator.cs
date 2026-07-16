@@ -839,7 +839,11 @@ public sealed class Evaluator
             return CreateFloat64(
                 binary * (double)(source.Scale / target.Scale),
                 scalar.IsFloat,
-                node.TargetUnit.Span) with { Unit = target };
+                node.TargetUnit.Span)
+                with
+            {
+                Unit = target,
+            };
         }
 
         var magnitude = ToDecimal(value) * (source.Scale / target.Scale);
@@ -2026,7 +2030,10 @@ public sealed class Evaluator
             }
 
             var result = CreateFloat64(a / b * (double)fixup, isFloat: true, operatorSpan)
-                with { Unit = unit };
+                with
+            {
+                Unit = unit,
+            };
             WarnIfUnderflow(result, left, right, op);
             return result;
         }
@@ -2060,7 +2067,10 @@ public sealed class Evaluator
             }
 
             var result = CreateFloat64(Math.Pow(a, b), isFloat: true, operatorSpan)
-                with { Unit = unit };
+                with
+            {
+                Unit = unit,
+            };
             WarnIfUnderflow(result, left, right, op);
             return result;
         }
@@ -2086,7 +2096,10 @@ public sealed class Evaluator
             var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
                 left.Unit, right.Unit, sign: +1, operatorSpan, _units);
             var result = CreateFloat64(a * b * (double)fixup, isFloat, operatorSpan)
-                with { Unit = unit };
+                with
+            {
+                Unit = unit,
+            };
             WarnIfUnderflow(result, left, right, op);
             return result;
         }
