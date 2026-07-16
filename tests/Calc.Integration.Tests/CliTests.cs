@@ -3881,6 +3881,51 @@ public class CliTests
 
     // --- P5-006: --angle, --base, --complex, --log-level flags ---
 
+    // --- P2-017: --units on|off ---
+
+    [Fact]
+    public void Cli_UnitsOff_TreatsUnitSyntaxAsDimensionless()
+    {
+        var (stdout, stderr, exit) = RunCli("--units", "off", "-e", "5 m + 3");
+        Assert.Equal(0, exit);
+        Assert.Equal("8", stdout.Trim());
+        Assert.Equal(string.Empty, stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_UnitsOn_PreservesUnitArithmetic()
+    {
+        var (stdout, stderr, exit) = RunCli("--units", "on", "-e", "5 m + 3 m");
+        Assert.Equal(0, exit);
+        Assert.Equal("8 m", stdout.Trim());
+        Assert.Equal(string.Empty, stderr.Trim());
+    }
+
+    [Theory]
+    [InlineData("maybe", "unknown --units value 'maybe'; valid values: on, off")]
+    public void Cli_Units_InvalidValue_Exits2(string value, string expected)
+    {
+        var (_, stderr, exit) = RunCli("--units", value, "-e", "1");
+        Assert.Equal(2, exit);
+        Assert.Equal(expected, stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_Units_MissingValue_Exits2()
+    {
+        var (_, stderr, exit) = RunCli("--units");
+        Assert.Equal(2, exit);
+        Assert.Contains("missing argument for --units", stderr);
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsUnitsFlag()
+    {
+        var (stdout, _, exit) = RunCli("--help");
+        Assert.Equal(0, exit);
+        Assert.Contains("--units on|off", stdout);
+    }
+
     [Theory]
     [InlineData("radians", "unknown --angle value 'radians'; valid values: rad, deg, grad")]
     [InlineData("xyz", "unknown --angle value 'xyz'; valid values: rad, deg, grad")]

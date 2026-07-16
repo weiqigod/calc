@@ -112,6 +112,29 @@ public class SessionTests
         Assert.Equal("function (2 params)", row.Summary);
     }
 
+    [Theory]
+    [InlineData("5 m + 3", "8")]
+    [InlineData("100 cm => m", "100")]
+    [InlineData("(withUnit m 7) + 1", "8")]
+    public void Evaluate_UnitsDisabled_TreatsUnitSyntaxAsDimensionless(string source, string expected)
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { UnitsEnabled = false });
+
+        var result = session.Evaluate(source);
+
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.Output);
+    }
+
+    [Fact]
+    public void Evaluate_UnitsEnabledByDefault_PreservesDimensionalChecking()
+    {
+        var result = new Session().Evaluate("5 m + 3");
+
+        Assert.Equal(ErrorKind.UnitMismatch, result.Error!.Kind);
+    }
+
 
     [Fact]
     public void Evaluate_AnsPersistsAcrossLines_ReturnsUpdatedResult()
