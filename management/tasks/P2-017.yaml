@@ -1,6 +1,8 @@
 id: P2-017
 title: "Implement the --units on|off CLI flag"
-status: review
+status: done
+completed_date: 2026-07-16
+verified_by: ai
 planned_date: 2026-07-16
 branch: feature/P1-033-complete-remaining-backlog
 priority: 4

@@ -834,8 +834,10 @@ capabilities:
         verified_by: ai
         branch: feature/P1-032-unit-symbol-variable-shadowing
       - id: P1-033
-        status: review
+        status: done
         planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
         branch: feature/P1-033-complete-remaining-backlog
 
   completeness_audit_fixes_p2:
@@ -867,12 +869,16 @@ capabilities:
         completed_date: 2026-07-05
         verified_by: ai
       - id: P2-017
-        status: review
+        status: done
         planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
         branch: feature/P1-033-complete-remaining-backlog
       - id: P2-018
-        status: review
+        status: done
         planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
         branch: feature/P1-033-complete-remaining-backlog
 
   completeness_audit_fixes_p3:
@@ -880,8 +886,10 @@ capabilities:
     phase: P3
     tasks:
       - id: P3-021
-        status: review
+        status: done
         planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
         branch: feature/P1-033-complete-remaining-backlog
       - id: P3-022
         status: done
@@ -896,8 +904,10 @@ capabilities:
         completed_date: 2026-07-04
         verified_by: ai
       - id: P3-024
-        status: review
+        status: done
         planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
         branch: feature/P1-033-complete-remaining-backlog
 
   completeness_audit_fixes_p4:
@@ -905,11 +915,23 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-012
-        status: review
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
       - id: P4-013
-        status: review
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
       - id: P4-014
-        status: review
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
 
   completeness_audit_fixes_p5:
     description: "Robustness, CLI-flag, and error-message defects found by the 2026-07-01 spec-completeness audit"
@@ -922,10 +944,26 @@ capabilities:
         verified_by: ai
         branch: feature/P5-012-argument-recursion-guard
       - id: P5-013
-        status: review
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
       - id: P5-014
-        status: review
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
       - id: P5-015
-        status: review
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
       - id: P5-016
-        status: review
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog

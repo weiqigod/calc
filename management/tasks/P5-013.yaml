@@ -1,6 +1,8 @@
 id: P5-013
 title: "Implement the --float64 evaluation engine"
-status: review
+status: done
+completed_date: 2026-07-16
+verified_by: ai
 planned_date: 2026-07-16
 branch: feature/P1-033-complete-remaining-backlog
 priority: 5

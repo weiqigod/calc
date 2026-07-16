@@ -1,6 +1,8 @@
 id: P4-012
 title: "Support nested load of .calc files from within a script"
-status: review
+status: done
+completed_date: 2026-07-16
+verified_by: ai
 priority: 3
 created: 2026-07-01
 planned_date: 2026-07-16

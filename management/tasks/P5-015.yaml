@@ -1,6 +1,8 @@
 id: P5-015
 title: "Fix indefinite-article grammar (a integer -> an integer) in type-error messages"
-status: review
+status: done
+completed_date: 2026-07-16
+verified_by: ai
 priority: 5
 created: 2026-07-01
 planned_date: 2026-07-16
