@@ -172,30 +172,48 @@ public class ScriptLoaderTests
     // --- P4-001 review findings: IO-layer wiring + script-relative path resolution ---
 
     [Fact]
-    public void Load_CalcScriptWithEmbeddedCalcLoad_ReturnsUnsupportedFormat()
+    public void Load_CalcScriptWithEmbeddedCalcLoad_BindsNestedScriptNames()
     {
-        // Review finding #1: in-script `load "other.calc"` previously crashed with an
-        // InvalidOperationException from DataImporter.ProcessData (which only handles
-        // Csv/Tsv). After the fix it surfaces a modelled CalcError(UnsupportedFormat).
         var fs = new InMemoryFiles();
-        fs.Add("/scripts/main.calc", "load \"constants.calc\"\n");
-        // Use a name that is NOT a built-in constant (pi IS a built-in, so avoid it).
-        fs.Add("/scripts/constants.calc", "let myspecialconstant = 42\n");
+        fs.Add("/scripts/analysis.calc", "load \"constants.calc\"\nlet doubled = g * 2\n");
+        fs.Add("/scripts/constants.calc", "let g = 9.8\n");
         var loader = new ScriptLoader(fs);
         var session = new Session();
 
-        var result = loader.Load("/scripts/main.calc", session);
+        var result = loader.Load("/scripts/analysis.calc", session);
 
-        // The load must fail with a user-facing UnsupportedFormat error, not an exception.
+        Assert.True(result.Succeeded, result.Error?.Message);
+        Assert.Contains("g", result.Names);
+        Assert.Contains("doubled", result.Names);
+        Assert.Equal("19.6", session.Evaluate("doubled").Output);
+    }
+
+    [Fact]
+    public void Load_NestedCalcParseError_AttributesNestedFileAndLine()
+    {
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/analysis.calc", "load \"constants.calc\"\n");
+        fs.Add("/scripts/constants.calc", "let g = 9.8\nlet broken = (\n");
+        var result = new ScriptLoader(fs).Load("/scripts/analysis.calc", new Session());
+
         Assert.False(result.Succeeded);
-        Assert.NotNull(result.Error);
-        Assert.Equal(ErrorKind.UnsupportedFormat, result.Error.Kind);
-        // No bindings introduced (the error stopped execution before any binding).
-        Assert.Empty(result.Names);
-        // The nested .calc binding must NOT have leaked into scope.
-        var leakResult = session.Evaluate("myspecialconstant");
-        Assert.NotNull(leakResult.Error);
-        Assert.Equal(ErrorKind.Undefined, leakResult.Error.Kind);
+        Assert.Equal(ErrorKind.Parse, result.Error!.Kind);
+        Assert.Equal("/scripts/constants.calc", result.Error.Span.FileName);
+        Assert.Equal(2, result.Error.Span.Line);
+    }
+
+    [Fact]
+    public void Load_CircularNestedCalcLoad_ReturnsCircularLoadError()
+    {
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/a.calc", "load \"b.calc\"\n");
+        fs.Add("/scripts/b.calc", "load \"a.calc\"\n");
+
+        var result = new ScriptLoader(fs).Load("/scripts/a.calc", new Session());
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ErrorKind.CircularLoad, result.Error!.Kind);
+        Assert.Contains("already being loaded", result.Error.Message);
     }
 
     [Fact]

@@ -134,6 +134,19 @@ public class ErrorFormatterTests
     }
 
     [Fact]
+    public void Format_NestedFileSpan_IncludesFileLineAndColumnWithoutOuterCaret()
+    {
+        var error = new CalcError(
+            ErrorKind.Parse,
+            new SourceSpan(2, 15, 1, "/scripts/constants.calc"),
+            "unexpected end of input");
+
+        Assert.Equal(
+            "Error[parse] at /scripts/constants.calc:2:15: unexpected end of input",
+            ErrorFormatter.Format(error, "load \"constants.calc\""));
+    }
+
+    [Fact]
     public void Format_WithHint_RendersHintOnSecondLine()
     {
         var error = new CalcError(

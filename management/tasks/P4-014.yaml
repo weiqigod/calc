@@ -1,8 +1,10 @@
 id: P4-014
 title: "Correct spec §11 workflow example's claimed output"
-status: backlog
+status: in_progress
 priority: 4
 created: 2026-07-01
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
 phase: "P4: I/O, Batch, and Data Import"
 dependencies: []
 observable: |

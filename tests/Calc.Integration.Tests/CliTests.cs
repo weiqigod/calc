@@ -3170,6 +3170,78 @@ public class CliTests
         Assert.Equal(string.Empty, r.Stderr.Trim());
     }
 
+    [Fact]
+    public void Cli_RunFile_NestedCalcLoad_PrintsOuterExpression_Exit0()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "calc-nested-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var constants = Path.Combine(dir, "constants.calc");
+            var analysis = Path.Combine(dir, "analysis.calc");
+            File.WriteAllText(constants, "let g = 9.8\n");
+            File.WriteAllText(analysis, "load \"constants.calc\"\ng * 2\n");
+
+            var r = RunCli("-f", analysis);
+
+            Assert.Equal(0, r.ExitCode);
+            Assert.Equal("19.6", r.Stdout.Trim());
+            Assert.Equal(string.Empty, r.Stderr.Trim());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Cli_RunFile_NestedCalcParseError_NamesNestedFileAndLine()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "calc-nested-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var constants = Path.Combine(dir, "constants.calc");
+            var analysis = Path.Combine(dir, "analysis.calc");
+            File.WriteAllText(constants, "let g = 9.8\nlet broken = (\n");
+            File.WriteAllText(analysis, "load \"constants.calc\"\n");
+
+            var r = RunCli("-f", analysis);
+
+            Assert.Equal(2, r.ExitCode);
+            Assert.Contains("constants.calc:2:", r.Stderr);
+            Assert.Equal(string.Empty, r.Stdout.Trim());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Cli_RunFile_CircularNestedCalcLoad_ExitsWithIoError()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "calc-nested-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var a = Path.Combine(dir, "a.calc");
+            var b = Path.Combine(dir, "b.calc");
+            File.WriteAllText(a, "load \"b.calc\"\n");
+            File.WriteAllText(b, "load \"a.calc\"\n");
+
+            var r = RunCli("-f", a);
+
+            Assert.Equal(4, r.ExitCode);
+            Assert.Contains("Error[circular-load]", r.Stderr);
+            Assert.Contains("already being loaded", r.Stderr);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     /// <summary>
     /// Behavior #2: <c>calc -f readings.csv -f sensor_analysis.calc</c> loads CSV columns
     /// into a shared scope then runs the analysis script (which uses those columns).
@@ -3380,6 +3452,7 @@ public class CliTests
     }
 
     [Theory]
+    [InlineData("1234567890", "auto", "1.23457e9")]
     [InlineData("1234567890", "scientific", "1.23457e9")]
     [InlineData("1234567890", "engineering", "1.23457e9")]
     public void Cli_Notation_AtPrecision6_MatchesSpecTable(string expr, string mode, string expected)

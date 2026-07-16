@@ -905,11 +905,11 @@ capabilities:
     phase: P4
     tasks:
       - id: P4-012
-        status: backlog
+        status: in_progress
       - id: P4-013
-        status: backlog
+        status: in_progress
       - id: P4-014
-        status: backlog
+        status: in_progress
 
   completeness_audit_fixes_p5:
     description: "Robustness, CLI-flag, and error-message defects found by the 2026-07-01 spec-completeness audit"
