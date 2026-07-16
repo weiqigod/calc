@@ -524,7 +524,13 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             string text;
             try
             {
+                loader.ValidateFileSize(path);
                 text = File.ReadAllText(path, Encoding.UTF8);
+            }
+            catch (CalcError error)
+            {
+                Console.Error.WriteLine(ErrorFormatter.Format(error));
+                return ExitCodeFor(error.Kind);
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {

@@ -17,6 +17,8 @@ namespace Calc.IO;
 /// </summary>
 public static class CsvPipeline
 {
+    private const int MaxColumns = 1_000;
+
     /// <summary>
     /// Parses <paramref name="text"/> into one <see cref="ImportedColumn"/> per numeric
     /// header field. Non-numeric columns are skipped with a warning. Duplicate sanitized
@@ -50,6 +52,14 @@ public static class CsvPipeline
 
         var header = rows[0];
         var colCount = header.Length;
+
+        if (colCount > MaxColumns)
+        {
+            throw new CalcError(
+                ErrorKind.CsvParse,
+                SourceSpan.None,
+                $"CSV has {colCount} columns, exceeding the maximum of {MaxColumns}");
+        }
 
         // Step 2: Ragged-row check (1-based; header is row 1, first data row is row 2).
         for (var r = 1; r < rows.Count; r++)

@@ -21,6 +21,9 @@ internal readonly record struct ScalarOverflow;
 /// </summary>
 public sealed class Lexer
 {
+    private const int MaxLineLength = 10_000;
+    private const int MaxIdentifierLength = 255;
+
     // Singleton payload placed in the Token.Value of an overflow-sentinel Float token.
     // The parser checks for this exact reference type when building a NumberLiteral so
     // an out-of-range literal becomes NumberLiteral { IsOverflow: true }.
@@ -40,6 +43,8 @@ public sealed class Lexer
     /// <exception cref="CalcError">An unexpected character was encountered.</exception>
     public IReadOnlyList<Token> Tokenize()
     {
+        ValidateLineLengths();
+
         var tokens = new List<Token>();
         var line = 1;
         var column = 1;
@@ -226,6 +231,14 @@ public sealed class Lexer
                 var lexeme = _source[start..i];
                 var span = new SourceSpan(line, startColumn, lexeme.Length);
 
+                if (lexeme.Length > MaxIdentifierLength)
+                {
+                    throw new CalcError(
+                        ErrorKind.Parse,
+                        span,
+                        $"identifier length exceeds the maximum of {MaxIdentifierLength} characters");
+                }
+
                 // A bare '_' (exactly one underscore) is the lambda placeholder token.
                 // Underscores embedded in identifiers (my_var, _x, temp_c) are unaffected
                 // because their lexeme length > 1 or they start with another char.
@@ -284,6 +297,38 @@ public sealed class Lexer
 
         tokens.Add(new Token(TokenKind.Eof, string.Empty, new SourceSpan(line, column, 0), null));
         return ApplyIndentation(tokens, lineStartsInBracket);
+    }
+
+    // Spec section 17 hard limit. Check before token allocation so an oversized
+    // whitespace/comment line is rejected just like an oversized expression line.
+    private void ValidateLineLengths()
+    {
+        var line = 1;
+        var column = 0;
+        for (var i = 0; i < _source.Length; i++)
+        {
+            if (_source[i] == '\n')
+            {
+                line++;
+                column = 0;
+                continue;
+            }
+
+            // A CR in CRLF is a line terminator, not source content.
+            if (_source[i] == '\r' && i + 1 < _source.Length && _source[i + 1] == '\n')
+            {
+                continue;
+            }
+
+            column++;
+            if (column > MaxLineLength)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse,
+                    new SourceSpan(line, column, 1),
+                    $"line length exceeds the maximum of {MaxLineLength} characters");
+            }
+        }
     }
 
     // Rewrites the flat token stream into one carrying INDENT/DEDENT around the

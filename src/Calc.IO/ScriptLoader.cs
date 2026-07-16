@@ -21,6 +21,8 @@ namespace Calc.IO;
 /// </summary>
 public sealed class ScriptLoader
 {
+    private const long MaxFileSizeBytes = 100L * 1000 * 1000;
+
     private readonly IFileSystem _files;
 
     /// <summary>Creates a loader backed by the given <paramref name="files"/> seam.</summary>
@@ -67,6 +69,21 @@ public sealed class ScriptLoader
         Load(path, session, ImmutableHashSet<string>.Empty);
 
     /// <summary>
+    /// Enforces the spec section 17 hard 100 MB file-size limit before callers read
+    /// a script or data file into memory. Missing files are left to the normal read path.
+    /// </summary>
+    /// <param name="path">Relative or absolute file path.</param>
+    /// <exception cref="CalcError">The existing file is larger than 100 MB.</exception>
+    public void ValidateFileSize(string path)
+    {
+        var full = _files.GetFullPath(path);
+        if (_files.Exists(full))
+        {
+            ValidateFileSize(full, path);
+        }
+    }
+
+    /// <summary>
     /// Test-only entry point that pre-populates the load stack with
     /// <paramref name="alreadyLoading"/> so the circular-load guard can be exercised.
     /// </summary>
@@ -108,6 +125,8 @@ public sealed class ScriptLoader
                 Calc.Core.Ast.SourceSpan.None,
                 $"file '{path}' not found");
         }
+
+        ValidateFileSize(full, path);
 
         var text = _files.ReadAllText(full);
         // P5-011 §17: compute the file-size advisory warning (empty if under 10 MB).
@@ -188,6 +207,8 @@ public sealed class ScriptLoader
                     $"file '{resolvedPath}' not found");
             }
 
+            ValidateFileSize(full, resolvedPath);
+
             var text = _files.ReadAllText(full);
 
             if (kind == DataImporter.ImportKind.Calc)
@@ -226,6 +247,18 @@ public sealed class ScriptLoader
 
             return new Calc.Core.Evaluation.ImportResult(full, bindings);
         };
+
+    private void ValidateFileSize(string fullPath, string displayPath)
+    {
+        var size = _files.GetFileSize(fullPath);
+        if (size > MaxFileSizeBytes)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                Calc.Core.Ast.SourceSpan.None,
+                $"file size exceeds the maximum of 100 MB: '{displayPath}' is {size} bytes");
+        }
+    }
 
     // Execute the .calc script, capturing the names that were newly introduced or changed.
     // Wires an import resolver so that in-script `load "file.csv"` statements work.

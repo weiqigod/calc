@@ -1431,7 +1431,7 @@ public static class BuiltinFunctions
         {
             throw new CalcError(
                 ErrorKind.Type, span,
-                $"transpose requires a matrix, not a {TypeName.Of(arg)}",
+                $"transpose requires a matrix, not {TypeWithIndefiniteArticle(arg)}",
                 hint: "transpose is defined for matrices, e.g. transpose [1, 2; 3, 4]");
         }
 
@@ -1454,7 +1454,7 @@ public static class BuiltinFunctions
         MatrixValue mat => new VectorValue([new IntegerValue(mat.Rows), new IntegerValue(mat.Cols)]),
         _ => throw new CalcError(
             ErrorKind.Type, span,
-            $"shape requires a vector or matrix, not a {TypeName.Of(arg)}",
+            $"shape requires a vector or matrix, not {TypeWithIndefiniteArticle(arg)}",
             hint: "shape is defined for collections, e.g. shape [1, 2; 3, 4]"),
     };
 
@@ -1465,7 +1465,7 @@ public static class BuiltinFunctions
         MatrixValue mat => new IntegerValue(mat.Rows * mat.Cols),
         _ => throw new CalcError(
             ErrorKind.Type, span,
-            $"length requires a vector or matrix, not a {TypeName.Of(arg)}",
+            $"length requires a vector or matrix, not {TypeWithIndefiniteArticle(arg)}",
             hint: "length is defined for collections, e.g. length [1, 2, 3]"),
     };
 
@@ -1733,7 +1733,7 @@ public static class BuiltinFunctions
             default:
                 throw new CalcError(
                     ErrorKind.Type, span,
-                    $"flatten requires a vector or matrix, not a {TypeName.Of(arg)}",
+                    $"flatten requires a vector or matrix, not {TypeWithIndefiniteArticle(arg)}",
                     hint: "flatten is defined for a vector-of-vectors or a matrix, e.g. flatten [[1, 2], [3, 4]]");
         }
     }
@@ -1869,7 +1869,7 @@ public static class BuiltinFunctions
         if (arg is not MatrixValue m)
         {
             throw new CalcError(ErrorKind.Type, span,
-                $"{fn} requires a matrix, not a {TypeName.Of(arg)}",
+                $"{fn} requires a matrix, not {TypeWithIndefiniteArticle(arg)}",
                 hint: $"{fn} is defined for square matrices, e.g. {fn} [1, 2; 3, 4]");
         }
 
@@ -1899,7 +1899,7 @@ public static class BuiltinFunctions
         if (arg is not VectorValue v)
         {
             throw new CalcError(ErrorKind.Type, span,
-                $"{fn} requires a vector, not a {TypeName.Of(arg)}",
+                $"{fn} requires a vector, not {TypeWithIndefiniteArticle(arg)}",
                 hint: $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
         }
 
@@ -2404,7 +2404,7 @@ public static class BuiltinFunctions
             if (e is not (IntegerValue or ScalarValue))
             {
                 throw new CalcError(ErrorKind.Type, span,
-                    $"nansum expects numeric elements, not a {TypeName.Of(e)}");
+                    $"nansum expects numeric elements, not {TypeWithIndefiniteArticle(e)}");
             }
         }
 
@@ -2456,7 +2456,7 @@ public static class BuiltinFunctions
             if (e is not BooleanValue b)
             {
                 throw new CalcError(ErrorKind.Type, span,
-                    $"{name} requires a boolean vector, but found a {TypeName.Of(e)}",
+                    $"{name} requires a boolean vector, but found {TypeWithIndefiniteArticle(e)}",
                     hint: $"every element must be true or false, e.g. {name} [true, false]");
             }
 
@@ -2472,6 +2472,19 @@ public static class BuiltinFunctions
         CalcValue arg, string fn, SourceSpan span, string? hint = null) =>
         arg as VectorValue ?? throw new CalcError(
             ErrorKind.Type, span,
-            $"{fn} requires a vector, not a {TypeName.Of(arg)}",
+            $"{fn} requires a vector, not {TypeWithIndefiniteArticle(arg)}",
             hint: hint ?? $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
+
+    // Runtime type names are a small, fixed vocabulary. Choose the indefinite article
+    // once so every user-facing type error says "an integer" while retaining "a vector",
+    // "a string", etc. The helper owns the grammar instead of duplicating it at call sites.
+    private static string TypeWithIndefiniteArticle(CalcValue value)
+    {
+        var typeName = TypeName.Of(value);
+        var article = typeName.Length > 0
+            && "aeiou".Contains(char.ToLowerInvariant(typeName[0]))
+            ? "an"
+            : "a";
+        return $"{article} {typeName}";
+    }
 }

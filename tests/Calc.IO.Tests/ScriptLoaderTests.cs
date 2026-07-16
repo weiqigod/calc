@@ -7,6 +7,30 @@ namespace Calc.IO.Tests;
 
 public class ScriptLoaderTests
 {
+    [Fact]
+    public void Load_FileAt100Mb_IsAccepted()
+    {
+        var files = new InMemoryFiles();
+        files.Add("limit.calc", "let x = 1\n", reportedSize: 100_000_000);
+
+        var result = new ScriptLoader(files).Load("limit.calc", new Session());
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Load_FileOver100Mb_RaisesSystemLimitErrorBeforeRead()
+    {
+        var files = new InMemoryFiles();
+        files.Add("huge.calc", "let x = 1\n", reportedSize: 100_000_001);
+
+        var error = Assert.Throws<CalcError>(
+            () => new ScriptLoader(files).Load("huge.calc", new Session()));
+
+        Assert.Equal(ErrorKind.Overflow, error.Kind);
+        Assert.Contains("file size exceeds the maximum of 100 MB", error.Message);
+    }
+
     // --- helpers ---
 
     private static (ScriptLoader Loader, Session Session) LoaderOver(string path, string content)
