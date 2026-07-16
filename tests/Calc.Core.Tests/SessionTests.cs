@@ -81,6 +81,20 @@ public class SessionTests
     }
 
     [Fact]
+    public void Bindings_ListsNamesInDefinitionOrder_AndMovesReboundNameToEnd()
+    {
+        var s = new Session();
+        s.Evaluate("let x = 1");
+        s.Evaluate("let y = 2");
+        s.Evaluate("let x = 3");
+        s.Evaluate("99"); // updates ans, which must remain excluded
+
+        Assert.Collection(s.Bindings,
+            y => Assert.Equal(("y", "2"), (y.Name, y.Summary)),
+            x => Assert.Equal(("x", "3"), (x.Name, x.Summary)));
+    }
+
+    [Fact]
     public void Bindings_RendersFunctionArity()
     {
         var s = new Session();

@@ -229,6 +229,19 @@ public class ReplEngineTests
     }
 
     [Fact]
+    public void Run_VarsCommand_ListsBindingsInDefinitionOrder()
+    {
+        var (output, error, code, _) = Run(
+            "let g = 1\nlet h = 2\nlet readings = 3\nlet M = 4\n:vars\n:quit\n");
+
+        Assert.Equal(0, code);
+        Assert.Empty(error);
+        Assert.Contains(
+            "  g        = 1\n  h        = 2\n  readings = 3\n  M        = 4",
+            output);
+    }
+
+    [Fact]
     public void Run_VarsCommand_RendersFunctionArity()
     {
         var (output, _, _, _) = Run("let h x = x + 1\n:vars\n");
