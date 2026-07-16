@@ -1,8 +1,10 @@
 id: P5-014
 title: "Support :precision/:angle session-setting directives inside batch .calc scripts"
-status: backlog
+status: in_progress
 priority: 3
 created: 2026-07-01
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
 phase: "P5: Polish and Configuration"
 dependencies:
   - P5-005

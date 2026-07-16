@@ -924,7 +924,7 @@ capabilities:
       - id: P5-013
         status: backlog
       - id: P5-014
-        status: backlog
+        status: in_progress
       - id: P5-015
         status: in_progress
       - id: P5-016

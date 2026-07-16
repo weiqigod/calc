@@ -7,6 +7,47 @@ namespace Calc.Core.Tests;
 
 public class SessionTests
 {
+    [Fact]
+    public void EvaluateScript_SettingDirectivesAffectFollowingExpressionsAndPersist()
+    {
+        var session = new Session();
+
+        var result = session.EvaluateScript(
+            ":precision 4\n:angle deg\n:base 16\n1 / 3\nsin(90)\n255\n");
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(["0.3333", "1", "0xff"], result.Outputs);
+        Assert.Equal(4, session.Settings.Precision);
+        Assert.Equal(AngleMode.Degrees, session.Settings.AngleMode);
+        Assert.Equal(16, session.Settings.IntegerBase);
+    }
+
+    [Theory]
+    [InlineData(":vars", "unknown batch directive ':vars'")]
+    [InlineData(":precision 0", ":precision expects a positive integer")]
+    [InlineData(":angle turns", ":angle expects one of rad, deg, grad")]
+    [InlineData(":base 7", ":base expects one of 2, 8, 10, 16")]
+    public void EvaluateScript_InvalidDirective_ReturnsClearParseError(
+        string directive, string expectedMessage)
+    {
+        var result = new Session().EvaluateScript(directive);
+
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Contains(expectedMessage, error.Message);
+    }
+
+    [Fact]
+    public void LoadSource_SettingDirectiveAffectsLoadedScript()
+    {
+        var session = new Session();
+
+        var error = session.LoadSource(":angle deg\nlet rightAngle = sin(90)\n");
+
+        Assert.Null(error);
+        Assert.Equal("1", session.Evaluate("rightAngle").Output);
+    }
+
     // --- P1-024: undo / clear / Bindings API ---
 
     [Fact]

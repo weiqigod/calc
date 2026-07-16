@@ -7,6 +7,51 @@ namespace Calc.Integration.Tests;
 public class CliTests
 {
     [Fact]
+    public void Cli_RunFile_QuickStartDirectivesApplyToFollowingExpressions()
+    {
+        const string script = """
+            :precision 8
+            :angle deg
+
+            let g = 9.80665 m/s^2
+            let h t = 0.5 * g * t^2
+            h (2 s)
+            (g * 2.5 s) => km/h
+            """;
+        var path = WriteTemp(script, ".calc");
+        try
+        {
+            var result = RunCli("-f", path);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("19.6133 m\n88.25985 km/h", result.Stdout.Replace("\r\n", "\n").Trim());
+            Assert.Equal(string.Empty, result.Stderr.Trim());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Cli_RunFile_UnknownBatchDirective_ExitsWithClearParseError()
+    {
+        var path = WriteTemp(":vars\n", ".calc");
+        try
+        {
+            var result = RunCli("-f", path);
+
+            Assert.Equal(2, result.ExitCode);
+            Assert.Contains("unknown batch directive ':vars'", result.Stderr);
+            Assert.DoesNotContain("unexpected character ':'", result.Stderr);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Cli_IdentifierOver255Characters_ExitsWithParseError()
     {
         var name = new string('x', 256);
