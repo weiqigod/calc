@@ -2537,10 +2537,27 @@ public class EvaluatorTests
             ValueFormatter.Format(EvaluateLast(
                 "let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds")));
 
-    [Fact] // map body sees the unit (spec §8a), per-element display
+    [Fact] // map body sees the unit and result re-collapses to a shared unit (P3-024)
     public void Evaluate_MapUnitVector_BodySeesUnit() =>
-        Assert.Equal("[20 m, 40 m]",
+        Assert.Equal("[20, 40] m",
             ValueFormatter.Format(EvaluateLast("let v = [10 m, 20 m]; map (x -> x * 2) v")));
+
+    [Fact]
+    public void Evaluate_MapTemperatureConversion_CollapsesIdenticalOffsetUnit() =>
+        Assert.Equal("[6.85, 21.85] degC",
+            ValueFormatter.Format(EvaluateLast(
+                "let readings_k = [280, 295] K; map (x -> toCelsius x) readings_k")));
+
+    [Fact]
+    public void Evaluate_MapDimensionlessVector_RemainsDimensionless() =>
+        Assert.Equal("[2, 4]",
+            ValueFormatter.Format(EvaluateLast("map (x -> x * 2) [1, 2]")));
+
+    [Fact]
+    public void Evaluate_MapCompatibleMixedUnits_UsesLiteralVectorNormalization() =>
+        Assert.Equal("[1, 1] m",
+            ValueFormatter.Format(EvaluateLast(
+                "map (x -> if x == 1 then 1 m else 100 cm) [1, 2]")));
 
     [Fact] // empty filter result stays empty (unit preserved on the vector, displayed once per spec §"Vector Display")
     public void Evaluate_FilterEmptyResultUnitVector_ReturnsEmpty() =>

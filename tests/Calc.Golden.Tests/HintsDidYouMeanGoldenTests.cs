@@ -86,13 +86,13 @@ public class HintsDidYouMeanGoldenTests
     }
 
     // -------------------------------------------------------------------------
-    // B6-fn: did-you-mean in message — unknown function averge
+    // B6-fn: did-you-mean in message — unknown function averge with bracket argument
     // spec §13: Error[undefined] unknown function 'averge'; did you mean 'mean'?
     // -------------------------------------------------------------------------
     [Fact]
     public void Golden_UnknownFunction_DidYouMeanInMessage()
     {
-        var result = Interpreter.TryRun("averge 42");
+        var result = Interpreter.TryRun("averge [1, 2, 3]");
         var error = result.Error!;
         Assert.Equal(ErrorKind.Undefined, error.Kind);
         Assert.Equal("unknown function 'averge'; did you mean 'mean'?", error.Message);

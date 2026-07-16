@@ -668,6 +668,13 @@ contains [1, 2, 3] 9              #=> false
 [1, 2, 3]             #=> [1, 2, 3]
 ```
 
+## Unit-bearing map results use shared units (P3-024)
+
+```calc
+let readings_k = [280, 295] K; map (x -> toCelsius x) readings_k  #=> [6.85, 21.85] degC
+let lengths = [1, 2]; map (x -> if x == 1 then 1 m else 100 cm) lengths  #=> [1, 1] m
+```
+
 ## Unit-aware statistics and elementwise vector ops (spec §7) — P3-018
 
 ```calc

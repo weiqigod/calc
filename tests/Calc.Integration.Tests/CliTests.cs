@@ -2578,6 +2578,33 @@ public class CliTests
     // P3-017: vector display with shared and normalised units
 
     [Fact]
+    public void Cli_UndefinedFunctionWithBracketLiteral_ReportsDidYouMean()
+    {
+        var result = RunCli("-e", "averge [1, 2, 3]");
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("Error[undefined]", result.Stderr);
+        Assert.Contains("unknown function 'averge'; did you mean 'mean'?", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_MapUnitResult_PrintsSharedUnitOnce()
+    {
+        var result = RunCli("-e",
+            "let readings_k = [280, 295] K; map (x -> toCelsius x) readings_k");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("[6.85, 21.85] degC", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_MapUnitResult_JsonUsesSharedUnitShape()
+    {
+        var result = RunCli("--format", "json", "-e",
+            "let readings_k = [280, 295] K; map (x -> toCelsius x) readings_k");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("\"value\":[6.85,21.85],\"unit\":\"degC\"", result.Stdout);
+    }
+
+    [Fact]
     public void Cli_HomogeneousUnitVector_PrintsSharedUnitOnceExit0()
     {
         var result = RunCli("-e", "[5 m, 10 m]");

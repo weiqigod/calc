@@ -1817,6 +1817,31 @@ public class ParserTests
         Assert.IsType<MatrixLiteral>(app.Argument);
     }
 
+    [Fact]
+    public void Parse_UndefinedCalleeBracketLiteral_IsApplication()
+    {
+        var app = Assert.IsType<FunctionApplication>(Parse("averge [1, 2, 3]"));
+        Assert.Equal("averge", Assert.IsType<Identifier>(app.Callee).Name);
+        Assert.IsType<VectorLiteral>(app.Argument);
+    }
+
+    [Fact]
+    public void Parse_UserFunctionBracketLiteral_IsApplication()
+    {
+        var program = ParseProgram("let foo x = x; foo [1, 2, 3]");
+        var app = Assert.IsType<FunctionApplication>(program.Statements[1]);
+        Assert.Equal("foo", Assert.IsType<Identifier>(app.Callee).Name);
+        Assert.IsType<VectorLiteral>(app.Argument);
+    }
+
+    [Fact]
+    public void Parse_BoundValueTwoDimensionalBracket_RemainsIndexing()
+    {
+        var program = ParseProgram("let v = [1,2,3,4]; v[1,2]");
+        var indexing = Assert.IsType<Indexing>(program.Statements[1]);
+        Assert.NotNull(indexing.SecondIndex);
+    }
+
     // P3-010: higher-order function parsing (map/filter bracket argument)
 
     [Fact]

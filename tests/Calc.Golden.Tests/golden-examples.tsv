@@ -330,26 +330,28 @@ contains [1, 2, 3] 9	false	docs/golden/examples.md:658
 [5 m, 10 m]	[5, 10] m	docs/golden/examples.md:666
 [10 m/s, 20 m/s][1]	20 m/s	docs/golden/examples.md:667
 [1, 2, 3]	[1, 2, 3]	docs/golden/examples.md:668
-mean [180 cm, 175 cm, 183 cm, 178 cm]	179 cm	docs/golden/examples.md:674
-sum [10 m/s, 20 m/s, 30 m/s]	60 m/s	docs/golden/examples.md:675
-mean [5 m, 300 cm]	4 m	docs/golden/examples.md:676
-[10 m/s, 20 m/s] + [5 m/s, 5 m/s]	[15, 25] m/s	docs/golden/examples.md:677
-[10 m, 20 m] * 2	[20, 40] m	docs/golden/examples.md:678
-sort [5 m, 300 cm, 1 km]	[3, 5, 1000] m	docs/golden/examples.md:688
-sort [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]	[60, 85, 120, 150, 200] km/h	docs/golden/examples.md:689
-let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds	[120, 85, 60] km/h	docs/golden/examples.md:690
-let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]	[350] K	docs/golden/examples.md:691
-let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds	[85, 120, 60, 150, 200] km/h	docs/golden/examples.md:692
-[1 m, 2 m] .+ [3 m, 4 m]	[4, 6] m	docs/golden/examples.md:698
-[5 m, 8 m] .- [3 m, 4 m]	[2, 4] m	docs/golden/examples.md:699
-[1 kg, 2 kg] .* [3, 4]	[3, 8] kg	docs/golden/examples.md:700
-[6 m, 8 m] ./ [2 s, 2 s]	[3.0, 4.0] m/s	docs/golden/examples.md:701
-[NaN m, 5 m] .+ [1 m, 2 m]	[NaN, 7] m	docs/golden/examples.md:702
-median [180 cm, 175 cm, 183 cm]	180 cm	docs/golden/examples.md:711
-stdev [180 cm, 175 cm, 183 cm]	4.04145188433 cm	docs/golden/examples.md:712
-variance [180 cm, 175 cm, 183 cm]	16.3333333333 cm^2	docs/golden/examples.md:713
-median [1, 2, 3, 4, 5]	3	docs/golden/examples.md:714
-1 mol	1 mol	docs/golden/examples.md:720
-8.314 J/(mol*K)	8.314 J/(mol*K)	docs/golden/examples.md:721
-let R = 8.314 J/(mol*K); R	8.314 J/(mol*K)	docs/golden/examples.md:722
-1000 mmol => mol	1.0 mol	docs/golden/examples.md:723
+let readings_k = [280, 295] K; map (x -> toCelsius x) readings_k	[6.85, 21.85] degC	docs/golden/examples.md:674
+let lengths = [1, 2]; map (x -> if x == 1 then 1 m else 100 cm) lengths	[1, 1] m	docs/golden/examples.md:675
+mean [180 cm, 175 cm, 183 cm, 178 cm]	179 cm	docs/golden/examples.md:681
+sum [10 m/s, 20 m/s, 30 m/s]	60 m/s	docs/golden/examples.md:682
+mean [5 m, 300 cm]	4 m	docs/golden/examples.md:683
+[10 m/s, 20 m/s] + [5 m/s, 5 m/s]	[15, 25] m/s	docs/golden/examples.md:684
+[10 m, 20 m] * 2	[20, 40] m	docs/golden/examples.md:685
+sort [5 m, 300 cm, 1 km]	[3, 5, 1000] m	docs/golden/examples.md:695
+sort [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]	[60, 85, 120, 150, 200] km/h	docs/golden/examples.md:696
+let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; filter (_ < 130 km/h) speeds	[120, 85, 60] km/h	docs/golden/examples.md:697
+let r = [280 K, 350 K, 300 K]; [x for x in r if x > 320 K]	[350] K	docs/golden/examples.md:698
+let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds	[85, 120, 60, 150, 200] km/h	docs/golden/examples.md:699
+[1 m, 2 m] .+ [3 m, 4 m]	[4, 6] m	docs/golden/examples.md:705
+[5 m, 8 m] .- [3 m, 4 m]	[2, 4] m	docs/golden/examples.md:706
+[1 kg, 2 kg] .* [3, 4]	[3, 8] kg	docs/golden/examples.md:707
+[6 m, 8 m] ./ [2 s, 2 s]	[3.0, 4.0] m/s	docs/golden/examples.md:708
+[NaN m, 5 m] .+ [1 m, 2 m]	[NaN, 7] m	docs/golden/examples.md:709
+median [180 cm, 175 cm, 183 cm]	180 cm	docs/golden/examples.md:718
+stdev [180 cm, 175 cm, 183 cm]	4.04145188433 cm	docs/golden/examples.md:719
+variance [180 cm, 175 cm, 183 cm]	16.3333333333 cm^2	docs/golden/examples.md:720
+median [1, 2, 3, 4, 5]	3	docs/golden/examples.md:721
+1 mol	1 mol	docs/golden/examples.md:727
+8.314 J/(mol*K)	8.314 J/(mol*K)	docs/golden/examples.md:728
+let R = 8.314 J/(mol*K); R	8.314 J/(mol*K)	docs/golden/examples.md:729
+1000 mmol => mol	1.0 mol	docs/golden/examples.md:730

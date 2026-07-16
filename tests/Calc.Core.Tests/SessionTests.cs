@@ -135,6 +135,18 @@ public class SessionTests
         Assert.Equal(ErrorKind.UnitMismatch, result.Error!.Kind);
     }
 
+    [Fact]
+    public void Evaluate_UserFunctionBracketArgument_WorksAcrossSubmissions()
+    {
+        var session = new Session();
+        Assert.Null(session.Evaluate("let identity x = x").Error);
+
+        var result = session.Evaluate("identity [1, 2, 3]");
+
+        Assert.Null(result.Error);
+        Assert.Equal("[1, 2, 3]", result.Output);
+    }
+
 
     [Fact]
     public void Evaluate_AnsPersistsAcrossLines_ReturnsUpdatedResult()
