@@ -29,6 +29,12 @@ public sealed record CalcSettings
     /// <summary>Placeholder for strict-mode toggle (P5-007). Default <see langword="false"/>.</summary>
     public bool Strict { get; init; }
 
+    /// <summary>
+    /// Whether unit metadata and dimensional checking are enabled. When disabled,
+    /// unit syntax remains valid but attachments and conversions are dimensionless.
+    /// </summary>
+    public bool UnitsEnabled { get; init; } = true;
+
     /// <summary>The default settings: radians, precision 12, base 10.</summary>
     public static CalcSettings Default { get; } = new();
 

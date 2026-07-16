@@ -845,6 +845,7 @@ Warning[performance] vector has 20000 elements (over 10000); operations may be s
 | `--precision N` | Significant digits (default 12) |
 | `--angle rad\|deg\|grad` | Trig angle mode (default `rad`) |
 | `--base 2\|8\|10\|16` | Integer display base (default 10) |
+| `--units on\|off` | Enable dimensional units (default `on`); `off` treats unit syntax as dimensionless |
 | `--complex on\|off` | Complex-number support (default `on`) |
 | `--strict` | Stricter domain/unit rules + underflow warnings |
 | `--continue` | Continue past errors in a batch |

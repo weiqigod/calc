@@ -103,6 +103,11 @@ h (2 s)
 | `--lang-version X.Y` | Lock language version | latest | `--lang-version 1.0` |
 | `--log-level LEVEL` | Logging verbosity | info | `--log-level debug` |
 
+With `--units off`, unit syntax remains accepted so the same script can run in either
+mode, but unit attachments carry no metadata, dimensional checks are skipped, and `=>`
+acts as an identity operation. For example, `calc --units off -e "5 m + 3"` prints `8`.
+Explicit `--units on` is identical to the default behavior.
+
 ### `--float64` Mode
 
 Switches the numeric engine from decimal (28-digit precision, exact base-10) to IEEE 754 double (15-17 digit precision, binary floating point). Intended for large matrix and vector operations where performance matters more than exact decimal representation.
@@ -379,12 +384,12 @@ let bmi = weight / height^2     # 21.6 kg/m^2
 ### Custom Units
 
 ```
-unit N    = kg*m/s^2
-unit inch = 2.54 cm
-unit min  = 60 s
-unit L    = 0.001 m^3
-unit rpm  = (2*pi/60) rad/s
-unit Ohm  = kg*m^2/(s^3*A^2)
+unit myforce = kg*m/s^2
+unit inch2   = 2.54 cm
+unit min2    = 60 s
+unit L2      = 0.001 m^3
+unit rpm     = (2*pi/60) rad/s
+unit Ohm2    = kg*m^2/(s^3*A^2)
 ```
 
 Rules:
@@ -400,7 +405,7 @@ The `withUnit` function stamps a unit onto a dimensionless value. This is the pr
 
 ```
 withUnit K 20.1                  # 20.1 K
-withUnit kPa [101.3, 101.2]     # [101.3 kPa, 101.2 kPa]
+withUnit kPa [101.3, 101.2]     # [101.3, 101.2] kPa
 ```
 
 Applied to imported CSV columns:

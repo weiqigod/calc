@@ -95,6 +95,10 @@ public sealed class Evaluator
     // Set via --strict or :strict on.
     private readonly bool _strict;
 
+    // Unit-system toggle (spec section 3). Syntax is still parsed when false, but unit
+    // attachment/conversion seams discard metadata so arithmetic is dimensionless.
+    private readonly bool _unitsEnabled;
+
     /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
     public Evaluator() : this(new UnitRegistry()) { }
 
@@ -135,6 +139,9 @@ public sealed class Evaluator
     /// no implicit complex promotion; exp/log/trig require dimensionless (or angle) input;
     /// underflow to zero emits a <see cref="CalcWarning"/>.
     /// </param>
+    /// <param name="unitsEnabled">
+    /// Whether unit attachments and conversions retain dimensional metadata.
+    /// </param>
     public Evaluator(
         UnitRegistry units,
         Func<string, ImportResult>? importResolver,
@@ -142,7 +149,8 @@ public sealed class Evaluator
         CancellationToken cancellation = default,
         AngleMode angleMode = AngleMode.Radians,
         bool complex = true,
-        bool strict = false)
+        bool strict = false,
+        bool unitsEnabled = true)
     {
         _units = units;
         _importResolver = importResolver;
@@ -151,6 +159,7 @@ public sealed class Evaluator
         _angleMode = angleMode;
         _complex = complex;
         _strict = strict;
+        _unitsEnabled = unitsEnabled;
     }
 
     /// <summary>
@@ -165,7 +174,7 @@ public sealed class Evaluator
     internal Evaluator WithImportResolver(
         Func<string, ImportResult> resolver,
         Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment> mergeAction) =>
-        new(_units, resolver, mergeAction, _cancellation, _angleMode, _complex, _strict);
+        new(_units, resolver, mergeAction, _cancellation, _angleMode, _complex, _strict, _unitsEnabled);
 
     /// <summary>
     /// Returns a copy of this evaluator bound to <paramref name="cancellation"/>,
@@ -174,7 +183,7 @@ public sealed class Evaluator
     /// <param name="cancellation">The cancellation token to bind.</param>
     /// <returns>A new evaluator with the token configured.</returns>
     internal Evaluator WithCancellation(CancellationToken cancellation) =>
-        new(_units, _importResolver, _mergeAction, cancellation, _angleMode, _complex, _strict);
+        new(_units, _importResolver, _mergeAction, cancellation, _angleMode, _complex, _strict, _unitsEnabled);
 
     /// <summary>
     /// Returns a copy of this evaluator with the given angle mode, preserving all other fields.
@@ -183,7 +192,7 @@ public sealed class Evaluator
     /// <param name="mode">The angle mode to apply to trig functions.</param>
     /// <returns>A new evaluator with the angle mode configured.</returns>
     internal Evaluator WithAngleMode(AngleMode mode) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, mode, _complex, _strict);
+        new(_units, _importResolver, _mergeAction, _cancellation, mode, _complex, _strict, _unitsEnabled);
 
     /// <summary>
     /// Returns a copy of this evaluator with the given complex-promotion and strict-mode
@@ -203,7 +212,16 @@ public sealed class Evaluator
     /// </param>
     /// <returns>A new evaluator with the complex and strict toggles configured.</returns>
     internal Evaluator WithComplexStrict(bool complex, bool strict) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, complex, strict);
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, complex, strict, _unitsEnabled);
+
+    /// <summary>
+    /// Returns a copy with unit evaluation enabled or disabled while preserving all
+    /// other evaluator state.
+    /// </summary>
+    /// <param name="enabled">Whether attachments and conversions carry unit metadata.</param>
+    /// <returns>A new evaluator with the unit-system toggle configured.</returns>
+    internal Evaluator WithUnitsEnabled(bool enabled) =>
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, _complex, _strict, enabled);
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
@@ -587,6 +605,11 @@ public sealed class Evaluator
     private CalcValue EvaluateUnitAttachment(UnitAttachment node, Environment env)
     {
         var value = Evaluate(node.Value, env);
+        if (!_unitsEnabled)
+        {
+            return value with { Unit = null };
+        }
+
         var dimension = BuildUnitDimension(node.Unit);   // never null: parser already resolved every atom
         return value with { Unit = dimension };
     }
@@ -603,6 +626,10 @@ public sealed class Evaluator
     private CalcValue EvaluateWithUnit(WithUnit node, Environment env)
     {
         var value = Evaluate(node.Value, env);
+        if (!_unitsEnabled)
+        {
+            return value with { Unit = null };
+        }
 
         if (value.Unit is { } existing)
         {
@@ -652,6 +679,10 @@ public sealed class Evaluator
     private CalcValue EvaluateUnitConversion(UnitConversion node, Environment env)
     {
         var value = Evaluate(node.Value, env);
+        if (!_unitsEnabled)
+        {
+            return value with { Unit = null };
+        }
 
         // Guard non-numeric source types: boolean/string/complex/NaN left of '=>' is a
         // type error, not a unit-mismatch (the user's intent with e.g. `true => m` is

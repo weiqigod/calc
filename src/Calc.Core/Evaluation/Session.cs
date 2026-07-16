@@ -189,7 +189,8 @@ public sealed class Session
             var evaluator = _evaluator
                 .WithCancellation(cancellation)
                 .WithAngleMode(Settings.AngleMode)
-                .WithComplexStrict(Settings.Complex, Settings.Strict);
+                .WithComplexStrict(Settings.Complex, Settings.Strict)
+                .WithUnitsEnabled(Settings.UnitsEnabled);
             var (values, next, warnings) = evaluator.EvaluateProgramWithWarnings(program, before);
 
             // Push the prior environment only when the submission actually changed it,
@@ -534,7 +535,8 @@ public sealed class Session
             var evaluator = _evaluator
                 .WithCancellation(cancellation)
                 .WithAngleMode(Settings.AngleMode)
-                .WithComplexStrict(Settings.Complex, Settings.Strict);
+                .WithComplexStrict(Settings.Complex, Settings.Strict)
+                .WithUnitsEnabled(Settings.UnitsEnabled);
 
             var resultItems = evaluator.EvaluateProgramItems(program, before, out var next);
             var items = ImmutableArray.CreateBuilder<JsonResultItem>();

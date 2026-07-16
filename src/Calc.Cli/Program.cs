@@ -102,6 +102,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
     AngleMode? angleOpt = null;        // set only when --angle is passed
     var integerBase = 10;
     var complex = true;
+    var unitsEnabled = true;
     var strict = false;
     var logLevel = LogLevel.Info;
     string? langVersionOpt = null;   // --lang-version; null = not explicitly pinned (→ latest)
@@ -282,6 +283,28 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
 
                 break;
 
+            case "--units":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --units; try --help", Array.Empty<CalcWarning>());
+                }
+
+                var unitsArg = args[++i];
+                if (unitsArg == "on")
+                {
+                    unitsEnabled = true;
+                }
+                else if (unitsArg == "off")
+                {
+                    unitsEnabled = false;
+                }
+                else
+                {
+                    return (default, $"unknown --units value '{unitsArg}'; valid values: on, off", Array.Empty<CalcWarning>());
+                }
+
+                break;
+
             case "--strict":
                 // P5-007: enable strict evaluation mode (no boolean arg needed).
                 strict = true;
@@ -356,6 +379,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
         IntegerBase = integerBase,
         Complex = complex,
         Strict = strict,
+        UnitsEnabled = unitsEnabled,
         Notation = notation,
         HistorySize = historySize,
     };
@@ -821,6 +845,8 @@ static string HelpText()
       --precision N           Significant digits for decimal output (default: 12)
       --angle MODE            Trig angle mode: 'rad' (default), 'deg', or 'grad'
       --base N                Integer display base: 2, 8, 10 (default), or 16
+      --units on|off          Unit system (default: on). With 'off', unit syntax remains
+                              valid but annotations and conversions are dimensionless.
       --complex on|off        Complex-number support (default: on). With 'off', operations
                               that would promote to complex (e.g. sqrt(-1)) raise Error[domain].
       --strict                Stricter domain/unit rules: no implicit complex promotion;
