@@ -834,7 +834,9 @@ capabilities:
         verified_by: ai
         branch: feature/P1-032-unit-symbol-variable-shadowing
       - id: P1-033
-        status: backlog
+        status: in_progress
+        planned_date: 2026-07-16
+        branch: feature/P1-033-complete-remaining-backlog
 
   completeness_audit_fixes_p2:
     description: "Unit-system defects and CLI/spec gaps found by the 2026-07-01 spec-completeness audit"

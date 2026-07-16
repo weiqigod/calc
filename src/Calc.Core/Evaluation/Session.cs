@@ -219,13 +219,13 @@ public sealed class Session
     }
 
     /// <summary>
-    /// The user bindings in this session as printable summaries, in name order,
-    /// excluding the reserved <c>ans</c>. Backs the <c>:vars</c> command.
+    /// The user bindings in this session as printable summaries, in definition order,
+    /// excluding the reserved <c>ans</c>. Rebinding a name moves it to the newest
+    /// position. Backs the <c>:vars</c> command.
     /// </summary>
     public IReadOnlyList<BindingSummary> Bindings =>
         _environment.Bindings
             .Where(b => b.Name != AnsName)
-            .OrderBy(b => b.Name, StringComparer.Ordinal)
             .Select(b => BindingSummary.From(b.Name, b.Value))
             .ToList();
 

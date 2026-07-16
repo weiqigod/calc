@@ -977,7 +977,7 @@ calc> :vars
   M         = matrix (3×3)
 ```
 
-Shows name, value summary (truncated for large collections), unit if present, and "function" with arity for functions.
+Shows name, value summary (truncated for large collections), unit if present, and "function" with arity for functions. Bindings are listed in definition order. Rebinding an existing name moves it to the position of its newest definition; the reserved `ans` binding is not listed.
 
 ### `:type` and `:info`
 
