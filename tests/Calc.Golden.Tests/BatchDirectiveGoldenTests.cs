@@ -21,6 +21,6 @@ public class BatchDirectiveGoldenTests
         var result = new Session().EvaluateScript(QuickStartScript);
 
         Assert.Empty(result.Errors);
-        Assert.Equal(["19.6133 m", "88.25985 km/h"], result.Outputs);
+        Assert.Equal(new[] { "19.6133 m", "88.25985 km/h" }, result.Outputs.ToArray());
     }
 }

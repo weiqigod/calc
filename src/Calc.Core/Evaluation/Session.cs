@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Threading;
 using Calc.Core.Errors;
 using Calc.Core.Lexing;
@@ -328,24 +329,27 @@ public sealed class Session
     /// <returns>The first error encountered, or <see langword="null"/> on full success.</returns>
     public CalcError? LoadSource(string source)
     {
-        if (string.IsNullOrWhiteSpace(source))
-        {
-            return null;
-        }
-
-        CalcError? firstError = null;
-        foreach (var chunk in SplitStatements(source))
-        {
-            var result = Evaluate(chunk);
-            if (result.Error is { } err)
-            {
-                firstError = err;
-                break; // stop at first error — "K of N bindings loaded"
-            }
-        }
-
-        return firstError;
+        var result = EvaluateScript(source);
+        return result.Errors.IsDefaultOrEmpty ? null : result.Errors[0];
     }
+
+    /// <summary>
+    /// Evaluates a batch script statement by statement, applying the supported
+    /// <c>:precision</c>, <c>:angle</c>, and <c>:base</c> directives to subsequent
+    /// statements. Stops at the first error while retaining earlier successful state.
+    /// </summary>
+    /// <param name="source">The complete batch script source.</param>
+    /// <param name="cancellation">Token used to interrupt evaluation.</param>
+    /// <returns>Outputs, the first error if any, and non-fatal warnings.</returns>
+    public SessionBatchResult EvaluateScript(
+        string source,
+        CancellationToken cancellation = default) =>
+        EvaluateScriptCore(
+            source,
+            Settings.Precision,
+            Settings.Notation,
+            cancellation,
+            continueOnError: false);
 
     /// <summary>
     /// Evaluates a multi-statement source in order, committing each statement on success
@@ -362,7 +366,15 @@ public sealed class Session
     public SessionBatchResult EvaluateContinue(string source,
         int precision = ValueFormatter.DefaultPrecision,
         NotationMode notation = NotationMode.Auto,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default) =>
+        EvaluateScriptCore(source, precision, notation, cancellation, continueOnError: true);
+
+    private SessionBatchResult EvaluateScriptCore(
+        string source,
+        int precision,
+        NotationMode notation,
+        CancellationToken cancellation,
+        bool continueOnError)
     {
         var outputs = ImmutableArray.CreateBuilder<string>();
         var errors = ImmutableArray.CreateBuilder<CalcError>();
@@ -370,6 +382,28 @@ public sealed class Session
 
         foreach (var chunk in SplitStatements(source))
         {
+            var (isDirective, directiveError) = ApplyBatchDirective(chunk);
+            if (isDirective)
+            {
+                if (directiveError is { } error)
+                {
+                    errors.Add(error);
+                    if (!continueOnError)
+                    {
+                        break;
+                    }
+                }
+                else
+                {
+                    // :precision mutates Settings; keep the explicit formatting argument
+                    // in sync for the following Evaluate calls. Angle/base are read from
+                    // Settings directly by Evaluate and ValueFormatter.
+                    precision = Settings.Precision;
+                }
+
+                continue;
+            }
+
             var r = Evaluate(chunk, precision, notation, cancellation); // commits env on success
             if (r.Error is { } err)
             {
@@ -383,6 +417,11 @@ public sealed class Session
                 }
 
                 errors.Add(err);
+                if (!continueOnError)
+                {
+                    break;
+                }
+
                 continue;
             }
 
@@ -394,6 +433,76 @@ public sealed class Session
             outputs.ToImmutable(),
             errors.ToImmutable(),
             warnings.Count == 0 ? default : warnings.ToImmutable());
+    }
+
+    // Parses the small directive subset that has batch meaning. REPL inspection and
+    // lifecycle commands (:vars, :undo, :load, ...) are intentionally rejected here.
+    private (bool IsDirective, CalcError? Error) ApplyBatchDirective(string source)
+    {
+        var trimmed = source.Trim();
+        if (!trimmed.StartsWith(':'))
+        {
+            return (false, null);
+        }
+
+        var separator = trimmed.IndexOfAny([' ', '\t']);
+        var name = separator < 0 ? trimmed : trimmed[..separator];
+        var argument = separator < 0 ? string.Empty : trimmed[(separator + 1)..].Trim();
+        var span = new Ast.SourceSpan(1, 1, Math.Max(1, name.Length));
+
+        switch (name)
+        {
+            case ":precision":
+                if (int.TryParse(argument, NumberStyles.Integer, CultureInfo.InvariantCulture, out var precision)
+                    && precision >= 1)
+                {
+                    SetPrecision(precision);
+                    return (true, null);
+                }
+
+                return (true, new CalcError(
+                    ErrorKind.Parse,
+                    span,
+                    ":precision expects a positive integer (>= 1)"));
+
+            case ":angle":
+                var angle = argument switch
+                {
+                    "rad" => AngleMode.Radians,
+                    "deg" => AngleMode.Degrees,
+                    "grad" => AngleMode.Gradians,
+                    _ => (AngleMode?)null,
+                };
+                if (angle is { } angleMode)
+                {
+                    SetAngleMode(angleMode);
+                    return (true, null);
+                }
+
+                return (true, new CalcError(
+                    ErrorKind.Parse,
+                    span,
+                    ":angle expects one of rad, deg, grad"));
+
+            case ":base":
+                if (int.TryParse(argument, NumberStyles.Integer, CultureInfo.InvariantCulture, out var integerBase)
+                    && integerBase is 2 or 8 or 10 or 16)
+                {
+                    SetIntegerBase(integerBase);
+                    return (true, null);
+                }
+
+                return (true, new CalcError(
+                    ErrorKind.Parse,
+                    span,
+                    ":base expects one of 2, 8, 10, 16"));
+
+            default:
+                return (true, new CalcError(
+                    ErrorKind.Parse,
+                    span,
+                    $"unknown batch directive '{name}'; supported directives: :precision, :angle, :base"));
+        }
     }
 
     /// <summary>
@@ -412,15 +521,75 @@ public sealed class Session
         int precision = ValueFormatter.DefaultPrecision,
         bool showExpr = false,
         NotationMode notation = NotationMode.Auto,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default) =>
+        EvaluateJsonScriptCore(
+            source,
+            precision,
+            showExpr,
+            notation,
+            cancellation,
+            continueOnError: true);
+
+    /// <summary>
+    /// Evaluates a JSON-output batch script statement by statement, applying supported
+    /// setting directives and stopping at the first error.
+    /// </summary>
+    /// <param name="source">The complete batch script source.</param>
+    /// <param name="showExpr">Whether binding statements should be included as result items.</param>
+    /// <param name="cancellation">Token used to interrupt evaluation.</param>
+    /// <returns>A structured result using the final script precision, angle, and notation.</returns>
+    public JsonRunResult EvaluateJsonScript(
+        string source,
+        bool showExpr = false,
+        CancellationToken cancellation = default) =>
+        EvaluateJsonScriptCore(
+            source,
+            Settings.Precision,
+            showExpr,
+            Settings.Notation,
+            cancellation,
+            continueOnError: false);
+
+    private JsonRunResult EvaluateJsonScriptCore(
+        string source,
+        int precision,
+        bool showExpr,
+        NotationMode notation,
+        CancellationToken cancellation,
+        bool continueOnError)
     {
         var items = ImmutableArray.CreateBuilder<JsonResultItem>();
         var errors = ImmutableArray.CreateBuilder<CalcError>();
         var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
-        var angleLabel = Settings.AngleLabel;
 
         foreach (var chunk in SplitStatements(source))
         {
+            var (isDirective, directiveError) = ApplyBatchDirective(chunk);
+            if (isDirective)
+            {
+                if (directiveError is { } error)
+                {
+                    if (!continueOnError)
+                    {
+                        return new JsonRunResult(
+                            items.ToImmutable(),
+                            error,
+                            precision,
+                            Settings.AngleLabel,
+                            warnings.Count == 0 ? default : warnings.ToImmutable(),
+                            Notation: notation);
+                    }
+
+                    errors.Add(error);
+                }
+                else
+                {
+                    precision = Settings.Precision;
+                }
+
+                continue;
+            }
+
             var jr = EvaluateJson(chunk, precision, showExpr, notation, cancellation); // commits env on success
             items.AddRange(jr.SafeResults);
             warnings.AddRange(jr.SafeWarnings);
@@ -430,7 +599,15 @@ public sealed class Session
                 if (err.Kind == ErrorKind.Timeout)
                 {
                     return new JsonRunResult(
-                        items.ToImmutable(), err, precision, angleLabel,
+                        items.ToImmutable(), err, precision, Settings.AngleLabel,
+                        warnings.Count == 0 ? default : warnings.ToImmutable(),
+                        Notation: notation);
+                }
+
+                if (!continueOnError)
+                {
+                    return new JsonRunResult(
+                        items.ToImmutable(), err, precision, Settings.AngleLabel,
                         warnings.Count == 0 ? default : warnings.ToImmutable(),
                         Notation: notation);
                 }
@@ -440,9 +617,9 @@ public sealed class Session
         }
 
         return new JsonRunResult(
-            items.ToImmutable(), null, precision, angleLabel,
+            items.ToImmutable(), null, precision, Settings.AngleLabel,
             warnings.Count == 0 ? default : warnings.ToImmutable(),
-            errors.ToImmutable(),
+            continueOnError ? errors.ToImmutable() : default,
             notation);
     }
 
@@ -467,6 +644,12 @@ public sealed class Session
                 if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#'))
                 {
                     continue; // skip blank/comment lines at statement start
+                }
+
+                if (line.TrimStart().StartsWith(':'))
+                {
+                    yield return line;
+                    continue;
                 }
 
                 buffer.Append(line);

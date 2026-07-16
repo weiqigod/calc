@@ -573,7 +573,7 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
                 var exit = req.Continue
                     ? RunSessionTextContinue(session, text, req.Precision, req.Notation, output, cancellation, req.LogLevel)
-                    : RunSessionText(session, text, req.Precision, req.Notation, output, cancellation, req.LogLevel);
+                    : RunSessionScriptText(session, text, output, cancellation, req.LogLevel);
                 if (!req.Continue && exit != 0) return exit;              // fail-fast (default)
                 if (req.Continue && exit != 0 && batchExit == 0) batchExit = exit; // first error
             }
@@ -634,7 +634,7 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
         var jsonProgram = CombineForJson(accumulated, trailing);
         return req.Continue
             ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation)
-            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation);
+            : RunSessionJson(session, jsonProgram, req.ShowExpr, output, cancellation);
     }
 
     if (trailing is null) return req.Continue ? batchExit : 0; // bare -f data file(s)
@@ -680,12 +680,41 @@ static int RunSessionText(Session session, string source, int precision, Notatio
     return 0;
 }
 
+// Evaluate a .calc batch script statement by statement so setting directives can
+// affect subsequent expressions. Stops at the first error, preserving prior bindings.
+static int RunSessionScriptText(
+    Session session,
+    string source,
+    TextWriter output,
+    CancellationToken cancellation = default,
+    LogLevel logLevel = LogLevel.Info)
+{
+    var result = session.EvaluateScript(source, cancellation);
+    EmitWarnings(result.SafeWarnings, logLevel);
+    foreach (var item in result.Outputs)
+    {
+        if (item.Length > 0)
+        {
+            output.WriteLine(item);
+        }
+    }
+
+    if (!result.Errors.IsDefaultOrEmpty)
+    {
+        var error = result.Errors[0];
+        Console.Error.WriteLine(ErrorFormatter.Format(error, source));
+        return ExitCodeFor(error.Kind);
+    }
+
+    return 0;
+}
+
 // Evaluate the trailing program in JSON mode against the shared session and emit
 // one spec §10 envelope. Exit code mirrors the captured error kind.
-static int RunSessionJson(Session session, string source, int precision, bool showExpr,
-    NotationMode notation, TextWriter output, CancellationToken cancellation = default)
+static int RunSessionJson(Session session, string source, bool showExpr,
+    TextWriter output, CancellationToken cancellation = default)
 {
-    var jr = session.EvaluateJson(source, precision, showExpr, notation, cancellation);
+    var jr = session.EvaluateJsonScript(source, showExpr, cancellation);
     output.WriteLine(JsonOutputFormatter.Format(jr));
     return jr.Error is { } e ? ExitCodeFor(e.Kind) : 0;
 }

@@ -16,7 +16,7 @@ public class SessionTests
             ":precision 4\n:angle deg\n:base 16\n1 / 3\nsin(90)\n255\n");
 
         Assert.Empty(result.Errors);
-        Assert.Equal(["0.3333", "1", "0xff"], result.Outputs);
+        Assert.Equal(new[] { "0.3333", "0x1", "0xff" }, result.Outputs.ToArray());
         Assert.Equal(4, session.Settings.Precision);
         Assert.Equal(AngleMode.Degrees, session.Settings.AngleMode);
         Assert.Equal(16, session.Settings.IntegerBase);
@@ -46,6 +46,17 @@ public class SessionTests
 
         Assert.Null(error);
         Assert.Equal("1", session.Evaluate("rightAngle").Output);
+    }
+
+    [Fact]
+    public void EvaluateJsonScript_SettingDirectiveAffectsFollowingValue()
+    {
+        var result = new Session().EvaluateJsonScript(":precision 4\n1 / 3\n");
+
+        Assert.Null(result.Error);
+        var item = Assert.Single(result.Results);
+        Assert.Equal("0.3333", JsonValueFormatter.FormatValue(item.Value, result.Precision));
+        Assert.Equal(4, result.Precision);
     }
 
     // --- P1-024: undo / clear / Bindings API ---

@@ -52,6 +52,24 @@ public class CliTests
     }
 
     [Fact]
+    public void Cli_RunFile_BatchDirectiveAppliesInJsonMode()
+    {
+        var path = WriteTemp(":precision 4\n1 / 3\n", ".calc");
+        try
+        {
+            var result = RunCli("-f", path, "--format", "json");
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("\"value\":0.3333", result.Stdout);
+            Assert.Contains("\"precision\":4", result.Stdout);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Cli_IdentifierOver255Characters_ExitsWithParseError()
     {
         var name = new string('x', 256);
