@@ -68,6 +68,46 @@ public class HistoryFileTests
     }
 
     [Fact]
+    public void Append_ConfiguredMaximum_KeepsOnlyNewestEntries()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var path = Path.Combine(dir, "calc", "history");
+        try
+        {
+            var history = new HistoryFile(path, maxEntries: 2);
+            history.Append("first");
+            history.Append("second");
+            history.Append("third");
+
+            Assert.Equal(new[] { "second", "third" }, File.ReadAllLines(path));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_ReturnsPersistedEntriesWithinConfiguredMaximum()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var path = Path.Combine(dir, "calc", "history");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllLines(path, ["first", "second", "third"]);
+
+            var history = new HistoryFile(path, maxEntries: 2);
+
+            Assert.Equal(new[] { "second", "third" }, history.Load());
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Append_OnUnwritablePath_DoesNotThrow()
     {
         // A path whose parent cannot be created (a file used as a directory segment).

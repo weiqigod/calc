@@ -19,14 +19,14 @@ public sealed record CalcSettings
     /// Mapped from config <c>[display] notation</c> and the <c>--notation</c> flag.</summary>
     public NotationMode Notation { get; init; } = NotationMode.Auto;
 
-    /// <summary>Maximum REPL history entries retained (default 1000). Parsed from config
-    /// <c>[behavior] history_size</c>; enforcement is a future slice (no observable yet).</summary>
+    /// <summary>Maximum persisted REPL history entries retained (default 1000).
+    /// Parsed from config <c>[behavior] history_size</c>.</summary>
     public int HistorySize { get; init; } = 1000;
 
-    /// <summary>Placeholder for complex-mode toggle (P5-007). Default <see langword="true"/>.</summary>
+    /// <summary>Complex-mode toggle. Default <see langword="true"/>.</summary>
     public bool Complex { get; init; } = true;
 
-    /// <summary>Placeholder for strict-mode toggle (P5-007). Default <see langword="false"/>.</summary>
+    /// <summary>Strict-mode toggle. Default <see langword="false"/>.</summary>
     public bool Strict { get; init; }
 
     /// <summary>

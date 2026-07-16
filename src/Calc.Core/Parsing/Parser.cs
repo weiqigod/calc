@@ -15,6 +15,8 @@ namespace Calc.Core.Parsing;
 /// </summary>
 public sealed class Parser
 {
+    private const int MaxSyntaxNesting = 512;
+
     private readonly IReadOnlyList<Token> _tokens;
     private readonly UnitRegistry _units;
     private int _pos;
@@ -82,6 +84,7 @@ public sealed class Parser
         IEnumerable<string>? knownBindings,
         IEnumerable<string>? knownCallables)
     {
+        ValidateSyntaxNesting(tokens);
         _tokens = tokens;
         _units = units;
         _boundNames = knownBindings is null
@@ -90,6 +93,30 @@ public sealed class Parser
         _callableNames = knownCallables is null
             ? new HashSet<string>(StringComparer.Ordinal)
             : new HashSet<string>(knownCallables, StringComparer.Ordinal);
+    }
+
+    private static void ValidateSyntaxNesting(IReadOnlyList<Token> tokens)
+    {
+        var depth = 0;
+        foreach (var token in tokens)
+        {
+            if (token.Kind is TokenKind.LParen or TokenKind.LBracket)
+            {
+                depth++;
+                if (depth > MaxSyntaxNesting)
+                {
+                    throw new CalcError(
+                        ErrorKind.Parse,
+                        token.Span,
+                        $"expression nesting depth exceeds the safety limit of {MaxSyntaxNesting}",
+                        hint: "split the expression into intermediate let bindings");
+                }
+            }
+            else if (token.Kind is TokenKind.RParen or TokenKind.RBracket)
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+        }
     }
 
     private Token Current => _tokens[_pos];
@@ -232,7 +259,7 @@ public sealed class Parser
         };
     }
 
-    // unitdef = 'unit' NAME '=' [ NUMBER ] UnitExpr      (top-level only, spec §6)
+    // unitdef = 'unit' NAME '=' [ coefficient ] UnitExpr (top-level only, spec §6)
     // The new NAME is validated, checked for built-in/user collision, and then the
     // RHS dimension is computed and registered IMMEDIATELY so subsequent statements
     // in the same program can use the new unit name.
@@ -1069,8 +1096,9 @@ public sealed class Parser
                     if (ContainsTopLevelUnderscoreBeforeRParen())
                         return ParseUnderscoreLambda(lparen);
                     var inner = ParseExpr(0);
+                    var close = Current;
                     Expect(TokenKind.RParen, "expected ')'");
-                    return inner;
+                    return inner with { Span = BracketSpan(lparen, close) };
                 }
 
             case TokenKind.Underscore:
@@ -1126,7 +1154,19 @@ public sealed class Parser
                 return token.Value switch
                 {
                     ValueTuple<decimal, decimal> parts =>
-                        new ComplexLiteral(parts.Item1, parts.Item2) { Span = token.Span },
+                        new ComplexLiteral(parts.Item1, parts.Item2, token.Lexeme)
+                        {
+                            Span = token.Span,
+                        },
+                    ValueTuple<decimal, decimal, bool> parts =>
+                        new ComplexLiteral(
+                            parts.Item1,
+                            parts.Item2,
+                            token.Lexeme,
+                            IsOverflow: parts.Item3)
+                        {
+                            Span = token.Span,
+                        },
                     _ => throw new InvalidOperationException(
                         "complex token without a (decimal, decimal) value"),
                 };

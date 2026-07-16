@@ -39,13 +39,18 @@ namespace Calc.IO;
 /// when no threshold was crossed. Use <see cref="SafePerformanceWarnings"/> to avoid null-checking.
 /// These are routed to stderr by the CLI without affecting the exit code (P5-011).
 /// </param>
+/// <param name="EvaluationWarnings">
+/// Non-fatal warnings raised while evaluating a calc script, including warnings carried
+/// through nested script and data-file loads.
+/// </param>
 public sealed record LoadResult(
     ImmutableArray<string> Names,
     CalcError? Error,
     ImmutableArray<ImportedColumn> Columns = default,
     ImmutableArray<string> Warnings = default,
     ImmutableArray<ImportedBinding> Bindings = default,    // JSON (non-column) data load
-    ImmutableArray<CalcWarning> PerformanceWarnings = default)  // P5-011: §17 advisory notes
+    ImmutableArray<CalcWarning> PerformanceWarnings = default,  // P5-011: §17 advisory notes
+    ImmutableArray<CalcWarning> EvaluationWarnings = default)
 {
     /// <summary>Whether the load completed without any script error.</summary>
     public bool Succeeded => Error is null;
@@ -76,4 +81,8 @@ public sealed record LoadResult(
     /// </summary>
     public ImmutableArray<CalcWarning> SafePerformanceWarnings =>
         PerformanceWarnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : PerformanceWarnings;
+
+    /// <summary>Script-evaluation warnings as a never-default array.</summary>
+    public ImmutableArray<CalcWarning> SafeEvaluationWarnings =>
+        EvaluationWarnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : EvaluationWarnings;
 }

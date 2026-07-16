@@ -1,0 +1,28 @@
+id: P5-020
+title: "Reconcile the v1 specification and prove final conformance"
+status: done
+priority: 3
+created: 2026-07-16
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
+completed_date: 2026-07-16
+verified_by: ai
+phase: "P5: Polish and Configuration"
+dependencies: [P5-019]
+observable: |
+  The normative spec has no contradictory filesystem, CLI, grammar, or versioning requirements, and a requirement-by-requirement verification report links every v1 clause to current code and executable evidence.
+behaviors:
+  - "Given controlled -o output and persistent REPL history, when the security section is revised, then it explicitly permits only those documented write paths."
+  - "Given path completion, when the security section is revised, then it distinguishes explicit interactive discovery from script-visible directory discovery."
+  - "Given implemented CLI flags and grammar, when references are audited, then reference tables and detailed semantics agree."
+  - "Given the final application, when conformance is audited, then every normative v1 requirement has direct passing evidence or an explicit post-MVP classification."
+scope: |
+  Resolve internal contradictions in the draft spec without deleting shipped user-facing capabilities. Update the
+  canonical spec, guide, changelog, backlog, and final verification report, then run the authoritative CI gate.
+definition_of_done:
+  - No known normative contradiction remains
+  - Final conformance matrix covers every v1 section
+  - All remediation tasks are verified and marked done
+  - scripts/ci-local.sh passes in full
+complexity: high
+estimated_effort: "1-2 days"

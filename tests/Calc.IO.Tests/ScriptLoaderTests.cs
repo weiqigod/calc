@@ -264,6 +264,68 @@ public class ScriptLoaderTests
     }
 
     [Fact]
+    public void Load_CalcScriptWithEmbeddedMessyCsvLoad_CarriesImportWarnings()
+    {
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/analysis.calc", "load \"messy.csv\"\n");
+        fs.Add(
+            "/scripts/messy.csv",
+            "Sensor ID,Temp (°C),location\n1,20.1,lab-a\n2,20.5,lab-b\n");
+
+        var result = new ScriptLoader(fs).Load("/scripts/analysis.calc", new Session());
+
+        Assert.True(result.Succeeded);
+        Assert.Collection(
+            result.SafeEvaluationWarnings,
+            warning =>
+            {
+                Assert.Equal("import", warning.Kind);
+                Assert.Contains("skipped 1 non-numeric column: location", warning.Message);
+            },
+            warning =>
+            {
+                Assert.Equal("import", warning.Kind);
+                Assert.Contains("renamed columns:", warning.Message);
+            });
+    }
+
+    [Fact]
+    public void Load_NestedCalcWarnings_ArePreservedOnceInSourceOrder()
+    {
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/root.calc", "load \"nested.calc\"\n");
+        fs.Add(
+            "/scripts/nested.calc",
+            "let sqrt = 1\nload \"messy.csv\"\nlet sin = 2\n");
+        fs.Add(
+            "/scripts/messy.csv",
+            "Sensor ID,Temp (°C),location\n1,20.1,lab-a\n2,20.5,lab-b\n");
+
+        var result = new ScriptLoader(fs).Load("/scripts/root.calc", new Session());
+
+        Assert.Equal(
+            ["shadow", "import", "import", "shadow"],
+            result.SafeEvaluationWarnings.Select(warning => warning.Kind));
+        Assert.Equal(4, result.SafeEvaluationWarnings.Length);
+    }
+
+    [Fact]
+    public void Load_CalcScriptWithEmbeddedLargeJsonLoad_CarriesPerformanceWarning()
+    {
+        var fs = new InMemoryFiles();
+        fs.Add("/scripts/analysis.calc", "load \"large.json\"\n");
+        fs.Add(
+            "/scripts/large.json",
+            "{\"payload\":\"" + new string('x', 10_000_001) + "\",\"g\":9.81}");
+
+        var result = new ScriptLoader(fs).Load("/scripts/analysis.calc", new Session());
+
+        Assert.Contains(
+            result.SafeEvaluationWarnings,
+            warning => warning.Kind == "performance" && warning.Message.Contains("over 10 MB"));
+    }
+
+    [Fact]
     public void Load_CalcScriptWithEmbeddedCsvLoad_NotInCwd_StillFinds()
     {
         // Finding #3 (regression test): spec §11 "relative to the script's directory".

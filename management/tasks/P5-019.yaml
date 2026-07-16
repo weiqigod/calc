@@ -1,0 +1,28 @@
+id: P5-019
+title: "Add spec-mandated parser fuzz and performance acceptance gates"
+status: done
+priority: 3
+created: 2026-07-16
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
+completed_date: 2026-07-16
+verified_by: ai
+phase: "P5: Polish and Configuration"
+dependencies: [P5-018, P3-026, P4-015]
+observable: |
+  A reproducible parser-fuzz command processes one million seeded random token streams without crashing, and performance checks directly measure all three §18 targets.
+behaviors:
+  - "Given the fixed fuzz seed, when one million token streams are generated, then parsing completes without an unmodelled exception or process crash."
+  - "Given malformed generated input, when it is parsed, then only documented CalcError categories are accepted outcomes."
+  - "Given the performance harness, when it runs, then startup, trivial evaluation, and 1000x1000 float64 memory behavior are measured separately."
+  - "Given local CI, when verification runs, then deterministic acceptance checks run automatically while machine-sensitive timing reports remain explicit and reproducible."
+scope: |
+  Add a deterministic bounded-memory parser fuzz harness and direct §18 benchmark/acceptance tooling. Record seed,
+  runtime, environment, and results. Keep flaky wall-clock thresholds out of ordinary unit tests where necessary.
+definition_of_done:
+  - One-million-input run is recorded and reproducible
+  - Any discovered parser crash is fixed with a regression test
+  - All §18 targets have direct current evidence
+  - CI and documentation explain which checks are deterministic versus machine-sensitive
+complexity: high
+estimated_effort: "1-2 days"

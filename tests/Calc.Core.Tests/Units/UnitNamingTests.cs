@@ -47,6 +47,14 @@ public sealed class UnitNamingTests
     public void Power_NegativeExponent_UsesAsciiMinus(string baseName, int exponent, string expected) =>
         Assert.Equal(expected, UnitNaming.Power(baseName, exponent));
 
+    [Theory]
+    [InlineData("m/s", 2, "m^2/s^2")]
+    [InlineData("kg*m/s", -1, "s/(kg*m)")]
+    [InlineData("kg/(m*s^2)", 2, "kg^2/(m^2*s^4)")]
+    public void Power_CompoundBase_DistributesExponentUnambiguously(
+        string baseName, int exponent, string expected) =>
+        Assert.Equal(expected, UnitNaming.Power(baseName, exponent));
+
     // --- DimensionSummary ---
 
     [Fact]

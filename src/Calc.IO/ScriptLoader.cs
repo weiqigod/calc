@@ -210,6 +210,7 @@ public sealed class ScriptLoader
             ValidateFileSize(full, resolvedPath);
 
             var text = _files.ReadAllText(full);
+            var performanceWarnings = PerfWarningFor(full, text);
 
             if (kind == DataImporter.ImportKind.Calc)
             {
@@ -218,13 +219,13 @@ public sealed class ScriptLoader
                     full,
                     ImmutableArray<(string Name, Calc.Core.Types.CalcValue Value)>.Empty,
                     text,
-                    BuildImportResolver(nestedDir, loadStack.Add(full)));
+                    BuildImportResolver(nestedDir, loadStack.Add(full)),
+                    performanceWarnings);
             }
 
             // Route JSON files through JsonPipeline; CSV/TSV through CsvPipeline.
-            // Advisory warnings are dropped on the in-script load path (no warning carrier
-            // in ImportResult), consistent with CSV behaviour.
             ImmutableArray<(string, Calc.Core.Types.CalcValue)> bindings;
+            ImmutableArray<string> importWarnings;
             if (kind == DataImporter.ImportKind.Json)
             {
                 var stem = Path.GetFileNameWithoutExtension(resolvedPath);
@@ -236,6 +237,7 @@ public sealed class ScriptLoader
                     .Concat(jsonResult.SafeColumns
                         .Select(c => (c.Name, (Calc.Core.Types.CalcValue)c.Values)))
                     .ToImmutableArray();
+                importWarnings = jsonResult.Warnings;
             }
             else
             {
@@ -243,9 +245,14 @@ public sealed class ScriptLoader
                 bindings = parseResult.Columns
                     .Select(col => (col.Name, (Calc.Core.Types.CalcValue)col.Values))
                     .ToImmutableArray();
+                importWarnings = parseResult.Warnings;
             }
 
-            return new Calc.Core.Evaluation.ImportResult(full, bindings);
+            var warnings = importWarnings
+                .Select(message => new CalcWarning("import", message))
+                .Concat(performanceWarnings)
+                .ToImmutableArray();
+            return new Calc.Core.Evaluation.ImportResult(full, bindings, Warnings: warnings);
         };
 
     private void ValidateFileSize(string fullPath, string displayPath)
@@ -283,7 +290,8 @@ public sealed class ScriptLoader
         var summariesBefore = session.Bindings
             .ToDictionary(b => b.Name, b => b.Summary, StringComparer.Ordinal);
 
-        var error = session.LoadSource(source);
+        var evaluation = session.EvaluateScript(source);
+        var error = evaluation.Errors.IsDefaultOrEmpty ? null : evaluation.Errors[0];
 
         // Diff: a name was "touched by the load" if it is (a) new, or (b) its value changed.
         var namesAfter = session.Bindings;
@@ -293,7 +301,10 @@ public sealed class ScriptLoader
             .Select(b => b.Name)
             .ToImmutableArray();
 
-        return new LoadResult(loadedNames, error);
+        return new LoadResult(
+            loadedNames,
+            error,
+            EvaluationWarnings: evaluation.Warnings);
     }
 
     // Parse a data file (CSV/TSV), merge column vectors into the session scope, and

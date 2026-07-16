@@ -967,3 +967,60 @@ capabilities:
         completed_date: 2026-07-16
         verified_by: ai
         branch: feature/P1-033-complete-remaining-backlog
+
+  final_spec_conformance_p3:
+    description: "Close collection and higher-order-function conformance gaps found by the 2026-07-16 full-spec audit"
+    phase: P3
+    tasks:
+      - id: P3-025
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
+      - id: P3-026
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
+
+  final_spec_conformance_p4:
+    description: "Preserve import diagnostics through every spec-supported load path"
+    phase: P4
+    tasks:
+      - id: P4-015
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
+
+  final_spec_conformance_p5:
+    description: "Close alternate-engine, CLI-output, acceptance-evidence, and specification-coherence gaps found by the 2026-07-16 full-spec audit"
+    phase: P5
+    tasks:
+      - id: P5-017
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
+      - id: P5-018
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
+      - id: P5-019
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog
+      - id: P5-020
+        status: done
+        planned_date: 2026-07-16
+        completed_date: 2026-07-16
+        verified_by: ai
+        branch: feature/P1-033-complete-remaining-backlog

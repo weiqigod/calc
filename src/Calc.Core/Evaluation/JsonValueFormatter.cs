@@ -157,8 +157,14 @@ public static class JsonValueFormatter
         // ComponentReal/ComponentImag wrap the decimal in an integer-vs-float-origin
         // scalar so FormatMagnitude renders 3 (not 3.0) for integral components —
         // matching ValueFormatter.FormatRealComponent's behaviour.
-        var re = FormatComponent(c.Real, precision, mode);
-        var im = FormatComponent(c.Imaginary, precision, mode);
+        var re = c.Binary64Real is { } binaryReal
+            ? ValueFormatter.FormatMagnitude(
+                new ScalarValue(c.Real, IsFloat: false, binaryReal), precision, mode)
+            : FormatComponent(c.Real, precision, mode);
+        var im = c.Binary64Imaginary is { } binaryImaginary
+            ? ValueFormatter.FormatMagnitude(
+                new ScalarValue(c.Imaginary, IsFloat: false, binaryImaginary), precision, mode)
+            : FormatComponent(c.Imaginary, precision, mode);
         return "{\"re\":" + re + ",\"im\":" + im + "}";
     }
 

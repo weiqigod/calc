@@ -532,13 +532,9 @@ public sealed class Lexer
         ref int i, ref int column, int line, int startColumn,
         string realLexeme, bool couldBeFloat)
     {
-        if (!decimal.TryParse(
-                realLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var realValue))
-        {
-            // The real part couldn't be parsed — should not happen in practice since
-            // MakeNumberToken would also throw, but guard defensively.
-            return null;
-        }
+        var realParsed = decimal.TryParse(
+            realLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var realValue);
+        var realOverflow = !realParsed;
 
         // Form 1: purely imaginary (NUMBERi) — e.g. 5i, 3e2i, 0i.
         // The 'i' must not be followed by an identifier-continuation char (letter/digit/_).
@@ -550,15 +546,17 @@ public sealed class Lexer
                 var span = new SourceSpan(line, startColumn, realLexeme.Length + 1);
                 column++;
                 i++;
-                return new Token(TokenKind.Complex, realLexeme + "i", span,
-                    (decimal.Zero, realValue));
+                var value = realOverflow
+                    ? (object)(decimal.Zero, decimal.Zero, true)
+                    : (decimal.Zero, realValue);
+                return new Token(TokenKind.Complex, realLexeme + "i", span, value);
             }
         }
 
         // Form 2: full complex (NUMBER[+-]NUMBERi) — no whitespace before sign.
         if (i < _source.Length && (_source[i] == '+' || _source[i] == '-'))
         {
-            var sign = _source[i] == '+' ? 1m : -1m;
+            var positive = _source[i] == '+';
             var savedI = i;
             var savedColumn = column;
 
@@ -622,24 +620,23 @@ public sealed class Lexer
             // Consume the 'i'.
             i++; column++;
 
-            if (!decimal.TryParse(
-                    imagLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var imagAbs))
-            {
-                i = savedI; column = savedColumn; // backtrack
-                return null;
-            }
+            var imagParsed = decimal.TryParse(
+                imagLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var imagAbs);
+            var imagOverflow = !imagParsed;
 
-            var fullLexeme = realLexeme + (sign > 0 ? "+" : "-") + imagLexeme + "i";
+            var fullLexeme = realLexeme + (positive ? "+" : "-") + imagLexeme + "i";
             var fullSpan = new SourceSpan(line, startColumn, fullLexeme.Length);
-            return new Token(TokenKind.Complex, fullLexeme, fullSpan,
-                (realValue, sign * imagAbs));
+            var value = realOverflow || imagOverflow
+                ? (object)(realValue, positive ? imagAbs : -imagAbs, true)
+                : (realValue, positive ? imagAbs : -imagAbs);
+            return new Token(TokenKind.Complex, fullLexeme, fullSpan, value);
         }
 
         return null;
     }
 
     // The micro sign U+00B5 is a legal unit-identifier character per spec §UNIT_IDENT:
-    // UNIT_IDENT ← [a-zA-Z_°µ] [a-zA-Z0-9_°µ]*. Greek mu U+03BC is intentionally not
+    // UNIT_IDENT ← [a-zA-Z_µ] [a-zA-Z0-9_µ]*. Greek mu U+03BC is intentionally not
     // accepted — single canonical micro spelling matches the spec grammar.
     private const char MicroSign = 'µ';  // U+00B5
 

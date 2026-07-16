@@ -7,6 +7,67 @@ namespace Calc.Integration.Tests;
 public class CliTests
 {
     [Fact]
+    public void Cli_ShowExpr_TextBatch_LabelsBindingsAndExpressions()
+    {
+        var result = RunCli("--show-expr", "-e", "let x = 2; x + 2");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("x = 2\nx + 2 = 4", result.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_ShowExpr_PipedScript_LabelsEachPrintableStatement()
+    {
+        var result = RunCliWithStdin("let x = 3\nx^2\n", "--show-expr");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("x = 3\nx^2 = 9", result.Stdout.Replace("\r\n", "\n").Trim());
+    }
+
+    [Fact]
+    public void Cli_ShowExpr_ForcedRepl_LabelsBindingsAndExpressions()
+    {
+        var result = RunCliWithStdin(
+            "let x = 4\nx + 1\n:quit\n",
+            "--repl", "--show-expr");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("x = 4", result.Stdout);
+        Assert.Contains("x + 1 = 5", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_ShowExpr_CalcFile_LabelsBindingsAndExpressions()
+    {
+        var path = WriteTemp("let radius = 3 m\nradius * 2\n", ".calc");
+        try
+        {
+            var result = RunCli("--show-expr", "-f", path);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal(
+                "radius = 3 m\nradius * 2 = 6 m",
+                result.Stdout.Replace("\r\n", "\n").Trim());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Cli_ShowExpr_TextContinue_LabelsSuccessfulStatements()
+    {
+        var result = RunCli(
+            "--show-expr", "--continue", "-e",
+            "let x = 2\nmissing\nx + 3");
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Equal("x = 2\nx + 3 = 5", result.Stdout.Replace("\r\n", "\n").Trim());
+        Assert.Contains("Error[undefined]", result.Stderr);
+    }
+    [Fact]
     public void Cli_RunFile_QuickStartDirectivesApplyToFollowingExpressions()
     {
         const string script = """
@@ -2201,6 +2262,8 @@ public class CliTests
     [InlineData("filter (_ > 0) [-2, -1, 0, 1, 2]", "[1, 2]")]
     [InlineData("filter (_ > 100) [1, 2, 3]", "[]")]
     [InlineData("map (_ * 2) [1, 2; 3, 4]", "[2, 4; 6, 8]")]
+    [InlineData("map sqrt [1, 4, 9]", "[1, 2, 3]")]
+    [InlineData("zipWith hypot [3, 5] [4, 12]", "[5, 13]")]
     public void Cli_HigherOrder_PrintsResultExit0(string expr, string expected)
     {
         var result = RunCli("-e", expr);
@@ -3248,6 +3311,9 @@ public class CliTests
         return path;
     }
 
+    private static int CountOccurrences(string source, string value) =>
+        source.Split(value, StringSplitOptions.None).Length - 1;
+
     // --- P4-006: end-to-end data-analysis workflow ---
 
     /// <summary>
@@ -3283,6 +3349,64 @@ public class CliTests
             Assert.Equal(0, r.ExitCode);
             Assert.Equal("19.6", r.Stdout.Trim());
             Assert.Equal(string.Empty, r.Stderr.Trim());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cli_RunFile_InScriptMessyCsvLoad_RoutesWarningsToDiagnosticStream(
+        bool useRepl)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "calc-warnings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var csv = Path.Combine(dir, "messy.csv");
+            var analysis = Path.Combine(dir, "analysis.calc");
+            File.WriteAllText(
+                csv,
+                "Sensor ID,Temp (°C),location\n1,20.1,lab-a\n2,20.5,lab-b\n");
+            File.WriteAllText(analysis, "load \"messy.csv\"\nlength temp_c\n");
+
+            var result = useRepl
+                ? RunCliWithStdin($":load {analysis}\n:quit\n", "--repl")
+                : RunCli("-f", analysis);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("Warning[import]", result.Stderr);
+            Assert.Contains("skipped 1 non-numeric column: location", result.Stderr);
+            Assert.Contains("renamed columns:", result.Stderr);
+            Assert.Equal(1, CountOccurrences(result.Stderr, "skipped 1 non-numeric column"));
+            Assert.Equal(1, CountOccurrences(result.Stderr, "renamed columns:"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Cli_RunFile_InScriptImportWarnings_LogLevelErrorSuppressesAdvisories()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "calc-warnings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var csv = Path.Combine(dir, "messy.csv");
+            var analysis = Path.Combine(dir, "analysis.calc");
+            File.WriteAllText(csv, "name,value\nlab,1\n");
+            File.WriteAllText(analysis, "load \"messy.csv\"\nvalue\n");
+
+            var result = RunCli("--log-level", "error", "-f", analysis);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("[1]", result.Stdout.Trim());
+            Assert.Equal(string.Empty, result.Stderr.Trim());
         }
         finally
         {
@@ -4874,18 +4998,19 @@ public class CliTests
         Assert.Contains("10,000", stdout);
     }
 
-    // --- P5-012: argument-position recursion guard — integration test ---
+    // --- Spec §17: callable-depth guard — integration test ---
 
     [Fact]
-    public void Cli_DeepArgumentRecursion_ExitsRecursionLimit_NotStackOverflow()
+    public void Cli_DeepCallChain_ExitsRecursionLimit_NotStackOverflow()
     {
-        // f (f (f (... (f 0) ...))) nested past the 1,000-level eval guard but well below the
-        // parser's own ~3000-level nesting limit, so the subprocess (8 MB main-thread stack)
-        // parses it fine and the evaluator raises a modelled error -> exit 3, NOT an
-        // uncatchable StackOverflow (exit 134).
-        var src = "let f x = x\n" + string.Concat(Enumerable.Repeat("f (", 1500)) + "0" + new string(')', 1500);
+        var src = new System.Text.StringBuilder("let f0 x = x\n");
+        for (var index = 1; index <= 1000; index++)
+        {
+            src.AppendLine($"let f{index} x = f{index - 1} x + 1");
+        }
+        src.Append("f1000 0");
 
-        var result = RunCli("-e", src);
+        var result = RunCli("-e", src.ToString());
 
         Assert.Equal(3, result.ExitCode);                                       // not 134
         Assert.Contains("Error[recursion-limit]", result.Stderr);
@@ -4991,5 +5116,38 @@ public class CliTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("--float64", result.Stdout);
         Assert.Contains("IEEE-754", result.Stdout);
+    }
+
+    // P5-017 RED: the alternate engine applies through built-ins, not only operators.
+    [Fact]
+    public void Cli_Float64_BuiltinsUseBinary64AcrossFullExponentRange()
+    {
+        var result = RunCli(
+            "--float64", "--precision", "17", "-e",
+            "sqrt(1e308); exp(100); sum [0.1,0.2]; dot [1e200,1e200] [1,1]");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            "1e154\n2.6881171418161356e43\n0.30000000000000004\n2e200",
+            result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cli_CollectionUnitAlgebra_PreservesMathematicalUnits(bool useFloat64)
+    {
+        const string source =
+            "[10 m] * 2 s\n"
+            + "det ([1,2;3,4] m)\n"
+            + "solve ([1,0;0,2] m) ([1,2] s)";
+        var result = useFloat64
+            ? RunCli("--float64", "-e", source)
+            : RunCli("-e", source);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("[20] m*s\n-2.0 m^2\n[1, 1] s/m", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
     }
 }

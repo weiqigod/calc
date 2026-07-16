@@ -1839,6 +1839,14 @@ public class BuiltinFunctionPropertyTests
     public void Stats_UnitVector_CarriesUnit(string input, string expected) =>
         Assert.Equal(expected, Interpreter.Run(input));
 
+    [Theory]
+    [InlineData("sum [1 m, NaN m, 3 m]", "NaN m")]
+    [InlineData("mean [1 m, NaN m, 3 m]", "NaN m")]
+    [InlineData("min [1 m, NaN m, 3 m]", "NaN m")]
+    [InlineData("max [1 m, NaN m, 3 m]", "NaN m")]
+    public void Stats_UnitVectorWithNaN_PreservesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
     // Regression guards: dimensionless vectors must remain unchanged
     [Theory]
     [InlineData("sum [1, 2, 3, 4, 5]", "15")]
@@ -1901,11 +1909,12 @@ public class BuiltinFunctionPropertyTests
         Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(input).Error!.Kind);
 
     [Theory]
-    [InlineData("median [1 m, NaN m, 3 m]")]
-    [InlineData("variance [1 m, NaN m, 3 m]")]
-    [InlineData("stdev [1 m, NaN m, 3 m]")]
-    public void UnitStats2_WithNaN_StillPropagatesNaN(string input) =>
-        Assert.Equal("NaN", Interpreter.Run(input));
+    [InlineData("median [1 m, NaN m, 3 m]", "NaN m")]
+    [InlineData("variance [1 m, NaN m, 3 m]", "NaN m^2")]
+    [InlineData("stdev [1 m, NaN m, 3 m]", "NaN m")]
+    public void UnitStats2_WithNaN_PropagatesNaNWithResultUnit(
+        string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
 
     [Theory]
     [InlineData("median [5 m, 3 kg]")]

@@ -41,6 +41,7 @@ public sealed class ReplEngine
     private readonly CalcSettings _initialSettings;
     private readonly bool _interactive;
     private readonly IFileSystem _fileSystem;
+    private readonly bool _showExpr;
 
     /// <summary>Creates a REPL engine over the given streams and history sink with built-in default settings.</summary>
     public ReplEngine(TextReader input, TextWriter output, TextWriter error, IHistorySink history)
@@ -72,8 +73,10 @@ public sealed class ReplEngine
     /// Filesystem used for path completion in the interactive reader. Defaults to
     /// <see cref="FileSystem.Default"/> when <see langword="null"/>.
     /// </param>
+    /// <param name="showExpr">Whether successful text results include source labels.</param>
     public ReplEngine(TextReader input, TextWriter output, TextWriter error, IHistorySink history,
-        CalcSettings initialSettings, bool interactive = false, IFileSystem? fileSystem = null)
+        CalcSettings initialSettings, bool interactive = false, IFileSystem? fileSystem = null,
+        bool showExpr = false)
     {
         _input = input;
         _output = output;
@@ -82,6 +85,7 @@ public sealed class ReplEngine
         _initialSettings = initialSettings;
         _interactive = interactive;
         _fileSystem = fileSystem ?? FileSystem.Default;
+        _showExpr = showExpr;
     }
 
     /// <summary>Runs the loop until EOF. Returns process exit code 0.</summary>
@@ -97,7 +101,7 @@ public sealed class ReplEngine
         // which is byte-identical to the prior `_output.Write(prompt); _input.ReadLine()` path.
         var completer = new Completer(session, _fileSystem);
         ILineReader lineReader = _interactive
-            ? new InteractiveLineReader(_output, completer)
+            ? new InteractiveLineReader(_output, completer, _history.Load())
             : new ReadLineReader(_input, _output);
 
         // ScriptCommands owns an IFileWatcher (FileSystemWatcher + debounce timer);
@@ -146,7 +150,11 @@ public sealed class ReplEngine
             // and in all other cases both raw and forEval are non-empty string values.
             scripts.RunWithLock(() =>
             {
-                evalResult = session.Evaluate(forEval!);
+                evalResult = session.Evaluate(
+                    forEval!,
+                    session.Settings.Precision,
+                    session.Settings.Notation,
+                    showExpr: _showExpr);
             });
             if (evalResult!.Error is { } err)
             {

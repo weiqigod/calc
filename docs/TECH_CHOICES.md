@@ -13,6 +13,9 @@ record choices that are not obvious from the code.
 - **`decimal` is the primary numeric type** (28–29 significant digits, exact
   base-10) so that `0.1 + 0.2 == 0.3`. The `--float64` engine is a separate,
   opt-in `double` path for large-matrix performance — not a fallback.
+- **NativeAOT is the release format.** `scripts/publish.sh` produces the
+  self-contained `calc` executable. Framework-dependent builds remain the fast
+  development path; the published binary is the distribution and startup-performance path.
 
 ## Solution Layout (engineering §1)
 
@@ -63,6 +66,9 @@ Dependency flow is strictly one-way: `Calc.Cli → Calc.Repl → Calc.IO → Cal
 | Coverage | coverlet (`--collect:"XPlat Code Coverage"`), threshold ≥ 80% |
 | Format / lint | `dotnet format --verify-no-changes` + Roslyn analyzers (warnings as errors) |
 | Smoke | `./smoke/run.sh` |
+| Release binary | `./scripts/publish.sh` (self-contained NativeAOT) |
+| Parser acceptance fuzz | `./scripts/parser-fuzz.sh` (1,000,000 seeded cases) |
+| Spec performance evidence | `./scripts/spec-performance.sh` (machine-sensitive) |
 | Authoritative gate | `./scripts/ci-local.sh` |
 
 ## Sanctioned Dependencies (engineering §15)

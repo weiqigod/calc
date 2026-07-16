@@ -45,8 +45,8 @@ public enum ErrorKind
     /// <summary>A file passed to <c>load</c> / <c>:load</c> does not exist.</summary>
     FileNotFound,
 
-    /// <summary>A file passed to <c>load</c> / <c>:load</c> has an extension that is
-    /// not supported in this release (only <c>.calc</c> is supported in Phase 1).</summary>
+    /// <summary>A file passed to <c>load</c> / <c>:load</c> has an extension other than
+    /// the supported <c>.calc</c>, <c>.csv</c>, <c>.tsv</c>, or <c>.json</c>.</summary>
     UnsupportedFormat,
 
     /// <summary>A file attempts to load itself, directly or transitively

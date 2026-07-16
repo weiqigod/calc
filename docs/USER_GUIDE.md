@@ -100,8 +100,7 @@ the result isn't a whole number (floats render with a trailing `.0`):
 
 ### Strings
 
-String literals support equality comparison (see [String support](#not-yet-supported)
-for the current limits):
+String literals support equality comparison but no ordering or arithmetic:
 
 ```calc
 "hello"        #=> hello
@@ -195,6 +194,15 @@ the earlier one. Binding statements produce no output (unless `--show-expr`):
 let x = 5; x ^ 2             #=> 25
 let a = 2; let b = a + 3; b  #=> 5
 let x = 1; let x = x + 1; x  #=> 2
+```
+
+In text mode, `--show-expr` prints value bindings as `name = value` and labels
+bare results with the original expression:
+
+```console
+$ calc --show-expr -e "let x = 5; x ^ 2"
+x = 5
+x ^ 2 = 25
 ```
 
 `ans` always refers to the previous result:
@@ -613,7 +621,8 @@ $ calc -e "[1,2; 3,4]" --format json
 {"results":[{"expr":"[1,2; 3,4]","value":[[1,2],[3,4]]}],"precision":12,"angle":"rad","errors":[]}
 ```
 
-`--show-expr` also emits `let`/function bindings (as `name` entries). Numbers
+In JSON mode, `--show-expr` also emits non-function `let` bindings as `name` entries.
+Function definitions remain silent. Numbers
 beyond ~15 significant digits carry both a machine `value` and a lossless `repr`:
 
 ```console
@@ -724,7 +733,8 @@ Piped stdin is evaluated as one script in a shared scope when it isn't a termina
 
 Start with `calc` (at a terminal) or `calc --repl`. The prompt shows the active
 angle mode and precision, e.g. `calc(rad, p=12)>`. Multi-line input continues
-until the expression is complete.
+until the expression is complete. Up/Down recall retained history (including the
+current session); Left/Right, Home/End, and Tab provide line editing and completion.
 
 | Command | Description |
 |---|---|
@@ -770,7 +780,7 @@ notation  = "auto"      # auto | scientific | engineering
 angle     = "rad"       # rad | deg | grad
 
 [behavior]
-history_size = 1000     # 1 .. 1000000
+history_size = 1000     # retain the newest 1 .. 1000000 persisted entries
 ```
 
 Precedence: **CLI flags override config, config overrides defaults.** A malformed
@@ -838,6 +848,9 @@ Error[unit-mismatch] at col 1: strict mode requires a dimensionless or angle arg
 very large collections (>10,000 elements), large data files (>10 MB), and deep
 call chains (>500 levels); `--log-level error` suppresses them.
 
+Call chains are capped at 1,000 active calls. Expression delimiters may nest up to
+512 levels; deeper syntax returns `Error[parse]` instead of risking a host-stack crash.
+
 ```console
 $ calc -e "sum(zeros(20000))"
 0
@@ -867,7 +880,7 @@ Warning[performance] vector has 20000 elements (over 10000); operations may be s
 | `--timeout MS` | Abort evaluation after MS milliseconds |
 | `--log-level debug\|info\|warn\|error` | Diagnostic verbosity (default `info`) |
 | `--lang-version X.Y` | Pin the language version (supported: 1.0) |
-| `--show-expr` | In JSON mode, also emit bindings |
+| `--show-expr` | Label text results and emit value `let` bindings (text and JSON) |
 | `--help`, `-h` | Full help (includes the live unit catalog) |
 
 ---

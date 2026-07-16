@@ -59,18 +59,20 @@ Everything after `--` is passed to calc.
 
 ### Build a standalone binary
 
-Produce a self-contained, single-file `calc` executable (no .NET runtime needed
-on the target machine). Replace the runtime identifier with your platform —
-`osx-arm64`, `osx-x64`, `linux-x64`, or `win-x64`:
+Produce the self-contained NativeAOT `calc` executable (no .NET runtime needed
+on the target machine). The helper detects the local macOS/Linux architecture;
+an explicit runtime identifier can be supplied for another architecture supported
+by the local NativeAOT toolchain:
 
 ```bash
-dotnet publish src/Calc.Cli -c Release -r osx-arm64 \
-  --self-contained -p:PublishSingleFile=true -o dist
+./scripts/publish.sh
+# or: ./scripts/publish.sh linux-x64 dist/linux-x64
 
-./dist/calc -e "2 + 2"        # prints 4
+./dist/osx-arm64/calc -e "2 + 2"        # prints 4
 ```
 
-Then put `dist/calc` somewhere on your `PATH`.
+Then put the published `calc` binary somewhere on your `PATH`. NativeAOT is the
+release path because it also satisfies the specification's startup target.
 
 ## Usage
 
@@ -205,6 +207,9 @@ list.
 
 ## REPL commands
 
+In an interactive terminal, Up/Down recall retained history; Left/Right,
+Home/End, and Tab provide line editing and completion.
+
 | Command | Description |
 |---|---|
 | `:help` | Show REPL help |
@@ -231,7 +236,7 @@ notation  = "auto"      # auto | scientific | engineering
 angle     = "rad"       # rad | deg | grad
 
 [behavior]
-history_size = 1000
+history_size = 1000     # retain the newest persisted entries
 ```
 
 CLI flags override config; config overrides built-in defaults. A malformed or

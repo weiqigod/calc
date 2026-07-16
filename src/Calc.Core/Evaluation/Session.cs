@@ -165,6 +165,7 @@ public sealed class Session
     /// <param name="precision">Significant digits for decimal scalars (default <see cref="ValueFormatter.DefaultPrecision"/>).</param>
     /// <param name="notation">Number-formatting notation mode (default <see cref="NotationMode.Auto"/>).</param>
     /// <param name="cancellation">Token used to interrupt long-running evaluations (default: no limit).</param>
+    /// <param name="showExpr">Whether to label printable bindings and expressions in text output.</param>
     /// <returns>
     /// The formatted output (one result per line, empty for binding-only or blank
     /// input) and, on failure, the captured <see cref="CalcError"/>.
@@ -172,7 +173,8 @@ public sealed class Session
     public SessionResult Evaluate(string source,
         int precision = ValueFormatter.DefaultPrecision,
         NotationMode notation = NotationMode.Auto,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default,
+        bool showExpr = false)
     {
         if (string.IsNullOrWhiteSpace(source))
         {
@@ -194,7 +196,32 @@ public sealed class Session
                 .WithComplexStrict(Settings.Complex, Settings.Strict)
                 .WithUnitsEnabled(Settings.UnitsEnabled)
                 .WithFloat64(Settings.UseFloat64);
-            var (values, next, warnings) = evaluator.EvaluateProgramWithWarnings(program, before);
+            var resultItems = evaluator.EvaluateProgramItems(program, before, out var next);
+            var outputs = ImmutableArray.CreateBuilder<string>();
+            foreach (var (node, value, bindingName) in resultItems)
+            {
+                if (bindingName is not null)
+                {
+                    if (showExpr && value is not null and not FunctionValue)
+                    {
+                        outputs.Add($"{bindingName} = {ValueFormatter.Format(
+                            value, precision, notation, Settings.IntegerBase)}");
+                    }
+
+                    continue;
+                }
+
+                if (value is null)
+                {
+                    continue;
+                }
+
+                var formatted = ValueFormatter.Format(
+                    value, precision, notation, Settings.IntegerBase);
+                outputs.Add(showExpr
+                    ? $"{SourceSlice(source, node.Span)} = {formatted}"
+                    : formatted);
+            }
 
             // Push the prior environment only when the submission actually changed it,
             // so blank/no-op lines never accumulate undo entries (reference compare is
@@ -206,10 +233,9 @@ public sealed class Session
 
             _environment = next; // commit only on success
             return new SessionResult(
-                string.Join('\n', values.Select(v =>
-                    ValueFormatter.Format(v, precision, notation, Settings.IntegerBase))),
+                string.Join('\n', outputs),
                 null,
-                warnings);
+                evaluator.Warnings);
         }
         catch (CalcError error)
         {
@@ -341,15 +367,18 @@ public sealed class Session
     /// </summary>
     /// <param name="source">The complete batch script source.</param>
     /// <param name="cancellation">Token used to interrupt evaluation.</param>
+    /// <param name="showExpr">Whether to label printable bindings and expressions in text output.</param>
     /// <returns>Outputs, the first error if any, and non-fatal warnings.</returns>
     public SessionBatchResult EvaluateScript(
         string source,
-        CancellationToken cancellation = default) =>
+        CancellationToken cancellation = default,
+        bool showExpr = false) =>
         EvaluateScriptCore(
             source,
             Settings.Precision,
             Settings.Notation,
             cancellation,
+            showExpr,
             continueOnError: false);
 
     /// <summary>
@@ -363,18 +392,22 @@ public sealed class Session
     /// <param name="source">The script source to evaluate statement by statement.</param>
     /// <param name="precision">Significant digits for decimal scalars (default <see cref="ValueFormatter.DefaultPrecision"/>).</param>
     /// <param name="notation">Number-formatting notation mode (default <see cref="NotationMode.Auto"/>).</param>
+    /// <param name="cancellation">Token used to interrupt evaluation.</param>
+    /// <param name="showExpr">Whether to label printable bindings and expressions in text output.</param>
     /// <returns>All outputs and all collected errors in source order.</returns>
     public SessionBatchResult EvaluateContinue(string source,
         int precision = ValueFormatter.DefaultPrecision,
         NotationMode notation = NotationMode.Auto,
-        CancellationToken cancellation = default) =>
-        EvaluateScriptCore(source, precision, notation, cancellation, continueOnError: true);
+        CancellationToken cancellation = default,
+        bool showExpr = false) =>
+        EvaluateScriptCore(source, precision, notation, cancellation, showExpr, continueOnError: true);
 
     private SessionBatchResult EvaluateScriptCore(
         string source,
         int precision,
         NotationMode notation,
         CancellationToken cancellation,
+        bool showExpr,
         bool continueOnError)
     {
         var outputs = ImmutableArray.CreateBuilder<string>();
@@ -405,7 +438,7 @@ public sealed class Session
                 continue;
             }
 
-            var r = Evaluate(chunk, precision, notation, cancellation); // commits env on success
+            var r = Evaluate(chunk, precision, notation, cancellation, showExpr); // commits env on success
             if (r.Error is { } err)
             {
                 // A timeout is process-fatal: stop the batch immediately (not collected-and-continued).
@@ -918,8 +951,15 @@ public sealed record BindingSummary(string Name, string Summary)
 /// <param name="Bindings">Data-file name/value pairs to introduce into scope.</param>
 /// <param name="ScriptSource">Nested <c>.calc</c> source, or <see langword="null"/> for data.</param>
 /// <param name="NestedResolver">Resolver scoped to the nested script's directory and load stack.</param>
+/// <param name="Warnings">Non-fatal advisories produced while resolving the imported file.</param>
 public sealed record ImportResult(
     string CanonicalPath,
     ImmutableArray<(string Name, CalcValue Value)> Bindings,
     string? ScriptSource = null,
-    Func<string, ImportResult>? NestedResolver = null);
+    Func<string, ImportResult>? NestedResolver = null,
+    ImmutableArray<CalcWarning> Warnings = default)
+{
+    /// <summary>Warnings as a never-default array.</summary>
+    public ImmutableArray<CalcWarning> SafeWarnings =>
+        Warnings.IsDefault ? ImmutableArray<CalcWarning>.Empty : Warnings;
+}

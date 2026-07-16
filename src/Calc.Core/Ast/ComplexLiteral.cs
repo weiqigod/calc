@@ -6,4 +6,13 @@ namespace Calc.Core.Ast;
 /// </summary>
 /// <param name="Real">The real component.</param>
 /// <param name="Imaginary">The imaginary component.</param>
-public sealed record ComplexLiteral(decimal Real, decimal Imaginary) : Expr;
+/// <param name="RawText">The original literal text, retained for float64 parsing.</param>
+/// <param name="IsOverflow">
+/// Whether either component exceeded decimal range while lexing. The float64 engine
+/// may still accept the literal; the default engine reports overflow.
+/// </param>
+public sealed record ComplexLiteral(
+    decimal Real,
+    decimal Imaginary,
+    string? RawText = null,
+    bool IsOverflow = false) : Expr;

@@ -55,7 +55,9 @@ public static class ValueFormatter
         // The parens appear ONLY when a complex carries a unit AND has a non-zero imaginary
         // part; a bare complex stays `3+4i`, a zero-imaginary complex collapses to the real
         // part and renders `3 Ohm` (no parens), and a real/integer with a unit stays `5 m`.
-        var body = value is Types.ComplexValue { Imaginary: not 0m } ? $"({text})" : text;
+        var body = value is Types.ComplexValue complex && ComplexHasImaginaryPart(complex)
+            ? $"({text})"
+            : text;
         return $"{body} {unit}";
     }
 
@@ -253,6 +255,21 @@ public static class ValueFormatter
     private static string FormatComplex(Types.ComplexValue c, int precision,
         NotationMode mode = NotationMode.Auto)
     {
+        if (c is { Binary64Real: { } binaryReal, Binary64Imaginary: { } binaryImaginary })
+        {
+            if (binaryImaginary == 0d)
+            {
+                return FormatBinary64(binaryReal, precision, mode, isFloat: false);
+            }
+
+            var binaryRealText = FormatBinary64(
+                binaryReal, precision, mode, isFloat: false);
+            var binarySign = binaryImaginary < 0d ? "-" : "+";
+            var binaryImaginaryText = FormatBinary64(
+                Math.Abs(binaryImaginary), precision, mode, isFloat: false);
+            return $"{binaryRealText}{binarySign}{binaryImaginaryText}i";
+        }
+
         if (c.Imaginary == 0m)
         {
             return FormatRealComponent(c.Real, precision, mode);
@@ -263,6 +280,11 @@ public static class ValueFormatter
         var imag = FormatRealComponent(Math.Abs(c.Imaginary), precision, mode);
         return $"{real}{sign}{imag}i";
     }
+
+    private static bool ComplexHasImaginaryPart(Types.ComplexValue value) =>
+        value.Binary64Imaginary is { } binary
+            ? binary != 0d
+            : value.Imaginary != 0m;
 
     // Render one real component of a complex value. Integral values print bare
     // (3, 0, 150); non-integral values use the float renderer so they keep a

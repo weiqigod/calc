@@ -8,6 +8,53 @@ namespace Calc.Core.Tests;
 public class SessionTests
 {
     [Fact]
+    public void Evaluate_ShowExpr_LabelsBindingsAndBareExpressions()
+    {
+        var result = new Session().Evaluate(
+            "let x = 2; x + 2",
+            showExpr: true);
+
+        Assert.Null(result.Error);
+        Assert.Equal("x = 2\nx + 2 = 4", result.Output);
+    }
+
+    [Fact]
+    public void Evaluate_ShowExpr_KeepsUnitsOnValueSide()
+    {
+        var result = new Session().Evaluate("let speed = 10 m / 2 s; speed", showExpr: true);
+
+        Assert.Null(result.Error);
+        Assert.Equal("speed = 5.0 m/s\nspeed = 5.0 m/s", result.Output);
+    }
+
+    [Fact]
+    public void Evaluate_ShowExprDisabled_PreservesSilentBindingsAndValueOnlyOutput()
+    {
+        var result = new Session().Evaluate("let x = 2; x + 2");
+
+        Assert.Equal("4", result.Output);
+    }
+
+    [Fact]
+    public void Evaluate_ShowExpr_FunctionUnitAndLoadStatementsRemainSilent()
+    {
+        var session = new Session();
+        var result = session.Evaluate("let twice x = x * 2; unit widget = 2 m; twice 3", showExpr: true);
+
+        Assert.Null(result.Error);
+        Assert.Equal("twice 3 = 6", result.Output);
+    }
+
+    [Fact]
+    public void Evaluate_ShowExpr_PreservesClosingParenthesisInCallArgument()
+    {
+        var result = new Session().Evaluate("sqrt (4 + 5)", showExpr: true);
+
+        Assert.Null(result.Error);
+        Assert.Equal("sqrt (4 + 5) = 3", result.Output);
+    }
+
+    [Fact]
     public void EvaluateScript_SettingDirectivesAffectFollowingExpressionsAndPersist()
     {
         var session = new Session();
@@ -836,5 +883,64 @@ public class SessionTests
         session.ApplySettings(CalcSettings.Default with { UseFloat64 = true });
 
         Assert.Equal("1e-300", session.Evaluate("1e-300").Output);
+    }
+
+    // --- P5-017 RED: built-ins must consume the authoritative binary64 payload ---
+
+    [Theory]
+    [InlineData("sqrt(1e308)", "1e154")]
+    [InlineData("exp(100)", "2.6881171418161356e43")]
+    [InlineData("sum [0.1, 0.2]", "0.30000000000000004")]
+    [InlineData("dot [1e200,1e200] [1,1]", "2e200")]
+    [InlineData("norm [1e200,1e200]", "1.414213562373095e200")]
+    public void Evaluate_Float64Setting_BuiltinsUseAuthoritativeBinary64(
+        string source, string expected)
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with
+        {
+            UseFloat64 = true,
+            Precision = 17,
+        });
+
+        var result = session.Evaluate(source);
+
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.Output);
+    }
+
+    [Fact]
+    public void Evaluate_Float64Setting_BuiltinNonFiniteResultIsOverflowError()
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { UseFloat64 = true });
+
+        var result = session.Evaluate("exp(1000)");
+
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.Overflow, result.Error.Kind);
+    }
+
+    [Theory]
+    [InlineData("sqrt(-1e300)", "0+1e150i")]
+    [InlineData("(-1e300)^0.5", "0+1e150i")]
+    [InlineData(
+        "(0.1+0.2i)+(0.2+0.1i)",
+        "0.30000000000000004+0.30000000000000004i")]
+    [InlineData("1e300+1e300i", "1e300+1e300i")]
+    public void Evaluate_Float64Setting_ComplexValuesUseBinary64Components(
+        string source, string expected)
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with
+        {
+            UseFloat64 = true,
+            Precision = 17,
+        });
+
+        var result = session.Evaluate(source);
+
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.Output);
     }
 }

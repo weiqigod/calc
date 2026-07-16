@@ -1,0 +1,30 @@
+id: P3-025
+title: "Complete unit algebra for vectors and matrices"
+status: done
+priority: 1
+created: 2026-07-16
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
+completed_date: 2026-07-16
+verified_by: ai
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies: [P3-024]
+observable: |
+  `calc -e "[10 m] * 2 s; [2 m] .^ 2"` prints `[20] m*s` and `[4] m^2`, and equivalent matrix operations preserve the mathematically correct unit.
+behaviors:
+  - "Given a unit-bearing collection and unit-bearing scalar, when they are multiplied or divided, then container units combine multiplicatively instead of dropping either operand."
+  - "Given a unit-bearing vector or matrix, when it is raised elementwise to an integer scalar exponent, then the result unit is raised to that exponent."
+  - "Given unit-bearing matrices, when elementwise or matrix multiplication runs, then result units follow scalar unit algebra and incompatible additive units fail."
+  - "Given unit-bearing inputs, when determinant, inverse, solve, norm, dot, or cross runs, then result units follow documented mathematical semantics."
+  - "Given dimensionless collection arithmetic, when it is evaluated, then existing output and errors remain unchanged."
+scope: |
+  Centralize container-level unit combination for vector and matrix arithmetic, scalar broadcast, power,
+  matrix multiplication, and linear-algebra built-ins. Add explicit tests and documentation for each result unit.
+definition_of_done:
+  - Failing tests precede every behavior change
+  - No collection operation silently drops a non-null unit
+  - Unit mismatches are modelled CalcError values
+  - Golden and integration tests cover vector and matrix observables
+  - Full test suite and local CI pass
+complexity: high
+estimated_effort: "2-3 days"
