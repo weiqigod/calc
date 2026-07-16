@@ -573,6 +573,20 @@ calc --angle deg -e "sin 90"   #=> 1
 calc --angle deg -e "tan 45"   #=> 1.0
 ```
 
+### Float64 engine
+
+`--float64` switches real arithmetic from exact base-10 `decimal` to IEEE-754
+binary64. It is intended for large vector and matrix calculations where throughput
+matters more than exact decimal representation. Units, errors, parsing, and other
+language semantics are unchanged; non-finite results still raise `Error[overflow]`.
+
+```console
+$ calc -e "0.1 + 0.2"
+0.3
+$ calc --float64 -e "0.1 + 0.2"
+0.30000000000000004
+```
+
 An explicit angle unit always overrides the angle mode, e.g. `sin(90 deg)` is `1`
 even in radians mode.
 
@@ -843,6 +857,7 @@ Warning[performance] vector has 20000 elements (over 10000); operations may be s
 | `--format text\|json` | Output format (default `text`) |
 | `--notation auto\|scientific\|engineering` | Number notation (default `auto`) |
 | `--precision N` | Significant digits (default 12) |
+| `--float64` | Use IEEE-754 binary64 arithmetic instead of exact decimal |
 | `--angle rad\|deg\|grad` | Trig angle mode (default `rad`) |
 | `--base 2\|8\|10\|16` | Integer display base (default 10) |
 | `--units on\|off` | Enable dimensional units (default `on`); `off` treats unit syntax as dimensionless |
@@ -862,8 +877,6 @@ Warning[performance] vector has 20000 elements (over 10000); operations may be s
 These appear in [`calc-unified-spec.md`](../calc-unified-spec.md) as part of the
 product vision but are **not in the current build**:
 
-- **`--float64` engine** — the alternate floating-point engine is documented in the
-  spec but the flag is not yet implemented (`unknown option '--float64'`).
 - **Recursive functions / `let rec`** — a function name is not in scope inside its
   own body, so self-recursion raises `Error[undefined]`. Use `reduce`,
   comprehensions, or ranges instead.

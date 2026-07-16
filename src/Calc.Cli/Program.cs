@@ -103,6 +103,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
     var integerBase = 10;
     var complex = true;
     var unitsEnabled = true;
+    var useFloat64 = false;
     var strict = false;
     var logLevel = LogLevel.Info;
     string? langVersionOpt = null;   // --lang-version; null = not explicitly pinned (→ latest)
@@ -310,6 +311,10 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
                 strict = true;
                 break;
 
+            case "--float64":
+                useFloat64 = true;
+                break;
+
             case "--log-level":
                 if (args.Length <= i + 1)
                 {
@@ -380,6 +385,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
         Complex = complex,
         Strict = strict,
         UnitsEnabled = unitsEnabled,
+        UseFloat64 = useFloat64,
         Notation = notation,
         HistorySize = historySize,
     };
@@ -878,6 +884,8 @@ static string HelpText()
       --notation MODE         Number notation: 'auto' (default), 'scientific', or
                               'engineering' (exponents in multiples of 3) (spec §10)
       --precision N           Significant digits for decimal output (default: 12)
+      --float64              Use IEEE-754 binary64 real arithmetic (15-17 digits),
+                              useful for large vectors and matrices; default is exact decimal.
       --angle MODE            Trig angle mode: 'rad' (default), 'deg', or 'grad'
       --base N                Integer display base: 2, 8, 10 (default), or 16
       --units on|off          Unit system (default: on). With 'off', unit syntax remains

@@ -73,6 +73,8 @@ public static class ValueFormatter
             IntegerValue i => mode == NotationMode.Auto && integerBase != 10
                 ? FormatInteger(i.Value, integerBase)
                 : FormatNumber((decimal)i.Value, precision, mode, isFloat: false),
+            ScalarValue { Binary64Value: { } d } s =>
+                FormatBinary64(d, precision, mode, s.IsFloat),
             ScalarValue { IsFloat: true } s => FormatNumber(s.Value, precision, mode, isFloat: true),
             ScalarValue { IsFloat: false } s => FormatNumber(s.Value, precision, mode, isFloat: false),
             BooleanValue b => b.Value ? "true" : "false",
@@ -145,6 +147,60 @@ public static class ValueFormatter
             NotationMode.Engineering => FormatEngineering(value, precision),
             _ => isFloat ? FormatFloat(value, precision) : FormatIntegerOriginScalar(value, precision),
         };
+
+    // Binary64 Auto output uses the runtime's round-trip representation rather than
+    // the decimal engine's user-selected precision. This is the contract that makes
+    // `0.1 + 0.2` visibly demonstrate binary floating-point as
+    // `0.30000000000000004`. Explicit notation still honours the requested number of
+    // significant digits.
+    private static string FormatBinary64(
+        double value, int precision, NotationMode mode, bool isFloat) => mode switch
+        {
+            NotationMode.Scientific => NormalizeBinary64Exponent(
+                value.ToString($"E{Math.Clamp(precision - 1, 0, 16)}", CultureInfo.InvariantCulture),
+                keepFloatMarker: false),
+            NotationMode.Engineering => FormatBinary64Engineering(value, precision),
+            _ => NormalizeBinary64Exponent(
+                value.ToString("R", CultureInfo.InvariantCulture), isFloat),
+        };
+
+    private static string FormatBinary64Engineering(double value, int precision)
+    {
+        if (value == 0d)
+        {
+            return "0e0";
+        }
+
+        var exponent = (int)Math.Floor(Math.Log10(Math.Abs(value)) / 3d) * 3;
+        var mantissa = value / Math.Pow(10d, exponent);
+        var wholeDigits = Math.Max(1, (int)Math.Floor(Math.Log10(Math.Abs(mantissa))) + 1);
+        var decimalPlaces = Math.Clamp(precision - wholeDigits, 0, 16);
+        var body = mantissa.ToString($"F{decimalPlaces}", CultureInfo.InvariantCulture)
+            .TrimEnd('0')
+            .TrimEnd('.');
+        return $"{body}e{exponent.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    private static string NormalizeBinary64Exponent(string text, bool keepFloatMarker)
+    {
+        var exponentIndex = text.IndexOfAny(['e', 'E']);
+        if (exponentIndex < 0)
+        {
+            return keepFloatMarker && !text.Contains('.') ? text + ".0" : text;
+        }
+
+        var mantissa = text[..exponentIndex].TrimEnd('0').TrimEnd('.');
+        if (mantissa is "" or "-")
+        {
+            mantissa += "0";
+        }
+
+        var exponent = int.Parse(
+            text[(exponentIndex + 1)..],
+            NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture);
+        return $"{mantissa}e{exponent.ToString(CultureInfo.InvariantCulture)}";
+    }
 
     /// <summary>
     /// Renders a vector as comma-space-separated elements inside square brackets.

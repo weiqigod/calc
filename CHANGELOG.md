@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Opt-in IEEE-754 binary64 evaluation engine via `--float64` (P5-013).** Real
+  literals and arithmetic use a dedicated `double` payload while the default exact
+  decimal path remains unchanged. Scalar, unit-bearing, vector/elementwise, and
+  matrix-multiply operations share the existing parser, unit algebra, error model,
+  and immutable value hierarchy; matrix multiplication accumulates directly in
+  binary64. Auto formatting uses round-trip output, so `0.1 + 0.2` prints
+  `0.30000000000000004`; non-finite results raise `Error[overflow]` instead of
+  leaking `Infinity`. `--help` and the user guide document the mode, with Core,
+  golden, and real-binary integration coverage. (P5-013)
 - **Added the SI base unit `mol` (amount of substance) and parenthesized unit-expression
   groups (P2-016).** The built-in catalog now includes `mol` (a new `Amount` dimension row
   in `units.tsv`; the `UnitDimension` record already reserved this slot), so `1 mol`,

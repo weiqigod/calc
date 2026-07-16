@@ -35,6 +35,12 @@ public sealed record CalcSettings
     /// </summary>
     public bool UnitsEnabled { get; init; } = true;
 
+    /// <summary>
+    /// Whether real-number arithmetic uses IEEE-754 binary64 instead of the default
+    /// exact base-10 decimal engine.
+    /// </summary>
+    public bool UseFloat64 { get; init; }
+
     /// <summary>The default settings: radians, precision 12, base 10.</summary>
     public static CalcSettings Default { get; } = new();
 

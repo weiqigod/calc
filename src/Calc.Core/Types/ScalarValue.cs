@@ -1,9 +1,10 @@
 namespace Calc.Core.Types;
 
 /// <summary>
-/// A real number carried as <see cref="decimal"/> (28-29 significant digits,
-/// exact base-10). Produced by division and by any operation with a fractional
-/// or out-of-integer-range result.
+/// A real number. The default engine carries <see cref="decimal"/> (28-29
+/// significant digits, exact base-10). The optional <paramref name="Binary64Value"/>
+/// carries the authoritative IEEE-754 value when the alternate engine is active;
+/// <paramref name="Value"/> remains a compatibility shadow for decimal-only APIs.
 /// </summary>
 /// <param name="Value">The decimal value.</param>
 /// <param name="IsFloat">
@@ -14,4 +15,11 @@ namespace Calc.Core.Types;
 /// and integer-arithmetic results that overflow <c>long</c> — those print bare like
 /// a regular integer (e.g. <c>99999999999999999999999999</c>).
 /// </param>
-public sealed record ScalarValue(decimal Value, bool IsFloat = false) : CalcValue;
+/// <param name="Binary64Value">
+/// The authoritative IEEE-754 binary64 value, or <see langword="null"/> for a
+/// default-engine decimal scalar.
+/// </param>
+public sealed record ScalarValue(
+    decimal Value,
+    bool IsFloat = false,
+    double? Binary64Value = null) : CalcValue;

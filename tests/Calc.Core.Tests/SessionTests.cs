@@ -828,4 +828,13 @@ public class SessionTests
         Assert.NotNull(result.Error);
         Assert.Equal(ErrorKind.Overflow, result.Error.Kind);
     }
+
+    [Fact]
+    public void Evaluate_Float64Setting_PreservesSubDecimalRangeLiteral()
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { UseFloat64 = true });
+
+        Assert.Equal("1e-300", session.Evaluate("1e-300").Output);
+    }
 }

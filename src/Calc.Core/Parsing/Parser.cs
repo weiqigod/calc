@@ -996,7 +996,12 @@ public sealed class Parser
                 // Unit attachment is handled as a postfix in ParseExpr, not here.
                 return token.Value switch
                 {
-                    long l => new NumberLiteral(l, IsInteger: true) { Span = token.Span },
+                    long l => new NumberLiteral(
+                        l,
+                        IsInteger: true,
+                        RawText: token.Lexeme.Contains('e', StringComparison.OrdinalIgnoreCase)
+                            ? token.Lexeme
+                            : null) { Span = token.Span },
                     decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
                 };
@@ -1012,8 +1017,17 @@ public sealed class Parser
                 // Unit attachment is handled as a postfix in ParseExpr, not here.
                 return token.Value switch
                 {
-                    Lexing.ScalarOverflow => new NumberLiteral(decimal.Zero, IsInteger: false, IsFloat: true, IsOverflow: true) { Span = token.Span },
-                    decimal d => new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
+                    Lexing.ScalarOverflow => new NumberLiteral(
+                        decimal.Zero,
+                        IsInteger: false,
+                        IsFloat: true,
+                        IsOverflow: true,
+                        RawText: token.Lexeme) { Span = token.Span },
+                    decimal d => new NumberLiteral(
+                        d,
+                        IsInteger: false,
+                        IsFloat: true,
+                        RawText: token.Lexeme) { Span = token.Span },
                     _ => throw new InvalidOperationException("float token without a numeric value"),
                 };
 
