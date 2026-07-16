@@ -1,8 +1,10 @@
 id: P5-016
 title: "Enforce documented System Limits (spec §17) that currently have no bounds check"
-status: backlog
+status: in_progress
 priority: 3
 created: 2026-07-01
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
 phase: "P5: Polish and Configuration"
 dependencies:
   - P5-011

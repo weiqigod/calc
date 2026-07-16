@@ -12,6 +12,27 @@ namespace Calc.Core.Tests;
 
 public class BuiltinFunctionsTests
 {
+    [Theory]
+    [InlineData("transpose 5", "not an integer")]
+    [InlineData("shape 5", "not an integer")]
+    [InlineData("length 5", "not an integer")]
+    [InlineData("flatten 5", "not an integer")]
+    [InlineData("det 5", "not an integer")]
+    [InlineData("norm 5", "not an integer")]
+    [InlineData("nansum [\"x\"]", "not a string")]
+    [InlineData("any [1, 2, 3]", "found an integer")]
+    [InlineData("first 5", "not an integer")]
+    public void TypeErrors_UseCorrectIndefiniteArticleAtEveryAffectedSite(
+        string source, string expectedFragment)
+    {
+        var result = Interpreter.TryRun(source);
+
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.Type, result.Error.Kind);
+        Assert.Contains(expectedFragment, result.Error.Message);
+        Assert.DoesNotContain("a integer", result.Error.Message);
+    }
+
     // Helper: wrap a single value into the new list-based Apply signature.
     private static CalcValue Apply1(string name, CalcValue arg) =>
         BuiltinFunctions.Apply(name, ImmutableArray.Create(arg), Span());

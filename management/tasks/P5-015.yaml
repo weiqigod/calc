@@ -1,8 +1,10 @@
 id: P5-015
 title: "Fix indefinite-article grammar (a integer -> an integer) in type-error messages"
-status: backlog
+status: in_progress
 priority: 5
 created: 2026-07-01
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
 phase: "P5: Polish and Configuration"
 dependencies: []
 observable: |

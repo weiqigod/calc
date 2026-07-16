@@ -6,6 +6,39 @@ namespace Calc.Integration.Tests;
 
 public class CliTests
 {
+    [Fact]
+    public void Cli_IdentifierOver255Characters_ExitsWithParseError()
+    {
+        var name = new string('x', 256);
+
+        var result = RunCli("-e", $"let {name} = 5");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("identifier length exceeds the maximum of 255", result.Stderr);
+    }
+
+    [Fact]
+    public void Cli_CalcFileOver100Mb_ExitsBeforeReadingContent()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "calc-limit-" + Guid.NewGuid().ToString("N") + ".calc");
+        try
+        {
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.SetLength(100_000_001);
+            }
+
+            var result = RunCli("-f", path);
+
+            Assert.Equal(3, result.ExitCode);
+            Assert.Contains("file size exceeds the maximum of 100 MB", result.Stderr);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Theory]
     [InlineData("2 + 3", "5")]
     [InlineData("2 + 3 * 4", "14")]

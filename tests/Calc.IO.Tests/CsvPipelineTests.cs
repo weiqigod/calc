@@ -8,6 +8,29 @@ namespace Calc.IO.Tests;
 
 public class CsvPipelineTests
 {
+    [Fact]
+    public void Process_HeaderAt1000Columns_IsAccepted()
+    {
+        var header = string.Join(',', Enumerable.Range(1, 1000).Select(i => $"c{i}"));
+        var row = string.Join(',', Enumerable.Repeat("1", 1000));
+
+        var result = CsvPipeline.Process($"{header}\n{row}\n", ',');
+
+        Assert.Equal(1000, result.Columns.Length);
+    }
+
+    [Fact]
+    public void Process_HeaderOver1000Columns_RaisesSystemLimitError()
+    {
+        var header = string.Join(',', Enumerable.Range(1, 1001).Select(i => $"c{i}"));
+
+        var error = Assert.Throws<CalcError>(() => CsvPipeline.Process(header, ','));
+
+        Assert.Equal(ErrorKind.CsvParse, error.Kind);
+        Assert.Contains("1001 columns", error.Message);
+        Assert.Contains("maximum of 1000", error.Message);
+    }
+
     // --- column type tests ---
 
     [Fact]
