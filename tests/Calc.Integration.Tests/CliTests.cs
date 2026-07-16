@@ -4940,4 +4940,56 @@ public class CliTests
         }
         finally { File.Delete(tmp); }
     }
+
+    // --- P5-013: --float64 evaluation engine ---
+
+    [Fact]
+    public void Cli_Float64_UsesCharacteristicBinaryRepresentation()
+    {
+        var result = RunCli("--float64", "-e", "0.1 + 0.2");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0.30000000000000004", result.Stdout.Trim());
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_Float64_MatrixMultiplyUsesBinary64Accumulator()
+    {
+        var result = RunCli(
+            "--float64", "-e", "[0.1, 0.2; 0.3, 0.4] * [1, 1; 1, 1]");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            "[0.30000000000000004, 0.30000000000000004; 0.7, 0.7]",
+            result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Float64_UnitArithmeticStillWorks()
+    {
+        var result = RunCli("--float64", "-e", "0.1 m + 0.2 m");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0.30000000000000004 m", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_DefaultEngine_RemainsExactDecimal()
+    {
+        var result = RunCli("-e", "0.1 + 0.2");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal("0.3", result.Stdout.Trim());
+    }
+
+    [Fact]
+    public void Cli_Help_DocumentsFloat64Engine()
+    {
+        var result = RunCli("--help");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("--float64", result.Stdout);
+        Assert.Contains("IEEE-754", result.Stdout);
+    }
 }

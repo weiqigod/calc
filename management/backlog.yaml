@@ -922,7 +922,7 @@ capabilities:
         verified_by: ai
         branch: feature/P5-012-argument-recursion-guard
       - id: P5-013
-        status: backlog
+        status: in_progress
       - id: P5-014
         status: in_progress
       - id: P5-015

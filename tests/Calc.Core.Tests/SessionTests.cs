@@ -777,4 +777,55 @@ public class SessionTests
         var result = session.Evaluate("det A");
         Assert.Equal("-2.0", result.Output);
     }
+
+    // --- P5-013: alternate IEEE-754 binary64 evaluation engine ---
+
+    [Fact]
+    public void Evaluate_Float64Setting_UsesBinary64Arithmetic()
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { UseFloat64 = true });
+
+        Assert.Equal("0.30000000000000004", session.Evaluate("0.1 + 0.2").Output);
+    }
+
+    [Fact]
+    public void Evaluate_DefaultSetting_RemainsExactDecimal()
+    {
+        var session = new Session();
+
+        Assert.Equal("0.3", session.Evaluate("0.1 + 0.2").Output);
+    }
+
+    [Fact]
+    public void Evaluate_Float64Setting_PreservesUnitArithmetic()
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { UseFloat64 = true });
+
+        Assert.Equal("0.30000000000000004 m", session.Evaluate("0.1 m + 0.2 m").Output);
+    }
+
+    [Fact]
+    public void Evaluate_Float64Setting_MatrixMultiplyAccumulatesInBinary64()
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { UseFloat64 = true });
+
+        Assert.Equal(
+            "[0.30000000000000004, 0.30000000000000004; 0.7, 0.7]",
+            session.Evaluate("[0.1, 0.2; 0.3, 0.4] * [1, 1; 1, 1]").Output);
+    }
+
+    [Fact]
+    public void Evaluate_Float64Setting_NonFiniteResultIsOverflowError()
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { UseFloat64 = true });
+
+        var result = session.Evaluate("1e308 * 10");
+
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.Overflow, result.Error.Kind);
+    }
 }
