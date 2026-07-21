@@ -9,6 +9,7 @@ publish/
 .vs/
 project.lock.json
 artifacts/
+/dist/
 
 # Build output / single-file binary
 /calc

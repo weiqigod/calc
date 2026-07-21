@@ -6,6 +6,41 @@ namespace Calc.Core.Tests;
 public class LexerTests
 {
     [Fact]
+    public void Tokenize_IdentifierAt255Characters_IsAccepted()
+    {
+        var name = new string('x', 255);
+        var tokens = new Lexer($"let {name} = 5").Tokenize();
+
+        Assert.Contains(tokens, token => token.Lexeme == name);
+    }
+
+    [Fact]
+    public void Tokenize_IdentifierOver255Characters_RaisesSystemLimitError()
+    {
+        var name = new string('x', 256);
+
+        var error = Assert.Throws<CalcError>(() => new Lexer($"let {name} = 5").Tokenize());
+
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Contains("identifier length exceeds the maximum of 255", error.Message);
+    }
+
+    [Fact]
+    public void Tokenize_LineAt10000Characters_IsAccepted() =>
+        Assert.NotEmpty(new Lexer(new string(' ', 10_000)).Tokenize());
+
+    [Fact]
+    public void Tokenize_LineOver10000Characters_RaisesSystemLimitError()
+    {
+        var error = Assert.Throws<CalcError>(
+            () => new Lexer(new string(' ', 10_001)).Tokenize());
+
+        Assert.Equal(ErrorKind.Parse, error.Kind);
+        Assert.Equal(10_001, error.Span.Column);
+        Assert.Contains("line length exceeds the maximum of 10000", error.Message);
+    }
+
+    [Fact]
     public void Tokenize_SingleInteger_ProducesIntegerThenEof()
     {
         var tokens = new Lexer("42").Tokenize();

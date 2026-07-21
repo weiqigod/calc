@@ -1,8 +1,12 @@
 id: P4-013
 title: "Fix auto notation mode ignoring the scientific-notation threshold for integers"
-status: backlog
+status: done
+completed_date: 2026-07-16
+verified_by: ai
 priority: 3
 created: 2026-07-01
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
 phase: "P4: I/O, Batch, and Data Import"
 dependencies:
   - P4-009

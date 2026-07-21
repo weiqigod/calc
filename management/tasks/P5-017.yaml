@@ -1,0 +1,32 @@
+id: P5-017
+title: "Complete float64 semantics across the language"
+status: done
+priority: 1
+created: 2026-07-16
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
+completed_date: 2026-07-16
+verified_by: ai
+phase: "P5: Polish and Configuration"
+dependencies: [P5-013]
+observable: |
+  `calc --float64 --precision 17 -e "sqrt(1e308); exp(100); dot [1e200,1e200] [1,1]"`
+  evaluates every expression with IEEE-754 binary64 semantics and never reads a lossy decimal shadow.
+behaviors:
+  - "Given a float64 scalar outside decimal range, when passed to sqrt, exp, log, or trig, then the built-in consumes the authoritative binary64 value."
+  - "Given float64 vectors or matrices, when passed to statistics or linear-algebra built-ins, then accumulation and elimination use binary64 arithmetic."
+  - "Given a non-finite float64 result, when a built-in produces it, then evaluation returns Error[overflow] rather than Infinity or an unmodelled exception."
+  - "Given the default decimal engine, when the same expressions are evaluated, then existing decimal behavior remains unchanged."
+  - "Given unit-bearing float64 values, when built-ins preserve or transform units, then the existing unit rules remain intact."
+scope: |
+  Thread the selected numeric engine into built-in dispatch. Add binary64 implementations for real-valued
+  math, statistics, construction, and linear algebra rather than coercing ScalarValue.Binary64Value through
+  ScalarValue.Value. Preserve integer-only, boolean, string, NaN, complex, unit, arity, domain, and error semantics.
+definition_of_done:
+  - RED tests reproduce every audited float64 failure through Core and the real CLI
+  - All numeric built-ins have an explicit engine-correct path or engine-independent proof
+  - No float64 path reads a placeholder decimal shadow
+  - Existing decimal golden corpus remains byte-identical
+  - Full test suite and local CI pass with no warnings
+complexity: high
+estimated_effort: "2-4 days"

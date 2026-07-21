@@ -14,11 +14,20 @@ namespace Calc.Core.Evaluation;
 public sealed record Environment
 {
     private readonly ImmutableDictionary<string, CalcValue> _bindings;
+    private readonly ImmutableArray<string> _bindingOrder;
 
     /// <summary>An environment with no bindings.</summary>
-    public static readonly Environment Empty = new(ImmutableDictionary<string, CalcValue>.Empty);
+    public static readonly Environment Empty = new(
+        ImmutableDictionary<string, CalcValue>.Empty,
+        ImmutableArray<string>.Empty);
 
-    private Environment(ImmutableDictionary<string, CalcValue> bindings) => _bindings = bindings;
+    private Environment(
+        ImmutableDictionary<string, CalcValue> bindings,
+        ImmutableArray<string> bindingOrder)
+    {
+        _bindings = bindings;
+        _bindingOrder = bindingOrder;
+    }
 
     /// <summary>
     /// Returns a new environment with <paramref name="name"/> bound to
@@ -27,8 +36,13 @@ public sealed record Environment
     /// <param name="name">The name to bind.</param>
     /// <param name="value">The value to associate with the name.</param>
     /// <returns>A new environment containing the new binding.</returns>
-    public Environment Bind(string name, CalcValue value) =>
-        new(_bindings.SetItem(name, value));
+    public Environment Bind(string name, CalcValue value)
+    {
+        var nextOrder = _bindings.ContainsKey(name)
+            ? _bindingOrder.Remove(name).Add(name)
+            : _bindingOrder.Add(name);
+        return new(_bindings.SetItem(name, value), nextOrder);
+    }
 
     /// <summary>
     /// Returns a new environment with <paramref name="name"/> removed. If the name is
@@ -39,14 +53,26 @@ public sealed record Environment
     /// <param name="name">The name to remove.</param>
     /// <returns>A new environment without the binding for <paramref name="name"/>.</returns>
     public Environment Unbind(string name) =>
-        _bindings.ContainsKey(name) ? new(_bindings.Remove(name)) : this;
+        _bindings.ContainsKey(name)
+            ? new(_bindings.Remove(name), _bindingOrder.Remove(name))
+            : this;
 
     /// <summary>The names currently bound in this environment (for did-you-mean).</summary>
     public IEnumerable<string> BoundNames => _bindings.Keys;
 
-    /// <summary>The (name, value) pairs currently bound, for listing (e.g. <c>:vars</c>).</summary>
+    /// <summary>
+    /// The names currently bound to user-defined functions. The parser uses this
+    /// runtime type information to distinguish <c>f [1,2]</c> from value indexing.
+    /// </summary>
+    public IEnumerable<string> CallableNames =>
+        _bindingOrder.Where(name => _bindings[name] is FunctionValue);
+
+    /// <summary>
+    /// The currently bound name/value pairs in definition order. Rebinding a name moves
+    /// it to the end, representing the newest visible definition.
+    /// </summary>
     public IEnumerable<(string Name, CalcValue Value)> Bindings =>
-        _bindings.Select(kv => (kv.Key, kv.Value));
+        _bindingOrder.Select(name => (name, _bindings[name]));
 
     /// <summary>
     /// Tries to resolve a name without throwing. Returns <see langword="true"/> and

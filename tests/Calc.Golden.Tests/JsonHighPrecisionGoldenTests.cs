@@ -5,8 +5,8 @@ namespace Calc.Golden.Tests;
 /// significant digits emits a lossless "repr" string alongside the machine "value".
 /// Hand-written (the spec example is in a ```json fence, which gen-golden.py ignores),
 /// mirroring <see cref="JsonOutputGoldenTests"/>. The machine value is the real .NET
-/// double round-trip (<c>1.2345678901234567</c>); the spec's printed last digit (…568)
-/// differs from .NET output — the binary is the golden oracle, so the real output is locked.
+/// double round-trip (<c>1.2345678901234567</c>), now recorded identically in the
+/// specification and the binary golden oracle.
 /// </summary>
 public class JsonHighPrecisionGoldenTests
 {

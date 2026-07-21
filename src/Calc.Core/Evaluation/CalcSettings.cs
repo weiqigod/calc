@@ -19,15 +19,27 @@ public sealed record CalcSettings
     /// Mapped from config <c>[display] notation</c> and the <c>--notation</c> flag.</summary>
     public NotationMode Notation { get; init; } = NotationMode.Auto;
 
-    /// <summary>Maximum REPL history entries retained (default 1000). Parsed from config
-    /// <c>[behavior] history_size</c>; enforcement is a future slice (no observable yet).</summary>
+    /// <summary>Maximum persisted REPL history entries retained (default 1000).
+    /// Parsed from config <c>[behavior] history_size</c>.</summary>
     public int HistorySize { get; init; } = 1000;
 
-    /// <summary>Placeholder for complex-mode toggle (P5-007). Default <see langword="true"/>.</summary>
+    /// <summary>Complex-mode toggle. Default <see langword="true"/>.</summary>
     public bool Complex { get; init; } = true;
 
-    /// <summary>Placeholder for strict-mode toggle (P5-007). Default <see langword="false"/>.</summary>
+    /// <summary>Strict-mode toggle. Default <see langword="false"/>.</summary>
     public bool Strict { get; init; }
+
+    /// <summary>
+    /// Whether unit metadata and dimensional checking are enabled. When disabled,
+    /// unit syntax remains valid but attachments and conversions are dimensionless.
+    /// </summary>
+    public bool UnitsEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Whether real-number arithmetic uses IEEE-754 binary64 instead of the default
+    /// exact base-10 decimal engine.
+    /// </summary>
+    public bool UseFloat64 { get; init; }
 
     /// <summary>The default settings: radians, precision 12, base 10.</summary>
     public static CalcSettings Default { get; } = new();

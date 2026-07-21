@@ -29,13 +29,178 @@ public static class UnitNaming
 
     /// <summary>
     /// Display name for a power: "<paramref name="baseName"/>^<paramref name="exponent"/>",
-    /// or just "<paramref name="baseName"/>" when the exponent is 1.
+    /// or just "<paramref name="baseName"/>" when the exponent is 1. For a compound base,
+    /// the exponent is distributed over every factor so <c>(m/s)^2</c> renders as the
+    /// unambiguous, parseable <c>m^2/s^2</c>.
     /// </summary>
     /// <param name="baseName">The display name of the base unit.</param>
     /// <param name="exponent">The integer exponent.</param>
     /// <returns>The compound display name.</returns>
-    public static string Power(string baseName, int exponent) =>
-        exponent == 1 ? baseName : $"{baseName}^{exponent.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+    public static string Power(string baseName, int exponent)
+    {
+        if (exponent == 1)
+        {
+            return baseName;
+        }
+
+        if (baseName.IndexOfAny(['*', '/', '(']) >= 0
+            && TryRaiseCompound(baseName, exponent, out var compound))
+        {
+            return compound;
+        }
+
+        return $"{baseName}^{exponent.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+    }
+
+    private static bool TryRaiseCompound(string expression, int multiplier, out string result)
+    {
+        var ordered = new List<(string Name, int Exponent)>();
+        if (!TryCollectFactors(expression, sign: 1, ordered))
+        {
+            result = string.Empty;
+            return false;
+        }
+
+        var combined = new List<(string Name, int Exponent)>();
+        foreach (var (name, factorExponent) in ordered)
+        {
+            var raisedExponent = factorExponent * multiplier;
+            var index = combined.FindIndex(item => item.Name == name);
+            if (index < 0)
+            {
+                combined.Add((name, raisedExponent));
+            }
+            else
+            {
+                var current = combined[index];
+                combined[index] = (name, current.Exponent + raisedExponent);
+            }
+        }
+
+        var numerator = combined
+            .Where(item => item.Exponent > 0)
+            .Select(item => FormatFactor(item.Name, item.Exponent))
+            .ToArray();
+        var denominator = combined
+            .Where(item => item.Exponent < 0)
+            .Select(item => FormatFactor(item.Name, -item.Exponent))
+            .ToArray();
+
+        var numeratorText = numerator.Length == 0 ? "1" : string.Join('*', numerator);
+        if (denominator.Length == 0)
+        {
+            result = numeratorText;
+            return true;
+        }
+
+        var denominatorText = denominator.Length == 1
+            ? denominator[0]
+            : $"({string.Join('*', denominator)})";
+        result = $"{numeratorText}/{denominatorText}";
+        return true;
+    }
+
+    private static bool TryCollectFactors(
+        string expression,
+        int sign,
+        List<(string Name, int Exponent)> factors)
+    {
+        expression = expression.Trim();
+        while (IsWrappedGroup(expression))
+        {
+            expression = expression[1..^1].Trim();
+        }
+
+        var depth = 0;
+        var start = 0;
+        var factorSign = sign;
+        var foundSeparator = false;
+        for (var index = 0; index < expression.Length; index++)
+        {
+            switch (expression[index])
+            {
+                case '(':
+                    depth++;
+                    break;
+                case ')':
+                    if (--depth < 0)
+                    {
+                        return false;
+                    }
+                    break;
+                case '*' or '/' when depth == 0:
+                    if (!TryCollectFactors(expression[start..index], factorSign, factors))
+                    {
+                        return false;
+                    }
+
+                    factorSign = expression[index] == '/' ? -sign : sign;
+                    start = index + 1;
+                    foundSeparator = true;
+                    break;
+            }
+        }
+
+        if (depth != 0)
+        {
+            return false;
+        }
+
+        if (foundSeparator)
+        {
+            return TryCollectFactors(expression[start..], factorSign, factors);
+        }
+
+        var caret = expression.LastIndexOf('^');
+        var name = caret < 0 ? expression : expression[..caret];
+        var exponent = 1;
+        if (caret >= 0
+            && !int.TryParse(
+                expression[(caret + 1)..],
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out exponent))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(name)
+            || name.IndexOfAny(['*', '/', '(', ')', '^']) >= 0)
+        {
+            return false;
+        }
+
+        factors.Add((name, sign * exponent));
+        return true;
+    }
+
+    private static bool IsWrappedGroup(string expression)
+    {
+        if (expression.Length < 2 || expression[0] != '(' || expression[^1] != ')')
+        {
+            return false;
+        }
+
+        var depth = 0;
+        for (var index = 0; index < expression.Length; index++)
+        {
+            if (expression[index] == '(')
+            {
+                depth++;
+            }
+            else if (expression[index] == ')' && --depth == 0)
+            {
+                return index == expression.Length - 1;
+            }
+        }
+
+        return false;
+    }
+
+    private static string FormatFactor(string name, int exponent) =>
+        exponent == 1
+            ? name
+            : $"{name}^{exponent.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// A human-readable category name for a single-base dimension

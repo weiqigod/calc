@@ -1,6 +1,10 @@
 id: P2-018
 title: "Correct spec §6 example text that contradicts the spec's own rules and actual output"
-status: backlog
+status: done
+completed_date: 2026-07-16
+verified_by: ai
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
 priority: 4
 created: 2026-07-01
 phase: "P2: Units and Conversion"

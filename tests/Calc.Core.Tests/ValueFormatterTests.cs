@@ -322,6 +322,19 @@ public class ValueFormatterTests
         => Assert.Equal(expected, ValueFormatter.Format(
             new IntegerValue(long.Parse(input, CultureInfo.InvariantCulture)), 6, NotationMode.Scientific));
 
+    [Theory]
+    [InlineData(1234567890L, 6, "1.23457e9")]
+    [InlineData(42L, 6, "42")]
+    public void FormatMagnitude_IntegerValue_AutoHonorsScientificThreshold(
+        long input, int precision, string expected) =>
+        Assert.Equal(expected, ValueFormatter.Format(
+            new IntegerValue(input), precision, NotationMode.Auto));
+
+    [Fact]
+    public void FormatMagnitude_LargeIntegerWithNonDecimalBase_PreservesRadixDisplay() =>
+        Assert.Equal("0x499602d2", ValueFormatter.Format(
+            new IntegerValue(1234567890L), 6, NotationMode.Auto, integerBase: 16));
+
     [Fact]
     public void Format_NaN_IgnoresNotation()
         => Assert.Equal("NaN", ValueFormatter.Format(new NaNValue(), 6, NotationMode.Engineering));

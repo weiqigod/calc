@@ -8,6 +8,27 @@ namespace Calc.IO.Tests;
 
 public class JsonPipelineTests
 {
+    [Fact]
+    public void Process_JsonAt50NestingLevels_IsAccepted()
+    {
+        var json = new string('[', 50) + "0" + new string(']', 50);
+
+        var result = JsonPipeline.Process(json);
+
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void Process_JsonOver50NestingLevels_RaisesSystemLimitError()
+    {
+        var json = new string('[', 51) + "0" + new string(']', 51);
+
+        var error = Assert.Throws<CalcError>(() => JsonPipeline.Process(json));
+
+        Assert.Equal(ErrorKind.JsonParse, error.Kind);
+        Assert.Contains("nesting depth exceeds the maximum of 50", error.Message);
+    }
+
     // Helper: process JSON text, assert succeeded (no warnings), and return bindings.
     private static ImmutableArray<ImportedBinding> Process(string json, string stem = "file") =>
         JsonPipeline.Process(json, stem).Bindings;

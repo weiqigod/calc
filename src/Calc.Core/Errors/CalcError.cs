@@ -61,4 +61,21 @@ public sealed class CalcError : Exception
         CallSite is not null
             ? this
             : new CalcError(Kind, Span, Message, Hint, Suggestion) { CallSite = frame };
+
+    /// <summary>
+    /// Returns a copy whose span names <paramref name="fileName"/> unless an inner
+    /// operation has already attributed the error to a file. The innermost file wins.
+    /// </summary>
+    /// <param name="fileName">Canonical path of the source file being evaluated.</param>
+    /// <returns>The error attributed to its originating file.</returns>
+    public CalcError WithFileName(string fileName) =>
+        Span.FileName is not null
+            ? this
+            : new CalcError(
+                Kind,
+                Span with { FileName = fileName },
+                Message,
+                Hint,
+                Suggestion)
+            { CallSite = CallSite };
 }

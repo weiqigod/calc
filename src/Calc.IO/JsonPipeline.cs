@@ -21,6 +21,8 @@ namespace Calc.IO;
 /// </remarks>
 public static class JsonPipeline
 {
+    private const int MaxNestingDepth = 50;
+
     /// <summary>Parses <paramref name="text"/> into ordered bindings + warnings.</summary>
     /// <param name="text">The full JSON file text.</param>
     /// <param name="fileStem">The file name without extension, for Shape 4 naming.</param>
@@ -33,10 +35,12 @@ public static class JsonPipeline
     /// </exception>
     public static JsonParseResult Process(string text, string fileStem = "file", UnitRegistry? units = null)
     {
+        ValidateNestingDepth(text);
+
         JsonDocument doc;
         try
         {
-            doc = JsonDocument.Parse(text);
+            doc = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = MaxNestingDepth });
         }
         catch (JsonException ex)
         {
@@ -78,6 +82,57 @@ public static class JsonPipeline
                 JsonValueKind.Array => ProcessArray(root, fileStem),
                 _ => WholeFileSkip("skipped JSON: top-level value is not an object or array"),
             };
+        }
+    }
+
+    // Count object/array nesting while respecting JSON string escaping. This gives the
+    // documented 50-level limit a stable error instead of exposing the runtime's generic
+    // max-depth JsonException, whose wording and default may change.
+    private static void ValidateNestingDepth(string text)
+    {
+        var depth = 0;
+        var inString = false;
+        var escaped = false;
+
+        foreach (var ch in text)
+        {
+            if (inString)
+            {
+                if (escaped)
+                {
+                    escaped = false;
+                }
+                else if (ch == '\\')
+                {
+                    escaped = true;
+                }
+                else if (ch == '"')
+                {
+                    inString = false;
+                }
+
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = true;
+            }
+            else if (ch is '{' or '[')
+            {
+                depth++;
+                if (depth > MaxNestingDepth)
+                {
+                    throw new CalcError(
+                        ErrorKind.JsonParse,
+                        SourceSpan.None,
+                        $"JSON nesting depth exceeds the maximum of {MaxNestingDepth} levels");
+                }
+            }
+            else if (ch is '}' or ']')
+            {
+                depth--;
+            }
         }
     }
 

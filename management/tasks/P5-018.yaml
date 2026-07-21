@@ -1,0 +1,28 @@
+id: P5-018
+title: "Implement --show-expr for text output"
+status: done
+priority: 2
+created: 2026-07-16
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
+completed_date: 2026-07-16
+verified_by: ai
+phase: "P5: Polish and Configuration"
+dependencies: [P5-017]
+observable: |
+  `calc --show-expr -e "let x = 2; x + 2"` prints the binding and expression in `expr = value` form as required by spec §§10 and 12.
+behaviors:
+  - "Given --show-expr in text batch mode, when a program succeeds, then let bindings and bare expressions include their source labels."
+  - "Given --show-expr in the REPL, when input succeeds, then bindings and expressions use the same text convention."
+  - "Given --show-expr omitted, when text is rendered, then current silent-binding and value-only output remains byte-identical."
+  - "Given JSON output, when --show-expr is used, then its existing expression and binding schema remains unchanged."
+scope: |
+  Preserve statement source slices and binding names through the text evaluation APIs and render them only when
+  ShowExpr is enabled. Thread the flag through batch, piped, file, continue, and REPL entry paths.
+definition_of_done:
+  - RED integration tests cover batch and REPL text modes
+  - Default output remains unchanged
+  - Help and user guide describe actual behavior
+  - Full test suite passes
+complexity: medium
+estimated_effort: "4-8 hours"

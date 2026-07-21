@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Functions;
+using Calc.Core.Lexing;
 using Calc.Core.Parsing;
 using Calc.Core.Types;
 using Calc.Core.Units;
@@ -95,6 +97,14 @@ public sealed class Evaluator
     // Set via --strict or :strict on.
     private readonly bool _strict;
 
+    // Unit-system toggle (spec section 3). Syntax is still parsed when false, but unit
+    // attachment/conversion seams discard metadata so arithmetic is dimensionless.
+    private readonly bool _unitsEnabled;
+
+    // Alternate real-number engine (spec section 3). The parser, units, errors, and
+    // value hierarchy stay shared; only real arithmetic and rendering use binary64.
+    private readonly bool _useFloat64;
+
     /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
     public Evaluator() : this(new UnitRegistry()) { }
 
@@ -135,6 +145,9 @@ public sealed class Evaluator
     /// no implicit complex promotion; exp/log/trig require dimensionless (or angle) input;
     /// underflow to zero emits a <see cref="CalcWarning"/>.
     /// </param>
+    /// <param name="unitsEnabled">
+    /// Whether unit attachments and conversions retain dimensional metadata.
+    /// </param>
     public Evaluator(
         UnitRegistry units,
         Func<string, ImportResult>? importResolver,
@@ -142,7 +155,9 @@ public sealed class Evaluator
         CancellationToken cancellation = default,
         AngleMode angleMode = AngleMode.Radians,
         bool complex = true,
-        bool strict = false)
+        bool strict = false,
+        bool unitsEnabled = true,
+        bool useFloat64 = false)
     {
         _units = units;
         _importResolver = importResolver;
@@ -151,6 +166,8 @@ public sealed class Evaluator
         _angleMode = angleMode;
         _complex = complex;
         _strict = strict;
+        _unitsEnabled = unitsEnabled;
+        _useFloat64 = useFloat64;
     }
 
     /// <summary>
@@ -165,7 +182,7 @@ public sealed class Evaluator
     internal Evaluator WithImportResolver(
         Func<string, ImportResult> resolver,
         Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment> mergeAction) =>
-        new(_units, resolver, mergeAction, _cancellation, _angleMode, _complex, _strict);
+        new(_units, resolver, mergeAction, _cancellation, _angleMode, _complex, _strict, _unitsEnabled, _useFloat64);
 
     /// <summary>
     /// Returns a copy of this evaluator bound to <paramref name="cancellation"/>,
@@ -174,7 +191,7 @@ public sealed class Evaluator
     /// <param name="cancellation">The cancellation token to bind.</param>
     /// <returns>A new evaluator with the token configured.</returns>
     internal Evaluator WithCancellation(CancellationToken cancellation) =>
-        new(_units, _importResolver, _mergeAction, cancellation, _angleMode, _complex, _strict);
+        new(_units, _importResolver, _mergeAction, cancellation, _angleMode, _complex, _strict, _unitsEnabled, _useFloat64);
 
     /// <summary>
     /// Returns a copy of this evaluator with the given angle mode, preserving all other fields.
@@ -183,7 +200,7 @@ public sealed class Evaluator
     /// <param name="mode">The angle mode to apply to trig functions.</param>
     /// <returns>A new evaluator with the angle mode configured.</returns>
     internal Evaluator WithAngleMode(AngleMode mode) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, mode, _complex, _strict);
+        new(_units, _importResolver, _mergeAction, _cancellation, mode, _complex, _strict, _unitsEnabled, _useFloat64);
 
     /// <summary>
     /// Returns a copy of this evaluator with the given complex-promotion and strict-mode
@@ -203,7 +220,25 @@ public sealed class Evaluator
     /// </param>
     /// <returns>A new evaluator with the complex and strict toggles configured.</returns>
     internal Evaluator WithComplexStrict(bool complex, bool strict) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, complex, strict);
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, complex, strict, _unitsEnabled, _useFloat64);
+
+    /// <summary>
+    /// Returns a copy with unit evaluation enabled or disabled while preserving all
+    /// other evaluator state.
+    /// </summary>
+    /// <param name="enabled">Whether attachments and conversions carry unit metadata.</param>
+    /// <returns>A new evaluator with the unit-system toggle configured.</returns>
+    internal Evaluator WithUnitsEnabled(bool enabled) =>
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, _complex, _strict, enabled, _useFloat64);
+
+    /// <summary>
+    /// Returns a copy using the selected real-number engine while preserving all
+    /// parser/evaluator state.
+    /// </summary>
+    /// <param name="enabled">Whether to use IEEE-754 binary64 arithmetic.</param>
+    /// <returns>A new evaluator with the numeric engine configured.</returns>
+    internal Evaluator WithFloat64(bool enabled) =>
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, _complex, _strict, _unitsEnabled, enabled);
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
@@ -486,8 +521,43 @@ public sealed class Evaluator
                 hint: "use the REPL (:load) or a .calc script to load data files");
         }
 
-        // Resolve through the injected delegate (Calc.IO wires this).
+        // Resolve through the injected delegate (Calc.IO wires this). A data file
+        // returns bindings; a nested .calc file returns source plus a child resolver.
         var importResult = _importResolver(loadStmt.Path);
+        _warnings.AddRange(importResult.SafeWarnings);
+
+        if (importResult.ScriptSource is { } scriptSource)
+        {
+            if (importResult.NestedResolver is null || _mergeAction is null)
+            {
+                throw new InvalidOperationException(
+                    "a script ImportResult requires both a nested resolver and merge action");
+            }
+
+            try
+            {
+                var tokens = new Lexer(scriptSource).Tokenize();
+                var program = new Parser(
+                    tokens,
+                    _units,
+                    env.BoundNames,
+                    env.CallableNames).ParseProgram();
+                var nestedEvaluator = WithImportResolver(
+                    importResult.NestedResolver,
+                    _mergeAction);
+                var (_, nestedEnvironment, nestedWarnings) =
+                    nestedEvaluator.EvaluateProgramWithWarnings(program, env);
+                env = nestedEnvironment;
+                _warnings.AddRange(nestedWarnings);
+            }
+            catch (CalcError error)
+            {
+                // Preserve a deeper nested file attribution if one is already present.
+                throw error.WithFileName(importResult.CanonicalPath);
+            }
+
+            return;
+        }
 
         // Merge-back through the function wired by Session.SetImportResolver; this
         // updates the per-file provenance map (unbinding old columns from the prior
@@ -515,18 +585,32 @@ public sealed class Evaluator
         _cancellation.ThrowIfCancellationRequested();
         return expr switch
         {
-            // Out-of-decimal-range float literal (e.g. 1e308): raise Overflow before any
-            // arithmetic so the error anchors at the literal's span and exits 3.
+            // A literal may exceed decimal while remaining finite in binary64. The raw
+            // lexeme is retained by the parser so the alternate engine can accept it.
+            NumberLiteral { IsOverflow: true } n when _useFloat64 =>
+                ParseFloat64Literal(n),
+            // Out-of-decimal-range float literal (e.g. 1e308) in the default engine:
+            // raise Overflow before arithmetic so the error anchors at the literal.
             NumberLiteral { IsOverflow: true } n => throw new CalcError(
                 ErrorKind.Overflow,
                 n.Span,
                 "result exceeds representable range",
                 hint: "the decimal engine caps magnitudes near 7.9e28"),
+            NumberLiteral { RawText: not null } n when _useFloat64 =>
+                ParseFloat64Literal(n),
             NumberLiteral { IsInteger: true } n => new IntegerValue((long)n.Value),
             // IsFloat: true for decimal-point literals (3.7) → ScalarValue that renders with
             // a decimal point. IsFloat: false for oversized integer literals (no decimal
             // point) → prints bare like a regular integer (existing path).
+            NumberLiteral n when _useFloat64 =>
+                CreateFloat64((double)n.Value, n.IsFloat, n.Span),
             NumberLiteral n => new ScalarValue(n.Value, IsFloat: n.IsFloat),
+            ComplexLiteral c when _useFloat64 => ParseFloat64ComplexLiteral(c),
+            ComplexLiteral { IsOverflow: true } c => throw new CalcError(
+                ErrorKind.Overflow,
+                c.Span,
+                "complex literal exceeds the decimal engine's representable range",
+                hint: "use --float64 for binary64 complex components"),
             ComplexLiteral c => new ComplexValue(c.Real, c.Imaginary),
             BooleanLiteral b => new BooleanValue(b.Value),
             NaNLiteral => new NaNValue(),
@@ -587,6 +671,11 @@ public sealed class Evaluator
     private CalcValue EvaluateUnitAttachment(UnitAttachment node, Environment env)
     {
         var value = Evaluate(node.Value, env);
+        if (!_unitsEnabled)
+        {
+            return value with { Unit = null };
+        }
+
         var dimension = BuildUnitDimension(node.Unit);   // never null: parser already resolved every atom
         return value with { Unit = dimension };
     }
@@ -603,6 +692,10 @@ public sealed class Evaluator
     private CalcValue EvaluateWithUnit(WithUnit node, Environment env)
     {
         var value = Evaluate(node.Value, env);
+        if (!_unitsEnabled)
+        {
+            return value with { Unit = null };
+        }
 
         if (value.Unit is { } existing)
         {
@@ -652,6 +745,10 @@ public sealed class Evaluator
     private CalcValue EvaluateUnitConversion(UnitConversion node, Environment env)
     {
         var value = Evaluate(node.Value, env);
+        if (!_unitsEnabled)
+        {
+            return value with { Unit = null };
+        }
 
         // Guard non-numeric source types: boolean/string/complex/NaN left of '=>' is a
         // type error, not a unit-mismatch (the user's intent with e.g. `true => m` is
@@ -733,9 +830,27 @@ public sealed class Evaluator
         {
             var factor = source.Scale / target.Scale;
             var converted = vec.Elements
-                .Select(e => e is NaNValue ? e : MakeDimensionlessElement(ToDecimal(e) * factor))
+                .Select(e => e switch
+                {
+                    NaNValue => e,
+                    ScalarValue { Binary64Value: { } d } s =>
+                        CreateFloat64(d * (double)factor, s.IsFloat, node.TargetUnit.Span),
+                    _ => MakeDimensionlessElement(ToDecimal(e) * factor),
+                })
                 .ToImmutableArray();
             return vec with { Elements = converted, Unit = target };
+        }
+
+        if (value is ScalarValue { Binary64Value: { } binary } scalar)
+        {
+            return CreateFloat64(
+                binary * (double)(source.Scale / target.Scale),
+                scalar.IsFloat,
+                node.TargetUnit.Span)
+                with
+            {
+                Unit = target,
+            };
         }
 
         var magnitude = ToDecimal(value) * (source.Scale / target.Scale);
@@ -886,58 +1001,73 @@ public sealed class Evaluator
 
     private CalcValue EvaluateApplication(FunctionApplication app, Environment env)
     {
-        // Flatten App(App(f, a), b) → head=f, args=[a, b].
-        var (head, args) = Flatten(app);
-
-        if (head is not Identifier callee)
+        EnterCall(app.CalleeSpan);
+        try
         {
-            throw new CalcError(
-                ErrorKind.Type, app.CalleeSpan,
-                "this value is not a function and cannot be applied");
-        }
+            // Flatten App(App(f, a), b) → head=f, args=[a, b].
+            var (head, args) = Flatten(app);
 
-        // A user-defined function takes priority over (shadows) a builtin of the
-        // same name, consistent with let-bindings shadowing constants elsewhere.
-        if (env.TryLookup(callee.Name, out var bound) && bound is Types.FunctionValue fn)
-        {
-            return ApplyUserFunction(fn, args, app.CalleeSpan, env);
-        }
-
-        // Higher-order built-ins (map/filter/reduce/zipWith/sortBy) receive their FUNCTION
-        // argument as a raw AST node — a lambda is not a value (spec §8a, engineering §5.4).
-        // A user FunctionValue of the same name shadows them (handled above), matching
-        // builtin shadowing semantics.
-        if (HigherOrderFunctions.IsHigherOrder(callee.Name))
-        {
-            return EvaluateHigherOrder(callee.Name, args, app.CalleeSpan, env);
-        }
-
-        if (BuiltinFunctions.IsBuiltin(callee.Name))
-        {
-            // Built-in arity is owned by the registry (a builtin may accept a fixed
-            // count or a small set, e.g. round takes 1 or 2). Evaluate every argument
-            // in the caller's environment and let the registry validate the count.
-            var builder = ImmutableArray.CreateBuilder<CalcValue>(args.Length);
-            foreach (var argExpr in args)
+            if (head is not Identifier callee)
             {
-                builder.Add(Evaluate(argExpr, env));
+                throw new CalcError(
+                    ErrorKind.Type, app.CalleeSpan,
+                    "this value is not a function and cannot be applied");
             }
 
-            var builtinResult = BuiltinFunctions.Apply(callee.Name, builder.MoveToImmutable(), app.CalleeSpan, _angleMode, _complex, _strict);
-            WarnIfLargeCollection(builtinResult);
-            return builtinResult;
-        }
+            // A user-defined function takes priority over (shadows) a builtin of the
+            // same name, consistent with let-bindings shadowing constants elsewhere.
+            if (env.TryLookup(callee.Name, out var bound) && bound is Types.FunctionValue fn)
+            {
+                return ApplyUserFunction(fn, args, app.CalleeSpan, env);
+            }
 
-        // Bound non-function value used as a function → type error.
-        if (bound is not null || Constants.Lookup(callee.Name) is not null)
+            // Higher-order built-ins (map/filter/reduce/zipWith/sortBy) receive their FUNCTION
+            // argument as a raw AST node — a lambda is not a value (spec §8a, engineering §5.4).
+            // A user FunctionValue of the same name shadows them (handled above), matching
+            // builtin shadowing semantics.
+            if (HigherOrderFunctions.IsHigherOrder(callee.Name))
+            {
+                return EvaluateHigherOrder(callee.Name, args, app.CalleeSpan, env);
+            }
+
+            if (BuiltinFunctions.IsBuiltin(callee.Name))
+            {
+                // Built-in arity is owned by the registry (a builtin may accept a fixed
+                // count or a small set, e.g. round takes 1 or 2). Evaluate every argument
+                // in the caller's environment and let the registry validate the count.
+                var builder = ImmutableArray.CreateBuilder<CalcValue>(args.Length);
+                foreach (var argExpr in args)
+                {
+                    builder.Add(Evaluate(argExpr, env));
+                }
+
+                var builtinResult = BuiltinFunctions.Apply(
+                    callee.Name,
+                    builder.MoveToImmutable(),
+                    app.CalleeSpan,
+                    _angleMode,
+                    _complex,
+                    _strict,
+                    _useFloat64);
+                WarnIfLargeCollection(builtinResult);
+                return builtinResult;
+            }
+
+            // Bound non-function value used as a function → type error.
+            if (bound is not null || Constants.Lookup(callee.Name) is not null)
+            {
+                throw new CalcError(
+                    ErrorKind.Type, app.CalleeSpan,
+                    $"'{callee.Name}' is a value, not a function and cannot be applied",
+                    hint: "only functions (user-defined or built-in) can be applied to arguments");
+            }
+
+            throw BuildUnknownFunctionError(callee.Name, app.CalleeSpan, env);
+        }
+        finally
         {
-            throw new CalcError(
-                ErrorKind.Type, app.CalleeSpan,
-                $"'{callee.Name}' is a value, not a function and cannot be applied",
-                hint: "only functions (user-defined or built-in) can be applied to arguments");
+            ExitCall();
         }
-
-        throw BuildUnknownFunctionError(callee.Name, app.CalleeSpan, env);
     }
 
     // Flatten a left-nested application chain into its head and ordered arguments.
@@ -955,6 +1085,33 @@ public sealed class Evaluator
         return (node, args.ToImmutableArray());
     }
 
+    // Count every callable path, not only named user functions. This covers built-ins,
+    // higher-order built-ins, ordinary user calls, and nested calls in argument position.
+    // ApplyCallable/ApplyCallable2 use the same guard for lambda and named callbacks.
+    private void EnterCall(SourceSpan span)
+    {
+        _callDepth++;
+        if (_callDepth > MaxRecursionDepth)
+        {
+            _callDepth--;
+            throw new CalcError(
+                ErrorKind.RecursionLimit,
+                span,
+                $"recursion depth exceeded {MaxRecursionDepth} levels (spec §17 hard limit)",
+                hint: "the call chain is too deep to evaluate; check for unbounded or excessively nested calls");
+        }
+
+        if (_callDepth > PerfRecursionThreshold && !_stackWarned)
+        {
+            _stackWarned = true;
+            _warnings.Add(new CalcWarning(
+                "performance",
+                $"recursion depth exceeded {PerfRecursionThreshold} levels (hard limit 1000); deep call chains may be slow"));
+        }
+    }
+
+    private void ExitCall() => _callDepth--;
+
     // Apply a user function: arity-check, then evaluate the body in the closure
     // environment extended with the parameters bound to evaluated arguments and
     // the body statements bound in order. The caller's env is untouched (immutable
@@ -967,67 +1124,32 @@ public sealed class Evaluator
             throw ArityError(fn, args.Length, calleeSpan);
         }
 
-        // P5-012: enter the call frame BEFORE evaluating arguments. Argument-position
-        // nesting f(f(f(...))) recurses through Evaluate -> ApplyUserFunction while
-        // building each argument, so the depth counter must climb during that descent —
-        // otherwise it never trips and the real .NET call stack overflows uncatchably.
-        // P5-011: the same counter still drives the advisory 500-level warning.
-        _callDepth++;
+        // Arguments are evaluated in the CALLER's environment (call-by-value). An
+        // error here belongs to the caller, so it is NOT wrapped with a call frame.
+        // The enclosing EvaluateApplication TrackCall frame already counts this call
+        // before argument evaluation, including argument-position nesting.
+        var scope = fn.Closure;
+        for (var i = 0; i < fn.Parameters.Length; i++)
+        {
+            var value = Evaluate(args[i], callerEnv);
+            scope = scope.Bind(fn.Parameters[i], value);
+        }
+
+        // Body statements and the return expression evaluate in the growing body
+        // scope, discarded afterwards. An error raised here is stamped with this
+        // frame unless an inner frame already claimed it (spec §13).
         try
         {
-            // Spec §17 hard limit (1,000 calls): refuse to descend further with a modelled
-            // CalcError instead of letting the CLR raise an uncatchable StackOverflowException.
-            // This throws during the caller's argument evaluation (the loop below sits outside
-            // the inner body try/catch), so an argument-position limit surfaces without a
-            // spurious call frame; a return-position limit is stamped by the enclosing frame.
-            if (_callDepth > MaxRecursionDepth)
+            foreach (var statement in fn.Body.Statements)
             {
-                throw new CalcError(
-                    ErrorKind.RecursionLimit,
-                    calleeSpan,
-                    $"recursion depth exceeded {MaxRecursionDepth} levels (spec §17 hard limit)",
-                    hint: "the call chain is too deep to evaluate; check for unbounded or excessively nested calls");
+                scope = EvaluateBodyStatement(statement, scope);
             }
 
-            // P5-011: advisory 500-level performance warning (unchanged threshold + wording).
-            if (_callDepth > PerfRecursionThreshold && !_stackWarned)
-            {
-                _stackWarned = true;
-                _warnings.Add(new CalcWarning(
-                    "performance",
-                    $"recursion depth exceeded {PerfRecursionThreshold} levels (hard limit 1000); deep call chains may be slow"));
-            }
-
-            // Arguments are evaluated in the CALLER's environment (call-by-value). An
-            // error here belongs to the caller, so it is NOT wrapped with a call frame:
-            // this loop is deliberately OUTSIDE the inner body try/catch below.
-            var scope = fn.Closure;
-            for (var i = 0; i < fn.Parameters.Length; i++)
-            {
-                var value = Evaluate(args[i], callerEnv);
-                scope = scope.Bind(fn.Parameters[i], value);
-            }
-
-            // Body statements and the return expression evaluate in the growing body
-            // scope, discarded afterwards. An error raised here is stamped with this
-            // frame unless an inner frame already claimed it (spec §13).
-            try
-            {
-                foreach (var statement in fn.Body.Statements)
-                {
-                    scope = EvaluateBodyStatement(statement, scope);
-                }
-
-                return Evaluate(fn.Body.Return, scope);
-            }
-            catch (CalcError error)
-            {
-                throw error.WithCallSite(new CallFrame(fn.Name, calleeSpan.Line));
-            }
+            return Evaluate(fn.Body.Return, scope);
         }
-        finally
+        catch (CalcError error)
         {
-            _callDepth--;
+            throw error.WithCallSite(new CallFrame(fn.Name, calleeSpan.Line));
         }
     }
 
@@ -1115,11 +1237,12 @@ public sealed class Evaluator
                     foreach (var element in v.Elements)
                     {
                         // Re-attach shared unit so the lambda body sees unit-bearing elements
-                        // (spec §8a); map returns per-element-unit results (no re-normalisation).
+                        // (spec §8a). The completed result is normalized below so homogeneous
+                        // unit results use the shared-container representation (P3-024).
                         builder.Add(ApplyCallable(fnArg, ReattachElementUnit(v, element), span, env));
                     }
 
-                    return new VectorValue(builder.MoveToImmutable());
+                    return NormalizeMappedVectorUnits(builder.MoveToImmutable(), span);
                 }
 
             case MatrixValue m:
@@ -1127,10 +1250,14 @@ public sealed class Evaluator
                     var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Elements.Length);
                     foreach (var element in m.Elements)
                     {
-                        builder.Add(ApplyCallable(fnArg, element, span, env));
+                        var input = m.Unit is { } unit
+                            ? element with { Unit = unit }
+                            : element;
+                        builder.Add(ApplyCallable(fnArg, input, span, env));
                     }
 
-                    return new MatrixValue(m.Rows, m.Cols, builder.MoveToImmutable());
+                    return NormalizeMatrixUnits(
+                        builder.MoveToImmutable(), m.Rows, m.Cols, span);
                 }
 
             default:
@@ -1196,7 +1323,8 @@ public sealed class Evaluator
         var acc = init;
         foreach (var element in v.Elements)
         {
-            acc = ApplyCallable2(fnArg, acc, element, span, env);
+            acc = ApplyCallable2(
+                fnArg, acc, ReattachElementUnit(v, element), span, env);
         }
 
         return acc;
@@ -1233,10 +1361,15 @@ public sealed class Evaluator
         var builder = ImmutableArray.CreateBuilder<CalcValue>(a.Elements.Length);
         for (var i = 0; i < a.Elements.Length; i++)
         {
-            builder.Add(ApplyCallable2(fnArg, a.Elements[i], b.Elements[i], span, env));
+            builder.Add(ApplyCallable2(
+                fnArg,
+                ReattachElementUnit(a, a.Elements[i]),
+                ReattachElementUnit(b, b.Elements[i]),
+                span,
+                env));
         }
 
-        return new VectorValue(builder.MoveToImmutable());
+        return NormalizeMappedVectorUnits(builder.MoveToImmutable(), span);
     }
 
     // sortBy keyFn coll: stable ascending sort by the computed key keyFn(element).
@@ -1272,12 +1405,25 @@ public sealed class Evaluator
 
     // Apply a 1-argument callable to one element value in a child environment. The
     // callable is one of: an inline ArrowLambda (incl. desugared underscore lambda),
-    // or an Identifier resolving to a 1-parameter FunctionValue.
-    //
-    // Note: bare builtin names (e.g. `map sqrt [...]`) are NOT supported here because
-    // builtins are not first-class values in this design. A user must wrap them in a
-    // lambda (`map (x -> sqrt x) [...]`). This is an intentional design boundary.
+    // an Identifier resolving to a 1-parameter FunctionValue, or a built-in name.
+    // Higher-order functions accept built-in names as callable references without
+    // turning built-ins into general first-class runtime values. Environment bindings
+    // are checked first so a user-defined name continues to shadow the built-in.
     private CalcValue ApplyCallable(Expr fnArg, CalcValue element, SourceSpan span, Environment env)
+    {
+        EnterCall(span);
+        try
+        {
+            return ApplyCallableCore(fnArg, element, span, env);
+        }
+        finally
+        {
+            ExitCall();
+        }
+    }
+
+    private CalcValue ApplyCallableCore(
+        Expr fnArg, CalcValue element, SourceSpan span, Environment env)
     {
         switch (fnArg)
         {
@@ -1318,6 +1464,18 @@ public sealed class Evaluator
                     throw error.WithCallSite(new CallFrame(calledFn.Name, span.Line));
                 }
 
+            case Identifier id when
+                !env.TryLookup(id.Name, out _)
+                && BuiltinFunctions.IsBuiltin(id.Name):
+                return BuiltinFunctions.Apply(
+                    id.Name,
+                    ImmutableArray.Create(element),
+                    span,
+                    _angleMode,
+                    _complex,
+                    _strict,
+                    _useFloat64);
+
             // Unknown identifier (not in scope): this is an Undefined name, not a Type
             // error. Reuse the shared did-you-mean machinery so `map mapp [..]` suggests
             // `map`. Must precede the default arm.
@@ -1338,6 +1496,20 @@ public sealed class Evaluator
     // Apply a 2-argument callable to two element values in a child environment.
     // Mirror of ApplyCallable for the binary callables used by reduce and zipWith.
     private CalcValue ApplyCallable2(
+        Expr fnArg, CalcValue first, CalcValue second, SourceSpan span, Environment env)
+    {
+        EnterCall(span);
+        try
+        {
+            return ApplyCallable2Core(fnArg, first, second, span, env);
+        }
+        finally
+        {
+            ExitCall();
+        }
+    }
+
+    private CalcValue ApplyCallable2Core(
         Expr fnArg, CalcValue first, CalcValue second, SourceSpan span, Environment env)
     {
         switch (fnArg)
@@ -1381,6 +1553,18 @@ public sealed class Evaluator
                 {
                     throw error.WithCallSite(new CallFrame(calledFn.Name, span.Line));
                 }
+
+            case Identifier id when
+                !env.TryLookup(id.Name, out _)
+                && BuiltinFunctions.IsBuiltin(id.Name):
+                return BuiltinFunctions.Apply(
+                    id.Name,
+                    ImmutableArray.Create(first, second),
+                    span,
+                    _angleMode,
+                    _complex,
+                    _strict,
+                    _useFloat64);
 
             // Unknown identifier (not in scope): Undefined, not Type.
             // Reuse the shared did-you-mean machinery so `reduce nope 0 [..]` suggests
@@ -1527,7 +1711,11 @@ public sealed class Evaluator
         var negated = operand switch
         {
             IntegerValue i => NegateInteger(i.Value),
+            ScalarValue { Binary64Value: { } d } s =>
+                (CalcValue)new ScalarValue(-s.Value, s.IsFloat, -d),
             ScalarValue s => (CalcValue)new ScalarValue(-s.Value, s.IsFloat),
+            ComplexValue { Binary64Real: { } real, Binary64Imaginary: { } imaginary } c =>
+                CreateFloat64Complex(-real, -imaginary, operatorSpan),
             ComplexValue c => new ComplexValue(-c.Real, -c.Imaginary),
             NaNValue => new NaNValue(),          // -NaN is NaN (IEEE)
             BooleanValue => throw new CalcError(
@@ -1552,6 +1740,14 @@ public sealed class Evaluator
     // ScalarValue when the result is non-integer, otherwise preserves IntegerValue.
     private static CalcValue ScaleValue(CalcValue value, decimal factor)
     {
+        if (value is ScalarValue { Binary64Value: { } binary } scalar)
+        {
+            return CreateFloat64(
+                binary * (double)factor,
+                scalar.IsFloat,
+                SourceSpan.None);
+        }
+
         var magnitude = ToDecimal(value) * factor;
         // Preserve integer typing only when the factor is exactly 1 (no-op).
         // Any other factor produces a decimal, so treat as scalar.
@@ -1560,7 +1756,9 @@ public sealed class Evaluator
             return value;
         }
 
-        return new ScalarValue(magnitude);
+        return new ScalarValue(
+            magnitude,
+            IsFloat: value is ScalarValue { IsFloat: true });
     }
 
     // Negation overflows only at long.MinValue (no positive counterpart); promote it
@@ -1750,12 +1948,26 @@ public sealed class Evaluator
         // the same UnitArithmetic helpers as the real paths (spec §6).
         if (left is ComplexValue || right is ComplexValue)
         {
-            var complexResult = ComplexArithmetic(
-                ToComplex(left, node.OperatorSpan),
-                ToComplex(right, node.OperatorSpan),
-                node.Op, node.OperatorSpan);
+            var complexResult = _useFloat64
+                ? ComplexArithmeticFloat64(
+                    ToFloat64Complex(left, node.OperatorSpan),
+                    ToFloat64Complex(right, node.OperatorSpan),
+                    node.Op,
+                    node.OperatorSpan)
+                : ComplexArithmetic(
+                    ToComplex(left, node.OperatorSpan),
+                    ToComplex(right, node.OperatorSpan),
+                    node.Op,
+                    node.OperatorSpan);
 
             return CombineComplexUnit(left, right, node.Op, node.OperatorSpan, complexResult);
+        }
+
+        // The alternate engine shares all dispatch, type, unit, and error checks above,
+        // then performs only the real scalar arithmetic in IEEE-754 binary64.
+        if (_useFloat64)
+        {
+            return EvaluateFloat64Binary(left, right, node.Op, node.OperatorSpan);
         }
 
         // Division is never integer division: it always yields a decimal scalar.
@@ -1881,6 +2093,126 @@ public sealed class Evaluator
             node.OperatorSpan));
     }
 
+    private CalcValue EvaluateFloat64Binary(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        var a = ToFloat64Operand(left, operatorSpan);
+        var b = ToFloat64Operand(right, operatorSpan);
+        var isFloat = left is ScalarValue { IsFloat: true }
+            || right is ScalarValue { IsFloat: true }
+            || op is BinaryOperator.Div or BinaryOperator.Pow;
+
+        if (op == BinaryOperator.Div)
+        {
+            var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
+                left.Unit, right.Unit, sign: -1, operatorSpan, _units);
+            if (b == 0d)
+            {
+                throw new CalcError(
+                    ErrorKind.DivisionByZero,
+                    operatorSpan,
+                    "division by zero",
+                    hint: "check that the divisor is non-zero");
+            }
+
+            var result = CreateFloat64(a / b * (double)fixup, isFloat: true, operatorSpan)
+                with
+            {
+                Unit = unit,
+            };
+            WarnIfUnderflow(result, left, right, op);
+            return result;
+        }
+
+        if (op == BinaryOperator.Mod)
+        {
+            if (b == 0d)
+            {
+                throw new CalcError(
+                    ErrorKind.DivisionByZero,
+                    operatorSpan,
+                    "modulo by zero",
+                    hint: "check that the divisor is non-zero");
+            }
+
+            return CreateFloat64(a - Math.Floor(a / b) * b, isFloat, operatorSpan);
+        }
+
+        if (op == BinaryOperator.Pow)
+        {
+            var exponent = Float64ExponentAsDecimal(b, operatorSpan);
+            var unit = Units.UnitArithmetic.CombinePower(
+                left.Unit, right.Unit, exponent, operatorSpan);
+
+            if (a < 0d && b != Math.Truncate(b))
+            {
+                if (!_complex || _strict)
+                {
+                    throw new CalcError(ErrorKind.Domain, operatorSpan,
+                        "a negative base with a fractional exponent requires complex mode",
+                        hint: "enable complex mode (--complex on) or omit --strict");
+                }
+
+                var promoted = Float64ComplexPow(a, b, operatorSpan);
+                return promoted with { Unit = unit };
+            }
+
+            var result = CreateFloat64(Math.Pow(a, b), isFloat: true, operatorSpan)
+                with
+            {
+                Unit = unit,
+            };
+            WarnIfUnderflow(result, left, right, op);
+            return result;
+        }
+
+        if (op is BinaryOperator.Add or BinaryOperator.Sub)
+        {
+            var isAdd = op == BinaryOperator.Add;
+            var temperature = Units.TemperatureRules.ApplyAdditive(
+                left.Unit, right.Unit, isAdd, operatorSpan, _units);
+            var (unit, rightFactor) = temperature is { } t
+                ? (t.Unit, t.RightScaleFactor)
+                : Units.UnitArithmetic.CombineAdditive(
+                    left.Unit, right.Unit, isAdd, operatorSpan);
+            var adjustedRight = b * (double)rightFactor;
+            var magnitude = isAdd ? a + adjustedRight : a - adjustedRight;
+            return CreateFloat64(magnitude, isFloat, operatorSpan) with { Unit = unit };
+        }
+
+        if (op == BinaryOperator.Mul)
+        {
+            Units.TemperatureRules.RejectIfScalingAbsolute(
+                left.Unit, right.Unit, operatorSpan);
+            var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
+                left.Unit, right.Unit, sign: +1, operatorSpan, _units);
+            var result = CreateFloat64(a * b * (double)fixup, isFloat, operatorSpan)
+                with
+            {
+                Unit = unit,
+            };
+            WarnIfUnderflow(result, left, right, op);
+            return result;
+        }
+
+        throw new InvalidOperationException($"non-arithmetic operator {op} in float64 path");
+    }
+
+    private static decimal Float64ExponentAsDecimal(double value, SourceSpan operatorSpan)
+    {
+        try
+        {
+            return (decimal)value;
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                operatorSpan,
+                "exponent exceeds the supported unit-algebra range");
+        }
+    }
+
     // -------------------------------------------------------------------------
     // P5-007: strict-mode float-underflow advisory (spec §1534, §1562).
     // decimal has no denormals, so "underflow" = a Mul/Div/Pow result that rounds
@@ -1903,6 +2235,7 @@ public sealed class Evaluator
     private static bool IsZeroMagnitude(CalcValue v) => v switch
     {
         IntegerValue i => i.Value == 0,
+        ScalarValue { Binary64Value: { } d } => d == 0d,
         ScalarValue s => s.Value == 0m,
         _ => false,
     };
@@ -2052,7 +2385,8 @@ public sealed class Evaluator
     // the .0 display contract, division-by-zero, NaN propagation, and the non-numeric Type
     // error are identical to scalar arithmetic. Caller guarantees op is one of + - * /.
     private static CalcValue ApplyScalarBinary(
-        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
+        bool useFloat64 = false)
     {
         // NaN dominance, mirroring EvaluateBinary. Vector/matrix elements are dimensionless
         // (the shared unit lives on the container, which runs the unit-mismatch check before
@@ -2063,6 +2397,11 @@ public sealed class Evaluator
             return new NaNValue { Unit = left.Unit ?? right.Unit };
         }
 
+        if (useFloat64)
+        {
+            return ApplyFloat64Element(left, right, op, operatorSpan);
+        }
+
         return op switch
         {
             BinaryOperator.Add or BinaryOperator.Sub or BinaryOperator.Mul
@@ -2071,6 +2410,37 @@ public sealed class Evaluator
             _ => throw new InvalidOperationException(
                 $"operator {op} is not a vector elementwise operator"),
         };
+    }
+
+    private static CalcValue ApplyFloat64Element(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        var a = ToFloat64Operand(left, operatorSpan);
+        var b = ToFloat64Operand(right, operatorSpan);
+        var isFloat = left is ScalarValue { IsFloat: true }
+            || right is ScalarValue { IsFloat: true }
+            || op is BinaryOperator.Div or BinaryOperator.Pow;
+
+        if (op == BinaryOperator.Div && b == 0d)
+        {
+            throw new CalcError(
+                ErrorKind.DivisionByZero,
+                operatorSpan,
+                "division by zero",
+                hint: "check that the divisor is non-zero");
+        }
+
+        var result = op switch
+        {
+            BinaryOperator.Add => a + b,
+            BinaryOperator.Sub => a - b,
+            BinaryOperator.Mul => a * b,
+            BinaryOperator.Div => a / b,
+            BinaryOperator.Pow => Math.Pow(a, b),
+            _ => throw new InvalidOperationException(
+                $"operator {op} is not a float64 element operator"),
+        };
+        return CreateFloat64(result, isFloat, operatorSpan);
     }
 
     // Elementwise vector arithmetic with scalar broadcasting (spec §7, engineering §5.3).
@@ -2120,7 +2490,8 @@ public sealed class Evaluator
                 var rightElem = rightFactor == 1m || rv.Elements[i] is NaNValue
                     ? rv.Elements[i]
                     : ScaleValue(rv.Elements[i], rightFactor);
-                builder.Add(ApplyScalarBinary(lv.Elements[i], rightElem, op, operatorSpan));
+                builder.Add(ApplyScalarBinary(
+                    lv.Elements[i], rightElem, op, operatorSpan, _useFloat64));
             }
 
             return resultUnit is { } u
@@ -2136,23 +2507,36 @@ public sealed class Evaluator
             ? (v, right, true)
             : ((VectorValue)right, left, false);
 
-        // For + and -, a broadcast scalar must be unit-compatible with the vector (spec §6):
-        // [10 m] + 5 → unit-mismatch, exactly like 10 m + 5. We anchor the additive combine
-        // on the vector's unit so the returned factor always pre-scales the SCALAR into the
-        // vector's scale (elements are stored dimensionless at the vector's scale). The result
-        // keeps the vector's unit regardless of operand order, matching the * / contract.
-        // * and / scale the magnitude and keep the vector's unit (bare-scalar broadcast;
-        // a unit-bearing scalar under * / is a known limitation deferred with sort, P3-019).
+        UnitDimension? broadcastResultUnit;
+        var magnitudeFixup = 1m;
         var effectiveScalar = scalar;
         if (op is BinaryOperator.Add or BinaryOperator.Sub)
         {
-            var (_, scalarFactor) = Units.UnitArithmetic.CombineAdditive(
+            var scalarFactor = 1m;
+            (broadcastResultUnit, scalarFactor) = Units.UnitArithmetic.CombineAdditive(
                 vector.Unit, scalar.Unit, isAdd: op == BinaryOperator.Add, operatorSpan);
-            // NaN dominates regardless; skip scaling it (ToDecimal(NaN) would throw).
             if (scalarFactor != 1m && scalar is not NaNValue)
             {
                 effectiveScalar = ScaleValue(scalar, scalarFactor);
             }
+        }
+        else if (op is BinaryOperator.Mul or BinaryOperator.Div)
+        {
+            (broadcastResultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
+                left.Unit,
+                right.Unit,
+                sign: op == BinaryOperator.Mul ? +1 : -1,
+                operatorSpan,
+                _units);
+        }
+        else if (op == BinaryOperator.Pow)
+        {
+            broadcastResultUnit = CombineBroadcastPowerUnit(
+                left, right, vector, scalar, vectorOnLeft, operatorSpan);
+        }
+        else
+        {
+            broadcastResultUnit = vector.Unit;
         }
 
         var outBuilder = ImmutableArray.CreateBuilder<CalcValue>(vector.Elements.Length);
@@ -2160,13 +2544,96 @@ public sealed class Evaluator
         {
             // Preserve operand order so non-commutative ops (-, /) broadcast correctly:
             //   [a] - s → a - s ;  s - [a] → s - a.
-            var (l, r) = vectorOnLeft ? (element, effectiveScalar) : (effectiveScalar, element);
-            outBuilder.Add(ApplyScalarBinary(l, r, op, operatorSpan));
+            var (l, r) = vectorOnLeft
+                ? (element, effectiveScalar)
+                : (effectiveScalar, element);
+            var output = op == BinaryOperator.Pow
+                ? ApplyElementBinary(
+                    l, r, op, operatorSpan, _complex, _strict, _useFloat64)
+                : ApplyScalarBinary(l, r, op, operatorSpan, _useFloat64);
+            if (magnitudeFixup != 1m && output is not NaNValue)
+            {
+                output = ScaleValue(output, magnitudeFixup);
+            }
+
+            outBuilder.Add(output);
         }
 
-        return vector.Unit is { } vu
-            ? new VectorValue(outBuilder.MoveToImmutable()) { Unit = vu }
-            : new VectorValue(outBuilder.MoveToImmutable());
+        return new VectorValue(outBuilder.MoveToImmutable()) { Unit = broadcastResultUnit };
+    }
+
+    private static UnitDimension? CombineBroadcastPowerUnit(
+        CalcValue left,
+        CalcValue right,
+        VectorValue vector,
+        CalcValue scalar,
+        bool vectorOnLeft,
+        SourceSpan operatorSpan)
+    {
+        if (vectorOnLeft)
+        {
+            return Units.UnitArithmetic.CombinePower(
+                vector.Unit,
+                scalar.Unit,
+                UnitExponent(scalar, operatorSpan),
+                operatorSpan);
+        }
+
+        if (vector.Unit is not null)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "the exponent must be dimensionless; a unit-bearing vector exponent is not representable",
+                hint: "use a dimensionless exponent vector");
+        }
+
+        if (scalar.Unit is null)
+        {
+            return null;
+        }
+
+        if (vector.Elements.IsEmpty)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "cannot infer one result unit from an empty exponent vector",
+                hint: "raise a unit-bearing scalar to one integer scalar exponent");
+        }
+
+        var exponent = UnitExponent(vector.Elements[0], operatorSpan);
+        if (vector.Elements.Skip(1).Any(
+                element => UnitExponent(element, operatorSpan) != exponent))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "a unit-bearing scalar raised to different vector exponents would have heterogeneous units",
+                hint: "use one shared integer exponent");
+        }
+
+        return Units.UnitArithmetic.CombinePower(
+            left.Unit, right.Unit, exponent, operatorSpan);
+    }
+
+    private static decimal UnitExponent(CalcValue value, SourceSpan span)
+    {
+        if (value is ScalarValue { Binary64Value: { } binary })
+        {
+            if (!double.IsFinite(binary) || binary < (double)decimal.MinValue
+                || binary > (double)decimal.MaxValue)
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    span,
+                    "the exponent is outside the representable unit-power range");
+            }
+
+            return (decimal)binary;
+        }
+
+        return ToDecimalOperand(value, span);
     }
 
     // Dispatch matrix binary operations. Dotted ops go to EvaluateElementwise; '*' on two
@@ -2199,14 +2666,16 @@ public sealed class Evaluator
             }
 
             // M * scalar or scalar * M → broadcast.
-            return BroadcastMatrixScalar(left, right, op, operatorSpan, _complex, _strict);
+            return BroadcastMatrixScalar(
+                left, right, op, operatorSpan, _complex, _strict, _useFloat64);
         }
 
         if (op == BinaryOperator.Div
             && left is MatrixValue && right is not (MatrixValue or VectorValue))
         {
             // M / scalar → broadcast (scalar / M is undefined).
-            return BroadcastMatrixScalar(left, right, op, operatorSpan, _complex, _strict);
+            return BroadcastMatrixScalar(
+                left, right, op, operatorSpan, _complex, _strict, _useFloat64);
         }
 
         throw new CalcError(
@@ -2217,7 +2686,7 @@ public sealed class Evaluator
     }
 
     // Naive O(n³) matrix multiply (engineering §12 item 2). Inner dimensions must agree.
-    private static CalcValue MatrixMultiply(MatrixValue a, MatrixValue b, SourceSpan operatorSpan)
+    private CalcValue MatrixMultiply(MatrixValue a, MatrixValue b, SourceSpan operatorSpan)
     {
         if (a.Cols != b.Rows)
         {
@@ -2228,7 +2697,37 @@ public sealed class Evaluator
                 hint: "the left matrix's column count must equal the right matrix's row count");
         }
 
+        var (resultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
+            a.Unit, b.Unit, sign: +1, operatorSpan, _units);
         var elems = ImmutableArray.CreateBuilder<CalcValue>(a.Rows * b.Cols);
+        if (_useFloat64)
+        {
+            for (var i = 0; i < a.Rows; i++)
+            {
+                for (var j = 0; j < b.Cols; j++)
+                {
+                    var accumulator = 0d;
+                    var isFloat = false;
+                    for (var k = 0; k < a.Cols; k++)
+                    {
+                        var left = a.At(i, k);
+                        var right = b.At(k, j);
+                        accumulator += ToFloat64Operand(left, operatorSpan)
+                            * ToFloat64Operand(right, operatorSpan);
+                        isFloat |= left is ScalarValue { IsFloat: true }
+                            || right is ScalarValue { IsFloat: true };
+                    }
+
+                    elems.Add(CreateFloat64(accumulator, isFloat, operatorSpan));
+                }
+            }
+
+            return FinalizeMatrixUnit(
+                new MatrixValue(a.Rows, b.Cols, elems.MoveToImmutable()),
+                resultUnit,
+                magnitudeFixup);
+        }
+
         for (var i = 0; i < a.Rows; i++)
         {
             for (var j = 0; j < b.Cols; j++)
@@ -2244,28 +2743,149 @@ public sealed class Evaluator
             }
         }
 
-        return new MatrixValue(a.Rows, b.Cols, elems.MoveToImmutable());
+        return FinalizeMatrixUnit(
+            new MatrixValue(a.Rows, b.Cols, elems.MoveToImmutable()),
+            resultUnit,
+            magnitudeFixup);
+    }
+
+    private static MatrixValue FinalizeMatrixUnit(
+        MatrixValue matrix, UnitDimension? unit, decimal magnitudeFixup)
+    {
+        var elements = magnitudeFixup == 1m
+            ? matrix.Elements
+            : matrix.Elements
+                .Select(element => element is NaNValue
+                    ? element
+                    : ScaleValue(element, magnitudeFixup))
+                .ToImmutableArray();
+        return matrix with { Elements = elements, Unit = unit };
     }
 
     // Broadcast a scalar across all elements of a matrix, preserving operand order for
     // non-commutative ops (M / s vs s / M). Each element is processed via ApplyElementBinary.
     // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
-    private static CalcValue BroadcastMatrixScalar(
+    private CalcValue BroadcastMatrixScalar(
         CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
-        bool complex = true, bool strict = false)
+        bool complex = true, bool strict = false, bool useFloat64 = false)
     {
         var (matrix, scalar, matrixOnLeft) = left is MatrixValue m
             ? (m, right, true)
             : ((MatrixValue)right, left, false);
 
+        UnitDimension? resultUnit;
+        var magnitudeFixup = 1m;
+        var effectiveScalar = scalar;
+        if (op is BinaryOperator.Add or BinaryOperator.Sub
+            or BinaryOperator.DotAdd or BinaryOperator.DotSub)
+        {
+            var scalarFactor = 1m;
+            (resultUnit, scalarFactor) = Units.UnitArithmetic.CombineAdditive(
+                matrix.Unit,
+                scalar.Unit,
+                isAdd: op is BinaryOperator.Add or BinaryOperator.DotAdd,
+                operatorSpan);
+            if (scalarFactor != 1m && scalar is not NaNValue)
+            {
+                effectiveScalar = ScaleValue(scalar, scalarFactor);
+            }
+        }
+        else if (op is BinaryOperator.Mul or BinaryOperator.Div
+            or BinaryOperator.DotMul or BinaryOperator.DotDiv)
+        {
+            (resultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
+                left.Unit,
+                right.Unit,
+                sign: op is BinaryOperator.Mul or BinaryOperator.DotMul ? +1 : -1,
+                operatorSpan,
+                _units);
+        }
+        else if (op is BinaryOperator.Pow or BinaryOperator.DotPow)
+        {
+            resultUnit = CombineMatrixBroadcastPowerUnit(
+                left, right, matrix, scalar, matrixOnLeft, operatorSpan);
+        }
+        else
+        {
+            resultUnit = matrix.Unit;
+        }
+
         var builder = ImmutableArray.CreateBuilder<CalcValue>(matrix.Elements.Length);
         foreach (var element in matrix.Elements)
         {
-            var (l, r) = matrixOnLeft ? (element, scalar) : (scalar, element);
-            builder.Add(ApplyElementBinary(l, r, op, operatorSpan, complex, strict));
+            var (l, r) = matrixOnLeft
+                ? (element, effectiveScalar)
+                : (effectiveScalar, element);
+
+            var output = ApplyElementBinary(
+                l, r, op, operatorSpan, complex, strict, useFloat64);
+            if (magnitudeFixup != 1m && output is not NaNValue)
+            {
+                output = ScaleValue(output, magnitudeFixup);
+            }
+
+            builder.Add(output);
         }
 
-        return new MatrixValue(matrix.Rows, matrix.Cols, builder.MoveToImmutable());
+        return new MatrixValue(matrix.Rows, matrix.Cols, builder.MoveToImmutable())
+        {
+            Unit = resultUnit,
+        };
+    }
+
+    private static UnitDimension? CombineMatrixBroadcastPowerUnit(
+        CalcValue left,
+        CalcValue right,
+        MatrixValue matrix,
+        CalcValue scalar,
+        bool matrixOnLeft,
+        SourceSpan operatorSpan)
+    {
+        if (matrixOnLeft)
+        {
+            return Units.UnitArithmetic.CombinePower(
+                matrix.Unit,
+                scalar.Unit,
+                UnitExponent(scalar, operatorSpan),
+                operatorSpan);
+        }
+
+        if (matrix.Unit is not null)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "the exponent must be dimensionless; a unit-bearing matrix exponent is not representable",
+                hint: "use a dimensionless exponent matrix");
+        }
+
+        if (scalar.Unit is null)
+        {
+            return null;
+        }
+
+        if (matrix.Elements.IsEmpty)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "cannot infer one result unit from an empty exponent matrix",
+                hint: "raise a unit-bearing scalar to one integer scalar exponent");
+        }
+
+        var exponent = UnitExponent(matrix.Elements[0], operatorSpan);
+        if (matrix.Elements.Skip(1).Any(
+                element => UnitExponent(element, operatorSpan) != exponent))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "a unit-bearing scalar raised to different matrix exponents would have heterogeneous units",
+                hint: "use one shared integer exponent");
+        }
+
+        return Units.UnitArithmetic.CombinePower(
+            left.Unit, right.Unit, exponent, operatorSpan);
     }
 
     // Shape-checked elementwise ops for the dotted operators (.* ./ .^ .+ .-), over
@@ -2288,13 +2908,56 @@ public sealed class Evaluator
                         hint: "elementwise operations require matrices of the same shape");
                 }
 
+                UnitDimension? matrixResultUnit = null;
+                var matrixRightFactor = 1m;
+                var matrixMagnitudeFixup = 1m;
+                if (op is BinaryOperator.DotAdd or BinaryOperator.DotSub)
+                {
+                    (matrixResultUnit, matrixRightFactor) =
+                        Units.UnitArithmetic.CombineAdditive(
+                            lm.Unit,
+                            rm.Unit,
+                            isAdd: op == BinaryOperator.DotAdd,
+                            operatorSpan);
+                }
+                else if (op is BinaryOperator.DotMul or BinaryOperator.DotDiv)
+                {
+                    (matrixResultUnit, matrixMagnitudeFixup) =
+                        Units.UnitArithmetic.CombineMultiplicative(
+                            lm.Unit,
+                            rm.Unit,
+                            sign: op == BinaryOperator.DotMul ? +1 : -1,
+                            operatorSpan,
+                            _units);
+                }
+                else if (op == BinaryOperator.DotPow)
+                {
+                    matrixResultUnit = CombineMatrixElementwisePowerUnit(
+                        lm.Unit, rm, operatorSpan);
+                }
+
                 var mBuilder = ImmutableArray.CreateBuilder<CalcValue>(lm.Elements.Length);
                 for (var idx = 0; idx < lm.Elements.Length; idx++)
                 {
-                    mBuilder.Add(ApplyElementBinary(lm.Elements[idx], rm.Elements[idx], op, operatorSpan, complex, strict));
+                    var rightElement = matrixRightFactor == 1m
+                        || rm.Elements[idx] is NaNValue
+                            ? rm.Elements[idx]
+                            : ScaleValue(rm.Elements[idx], matrixRightFactor);
+                    var output = ApplyElementBinary(
+                        lm.Elements[idx], rightElement, op, operatorSpan,
+                        complex, strict, _useFloat64);
+                    if (matrixMagnitudeFixup != 1m && output is not NaNValue)
+                    {
+                        output = ScaleValue(output, matrixMagnitudeFixup);
+                    }
+
+                    mBuilder.Add(output);
                 }
 
-                return new MatrixValue(lm.Rows, lm.Cols, mBuilder.MoveToImmutable());
+                return new MatrixValue(lm.Rows, lm.Cols, mBuilder.MoveToImmutable())
+                {
+                    Unit = matrixResultUnit,
+                };
 
             case (VectorValue lv, VectorValue rv):
                 if (lv.Elements.Length != rv.Elements.Length)
@@ -2308,16 +2971,20 @@ public sealed class Evaluator
                 return CombineVectorElementwise(lv, rv, op, operatorSpan, complex, strict);
 
             case (MatrixValue, _) when right is not VectorValue:
-                return BroadcastMatrixScalar(left, right, op, operatorSpan, complex, strict);   // M .op scalar
+                return BroadcastMatrixScalar(
+                    left, right, op, operatorSpan, complex, strict, _useFloat64);   // M .op scalar
 
             case (_, MatrixValue) when left is not VectorValue:
-                return BroadcastMatrixScalar(left, right, op, operatorSpan, complex, strict);   // scalar .op M
+                return BroadcastMatrixScalar(
+                    left, right, op, operatorSpan, complex, strict, _useFloat64);   // scalar .op M
 
             case (VectorValue, _) when right is not MatrixValue:
-                return BroadcastVectorScalar(left, right, op, operatorSpan, complex, strict);   // V .op scalar
+                return BroadcastVectorScalar(
+                    left, right, op, operatorSpan, complex, strict, _useFloat64);   // V .op scalar
 
             case (_, VectorValue) when left is not MatrixValue:
-                return BroadcastVectorScalar(left, right, op, operatorSpan, complex, strict);   // scalar .op V
+                return BroadcastVectorScalar(
+                    left, right, op, operatorSpan, complex, strict, _useFloat64);   // scalar .op V
 
             default:
                 // Matrix mixed with vector under a dotted op → dimension mismatch.
@@ -2326,6 +2993,46 @@ public sealed class Evaluator
                     $"cannot apply '{OperatorText(op)}' to a {TypeName.Of(left)} and a {TypeName.Of(right)}",
                     hint: "elementwise operations require matching collection shapes");
         }
+    }
+
+    private static UnitDimension? CombineMatrixElementwisePowerUnit(
+        UnitDimension? baseUnit,
+        MatrixValue exponentMatrix,
+        SourceSpan operatorSpan)
+    {
+        if (exponentMatrix.Elements.IsEmpty)
+        {
+            if (exponentMatrix.Unit is not null)
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    operatorSpan,
+                    "the exponent must be dimensionless");
+            }
+
+            return baseUnit is null
+                ? null
+                : throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    operatorSpan,
+                    "cannot infer one result unit from an empty exponent matrix",
+                    hint: "use one integer scalar exponent");
+        }
+
+        var exponent = UnitExponent(exponentMatrix.Elements[0], operatorSpan);
+        var result = Units.UnitArithmetic.CombinePower(
+            baseUnit, exponentMatrix.Unit, exponent, operatorSpan);
+        if (exponentMatrix.Elements.Skip(1).Any(
+                element => UnitExponent(element, operatorSpan) != exponent))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "different elementwise exponents would produce heterogeneous matrix units",
+                hint: "use one shared integer exponent for a unit-bearing matrix");
+        }
+
+        return result;
     }
 
     // P3-022: elementwise vector⊕vector for a DOTTED operator, computing the CONTAINER-level
@@ -2355,6 +3062,10 @@ public sealed class Evaluator
             (resultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
                 lv.Unit, rv.Unit, sign: op == BinaryOperator.DotMul ? +1 : -1, operatorSpan, _units);
         }
+        else if (op == BinaryOperator.DotPow)
+        {
+            resultUnit = CombineElementwisePowerUnit(lv.Unit, rv, operatorSpan);
+        }
 
         var builder = ImmutableArray.CreateBuilder<CalcValue>(lv.Elements.Length);
         for (var i = 0; i < lv.Elements.Length; i++)
@@ -2364,7 +3075,9 @@ public sealed class Evaluator
                 ? rv.Elements[i]
                 : ScaleValue(rv.Elements[i], rightFactor);
 
-            var elem = ApplyElementBinary(lv.Elements[i], rightElem, op, operatorSpan, complex, strict);
+            var elem = ApplyElementBinary(
+                lv.Elements[i], rightElem, op, operatorSpan,
+                complex, strict, _useFloat64);
 
             if (magnitudeFixup != 1m && elem is not NaNValue)
             {
@@ -2379,41 +3092,107 @@ public sealed class Evaluator
             : new VectorValue(builder.MoveToImmutable());
     }
 
-    // Broadcast a scalar across all elements of a vector for a dotted operator. P3-022:
-    // .+ .- unit-check/pre-scale the scalar against the vector (mirrors
-    // EvaluateVectorBinary's broadcast arm, Evaluator.cs:2024-2041); .* ./ carry the vector's
-    // unit unchanged (a unit-bearing scalar under .* ./ is a known limitation deferred with
-    // sort, matching the non-dotted '*' / '/' broadcast, P3-019).
+    private static UnitDimension? CombineElementwisePowerUnit(
+        UnitDimension? baseUnit,
+        VectorValue exponentVector,
+        SourceSpan operatorSpan)
+    {
+        if (exponentVector.Elements.IsEmpty)
+        {
+            if (exponentVector.Unit is not null)
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    operatorSpan,
+                    "the exponent must be dimensionless");
+            }
+
+            return baseUnit is null
+                ? null
+                : throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    operatorSpan,
+                    "cannot infer one result unit from an empty exponent vector",
+                    hint: "use one integer scalar exponent");
+        }
+
+        var exponent = UnitExponent(exponentVector.Elements[0], operatorSpan);
+        var result = Units.UnitArithmetic.CombinePower(
+            baseUnit, exponentVector.Unit, exponent, operatorSpan);
+        if (exponentVector.Elements.Skip(1).Any(
+                element => UnitExponent(element, operatorSpan) != exponent))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "different elementwise exponents would produce heterogeneous collection units",
+                hint: "use one shared integer exponent for a unit-bearing collection");
+        }
+
+        return result;
+    }
+
+    // Broadcast a scalar across all elements of a vector for a dotted operator.
+    // Container units are combined once; elements remain dimensionless magnitudes.
     // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
-    private static CalcValue BroadcastVectorScalar(
+    private CalcValue BroadcastVectorScalar(
         CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
-        bool complex = true, bool strict = false)
+        bool complex = true, bool strict = false, bool useFloat64 = false)
     {
         var (vector, scalar, vectorOnLeft) = left is VectorValue v
             ? (v, right, true)
             : ((VectorValue)right, left, false);
 
+        UnitDimension? resultUnit;
+        var magnitudeFixup = 1m;
         var effectiveScalar = scalar;
         if (op is BinaryOperator.DotAdd or BinaryOperator.DotSub)
         {
-            var (_, scalarFactor) = Units.UnitArithmetic.CombineAdditive(
+            var scalarFactor = 1m;
+            (resultUnit, scalarFactor) = Units.UnitArithmetic.CombineAdditive(
                 vector.Unit, scalar.Unit, isAdd: op == BinaryOperator.DotAdd, operatorSpan);
             if (scalarFactor != 1m && scalar is not NaNValue)
             {
                 effectiveScalar = ScaleValue(scalar, scalarFactor);
             }
         }
+        else if (op is BinaryOperator.DotMul or BinaryOperator.DotDiv)
+        {
+            (resultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
+                left.Unit,
+                right.Unit,
+                sign: op == BinaryOperator.DotMul ? +1 : -1,
+                operatorSpan,
+                _units);
+        }
+        else if (op == BinaryOperator.DotPow)
+        {
+            resultUnit = CombineBroadcastPowerUnit(
+                left, right, vector, scalar, vectorOnLeft, operatorSpan);
+        }
+        else
+        {
+            resultUnit = vector.Unit;
+        }
 
         var builder = ImmutableArray.CreateBuilder<CalcValue>(vector.Elements.Length);
         foreach (var element in vector.Elements)
         {
-            var (l, r) = vectorOnLeft ? (element, effectiveScalar) : (effectiveScalar, element);
-            builder.Add(ApplyElementBinary(l, r, op, operatorSpan, complex, strict));
+            var (l, r) = vectorOnLeft
+                ? (element, effectiveScalar)
+                : (effectiveScalar, element);
+
+            var output = ApplyElementBinary(
+                l, r, op, operatorSpan, complex, strict, useFloat64);
+            if (magnitudeFixup != 1m && output is not NaNValue)
+            {
+                output = ScaleValue(output, magnitudeFixup);
+            }
+
+            builder.Add(output);
         }
 
-        return vector.Unit is { } vu
-            ? new VectorValue(builder.MoveToImmutable()) { Unit = vu }
-            : new VectorValue(builder.MoveToImmutable());
+        return new VectorValue(builder.MoveToImmutable()) { Unit = resultUnit };
     }
 
     // Apply one elementwise operator to a pair of scalar-ish values. NaN dominates.
@@ -2422,13 +3201,23 @@ public sealed class Evaluator
     // complex/strict are threaded through to PowerElement for the P5-007 domain-error gate.
     private static CalcValue ApplyElementBinary(
         CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan,
-        bool complex = true, bool strict = false)
+        bool complex = true, bool strict = false, bool useFloat64 = false)
     {
         // NaN dominance, mirroring EvaluateBinary/ApplyScalarBinary — see the parity note
         // there. Elements reaching this method are dimensionless today.
         if (left is NaNValue || right is NaNValue)
         {
             return new NaNValue { Unit = left.Unit ?? right.Unit };
+        }
+
+        var plainOp = ToPlainOp(op);
+        if (useFloat64
+            && (plainOp != BinaryOperator.Pow
+                || ToFloat64Operand(left, operatorSpan) >= 0d
+                || ToFloat64Operand(right, operatorSpan)
+                    == Math.Truncate(ToFloat64Operand(right, operatorSpan))))
+        {
+            return ApplyFloat64Element(left, right, plainOp, operatorSpan);
         }
 
         return op switch
@@ -2635,6 +3424,124 @@ public sealed class Evaluator
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
+    private static ComplexValue ToFloat64Complex(
+        CalcValue value, SourceSpan operatorSpan) => value switch
+        {
+            ComplexValue { Binary64Real: not null, Binary64Imaginary: not null } complex => complex,
+            ComplexValue complex => CreateFloat64Complex(
+                (double)complex.Real,
+                (double)complex.Imaginary,
+                operatorSpan),
+            IntegerValue integer => CreateFloat64Complex(integer.Value, 0d, operatorSpan),
+            ScalarValue { Binary64Value: { } binary } =>
+                CreateFloat64Complex(binary, 0d, operatorSpan),
+            ScalarValue scalar => CreateFloat64Complex((double)scalar.Value, 0d, operatorSpan),
+            BooleanValue => throw new CalcError(
+                ErrorKind.Type, operatorSpan,
+                "arithmetic operands must be numbers, not booleans"),
+            StringValue => throw new CalcError(
+                ErrorKind.Type, operatorSpan,
+                "arithmetic operands must be numbers, not strings"),
+            _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
+        };
+
+    private static CalcValue ComplexArithmeticFloat64(
+        ComplexValue left,
+        ComplexValue right,
+        BinaryOperator op,
+        SourceSpan operatorSpan)
+    {
+        var (leftReal, leftImaginary) = Float64Components(left);
+        var (rightReal, rightImaginary) = Float64Components(right);
+        return op switch
+        {
+            BinaryOperator.Add => CreateFloat64Complex(
+                leftReal + rightReal,
+                leftImaginary + rightImaginary,
+                operatorSpan),
+            BinaryOperator.Sub => CreateFloat64Complex(
+                leftReal - rightReal,
+                leftImaginary - rightImaginary,
+                operatorSpan),
+            BinaryOperator.Mul => CreateFloat64Complex(
+                (leftReal * rightReal) - (leftImaginary * rightImaginary),
+                (leftReal * rightImaginary) + (leftImaginary * rightReal),
+                operatorSpan),
+            BinaryOperator.Div => Float64ComplexDivide(
+                leftReal,
+                leftImaginary,
+                rightReal,
+                rightImaginary,
+                operatorSpan),
+            _ => throw new CalcError(
+                ErrorKind.Domain, operatorSpan,
+                $"operator '{OperatorText(op)}' is not defined on complex numbers",
+                hint: "complex numbers support + - * / in this release"),
+        };
+    }
+
+    private static ComplexValue Float64ComplexDivide(
+        double leftReal,
+        double leftImaginary,
+        double rightReal,
+        double rightImaginary,
+        SourceSpan span)
+    {
+        if (rightReal == 0d && rightImaginary == 0d)
+        {
+            throw new CalcError(
+                ErrorKind.DivisionByZero, span,
+                "complex division by zero",
+                hint: "check that the divisor is not 0+0i");
+        }
+
+        double real;
+        double imaginary;
+        if (Math.Abs(rightReal) >= Math.Abs(rightImaginary))
+        {
+            var ratio = rightImaginary / rightReal;
+            var denominator = rightReal + (rightImaginary * ratio);
+            real = (leftReal + (leftImaginary * ratio)) / denominator;
+            imaginary = (leftImaginary - (leftReal * ratio)) / denominator;
+        }
+        else
+        {
+            var ratio = rightReal / rightImaginary;
+            var denominator = rightImaginary + (rightReal * ratio);
+            real = ((leftReal * ratio) + leftImaginary) / denominator;
+            imaginary = ((leftImaginary * ratio) - leftReal) / denominator;
+        }
+
+        return CreateFloat64Complex(real, imaginary, span);
+    }
+
+    private static (double Real, double Imaginary) Float64Components(ComplexValue value) =>
+        value is { Binary64Real: { } real, Binary64Imaginary: { } imaginary }
+            ? (real, imaginary)
+            : ((double)value.Real, (double)value.Imaginary);
+
+    private static ComplexValue Float64ComplexPow(
+        double realBase, double exponent, SourceSpan span)
+    {
+        var radius = Math.Abs(realBase);
+        var theta = realBase < 0d ? Math.PI : 0d;
+        var poweredRadius = Math.Pow(radius, exponent);
+        var real = poweredRadius * Math.Cos(exponent * theta);
+        var imaginary = poweredRadius * Math.Sin(exponent * theta);
+        var zeroTolerance = Math.Max(1d, poweredRadius) * 1e-15;
+        return CreateFloat64Complex(
+            Math.Abs(real) <= zeroTolerance ? 0d : SnapBinaryComponent(real),
+            Math.Abs(imaginary) <= zeroTolerance ? 0d : SnapBinaryComponent(imaginary),
+            span);
+    }
+
+    private static double SnapBinaryComponent(double value)
+    {
+        var nearest = Math.Round(value);
+        var tolerance = Math.Max(1d, Math.Abs(value)) * 1e-15;
+        return Math.Abs(value - nearest) <= tolerance ? nearest : value;
+    }
+
     // Complex +, -, *, /. Returns a ComplexValue; the formatter collapses zero-imaginary
     // results to a real on display. Mod (%) and Pow (^) on complex are out of scope
     // for this slice and raise ErrorKind.Domain.
@@ -2699,7 +3606,10 @@ public sealed class Evaluator
                     // Pre-scale the RIGHT complex components into the left's scale when scales differ.
                     var scaled = rightFactor == 1m
                         ? c
-                        : ScaleComplex(op, left, right, rightFactor, operatorSpan);
+                        : _useFloat64
+                            ? ScaleFloat64Complex(
+                                op, left, right, (double)rightFactor, operatorSpan)
+                            : ScaleComplex(op, left, right, rightFactor, operatorSpan);
                     return scaled with { Unit = unit };
                 }
 
@@ -2707,7 +3617,9 @@ public sealed class Evaluator
                 {
                     var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
                         left.Unit, right.Unit, sign: +1, operatorSpan, _units);
-                    var fixedUp = fixup == 1m ? c : new ComplexValue(c.Real * fixup, c.Imaginary * fixup);
+                    var fixedUp = fixup == 1m
+                        ? c
+                        : ScaleComplexResult(c, (double)fixup, fixup, operatorSpan);
                     return fixedUp with { Unit = unit };
                 }
 
@@ -2715,7 +3627,9 @@ public sealed class Evaluator
                 {
                     var (unit, fixup) = Units.UnitArithmetic.CombineMultiplicative(
                         left.Unit, right.Unit, sign: -1, operatorSpan, _units);
-                    var fixedUp = fixup == 1m ? c : new ComplexValue(c.Real * fixup, c.Imaginary * fixup);
+                    var fixedUp = fixup == 1m
+                        ? c
+                        : ScaleComplexResult(c, (double)fixup, fixup, operatorSpan);
                     return fixedUp with { Unit = unit };
                 }
 
@@ -2738,6 +3652,44 @@ public sealed class Evaluator
         return op == BinaryOperator.Add
             ? new ComplexValue(l.Real + rsReal, l.Imaginary + rsImag)
             : new ComplexValue(l.Real - rsReal, l.Imaginary - rsImag);
+    }
+
+    private static ComplexValue ScaleFloat64Complex(
+        BinaryOperator op,
+        CalcValue left,
+        CalcValue right,
+        double rightFactor,
+        SourceSpan operatorSpan)
+    {
+        var l = Float64Components(ToFloat64Complex(left, operatorSpan));
+        var r = Float64Components(ToFloat64Complex(right, operatorSpan));
+        var rightReal = r.Real * rightFactor;
+        var rightImaginary = r.Imaginary * rightFactor;
+        return op == BinaryOperator.Add
+            ? CreateFloat64Complex(
+                l.Real + rightReal,
+                l.Imaginary + rightImaginary,
+                operatorSpan)
+            : CreateFloat64Complex(
+                l.Real - rightReal,
+                l.Imaginary - rightImaginary,
+                operatorSpan);
+    }
+
+    private static ComplexValue ScaleComplexResult(
+        ComplexValue value,
+        double floatFactor,
+        decimal decimalFactor,
+        SourceSpan span)
+    {
+        if (value is { Binary64Real: { } real, Binary64Imaginary: { } imaginary })
+        {
+            return CreateFloat64Complex(real * floatFactor, imaginary * floatFactor, span);
+        }
+
+        return new ComplexValue(
+            value.Real * decimalFactor,
+            value.Imaginary * decimalFactor);
     }
 
     // Map a BinaryOperator to its display text for error messages.
@@ -2769,6 +3721,151 @@ public sealed class Evaluator
     {
         IntegerValue i => i.Value,
         ScalarValue s => s.Value,
+        _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
+    };
+
+    // Build a scalar whose binary64 payload is authoritative. A decimal shadow is
+    // retained only while the value fits decimal; this keeps shared non-arithmetic
+    // code working without constraining the alternate engine's exponent range.
+    private static ScalarValue CreateFloat64(
+        double value, bool isFloat, SourceSpan operatorSpan)
+    {
+        if (!double.IsFinite(value))
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                operatorSpan,
+                "result exceeds representable range",
+                hint: "the float64 engine rejects Infinity; reduce the input magnitude");
+        }
+
+        decimal shadow;
+        try
+        {
+            shadow = (decimal)value;
+        }
+        catch (OverflowException)
+        {
+            shadow = decimal.Zero;
+        }
+
+        return new ScalarValue(shadow, isFloat, value);
+    }
+
+    private static ScalarValue ParseFloat64Literal(NumberLiteral literal)
+    {
+        if (literal.RawText is null
+            || !double.TryParse(
+                literal.RawText,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var value))
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                literal.Span,
+                "result exceeds representable range");
+        }
+
+        return CreateFloat64(value, isFloat: true, literal.Span);
+    }
+
+    private static ComplexValue ParseFloat64ComplexLiteral(ComplexLiteral literal)
+    {
+        if (literal.RawText is null)
+        {
+            return CreateFloat64Complex(
+                (double)literal.Real,
+                (double)literal.Imaginary,
+                literal.Span);
+        }
+
+        var body = literal.RawText.EndsWith('i')
+            ? literal.RawText[..^1]
+            : literal.RawText;
+        var separator = -1;
+        for (var index = 1; index < body.Length; index++)
+        {
+            if (body[index] is not ('+' or '-'))
+            {
+                continue;
+            }
+
+            if (body[index - 1] is not ('e' or 'E'))
+            {
+                separator = index;
+                break;
+            }
+        }
+
+        var realText = separator < 0 ? "0" : body[..separator];
+        var imaginaryText = separator < 0 ? body : body[separator..];
+        if (!double.TryParse(
+                realText,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var real)
+            || !double.TryParse(
+                imaginaryText,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var imaginary))
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                literal.Span,
+                "complex literal exceeds the float64 engine's representable range");
+        }
+
+        return CreateFloat64Complex(real, imaginary, literal.Span);
+    }
+
+    private static ComplexValue CreateFloat64Complex(
+        double real, double imaginary, SourceSpan span)
+    {
+        if (!double.IsFinite(real) || !double.IsFinite(imaginary))
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                span,
+                "complex result exceeds representable range",
+                hint: "the float64 engine rejects infinite complex components");
+        }
+
+        return new ComplexValue(
+            DecimalShadow(real),
+            DecimalShadow(imaginary),
+            real,
+            imaginary);
+    }
+
+    private static decimal DecimalShadow(double value)
+    {
+        try
+        {
+            return (decimal)value;
+        }
+        catch (OverflowException)
+        {
+            return decimal.Zero;
+        }
+    }
+
+    private static double ToFloat64Operand(CalcValue value, SourceSpan operatorSpan) => value switch
+    {
+        IntegerValue i => i.Value,
+        ScalarValue { Binary64Value: { } d } => d,
+        ScalarValue s => (double)s.Value,
+        BooleanValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "arithmetic operands must be numbers, not booleans",
+            hint: "if/then/else branches can return numbers; remove the boolean operand"),
+        StringValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "arithmetic operands must be numbers, not strings",
+            hint: "strings are display-only; they support == and != only"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
@@ -2807,6 +3904,15 @@ public sealed class Evaluator
         if (left is NaNValue || right is NaNValue)
         {
             return new BooleanValue(op == BinaryOperator.Ne);
+        }
+
+        if (left is VectorValue or MatrixValue || right is VectorValue or MatrixValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                operatorSpan,
+                "collections do not support comparison",
+                hint: "compare collection elements explicitly or aggregate them first");
         }
 
         // Equality is the only relation defined over booleans and strings.
@@ -2850,19 +3956,46 @@ public sealed class Evaluator
             // operators (< <= > >=) on complex still raise an error (see below).
             if (left is ComplexValue || right is ComplexValue)
             {
-                var lc = ToComplexForEquality(left, operatorSpan);
-                var rc = ToComplexForEquality(right, operatorSpan);
-                var equal = lc.Real == rc.Real && lc.Imaginary == rc.Imaginary;
+                bool equal;
+                if (_useFloat64)
+                {
+                    equal = Float64Components(ToFloat64Complex(left, operatorSpan))
+                        == Float64Components(ToFloat64Complex(right, operatorSpan));
+                }
+                else
+                {
+                    var leftComplex = ToComplexForEquality(left, operatorSpan);
+                    var rightComplex = ToComplexForEquality(right, operatorSpan);
+                    equal = leftComplex.Real == rightComplex.Real
+                        && leftComplex.Imaginary == rightComplex.Imaginary;
+                }
                 return new BooleanValue(op == BinaryOperator.Eq ? equal : !equal);
             }
 
-            var numericEqual = ToComparable(left, operatorSpan) == ToComparable(right, operatorSpan);
+            var numericEqual = _useFloat64
+                ? ToFloat64Operand(left, operatorSpan) == ToFloat64Operand(right, operatorSpan)
+                : ToComparable(left, operatorSpan) == ToComparable(right, operatorSpan);
             return new BooleanValue(op == BinaryOperator.Eq ? numericEqual : !numericEqual);
         }
 
         // Ordering operators are unit-aware. A boolean operand here is the
         // chained-comparison type error (spec §1474): `(1 < 2) < 3` reaches this
         // with a boolean left operand.
+        if (_useFloat64)
+        {
+            var (floatLeft, floatRight) = ReconcileFloat64ForComparison(
+                left, right, op, operatorSpan);
+            var floatResult = op switch
+            {
+                BinaryOperator.Lt => floatLeft < floatRight,
+                BinaryOperator.Le => floatLeft <= floatRight,
+                BinaryOperator.Gt => floatLeft > floatRight,
+                BinaryOperator.Ge => floatLeft >= floatRight,
+                _ => throw new InvalidOperationException($"non-relational operator {op}"),
+            };
+            return new BooleanValue(floatResult);
+        }
+
         var (a, b) = ReconcileForComparison(left, right, op, operatorSpan);
         var result = op switch
         {
@@ -2873,6 +4006,44 @@ public sealed class Evaluator
             _ => throw new InvalidOperationException($"non-relational operator {op}"),
         };
         return new BooleanValue(result);
+    }
+
+    private (double Left, double Right) ReconcileFloat64ForComparison(
+        CalcValue left, CalcValue right, BinaryOperator op, SourceSpan operatorSpan)
+    {
+        var a = ToFloat64Operand(left, operatorSpan);
+        var b = ToFloat64Operand(right, operatorSpan);
+        var lu = left.Unit;
+        var ru = right.Unit;
+
+        if (lu is null && ru is null)
+        {
+            return (a, b);
+        }
+
+        if (lu is null || ru is null)
+        {
+            var present = lu ?? ru!.Value;
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                $"cannot compare {UnitNaming.CategoryName(present)} and dimensionless [1]",
+                hint: "compare values of the same dimension");
+        }
+
+        var l = lu.Value;
+        var r = ru.Value;
+        if (!_units.AreDimensionsCompatible(l, r))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                $"cannot compare {UnitNaming.CategoryName(l)} and {UnitNaming.CategoryName(r)}",
+                hint: "compare values of the same dimension");
+        }
+
+        var scaledRight = l.Scale == r.Scale ? b : b * (double)(r.Scale / l.Scale);
+        return (a, scaledRight);
     }
 
     /// <summary>
@@ -3051,11 +4222,56 @@ public sealed class Evaluator
                 continue;
             }
 
-            var magnitude = ToDecimal(element) * (eu.Scale / shared.Scale);
-            normalized.Add(MakeDimensionlessElement(magnitude));
+            if (element is ScalarValue { Binary64Value: { } binary } scalar)
+            {
+                normalized.Add(CreateFloat64(
+                    binary * (double)(eu.Scale / shared.Scale),
+                    scalar.IsFloat,
+                    span));
+            }
+            else
+            {
+                var magnitude = ToDecimal(element) * (eu.Scale / shared.Scale);
+                normalized.Add(MakeDimensionlessElement(magnitude));
+            }
         }
 
         return new VectorValue(normalized.MoveToImmutable()) { Unit = shared };
+    }
+
+    // Map results normally use the same compatibility/conversion rules as literal
+    // vectors. Identical offset units (notably every result of `toCelsius`) are safe to
+    // collapse without conversion, though the general literal normalizer correctly
+    // rejects conversion between absolute-temperature scales.
+    private VectorValue NormalizeMappedVectorUnits(
+        ImmutableArray<CalcValue> elements,
+        SourceSpan span)
+    {
+        if (!elements.IsEmpty && elements[0].Unit is { } shared
+            && elements.All(element => element.Unit == shared))
+        {
+            return new VectorValue(elements
+                .Select(element => element with { Unit = null })
+                .ToImmutableArray())
+            {
+                Unit = shared,
+            };
+        }
+
+        return NormalizeVectorUnits(elements, span);
+    }
+
+    private MatrixValue NormalizeMatrixUnits(
+        ImmutableArray<CalcValue> elements,
+        int rows,
+        int columns,
+        SourceSpan span)
+    {
+        var normalized = NormalizeMappedVectorUnits(elements, span);
+        return new MatrixValue(rows, columns, normalized.Elements)
+        {
+            Unit = normalized.Unit,
+        };
     }
 
     // Produce a unit-free numeric element whose display matches an unconverted literal:
@@ -3189,7 +4405,8 @@ public sealed class Evaluator
             }
         }
 
-        var matrixResult = new MatrixValue(rows, cols, builder.MoveToImmutable());
+        var matrixResult = NormalizeMatrixUnits(
+            builder.MoveToImmutable(), rows, cols, node.Span);
         WarnIfLargeCollection(matrixResult);
         return matrixResult;
     }
@@ -3317,7 +4534,10 @@ public sealed class Evaluator
                     hint: $"valid column indices are 0 to {matrix.Cols - 1}");
             }
 
-            return matrix.At((int)row, (int)col);
+            var matrixElement = matrix.At((int)row, (int)col);
+            return matrix.Unit is { } unit
+                ? matrixElement with { Unit = unit }
+                : matrixElement;
         }
 
         // Single index → vector indexing (P3-001 path, unchanged behaviour). A single

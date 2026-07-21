@@ -7,8 +7,8 @@ namespace Calc.Repl;
 /// via <see cref="Console.ReadKey"/> to support Tab completion. Constructed only when
 /// <c>!Console.IsInputRedirected</c> (enforced by the caller).
 /// <para>
-/// Handles: printable characters, Backspace, LeftArrow, RightArrow, Home, End, Tab
-/// (→ <see cref="Completer"/>), Enter (submit), and Ctrl-D at an empty buffer (EOF).
+/// Handles: printable characters, Backspace, LeftArrow, RightArrow, UpArrow/DownArrow
+/// history recall, Home, End, Tab (→ <see cref="Completer"/>), Enter (submit), and Ctrl-D at an empty buffer (EOF).
 /// Escape clears the current line. All other keys are ignored.
 /// </para>
 /// <para>
@@ -18,8 +18,13 @@ namespace Calc.Repl;
 /// safest possible degradation.
 /// </para>
 /// </summary>
-public sealed class InteractiveLineReader(TextWriter output, Completer completer) : ILineReader
+public sealed class InteractiveLineReader(
+    TextWriter output,
+    Completer completer,
+    IReadOnlyList<string>? retainedHistory = null) : ILineReader
 {
+    private readonly HistoryNavigator _history = new(retainedHistory ?? []);
+
     /// <inheritdoc />
     public string? ReadLine(string prompt)
     {
@@ -52,6 +57,7 @@ public sealed class InteractiveLineReader(TextWriter output, Completer completer
             {
                 case ConsoleKey.Enter:
                     // Submit the line.
+                    _history.Commit(buffer.Text);
                     output.WriteLine();
                     return buffer.Text;
 
@@ -89,6 +95,22 @@ public sealed class InteractiveLineReader(TextWriter output, Completer completer
                         // Write the character under the caret (advances cursor).
                         output.Write(buffer.Text[buffer.Caret]);
                         buffer.MoveRight();
+                    }
+                    lastCandidates = null;
+                    break;
+
+                case ConsoleKey.UpArrow:
+                    if (_history.Previous(buffer.Text) is { } previous)
+                    {
+                        ReplaceLine(buffer, previous);
+                    }
+                    lastCandidates = null;
+                    break;
+
+                case ConsoleKey.DownArrow:
+                    if (_history.Next() is { } next)
+                    {
+                        ReplaceLine(buffer, next);
                     }
                     lastCandidates = null;
                     break;
@@ -202,5 +224,15 @@ public sealed class InteractiveLineReader(TextWriter output, Completer completer
         // Move back to start.
         output.Write(new string('\b', buffer.Text.Length));
         buffer.Clear();
+    }
+
+    private void ReplaceLine(LineBuffer buffer, string replacement)
+    {
+        ClearLine(buffer);
+        foreach (var character in replacement)
+        {
+            buffer.Insert(character);
+        }
+        output.Write(replacement);
     }
 }

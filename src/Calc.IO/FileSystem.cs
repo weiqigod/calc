@@ -21,6 +21,9 @@ public sealed class FileSystem : IFileSystem
     public string ReadAllText(string fullPath) => File.ReadAllText(fullPath);
 
     /// <inheritdoc />
+    public long GetFileSize(string fullPath) => new FileInfo(fullPath).Length;
+
+    /// <inheritdoc />
     public bool DirectoryExists(string fullPath) => Directory.Exists(fullPath);
 
     /// <inheritdoc />

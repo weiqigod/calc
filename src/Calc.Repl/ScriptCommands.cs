@@ -297,15 +297,26 @@ public sealed class ScriptCommands : IDisposable
         var count = result.Names.Length;
         var bindingNoun = count == 1 ? "binding" : "bindings";
         var nameList = count > 0 ? $": {string.Join(", ", result.Names)}" : string.Empty;
+        var diagnostics = result.SafePerformanceWarnings
+            .Concat(result.SafeEvaluationWarnings)
+            .Select(warning => warning.ToString())
+            .ToList();
 
         if (result.Succeeded)
         {
-            return CommandOutcome.Ok($"loaded {count} {bindingNoun}{nameList}");
+            return new CommandOutcome(
+                $"loaded {count} {bindingNoun}{nameList}",
+                string.Join(System.Environment.NewLine, diagnostics),
+                false);
         }
 
         // Partial load: report what loaded plus the error.
         var ok = $"loaded {count} {bindingNoun}{nameList} (stopped at first error)";
-        var err = result.Error is { } e ? ErrorFormatter.Format(e) : string.Empty;
-        return new CommandOutcome(ok, err, false);
+        if (result.Error is { } e)
+        {
+            diagnostics.Add(ErrorFormatter.Format(e));
+        }
+
+        return new CommandOutcome(ok, string.Join(System.Environment.NewLine, diagnostics), false);
     }
 }

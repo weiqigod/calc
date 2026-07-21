@@ -12,6 +12,27 @@ namespace Calc.Core.Tests;
 
 public class BuiltinFunctionsTests
 {
+    [Theory]
+    [InlineData("transpose 5", "not an integer")]
+    [InlineData("shape 5", "not an integer")]
+    [InlineData("length 5", "not an integer")]
+    [InlineData("flatten 5", "not an integer")]
+    [InlineData("det 5", "not an integer")]
+    [InlineData("norm 5", "not an integer")]
+    [InlineData("nansum [\"x\"]", "not a string")]
+    [InlineData("any [1, 2, 3]", "found an integer")]
+    [InlineData("first 5", "not an integer")]
+    public void TypeErrors_UseCorrectIndefiniteArticleAtEveryAffectedSite(
+        string source, string expectedFragment)
+    {
+        var result = Interpreter.TryRun(source);
+
+        Assert.NotNull(result.Error);
+        Assert.Equal(ErrorKind.Type, result.Error.Kind);
+        Assert.Contains(expectedFragment, result.Error.Message);
+        Assert.DoesNotContain("a integer", result.Error.Message);
+    }
+
     // Helper: wrap a single value into the new list-based Apply signature.
     private static CalcValue Apply1(string name, CalcValue arg) =>
         BuiltinFunctions.Apply(name, ImmutableArray.Create(arg), Span());
@@ -373,7 +394,7 @@ public class BuiltinFunctionsTests
     [InlineData("factorial 0", "1")]
     [InlineData("factorial 1", "1")]
     [InlineData("factorial 10", "3628800")]
-    [InlineData("factorial 20", "2432902008176640000")] // largest fitting long
+    [InlineData("factorial 20", "2.4329e18")] // largest fitting long; auto notation applies (P4-013)
     public void Run_Factorial_ProducesExpected(string src, string expected) =>
         Assert.Equal(expected, Interpreter.Run(src));
 
@@ -1818,6 +1839,14 @@ public class BuiltinFunctionPropertyTests
     public void Stats_UnitVector_CarriesUnit(string input, string expected) =>
         Assert.Equal(expected, Interpreter.Run(input));
 
+    [Theory]
+    [InlineData("sum [1 m, NaN m, 3 m]", "NaN m")]
+    [InlineData("mean [1 m, NaN m, 3 m]", "NaN m")]
+    [InlineData("min [1 m, NaN m, 3 m]", "NaN m")]
+    [InlineData("max [1 m, NaN m, 3 m]", "NaN m")]
+    public void Stats_UnitVectorWithNaN_PreservesUnit(string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
+
     // Regression guards: dimensionless vectors must remain unchanged
     [Theory]
     [InlineData("sum [1, 2, 3, 4, 5]", "15")]
@@ -1880,11 +1909,12 @@ public class BuiltinFunctionPropertyTests
         Assert.Equal(ErrorKind.Domain, Interpreter.TryRun(input).Error!.Kind);
 
     [Theory]
-    [InlineData("median [1 m, NaN m, 3 m]")]
-    [InlineData("variance [1 m, NaN m, 3 m]")]
-    [InlineData("stdev [1 m, NaN m, 3 m]")]
-    public void UnitStats2_WithNaN_StillPropagatesNaN(string input) =>
-        Assert.Equal("NaN", Interpreter.Run(input));
+    [InlineData("median [1 m, NaN m, 3 m]", "NaN m")]
+    [InlineData("variance [1 m, NaN m, 3 m]", "NaN m^2")]
+    [InlineData("stdev [1 m, NaN m, 3 m]", "NaN m")]
+    public void UnitStats2_WithNaN_PropagatesNaNWithResultUnit(
+        string input, string expected) =>
+        Assert.Equal(expected, Interpreter.Run(input));
 
     [Theory]
     [InlineData("median [5 m, 3 kg]")]

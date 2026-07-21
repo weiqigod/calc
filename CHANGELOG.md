@@ -8,6 +8,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Final v1 specification conformance and acceptance evidence (P5-019, P5-020).**
+  The release path is now a self-contained NativeAOT binary, with repository-owned
+  commands for the one-million-case deterministic parser fuzz run and all §18
+  performance checks. The product spec, engineering grammar, user guide, CLI help,
+  security boundary, numeric-engine description, and language-version contract have
+  been reconciled with the implemented v1 surface. A section-by-section conformance
+  report records the executable evidence; §24 remains explicitly Post-MVP.
+- **Complete float64 built-in and complex-number execution (P5-017).** The
+  `--float64` engine now remains authoritative through math, statistics, collection,
+  and linear-algebra built-ins as well as complex literals and arithmetic; no migrated
+  path falls back to a lossy decimal shadow. Non-finite results remain modeled
+  `Error[overflow]` outcomes and unit semantics match the decimal engine.
+- **Text `--show-expr` across every execution path (P5-018).** Batch expressions,
+  files, piped stdin, continue mode, and the forced REPL now label results and emit
+  non-function value bindings while default text and existing JSON output remain
+  unchanged.
+- **Opt-in IEEE-754 binary64 evaluation engine via `--float64` (P5-013).** Real
+  literals and arithmetic use a dedicated `double` payload while the default exact
+  decimal path remains unchanged. Scalar, unit-bearing, vector/elementwise, and
+  matrix-multiply operations share the existing parser, unit algebra, error model,
+  and immutable value hierarchy; matrix multiplication accumulates directly in
+  binary64. Auto formatting uses round-trip output, so `0.1 + 0.2` prints
+  `0.30000000000000004`; non-finite results raise `Error[overflow]` instead of
+  leaking `Infinity`. `--help` and the user guide document the mode, with Core,
+  golden, and real-binary integration coverage. (P5-013)
 - **Added the SI base unit `mol` (amount of substance) and parenthesized unit-expression
   groups (P2-016).** The built-in catalog now includes `mol` (a new `Amount` dimension row
   in `units.tsv`; the `UnitDimension` record already reserved this slot), so `1 mol`,
@@ -25,6 +50,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **`if`/`then`/`else` branches and bracket literals (`[...]`, matrices, comprehensions) may now span multiple lines (P1-029).** Spec §16's multi-line grading-function and Pythagorean-triples examples previously failed with `Error[parse] ... unexpected token '\n'` — the lexer had no bracket/paren-depth awareness, so any newline inside `[...]`/`(...)` or between a then-branch and `else` was treated as a hard statement separator. Two independent changes close the gap: (1) the lexer now tracks bracket depth and suppresses `Newline`/`Indent`/`Dedent` emission while depth > 0 (engineering design §3.2's "inside brackets, indentation is ignored"), so multi-line vector, matrix, comprehension, and parenthesized-expression literals evaluate identically to their single-line form; (2) `ParseIf` now tolerates a newline between the then-branch and `else` (Form A) and an indented, dedent-balanced branch body on its own line (Form B), via new `ParseBranch`/`SkipNewlines` parser helpers. `InputCompleteness` also gained bracket-depth counting so an unclosed `[` at the REPL prompt correctly requests continuation. No `Token`/`TokenKind`/public-API change. Locked by `MultiLineLiteralGoldenTests` and CLI integration tests that run the spec §16 grading-function and Pythagorean-triples examples verbatim via `-f`.
 
 ### Fixed
+- **Collection unit algebra is complete across vectors, matrices, higher-order
+  operations, and linear algebra (P3-025).** Additive operations validate compatible
+  units; multiplicative, power, determinant, inverse, solve, norm, dot, cross, map,
+  reduce, zip, and indexing paths preserve or transform container units according to
+  their mathematical dimensions. Compound powers render in an unambiguous parseable
+  form such as `m^2/s^2`, and unit-bearing statistics preserve units even when the
+  result is `NaN`.
+- **Built-in names work as higher-order callables (P3-026).** `map sqrt`, binary
+  built-ins in `reduce`/`zipWith`, arity errors, and normal user-binding shadowing now
+  follow the function rules without making functions general runtime values.
+- **Warnings from data and nested-script loads are no longer lost (P4-015).** Header
+  normalization, skipped-field, duplicate-name, and performance diagnostics reach the
+  normal warning stream exactly once through direct and nested load paths.
+- **Final audit correctness fixes (P5-020).** Parenthesized source labels keep their
+  closing delimiter under `--show-expr`; collection comparison raises a modeled
+  `Error[type]` instead of reaching an internal numeric conversion; and the engineering
+  examples now use dimensionally valid unit comparisons and beam-stress arithmetic.
+  Configured `history_size` is now enforced by retaining only the newest persisted
+  REPL history entries, and interactive Up/Down keys recall persisted and current-session
+  input while preserving an unfinished draft. The 1,000-call guard now covers built-ins
+  and higher-order callbacks as well as user functions, while a separate 512-level syntax
+  preflight turns pathological delimiter nesting into a modeled parse error. The CLI uses
+  one explicitly sized evaluation thread so the modeled 1,000-call error is reached before
+  platform-specific host stacks can overflow.
 - **A NaN operand in binary arithmetic no longer silently drops the other operand's unit or suppresses a genuine unit mismatch (P2-015).** `NaN m + 5 m` previously printed bare `NaN` (unit dropped); it now prints `NaN m`, matching spec §"Special Values" ("NaN preserves its unit"). `NaN m + 5 s` (incompatible dimensions) now correctly raises `Error[unit-mismatch]` (exit 3) instead of silently succeeding as a bare `NaN`. The scalar `EvaluateBinary` NaN short-circuit now routes through a new `CombineNaNUnit` helper (and `AdditiveNaNUnit`/`MultiplicativeNaNUnit`/`PowNaNUnit` sub-helpers) that mirrors the per-operator unit combination the non-NaN branches already use: additive ops adopt `left.Unit ?? right.Unit` and only run the full compatibility check (including temperature rules) when *both* operands carry a unit, so `NaN + 5 m` / `5 m + NaN` still succeed per the spec's blanket "NaN + x → NaN" rule; multiplicative ops combine dimension vectors exactly like the non-NaN `*`/`/` path; `Pow` delegates unconditionally to `UnitArithmetic.CombinePower`, so a unit-bearing NaN exponent (`5 ^ NaN kg`) still raises `UnitMismatch` exactly like the non-NaN control `5 ^ 2 m` (a Critical-severity gap caught and fixed during review, since `CombinePower` checks exponent-unit-nullity before ever reading the exponent's magnitude — a dummy `0m` stands in for the unextractable NaN magnitude and is provably inert whenever the exponent carries a unit). The structurally identical short-circuits in `ApplyScalarBinary`/`ApplyElementBinary` (vector/matrix per-element helpers) were fixed for consistency, though vector/matrix elements are dimensionless today (the container computes the unit), so this is a no-op for current behavior and forward-compatible with future per-element units. `Mod` and other non-arithmetic operators remain unit-dropping, matching the pre-existing non-NaN `Modulo` behavior. `--format json` output includes the unit key (`"unit":"m"`) for a NaN result exactly as it already does for non-NaN values — no formatter changes were needed. Covered by `[Theory]` unit tests, golden `#=>` examples plus hand-written golden tests for the error/JSON cases (not capturable by the `#=>` generator), and CLI integration tests exercising text output, `--format json`, and the exit-3 error path against the real binary.
 - **Custom unit definitions now accept an arbitrary constant-foldable expression as the leading coefficient, not just a bare numeric literal (P2-014).** The spec's own §6 example, `unit rpm = (2*pi/60) rad/s`, previously failed with `Error[parse] ... expected a unit name` — `ParseUnitDefinition`'s coefficient reader only recognized a bare `Integer`/`Float` token before handing off to `ParseUnitExpr`, so a parenthesized coefficient's leading `(` was left for the unit-expression parser and rejected. `UnitDefinition.Coefficient` is now an `Expr` (was `decimal`): the parser recognizes a coefficient whenever the token after `=` is a number **or** `(` and parses it as an ordinary value sub-expression via a new `ParseCoefficientExpr`, with a `_inUnitCoefficient` mode flag suppressing postfix unit attachment so a trailing unit (`rad/s`) is not swallowed into the coefficient instead of being left for `ParseUnitExpr`. The coefficient is folded to a real scale at eval time in `Evaluator.RegisterUserUnit` (against `Environment.Empty`, so `pi`/`e`/`tau`/`phi` resolve but `let`-bound variables intentionally do not), reusing the evaluator's arithmetic and division-by-zero/overflow/type-error handling rather than duplicating it in the parser. An unparenthesized arithmetic coefficient (`unit foo = 2*3 m`) parses and evaluates identically to its parenthesized form; a bare-literal coefficient (`unit min2 = 60 s`) is unaffected; a coefficient that itself errors (`unit bad = (1/0) s`) raises a clean `CalcError` (exit 3), not a crash. Locked by a golden `#=>` example (the spec §6 `rpm` case), `ParserTests`/`EvaluatorTests` covering all four required behaviors plus complex/NaN edge cases, and CLI integration tests exercising the real binary.
 - **REPL: a multi-line function body immediately followed by another statement, with no blank-line separator, no longer corrupts the input (P1-031).** `let f x =\n    let y = x*2\n    y+1\nf 3` (typed at the REPL with no blank line between the body and the `f 3` call) previously printed `Error[unknown-unit]` instead of `7`. `ReplEngine.ReadUnit` set a `hadExpressionContinuation` flag to `true` on the bare `let f x =` header line's *provisional* `ContinueExpression` verdict (before the lexer had seen the indent that reclassifies the buffer as `ContinueBody`), and never cleared it once the buffer became a genuine indented function body — so once a following statement closed the buffer (`Complete`), the stale flag caused `NormaliseIfNeeded` to flatten every embedded `'\n'` to `' '`, destroying the body's off-side indentation structure. A new sticky `sawBody` flag now dominates the flatten decision (`hadExpressionContinuation && !sawBody`) at both return sites (EOF and `Complete`): once any `ContinueBody` verdict is observed for a buffer, its newlines are preserved regardless of what happened before or after. The existing blank-line workaround (spec §9), single-line `let` + call, and pure expression continuations (e.g. `2 +\n3`) are unaffected. Covered by `ReplEngineTests`, a pinning test in `InputCompletenessTests`, and CLI integration tests that script the task's observable and a spec §9-shaped multi-line body end to end against the real binary. (P1-031)

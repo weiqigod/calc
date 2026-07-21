@@ -9,6 +9,7 @@ namespace Calc.TestSupport;
 public sealed class InMemoryFiles : IFileSystem
 {
     private readonly Dictionary<string, string> _files;
+    private readonly Dictionary<string, long> _reportedSizes = [];
 
     /// <summary>Creates an empty in-memory filesystem.</summary>
     public InMemoryFiles() => _files = [];
@@ -18,7 +19,19 @@ public sealed class InMemoryFiles : IFileSystem
         _files = new Dictionary<string, string>(files);
 
     /// <summary>Adds or replaces a file in the in-memory filesystem.</summary>
-    public void Add(string path, string content) => _files[Canonical(path)] = content;
+    public void Add(string path, string content, long? reportedSize = null)
+    {
+        var canonical = Canonical(path);
+        _files[canonical] = content;
+        if (reportedSize is { } size)
+        {
+            _reportedSizes[canonical] = size;
+        }
+        else
+        {
+            _reportedSizes.Remove(canonical);
+        }
+    }
 
     /// <inheritdoc />
     public string GetFullPath(string path) => Canonical(path);
@@ -31,6 +44,14 @@ public sealed class InMemoryFiles : IFileSystem
         _files.TryGetValue(fullPath, out var content)
             ? content
             : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
+
+    /// <inheritdoc />
+    public long GetFileSize(string fullPath) =>
+        _reportedSizes.TryGetValue(fullPath, out var reported)
+            ? reported
+            : _files.TryGetValue(fullPath, out var content)
+                ? System.Text.Encoding.UTF8.GetByteCount(content)
+                : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
 
     /// <inheritdoc />
     public bool DirectoryExists(string fullPath)

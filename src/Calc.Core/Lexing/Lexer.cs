@@ -21,6 +21,9 @@ internal readonly record struct ScalarOverflow;
 /// </summary>
 public sealed class Lexer
 {
+    private const int MaxLineLength = 10_000;
+    private const int MaxIdentifierLength = 255;
+
     // Singleton payload placed in the Token.Value of an overflow-sentinel Float token.
     // The parser checks for this exact reference type when building a NumberLiteral so
     // an out-of-range literal becomes NumberLiteral { IsOverflow: true }.
@@ -40,6 +43,8 @@ public sealed class Lexer
     /// <exception cref="CalcError">An unexpected character was encountered.</exception>
     public IReadOnlyList<Token> Tokenize()
     {
+        ValidateLineLengths();
+
         var tokens = new List<Token>();
         var line = 1;
         var column = 1;
@@ -226,6 +231,14 @@ public sealed class Lexer
                 var lexeme = _source[start..i];
                 var span = new SourceSpan(line, startColumn, lexeme.Length);
 
+                if (lexeme.Length > MaxIdentifierLength)
+                {
+                    throw new CalcError(
+                        ErrorKind.Parse,
+                        span,
+                        $"identifier length exceeds the maximum of {MaxIdentifierLength} characters");
+                }
+
                 // A bare '_' (exactly one underscore) is the lambda placeholder token.
                 // Underscores embedded in identifiers (my_var, _x, temp_c) are unaffected
                 // because their lexeme length > 1 or they start with another char.
@@ -284,6 +297,38 @@ public sealed class Lexer
 
         tokens.Add(new Token(TokenKind.Eof, string.Empty, new SourceSpan(line, column, 0), null));
         return ApplyIndentation(tokens, lineStartsInBracket);
+    }
+
+    // Spec section 17 hard limit. Check before token allocation so an oversized
+    // whitespace/comment line is rejected just like an oversized expression line.
+    private void ValidateLineLengths()
+    {
+        var line = 1;
+        var column = 0;
+        for (var i = 0; i < _source.Length; i++)
+        {
+            if (_source[i] == '\n')
+            {
+                line++;
+                column = 0;
+                continue;
+            }
+
+            // A CR in CRLF is a line terminator, not source content.
+            if (_source[i] == '\r' && i + 1 < _source.Length && _source[i + 1] == '\n')
+            {
+                continue;
+            }
+
+            column++;
+            if (column > MaxLineLength)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse,
+                    new SourceSpan(line, column, 1),
+                    $"line length exceeds the maximum of {MaxLineLength} characters");
+            }
+        }
     }
 
     // Rewrites the flat token stream into one carrying INDENT/DEDENT around the
@@ -487,13 +532,9 @@ public sealed class Lexer
         ref int i, ref int column, int line, int startColumn,
         string realLexeme, bool couldBeFloat)
     {
-        if (!decimal.TryParse(
-                realLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var realValue))
-        {
-            // The real part couldn't be parsed — should not happen in practice since
-            // MakeNumberToken would also throw, but guard defensively.
-            return null;
-        }
+        var realParsed = decimal.TryParse(
+            realLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var realValue);
+        var realOverflow = !realParsed;
 
         // Form 1: purely imaginary (NUMBERi) — e.g. 5i, 3e2i, 0i.
         // The 'i' must not be followed by an identifier-continuation char (letter/digit/_).
@@ -505,15 +546,17 @@ public sealed class Lexer
                 var span = new SourceSpan(line, startColumn, realLexeme.Length + 1);
                 column++;
                 i++;
-                return new Token(TokenKind.Complex, realLexeme + "i", span,
-                    (decimal.Zero, realValue));
+                var value = realOverflow
+                    ? (object)(decimal.Zero, decimal.Zero, true)
+                    : (decimal.Zero, realValue);
+                return new Token(TokenKind.Complex, realLexeme + "i", span, value);
             }
         }
 
         // Form 2: full complex (NUMBER[+-]NUMBERi) — no whitespace before sign.
         if (i < _source.Length && (_source[i] == '+' || _source[i] == '-'))
         {
-            var sign = _source[i] == '+' ? 1m : -1m;
+            var positive = _source[i] == '+';
             var savedI = i;
             var savedColumn = column;
 
@@ -577,24 +620,23 @@ public sealed class Lexer
             // Consume the 'i'.
             i++; column++;
 
-            if (!decimal.TryParse(
-                    imagLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var imagAbs))
-            {
-                i = savedI; column = savedColumn; // backtrack
-                return null;
-            }
+            var imagParsed = decimal.TryParse(
+                imagLexeme, NumberStyles.Float, CultureInfo.InvariantCulture, out var imagAbs);
+            var imagOverflow = !imagParsed;
 
-            var fullLexeme = realLexeme + (sign > 0 ? "+" : "-") + imagLexeme + "i";
+            var fullLexeme = realLexeme + (positive ? "+" : "-") + imagLexeme + "i";
             var fullSpan = new SourceSpan(line, startColumn, fullLexeme.Length);
-            return new Token(TokenKind.Complex, fullLexeme, fullSpan,
-                (realValue, sign * imagAbs));
+            var value = realOverflow || imagOverflow
+                ? (object)(realValue, positive ? imagAbs : -imagAbs, true)
+                : (realValue, positive ? imagAbs : -imagAbs);
+            return new Token(TokenKind.Complex, fullLexeme, fullSpan, value);
         }
 
         return null;
     }
 
     // The micro sign U+00B5 is a legal unit-identifier character per spec §UNIT_IDENT:
-    // UNIT_IDENT ← [a-zA-Z_°µ] [a-zA-Z0-9_°µ]*. Greek mu U+03BC is intentionally not
+    // UNIT_IDENT ← [a-zA-Z_µ] [a-zA-Z0-9_µ]*. Greek mu U+03BC is intentionally not
     // accepted — single canonical micro spelling matches the spec grammar.
     private const char MicroSign = 'µ';  // U+00B5
 

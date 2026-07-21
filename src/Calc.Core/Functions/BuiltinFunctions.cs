@@ -379,12 +379,139 @@ public static class BuiltinFunctions
     /// <see langword="true"/>, exp/log/trig require dimensionless (trig also accepts
     /// angle units) input. See P5-007.
     /// </param>
+    /// <param name="useFloat64">
+    /// Whether real-number built-ins consume and produce authoritative IEEE-754 binary64
+    /// values instead of decimal values. See P5-017.
+    /// </param>
     /// <exception cref="InvalidOperationException">The name is not a builtin
     /// (callers must check <see cref="IsBuiltin"/> first).</exception>
     public static CalcValue Apply(string name, ImmutableArray<CalcValue> args,
         SourceSpan calleeSpan, AngleMode angle = AngleMode.Radians,
-        bool complex = true, bool strict = false)
+        bool complex = true, bool strict = false, bool useFloat64 = false)
     {
+        // P5-017: the alternate engine is a language-wide numeric engine, not only an
+        // operator implementation. Dispatch the migrated built-ins before any decimal
+        // coercion so ScalarValue.Value can never override Binary64Value.
+        if (useFloat64)
+        {
+            switch (name)
+            {
+                case "sqrt":
+                    return UnarySafe("sqrt", args, calleeSpan,
+                        (v, s) => Float64Sqrt(v, s, complex, strict));
+                case "cbrt":
+                    return UnarySafe("cbrt", args, calleeSpan, Float64Cbrt);
+                case "abs":
+                    return UnarySafe("abs", args, calleeSpan, Float64Abs);
+                case "sign":
+                    return UnarySafe("sign", args, calleeSpan, Float64Sign);
+                case "floor":
+                    return UnarySafe("floor", args, calleeSpan,
+                        (v, s) => Float64IntegralRounding(v, s, isFloor: true));
+                case "ceil":
+                    return UnarySafe("ceil", args, calleeSpan,
+                        (v, s) => Float64IntegralRounding(v, s, isFloor: false));
+                case "sin":
+                    return UnarySafe("sin", args, calleeSpan,
+                        (v, s) => Float64ForwardTrig(v, s, angle, strict, "sin", Math.Sin));
+                case "cos":
+                    return UnarySafe("cos", args, calleeSpan,
+                        (v, s) => Float64ForwardTrig(v, s, angle, strict, "cos", Math.Cos));
+                case "tan":
+                    return UnarySafe("tan", args, calleeSpan,
+                        (v, s) => Float64ForwardTrig(v, s, angle, strict, "tan", Math.Tan));
+                case "asin":
+                    return UnarySafe("asin", args, calleeSpan,
+                        (v, s) => Float64InverseTrig(v, s, angle, strict, "asin", Math.Asin));
+                case "acos":
+                    return UnarySafe("acos", args, calleeSpan,
+                        (v, s) => Float64InverseTrig(v, s, angle, strict, "acos", Math.Acos));
+                case "atan":
+                    return UnarySafe("atan", args, calleeSpan,
+                        (v, s) => Float64InverseTrig(v, s, angle, strict, "atan", Math.Atan));
+                case "exp":
+                    return UnarySafe("exp", args, calleeSpan,
+                        (v, s) => Float64Exp(v, s, strict));
+                case "ln":
+                    return UnarySafe("ln", args, calleeSpan,
+                        (v, s) => Float64Log(v, s, strict, "ln", Math.Log));
+                case "log":
+                    return UnarySafe("log", args, calleeSpan,
+                        (v, s) => Float64Log(v, s, strict, "log", Math.Log10));
+                case "log10":
+                    return UnarySafe("log10", args, calleeSpan,
+                        (v, s) => Float64Log(v, s, strict, "log10", Math.Log10));
+                case "round":
+                    return Float64Round(args, calleeSpan);
+                case "atan2":
+                    return Float64Atan2(args, calleeSpan, angle, strict);
+                case "hypot":
+                    return Float64Hypot(args, calleeSpan);
+                case "clamp":
+                    return Float64Clamp(args, calleeSpan);
+                case "lerp":
+                    return Float64Lerp(args, calleeSpan);
+                case "toK":
+                    return UnarySafe("toK", args, calleeSpan,
+                        (v, s) => Float64ConvertTemperature(v, "K", "toK", s));
+                case "toCelsius":
+                    return UnarySafe("toCelsius", args, calleeSpan,
+                        (v, s) => Float64ConvertTemperature(v, "degC", "toCelsius", s));
+                case "toFahrenheit":
+                    return UnarySafe("toFahrenheit", args, calleeSpan,
+                        (v, s) => Float64ConvertTemperature(v, "degF", "toFahrenheit", s));
+                case "sum":
+                    return UnarySafe("sum", args, calleeSpan, Float64Sum);
+                case "mean":
+                    return UnarySafe("mean", args, calleeSpan,
+                        (v, s) => Float64Mean(v, s, "mean"));
+                case "median":
+                    return UnarySafe("median", args, calleeSpan,
+                        (v, s) => Float64Median(v, s, "median"));
+                case "variance":
+                    return UnarySafe("variance", args, calleeSpan, Float64Variance);
+                case "stdev":
+                    return UnarySafe("stdev", args, calleeSpan,
+                        (v, s) => Float64Stdev(v, s, "stdev"));
+                case "min":
+                    return Float64MinMax(args, calleeSpan, isMin: true);
+                case "max":
+                    return Float64MinMax(args, calleeSpan, isMin: false);
+                case "nansum":
+                    return UnarySafe("nansum", args, calleeSpan, Float64NanSum);
+                case "nanmean":
+                    return UnarySafe("nanmean", args, calleeSpan,
+                        (v, s) => Float64Mean(
+                            FilterNaN(RequireVector(v, "nanmean", s)), s, "nanmean"));
+                case "nanmedian":
+                    return UnarySafe("nanmedian", args, calleeSpan,
+                        (v, s) => Float64Median(
+                            FilterNaN(RequireVector(v, "nanmedian", s)), s, "nanmedian"));
+                case "nanstdev":
+                    return UnarySafe("nanstdev", args, calleeSpan,
+                        (v, s) => Float64Stdev(
+                            FilterNaN(RequireVector(v, "nanstdev", s)), s, "nanstdev"));
+                case "norm":
+                    return UnarySafe("norm", args, calleeSpan, Float64Norm);
+                case "dot":
+                    if (args.Length != 2)
+                        throw ArityError("dot", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Float64Dot(args[0], args[1], calleeSpan);
+                case "det":
+                    return UnarySafe("det", args, calleeSpan, Float64Det);
+                case "inv":
+                    return UnarySafe("inv", args, calleeSpan, Float64Inv);
+                case "cross":
+                    return Float64Cross(args, calleeSpan);
+                case "solve":
+                    return Float64Solve(args, calleeSpan);
+                case "linspace":
+                    return Float64Linspace(args, calleeSpan);
+                case "sort":
+                    return UnarySafe("sort", args, calleeSpan, Float64Sort);
+            }
+        }
+
         // P5-007: sqrt is dispatched explicitly when complex-off or strict so that
         // the domain-error gate can be applied. The common path (complex-on, non-strict)
         // falls through to the table for zero extra overhead.
@@ -423,6 +550,1099 @@ public static class BuiltinFunctions
             ? fn(args, calleeSpan)
             : throw new InvalidOperationException($"'{name}' is not a built-in function");
     }
+
+    // -------------------------------------------------------------------------
+    // P5-017: authoritative binary64 built-in kernels
+    // -------------------------------------------------------------------------
+
+    private static CalcValue Float64Sqrt(
+        CalcValue arg, SourceSpan span, bool complex, bool strict)
+    {
+        // Explicit complex inputs retain the established complex kernel. The binary64
+        // complex representation is audited in a later P5-017 RED/GREEN increment.
+        if (arg is Types.ComplexValue complexValue)
+        {
+            return Float64ComplexSqrt(complexValue, span);
+        }
+
+        var x = ToBinary64(arg, span);
+        if (x < 0d)
+        {
+            if (!complex || strict)
+            {
+                throw new CalcError(ErrorKind.Domain, span,
+                    "sqrt of a negative number requires complex mode",
+                    hint: "enable complex mode (--complex on) or omit --strict");
+            }
+
+            return Float64ComplexSqrt(
+                FromBinary64Complex(x, 0d, span), span);
+        }
+
+        return FromBinary64(Math.Sqrt(x), span, tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Exp(CalcValue arg, SourceSpan span, bool strict)
+    {
+        if (strict)
+        {
+            RequireDimensionless(arg, "exp", span);
+        }
+
+        return FromBinary64(Math.Exp(ToBinary64(arg, span)), span, tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Cbrt(CalcValue arg, SourceSpan span) =>
+        FromBinary64(Math.Cbrt(ToBinary64(arg, span)), span, tightenIntegral: true);
+
+    private static CalcValue Float64Abs(CalcValue arg, SourceSpan span)
+    {
+        if (arg is IntegerValue integer)
+        {
+            return AbsInteger(integer, span);
+        }
+
+        if (arg is Types.ComplexValue complex)
+        {
+            var (real, imaginary) = Float64ComplexComponents(complex);
+            var magnitude = FromBinary64(
+                double.Hypot(real, imaginary),
+                span,
+                tightenIntegral: true);
+            return arg.Unit is { } complexUnit
+                ? magnitude with { Unit = complexUnit }
+                : magnitude;
+        }
+
+        var result = FromBinary64(
+            Math.Abs(ToBinary64(arg, span)),
+            span,
+            isFloat: arg is ScalarValue { IsFloat: true });
+        return arg.Unit is { } unit ? result with { Unit = unit } : result;
+    }
+
+    private static CalcValue Float64Sign(CalcValue arg, SourceSpan span) =>
+        new IntegerValue(Math.Sign(ToBinary64(arg, span)));
+
+    private static CalcValue Float64IntegralRounding(
+        CalcValue arg, SourceSpan span, bool isFloor)
+    {
+        var rounded = isFloor
+            ? Math.Floor(ToBinary64(arg, span))
+            : Math.Ceiling(ToBinary64(arg, span));
+        var result = FromBinary64(rounded, span, tightenIntegral: true);
+        return arg.Unit is { } unit ? result with { Unit = unit } : result;
+    }
+
+    private static double Float64RadiansArg(CalcValue arg, AngleMode angle, SourceSpan span)
+    {
+        var magnitude = ToBinary64(arg, span);
+        return arg.Unit is { } unit && IsPureAngle(unit)
+            ? magnitude * (double)unit.Scale
+            : ToRadians(magnitude, angle);
+    }
+
+    private static CalcValue Float64ForwardTrig(
+        CalcValue arg,
+        SourceSpan span,
+        AngleMode angle,
+        bool strict,
+        string name,
+        Func<double, double> operation)
+    {
+        if (strict)
+        {
+            RequireAngleOrDimensionless(arg, name, span);
+        }
+
+        return FromBinary64(
+            operation(Float64RadiansArg(arg, angle, span)),
+            span,
+            tightenIntegral: true);
+    }
+
+    private static CalcValue Float64InverseTrig(
+        CalcValue arg,
+        SourceSpan span,
+        AngleMode angle,
+        bool strict,
+        string name,
+        Func<double, double> operation)
+    {
+        if (strict)
+        {
+            RequireAngleOrDimensionless(arg, name, span);
+        }
+
+        var value = ToBinary64(arg, span);
+        if (name is "asin" or "acos" && (value < -1d || value > 1d))
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"{name} is defined only for arguments in [-1, 1]");
+        }
+
+        return FromBinary64(
+            FromRadians(operation(value), angle),
+            span,
+            tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Log(
+        CalcValue arg,
+        SourceSpan span,
+        bool strict,
+        string name,
+        Func<double, double> operation)
+    {
+        if (strict)
+        {
+            RequireDimensionless(arg, name, span);
+        }
+
+        var value = ToBinary64(arg, span);
+        if (value <= 0d)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"{name} is defined only for positive arguments");
+        }
+
+        return FromBinary64(operation(value), span, tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Round(
+        ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length is < 1 or > 2)
+        {
+            throw ArityError("round", expected: "1 or 2 arguments", got: args.Length, span);
+        }
+
+        var places = 0;
+        if (args.Length == 2)
+        {
+            var rawPlaces = ToBinary64(args[1], span);
+            if (rawPlaces != Math.Truncate(rawPlaces) || rawPlaces < 0d || rawPlaces > 28d)
+            {
+                throw new CalcError(ErrorKind.Domain, span,
+                    "round's second argument must be a whole number of decimal places in [0, 28]");
+            }
+
+            places = (int)rawPlaces;
+        }
+
+        var value = ToBinary64(args[0], span);
+        var rounded = args.Length == 1
+            ? Math.Round(value, MidpointRounding.ToEven)
+            : places > 15
+                ? value
+                : Math.Round(value, places, MidpointRounding.ToEven);
+        var result = FromBinary64(
+            rounded,
+            span,
+            isFloat: args.Length == 2 && places != 0,
+            tightenIntegral: args.Length == 1 || places == 0);
+        return args[0].Unit is { } unit ? result with { Unit = unit } : result;
+    }
+
+    private static CalcValue Float64Atan2(
+        ImmutableArray<CalcValue> args,
+        SourceSpan span,
+        AngleMode angle,
+        bool strict)
+    {
+        if (args.Length != 2)
+        {
+            throw ArityError("atan2", expected: "2 arguments", got: args.Length, span);
+        }
+
+        if (strict)
+        {
+            RequireAngleOrDimensionless(args[0], "atan2", span);
+            RequireAngleOrDimensionless(args[1], "atan2", span);
+        }
+
+        return FromBinary64(
+            FromRadians(
+                Math.Atan2(ToBinary64(args[0], span), ToBinary64(args[1], span)),
+                angle),
+            span,
+            tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Hypot(
+        ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length != 2)
+        {
+            throw ArityError("hypot", expected: "2 arguments", got: args.Length, span);
+        }
+
+        return FromBinary64(
+            double.Hypot(ToBinary64(args[0], span), ToBinary64(args[1], span)),
+            span,
+            tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Clamp(
+        ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length != 3)
+        {
+            throw ArityError("clamp", expected: "3 arguments", got: args.Length, span);
+        }
+
+        var value = ToBinary64(args[0], span);
+        var lower = ToBinary64(args[1], span);
+        var upper = ToBinary64(args[2], span);
+        if (lower > upper)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                "clamp requires lo <= hi",
+                hint: "the lower bound must not exceed the upper bound");
+        }
+
+        return value < lower ? args[1] : value > upper ? args[2] : args[0];
+    }
+
+    private static CalcValue Float64Lerp(
+        ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length != 3)
+        {
+            throw ArityError("lerp", expected: "3 arguments", got: args.Length, span);
+        }
+
+        var a = ToBinary64(args[0], span);
+        var b = ToBinary64(args[1], span);
+        var t = ToBinary64(args[2], span);
+        return FromBinary64(((1d - t) * a) + (t * b), span, tightenIntegral: true);
+    }
+
+    private static CalcValue Float64ConvertTemperature(
+        CalcValue arg,
+        string targetName,
+        string functionName,
+        SourceSpan span)
+    {
+        if (arg.Unit is not { } source || !IsAbsoluteTemperature(source))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch, span,
+                $"'{functionName}' expects an absolute temperature (degC, degF, or K)",
+                hint: "attach a temperature unit, e.g. toK(20 degC)");
+        }
+
+        var target = Registry.Resolve(targetName)!.Value;
+        var kelvin = (ToBinary64(arg, span) * (double)source.Scale) + (double)source.Offset;
+        var converted = (kelvin - (double)target.Offset) / (double)target.Scale;
+        return FromBinary64(converted, span, tightenIntegral: true) with
+        {
+            Unit = target with { DisplayName = targetName },
+        };
+    }
+
+    private static CalcValue Float64Sum(CalcValue arg, SourceSpan span)
+    {
+        var vector = RequireVector(arg, "sum", span);
+        if (ContainsNaN(vector))
+        {
+            return new NaNValue { Unit = vector.Unit };
+        }
+
+        var total = 0d;
+        var hasFloat = false;
+        foreach (var element in vector.Elements)
+        {
+            total += ToBinary64(element, span);
+            hasFloat |= element is ScalarValue { IsFloat: true };
+        }
+
+        CalcValue result = !hasFloat && IsBinary64Long(total)
+            ? new IntegerValue((long)total)
+            : FromBinary64(total, span, isFloat: hasFloat);
+        return ReattachAggregateUnit(vector, result, tightenIntegral: false);
+    }
+
+    private static CalcValue Float64NanSum(CalcValue arg, SourceSpan span)
+    {
+        var filtered = FilterNaN(RequireVector(arg, "nansum", span));
+        foreach (var element in filtered.Elements)
+        {
+            if (element is not (IntegerValue or ScalarValue))
+            {
+                throw new CalcError(ErrorKind.Type, span,
+                    $"nansum expects numeric elements, not {TypeWithIndefiniteArticle(element)}");
+            }
+        }
+
+        return Float64Sum(filtered, span);
+    }
+
+    private static CalcValue Float64Mean(
+        CalcValue arg, SourceSpan span, string name)
+    {
+        var vector = RequireVector(arg, name, span);
+        ValidateFloat64StatisticInput(vector, name, span, minimumCount: 1);
+        if (ContainsNaN(vector))
+        {
+            return new NaNValue { Unit = vector.Unit };
+        }
+
+        var mean = Float64ScaledMean(vector, span);
+        var result = FromBinary64(mean, span, isFloat: true);
+        return ReattachAggregateUnit(vector, result, tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Median(
+        CalcValue arg, SourceSpan span, string name)
+    {
+        var vector = RequireVector(arg, name, span);
+        ValidateFloat64StatisticInput(vector, name, span, minimumCount: 1);
+        if (ContainsNaN(vector))
+        {
+            return new NaNValue { Unit = vector.Unit };
+        }
+
+        var sorted = vector.Elements
+            .Select(element => ToBinary64(element, span))
+            .OrderBy(value => value)
+            .ToArray();
+        var middle = sorted.Length / 2;
+        var resultValue = sorted.Length % 2 == 1
+            ? sorted[middle]
+            : (sorted[middle - 1] / 2d) + (sorted[middle] / 2d);
+        var result = FromBinary64(
+            resultValue,
+            span,
+            isFloat: sorted.Length % 2 == 0,
+            tightenIntegral: true);
+        return ReattachAggregateUnit(vector, result, tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Variance(CalcValue arg, SourceSpan span)
+    {
+        var vector = RequireVector(arg, "variance", span);
+        if (!TryFloat64SampleSpread(
+                vector, "variance", span, out var scale, out var scaledSquares))
+        {
+            var propagatedSquaredUnit = UnitArithmetic.CombinePower(
+                vector.Unit, exponentUnit: null, exponentValue: 2m, span);
+            return new NaNValue { Unit = propagatedSquaredUnit };
+        }
+
+        var variance = (scale * scale) * (scaledSquares / (vector.Elements.Length - 1));
+        var result = FromBinary64(variance, span, isFloat: true);
+        var squaredUnit = UnitArithmetic.CombinePower(
+            vector.Unit, exponentUnit: null, exponentValue: 2m, span);
+        return ReattachAggregateUnit(squaredUnit, result, tightenIntegral: true);
+    }
+
+    private static CalcValue Float64Stdev(
+        CalcValue arg, SourceSpan span, string name)
+    {
+        var vector = RequireVector(arg, name, span);
+        if (!TryFloat64SampleSpread(
+                vector, name, span, out var scale, out var scaledSquares))
+        {
+            return new NaNValue { Unit = vector.Unit };
+        }
+
+        var stdev = scale * Math.Sqrt(scaledSquares / (vector.Elements.Length - 1));
+        var result = FromBinary64(stdev, span, isFloat: true);
+        return ReattachAggregateUnit(vector, result, tightenIntegral: true);
+    }
+
+    private static void ValidateFloat64StatisticInput(
+        VectorValue vector,
+        string name,
+        SourceSpan span,
+        int minimumCount)
+    {
+        if (vector.Elements.Length == 0)
+        {
+            throw new CalcError(ErrorKind.EmptyCollection, span,
+                $"'{name}' requires a non-empty vector",
+                hint: ErrorHints.EmptyCollection);
+        }
+
+        if (vector.Elements.Length < minimumCount)
+        {
+            throw new CalcError(ErrorKind.Domain, span,
+                $"'{name}' requires at least {minimumCount} elements for sample variance",
+                hint: "sample variance divides by n-1, which is 0 for a single element");
+        }
+    }
+
+    private static bool TryFloat64SampleSpread(
+        VectorValue vector,
+        string name,
+        SourceSpan span,
+        out double scale,
+        out double scaledSquares)
+    {
+        scale = 0d;
+        scaledSquares = 0d;
+        ValidateFloat64StatisticInput(vector, name, span, minimumCount: 2);
+        if (ContainsNaN(vector))
+        {
+            return false;
+        }
+
+        var mean = Float64ScaledMean(vector, span);
+        foreach (var element in vector.Elements)
+        {
+            var deviation = Math.Abs(ToBinary64(element, span) - mean);
+            if (deviation == 0d)
+            {
+                continue;
+            }
+
+            if (scale < deviation)
+            {
+                var ratio = scale / deviation;
+                scaledSquares = 1d + (scaledSquares * ratio * ratio);
+                scale = deviation;
+            }
+            else
+            {
+                var ratio = deviation / scale;
+                scaledSquares += ratio * ratio;
+            }
+        }
+
+        return true;
+    }
+
+    private static double Float64ScaledMean(VectorValue vector, SourceSpan span)
+    {
+        var scale = 0d;
+        foreach (var element in vector.Elements)
+        {
+            scale = Math.Max(scale, Math.Abs(ToBinary64(element, span)));
+        }
+
+        if (scale == 0d)
+        {
+            return 0d;
+        }
+
+        var scaledTotal = 0d;
+        foreach (var element in vector.Elements)
+        {
+            scaledTotal += ToBinary64(element, span) / scale;
+        }
+
+        return scale * (scaledTotal / vector.Elements.Length);
+    }
+
+    private static CalcValue Float64MinMax(
+        ImmutableArray<CalcValue> args, SourceSpan span, bool isMin)
+    {
+        var name = isMin ? "min" : "max";
+        if (args.Length == 1 && args[0] is VectorValue vector)
+        {
+            ValidateFloat64StatisticInput(vector, name, span, minimumCount: 1);
+            if (ContainsNaN(vector))
+            {
+                return new NaNValue { Unit = vector.Unit };
+            }
+
+            var best = vector.Elements[0];
+            var bestKey = ToBinary64(best, span);
+            for (var i = 1; i < vector.Elements.Length; i++)
+            {
+                var key = ToBinary64(vector.Elements[i], span);
+                if (isMin ? key < bestKey : key > bestKey)
+                {
+                    best = vector.Elements[i];
+                    bestKey = key;
+                }
+            }
+
+            return ReattachVectorUnit(vector, best);
+        }
+
+        if (args.Length == 2)
+        {
+            if (args[0] is NaNValue || args[1] is NaNValue)
+            {
+                return new NaNValue();
+            }
+
+            var left = ToBinary64(args[0], span);
+            var right = ToBinary64(args[1], span);
+            return (isMin ? left <= right : left >= right) ? args[0] : args[1];
+        }
+
+        throw ArityError(name, expected: "1 vector or 2 scalars", got: args.Length, span);
+    }
+
+    private static CalcValue Float64Norm(CalcValue arg, SourceSpan span)
+    {
+        var vector = RequireVector(arg, "norm", span);
+        // Scaled sum-of-squares (LAPACK xLASSQ shape) avoids overflowing the
+        // intermediate x*x for perfectly representable norms such as [1e200,1e200].
+        var scale = 0d;
+        var scaledSquares = 1d;
+        foreach (var element in vector.Elements)
+        {
+            var magnitude = Math.Abs(ToBinary64(element, span));
+            if (magnitude == 0d)
+            {
+                continue;
+            }
+
+            if (scale < magnitude)
+            {
+                var ratio = scale / magnitude;
+                scaledSquares = 1d + (scaledSquares * ratio * ratio);
+                scale = magnitude;
+            }
+            else
+            {
+                var ratio = magnitude / scale;
+                scaledSquares += ratio * ratio;
+            }
+        }
+
+        var magnitudeResult = scale == 0d ? 0d : scale * Math.Sqrt(scaledSquares);
+        var result = FromBinary64(magnitudeResult, span, isFloat: true);
+        return AttachLinearAlgebraUnit(result, vector.Unit, 1m, span);
+    }
+
+    private static CalcValue Float64Dot(CalcValue left, CalcValue right, SourceSpan span)
+    {
+        var a = RequireVector(left, "dot", span);
+        var b = RequireVector(right, "dot", span);
+        if (a.Elements.Length != b.Elements.Length)
+        {
+            throw new CalcError(ErrorKind.DimensionMismatch, span,
+                $"dot requires vectors of equal length, got {a.Elements.Length} and {b.Elements.Length}");
+        }
+
+        var total = 0d;
+        for (var i = 0; i < a.Elements.Length; i++)
+        {
+            total += ToBinary64(a.Elements[i], span) * ToBinary64(b.Elements[i], span);
+        }
+
+        var result = IsBinary64Long(total)
+            ? new IntegerValue((long)total)
+            : FromBinary64(total, span, isFloat: true);
+        var (unit, fixup) = UnitArithmetic.CombineMultiplicative(
+            a.Unit, b.Unit, sign: +1, span, Registry);
+        return AttachLinearAlgebraUnit(result, unit, fixup, span);
+    }
+
+    private static CalcValue Float64Linspace(
+        ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length != 3)
+        {
+            throw ArityError("linspace", expected: "3 arguments", got: args.Length, span);
+        }
+
+        var start = ToBinary64(args[0], span);
+        var end = ToBinary64(args[1], span);
+        var count = ToVectorCount(args[2], "linspace", span);
+        if (count == 0)
+        {
+            return new VectorValue([]);
+        }
+
+        if (count == 1)
+        {
+            return new VectorValue([FromBinary64(start, span, tightenIntegral: true)]);
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>((int)count);
+        for (var i = 0L; i < count; i++)
+        {
+            var fraction = (double)i / (count - 1);
+            var value = ((1d - fraction) * start) + (fraction * end);
+            builder.Add(FromBinary64(value, span, tightenIntegral: true));
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    private static CalcValue Float64Sort(CalcValue arg, SourceSpan span)
+    {
+        var vector = RequireVector(arg, "sort", span);
+        if (ContainsNaN(vector))
+        {
+            throw new CalcError(
+                ErrorKind.Domain, span,
+                "'sort' cannot order a vector containing NaN",
+                hint: "filter NaNs out before sorting");
+        }
+
+        return vector.Elements.Length <= 1
+            ? vector
+            : vector with
+            {
+                Elements = vector.Elements
+                    .OrderBy(element => ToBinary64(element, span))
+                    .ToImmutableArray(),
+            };
+    }
+
+    private static CalcValue Float64Det(CalcValue arg, SourceSpan span)
+    {
+        var matrix = ToSquareBinary64Matrix(arg, "det", span, out var size);
+        var determinant = DeterminantByElimination(matrix, size);
+        var result = FromBinary64(determinant, span, isFloat: true);
+        var unit = UnitArithmetic.CombinePower(
+            arg.Unit, exponentUnit: null, exponentValue: size, span);
+        return AttachLinearAlgebraUnit(result, unit, 1m, span);
+    }
+
+    private static CalcValue Float64Inv(CalcValue arg, SourceSpan span)
+    {
+        var matrix = ToSquareBinary64Matrix(arg, "inv", span, out var size);
+        var result = MatrixFromBinary64(
+            InvertByGaussJordan(matrix, size, span), size, size, span);
+        var unit = UnitArithmetic.CombinePower(
+            arg.Unit, exponentUnit: null, exponentValue: -1m, span);
+        return AttachLinearAlgebraUnit(result, unit, 1m, span);
+    }
+
+    private static CalcValue Float64Cross(
+        ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length != 2)
+        {
+            throw ArityError("cross", expected: "2 arguments", got: args.Length, span);
+        }
+
+        var left = ToBinary64Vector(args[0], "cross", span);
+        var right = ToBinary64Vector(args[1], "cross", span);
+        if (left.Length != 3 || right.Length != 3)
+        {
+            throw new CalcError(ErrorKind.DimensionMismatch, span,
+                "cross requires two 3-vectors",
+                hint: "cross is defined only for length-3 vectors, e.g. cross [1,2,3] [4,5,6]");
+        }
+
+        var result = new[]
+        {
+            (left[1] * right[2]) - (left[2] * right[1]),
+            (left[2] * right[0]) - (left[0] * right[2]),
+            (left[0] * right[1]) - (left[1] * right[0]),
+        };
+        var vectorResult = VectorFromBinary64(result, span);
+        var (unit, fixup) = UnitArithmetic.CombineMultiplicative(
+            args[0].Unit, args[1].Unit, sign: +1, span, Registry);
+        return AttachLinearAlgebraUnit(vectorResult, unit, fixup, span);
+    }
+
+    private static CalcValue Float64Solve(
+        ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length != 2)
+        {
+            throw ArityError("solve", expected: "2 arguments", got: args.Length, span);
+        }
+
+        var matrix = ToSquareBinary64Matrix(args[0], "solve", span, out var size);
+        var right = ToBinary64Vector(args[1], "solve", span);
+        if (right.Length != size)
+        {
+            throw new CalcError(ErrorKind.DimensionMismatch, span,
+                $"solve requires b length {size} to match A's {size} rows, got {right.Length}");
+        }
+
+        var result = VectorFromBinary64(
+            SolveByElimination(matrix, right, size, span), span);
+        var (unit, fixup) = UnitArithmetic.CombineMultiplicative(
+            args[1].Unit, args[0].Unit, sign: -1, span, Registry);
+        return AttachLinearAlgebraUnit(result, unit, fixup, span);
+    }
+
+    private static double[,] ToSquareBinary64Matrix(
+        CalcValue arg, string name, SourceSpan span, out int size)
+    {
+        if (arg is not MatrixValue matrix)
+        {
+            throw new CalcError(ErrorKind.Type, span,
+                $"{name} requires a matrix, not {TypeWithIndefiniteArticle(arg)}",
+                hint: $"{name} is defined for square matrices, e.g. {name} [1, 2; 3, 4]");
+        }
+
+        if (matrix.Rows != matrix.Cols || matrix.Rows == 0)
+        {
+            throw new CalcError(ErrorKind.DimensionMismatch, span,
+                $"{name} requires a square matrix, got {matrix.Rows}×{matrix.Cols}");
+        }
+
+        size = matrix.Rows;
+        var result = new double[size, size];
+        for (var row = 0; row < size; row++)
+        {
+            for (var column = 0; column < size; column++)
+            {
+                result[row, column] = ToBinary64(matrix.At(row, column), span);
+            }
+        }
+
+        return result;
+    }
+
+    private static double[] ToBinary64Vector(
+        CalcValue arg, string name, SourceSpan span)
+    {
+        var vector = RequireVector(arg, name, span);
+        var result = new double[vector.Elements.Length];
+        for (var i = 0; i < vector.Elements.Length; i++)
+        {
+            result[i] = ToBinary64(vector.Elements[i], span);
+        }
+
+        return result;
+    }
+
+    private static double DeterminantByElimination(double[,] source, int size)
+    {
+        var matrix = (double[,])source.Clone();
+        var determinant = 1d;
+        for (var column = 0; column < size; column++)
+        {
+            var pivotRow = FindPivot(matrix, size, column);
+            if (matrix[pivotRow, column] == 0d)
+            {
+                return 0d;
+            }
+
+            if (pivotRow != column)
+            {
+                SwapRows(matrix, size, pivotRow, column);
+                determinant = -determinant;
+            }
+
+            var pivot = matrix[column, column];
+            determinant *= pivot;
+            for (var row = column + 1; row < size; row++)
+            {
+                var factor = matrix[row, column] / pivot;
+                for (var innerColumn = column; innerColumn < size; innerColumn++)
+                {
+                    matrix[row, innerColumn] -= factor * matrix[column, innerColumn];
+                }
+            }
+        }
+
+        return determinant;
+    }
+
+    private static double[,] InvertByGaussJordan(
+        double[,] source, int size, SourceSpan span)
+    {
+        var augmented = new double[size, 2 * size];
+        for (var row = 0; row < size; row++)
+        {
+            for (var column = 0; column < size; column++)
+            {
+                augmented[row, column] = source[row, column];
+            }
+
+            augmented[row, size + row] = 1d;
+        }
+
+        for (var column = 0; column < size; column++)
+        {
+            var pivotRow = FindPivot(augmented, size, column);
+            if (augmented[pivotRow, column] == 0d)
+            {
+                throw SingularError("inv", span);
+            }
+
+            if (pivotRow != column)
+            {
+                SwapRows(augmented, 2 * size, pivotRow, column);
+            }
+
+            var pivot = augmented[column, column];
+            for (var innerColumn = 0; innerColumn < 2 * size; innerColumn++)
+            {
+                augmented[column, innerColumn] /= pivot;
+            }
+
+            for (var row = 0; row < size; row++)
+            {
+                if (row == column)
+                {
+                    continue;
+                }
+
+                var factor = augmented[row, column];
+                for (var innerColumn = 0; innerColumn < 2 * size; innerColumn++)
+                {
+                    augmented[row, innerColumn] -= factor * augmented[column, innerColumn];
+                }
+            }
+        }
+
+        var inverse = new double[size, size];
+        for (var row = 0; row < size; row++)
+        {
+            for (var column = 0; column < size; column++)
+            {
+                inverse[row, column] = augmented[row, size + column];
+            }
+        }
+
+        return inverse;
+    }
+
+    private static double[] SolveByElimination(
+        double[,] source, double[] right, int size, SourceSpan span)
+    {
+        var augmented = new double[size, size + 1];
+        for (var row = 0; row < size; row++)
+        {
+            for (var column = 0; column < size; column++)
+            {
+                augmented[row, column] = source[row, column];
+            }
+
+            augmented[row, size] = right[row];
+        }
+
+        for (var column = 0; column < size; column++)
+        {
+            var pivotRow = FindPivot(augmented, size, column);
+            if (augmented[pivotRow, column] == 0d)
+            {
+                throw SingularError("solve", span);
+            }
+
+            if (pivotRow != column)
+            {
+                SwapRows(augmented, size + 1, pivotRow, column);
+            }
+
+            for (var row = column + 1; row < size; row++)
+            {
+                var factor = augmented[row, column] / augmented[column, column];
+                for (var innerColumn = column; innerColumn <= size; innerColumn++)
+                {
+                    augmented[row, innerColumn] -= factor * augmented[column, innerColumn];
+                }
+            }
+        }
+
+        var result = new double[size];
+        for (var row = size - 1; row >= 0; row--)
+        {
+            var value = augmented[row, size];
+            for (var column = row + 1; column < size; column++)
+            {
+                value -= augmented[row, column] * result[column];
+            }
+
+            result[row] = value / augmented[row, row];
+        }
+
+        return result;
+    }
+
+    private static MatrixValue MatrixFromBinary64(
+        double[,] data, int rows, int columns, SourceSpan span)
+    {
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(rows * columns);
+        for (var row = 0; row < rows; row++)
+        {
+            for (var column = 0; column < columns; column++)
+            {
+                builder.Add(FromBinary64(data[row, column], span, tightenIntegral: true));
+            }
+        }
+
+        return new MatrixValue(rows, columns, builder.MoveToImmutable());
+    }
+
+    private static VectorValue VectorFromBinary64(double[] data, SourceSpan span)
+    {
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(data.Length);
+        foreach (var value in data)
+        {
+            builder.Add(FromBinary64(value, span, tightenIntegral: true));
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
+
+    private static CalcValue AttachLinearAlgebraUnit(
+        CalcValue result,
+        UnitDimension? unit,
+        decimal magnitudeFixup,
+        SourceSpan span)
+    {
+        var scaled = magnitudeFixup == 1m
+            ? result
+            : ScaleLinearAlgebraResult(result, magnitudeFixup, span);
+        return scaled with { Unit = unit };
+    }
+
+    private static CalcValue ScaleLinearAlgebraResult(
+        CalcValue value, decimal factor, SourceSpan span) => value switch
+        {
+            IntegerValue integer => FromDecimal(integer.Value * factor),
+            ScalarValue { Binary64Value: { } binary } scalar => FromBinary64(
+                binary * (double)factor,
+                span,
+                isFloat: scalar.IsFloat),
+            ScalarValue scalar => new ScalarValue(
+                scalar.Value * factor,
+                scalar.IsFloat),
+            VectorValue vector => vector with
+            {
+                Elements = vector.Elements
+                    .Select(element => element is NaNValue
+                        ? element
+                        : ScaleLinearAlgebraResult(element, factor, span))
+                    .ToImmutableArray(),
+            },
+            MatrixValue matrix => matrix with
+            {
+                Elements = matrix.Elements
+                    .Select(element => element is NaNValue
+                        ? element
+                        : ScaleLinearAlgebraResult(element, factor, span))
+                    .ToImmutableArray(),
+            },
+            NaNValue => value,
+            _ => throw DomainOrType(value, span),
+        };
+
+    private static int FindPivot(double[,] matrix, int rows, int column)
+    {
+        var best = column;
+        var bestMagnitude = Math.Abs(matrix[column, column]);
+        for (var row = column + 1; row < rows; row++)
+        {
+            var magnitude = Math.Abs(matrix[row, column]);
+            if (magnitude > bestMagnitude)
+            {
+                best = row;
+                bestMagnitude = magnitude;
+            }
+        }
+
+        return best;
+    }
+
+    private static void SwapRows(
+        double[,] matrix, int width, int firstRow, int secondRow)
+    {
+        for (var column = 0; column < width; column++)
+        {
+            (matrix[firstRow, column], matrix[secondRow, column]) =
+                (matrix[secondRow, column], matrix[firstRow, column]);
+        }
+    }
+
+    private static double ToBinary64(CalcValue value, SourceSpan span) => value switch
+    {
+        IntegerValue integer => integer.Value,
+        ScalarValue { Binary64Value: { } binary } => binary,
+        ScalarValue scalar => (double)scalar.Value,
+        _ => throw DomainOrType(value, span),
+    };
+
+    private static CalcValue Float64ComplexSqrt(
+        Types.ComplexValue value, SourceSpan span)
+    {
+        var (real, imaginary) = Float64ComplexComponents(value);
+        var result = System.Numerics.Complex.Sqrt(
+            new System.Numerics.Complex(real, imaginary));
+        var complex = FromBinary64Complex(
+            SnapBinary64Component(result.Real),
+            SnapBinary64Component(result.Imaginary),
+            span);
+        return value.Unit is { } unit ? complex with { Unit = unit } : complex;
+    }
+
+    private static (double Real, double Imaginary) Float64ComplexComponents(
+        Types.ComplexValue value) =>
+        value is { Binary64Real: { } real, Binary64Imaginary: { } imaginary }
+            ? (real, imaginary)
+            : ((double)value.Real, (double)value.Imaginary);
+
+    private static Types.ComplexValue FromBinary64Complex(
+        double real, double imaginary, SourceSpan span)
+    {
+        if (!double.IsFinite(real) || !double.IsFinite(imaginary))
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                span,
+                "complex result exceeds representable range",
+                hint: "the float64 engine rejects infinite complex components");
+        }
+
+        return new Types.ComplexValue(
+            Binary64DecimalShadow(real),
+            Binary64DecimalShadow(imaginary),
+            real,
+            imaginary);
+    }
+
+    private static decimal Binary64DecimalShadow(double value)
+    {
+        try
+        {
+            return (decimal)value;
+        }
+        catch (OverflowException)
+        {
+            return decimal.Zero;
+        }
+    }
+
+    private static double SnapBinary64Component(double value)
+    {
+        var nearest = Math.Round(value);
+        var tolerance = Math.Max(1d, Math.Abs(value)) * 1e-15;
+        return Math.Abs(value - nearest) <= tolerance ? nearest : value;
+    }
+
+    private static CalcValue FromBinary64(
+        double value,
+        SourceSpan span,
+        bool isFloat = true,
+        bool tightenIntegral = false)
+    {
+        if (!double.IsFinite(value))
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                span,
+                "result exceeds representable range",
+                hint: "the float64 engine rejects Infinity; reduce the input magnitude");
+        }
+
+        if (tightenIntegral && IsBinary64Long(value))
+        {
+            return new IntegerValue((long)value);
+        }
+
+        decimal shadow;
+        try
+        {
+            shadow = (decimal)value;
+        }
+        catch (OverflowException)
+        {
+            // Compatibility only. All float64-aware code must consume Binary64Value.
+            shadow = decimal.Zero;
+        }
+
+        return new ScalarValue(shadow, isFloat, value);
+    }
+
+    private static bool IsBinary64Long(double value) =>
+        value >= long.MinValue && value <= long.MaxValue && value == Math.Truncate(value);
 
     // Helper: enforce arity 1 and dispatch to the angle-aware function.
     private static CalcValue UnarySafe(string name, ImmutableArray<CalcValue> args,
@@ -1266,12 +2486,27 @@ public static class BuiltinFunctions
     // defined in exactly one place (Calc.Core.Evaluation.MathHelpers).
     private static decimal SnapToInteger(double value) => Evaluation.MathHelpers.SnapToInteger(value);
 
-    private static decimal ToDecimal(CalcValue value, SourceSpan span) => value switch
+    private static decimal ToDecimal(CalcValue value, SourceSpan span)
     {
-        IntegerValue i => i.Value,
-        ScalarValue s => s.Value,
-        _ => throw DomainOrType(value, span),
-    };
+        try
+        {
+            return value switch
+            {
+                IntegerValue integer => integer.Value,
+                ScalarValue { Binary64Value: { } binary } => (decimal)binary,
+                ScalarValue scalar => scalar.Value,
+                _ => throw DomainOrType(value, span),
+            };
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(
+                ErrorKind.Overflow,
+                span,
+                "value exceeds the decimal range required by this operation",
+                hint: "use a float64-aware operation or reduce the input magnitude");
+        }
+    }
 
     // A non-numeric argument (e.g. a boolean) is a type error anchored at the callee.
     private static CalcError DomainOrType(CalcValue value, SourceSpan span) => new(
@@ -1431,7 +2666,7 @@ public static class BuiltinFunctions
         {
             throw new CalcError(
                 ErrorKind.Type, span,
-                $"transpose requires a matrix, not a {TypeName.Of(arg)}",
+                $"transpose requires a matrix, not {TypeWithIndefiniteArticle(arg)}",
                 hint: "transpose is defined for matrices, e.g. transpose [1, 2; 3, 4]");
         }
 
@@ -1444,7 +2679,10 @@ public static class BuiltinFunctions
             }
         }
 
-        return new MatrixValue(m.Cols, m.Rows, builder.MoveToImmutable());
+        return new MatrixValue(m.Cols, m.Rows, builder.MoveToImmutable())
+        {
+            Unit = m.Unit,
+        };
     }
 
     /// <summary>shape: [n] for a vector, [rows, cols] for a matrix (spec §7).</summary>
@@ -1454,7 +2692,7 @@ public static class BuiltinFunctions
         MatrixValue mat => new VectorValue([new IntegerValue(mat.Rows), new IntegerValue(mat.Cols)]),
         _ => throw new CalcError(
             ErrorKind.Type, span,
-            $"shape requires a vector or matrix, not a {TypeName.Of(arg)}",
+            $"shape requires a vector or matrix, not {TypeWithIndefiniteArticle(arg)}",
             hint: "shape is defined for collections, e.g. shape [1, 2; 3, 4]"),
     };
 
@@ -1465,7 +2703,7 @@ public static class BuiltinFunctions
         MatrixValue mat => new IntegerValue(mat.Rows * mat.Cols),
         _ => throw new CalcError(
             ErrorKind.Type, span,
-            $"length requires a vector or matrix, not a {TypeName.Of(arg)}",
+            $"length requires a vector or matrix, not {TypeWithIndefiniteArticle(arg)}",
             hint: "length is defined for collections, e.g. length [1, 2, 3]"),
     };
 
@@ -1546,6 +2784,9 @@ public static class BuiltinFunctions
             : result switch
             {
                 IntegerValue i => i with { Unit = u },
+                ScalarValue { Binary64Value: { } binary } when tightenIntegral
+                    && IsBinary64Long(binary)
+                    => new IntegerValue((long)binary) { Unit = u },
                 ScalarValue { Value: var d } when tightenIntegral
                     && d == Math.Truncate(d) && d >= long.MinValue && d <= long.MaxValue
                     => new IntegerValue((long)d) { Unit = u },
@@ -1697,13 +2938,40 @@ public static class BuiltinFunctions
 
         var n = a.Elements.Length;
         var builder = ImmutableArray.CreateBuilder<CalcValue>(n * 2);
-        for (var i = 0; i < n; i++)
+        UnitDimension? sharedUnit = null;
+        var rightFactor = 1m;
+        var useSharedUnit = a.Unit is { } leftUnit
+            && b.Unit is { } rightUnit
+            && leftUnit.Offset == 0m
+            && rightUnit.Offset == 0m
+            && Registry.AreDimensionsCompatible(leftUnit, rightUnit);
+        if (useSharedUnit)
         {
-            builder.Add(a.Elements[i]);
-            builder.Add(b.Elements[i]);
+            sharedUnit = a.Unit;
+            rightFactor = b.Unit.GetValueOrDefault().Scale
+                / a.Unit.GetValueOrDefault().Scale;
         }
 
-        return new MatrixValue(n, 2, builder.MoveToImmutable());
+        for (var i = 0; i < n; i++)
+        {
+            if (useSharedUnit)
+            {
+                builder.Add(a.Elements[i]);
+                builder.Add(rightFactor == 1m || b.Elements[i] is NaNValue
+                    ? b.Elements[i]
+                    : ScaleLinearAlgebraResult(b.Elements[i], rightFactor, span));
+            }
+            else
+            {
+                builder.Add(ReattachVectorUnit(a, a.Elements[i]));
+                builder.Add(ReattachVectorUnit(b, b.Elements[i]));
+            }
+        }
+
+        return new MatrixValue(n, 2, builder.MoveToImmutable())
+        {
+            Unit = sharedUnit,
+        };
     }
 
     /// <summary>flatten c — a row-major flat vector from a vector-of-vectors or a
@@ -1714,14 +2982,20 @@ public static class BuiltinFunctions
         switch (arg)
         {
             case MatrixValue m:
-                return new VectorValue(m.Elements);   // already row-major flat
+                return new VectorValue(m.Elements) { Unit = m.Unit }; // row-major, shared unit preserved
             case VectorValue v:
+                if (v.Elements.All(element => element is not VectorValue))
+                {
+                    return v;
+                }
+
                 var builder = ImmutableArray.CreateBuilder<CalcValue>();
                 foreach (var e in v.Elements)
                 {
                     if (e is VectorValue inner)
                     {
-                        builder.AddRange(inner.Elements);
+                        builder.AddRange(inner.Elements.Select(
+                            element => ReattachVectorUnit(inner, element)));
                     }
                     else
                     {
@@ -1733,7 +3007,7 @@ public static class BuiltinFunctions
             default:
                 throw new CalcError(
                     ErrorKind.Type, span,
-                    $"flatten requires a vector or matrix, not a {TypeName.Of(arg)}",
+                    $"flatten requires a vector or matrix, not {TypeWithIndefiniteArticle(arg)}",
                     hint: "flatten is defined for a vector-of-vectors or a matrix, e.g. flatten [[1, 2], [3, 4]]");
         }
     }
@@ -1753,6 +3027,12 @@ public static class BuiltinFunctions
     {
         if (a is (IntegerValue or ScalarValue) && b is (IntegerValue or ScalarValue))
         {
+            if (a is ScalarValue { Binary64Value: not null }
+                || b is ScalarValue { Binary64Value: not null })
+            {
+                return ToBinary64(a, span) == ToBinary64(b, span);
+            }
+
             return ToDecimal(a, span) == ToDecimal(b, span);
         }
 
@@ -1777,7 +3057,10 @@ public static class BuiltinFunctions
     {
         var a = ToSquareDecimalMatrix(arg, "det", span, out var n);
         var det = DeterminantByElimination(a, n);           // 0 for singular — allowed for det
-        return new ScalarValue(det, IsFloat: true);         // always print with a decimal point
+        var result = new ScalarValue(det, IsFloat: true);   // always print with a decimal point
+        var unit = UnitArithmetic.CombinePower(
+            arg.Unit, exponentUnit: null, exponentValue: n, span);
+        return AttachLinearAlgebraUnit(result, unit, 1m, span);
     }
 
     /// <summary>Inverse of a non-singular square matrix via Gauss-Jordan on [A | I].
@@ -1786,12 +3069,16 @@ public static class BuiltinFunctions
     {
         var a = ToSquareDecimalMatrix(arg, "inv", span, out var n);
         var inv = InvertByGaussJordan(a, n, span);          // throws SingularMatrix
-        return MatrixFromDecimals(inv, n, n);               // per-element re-tighten
+        var result = MatrixFromDecimals(inv, n, n);         // per-element re-tighten
+        var unit = UnitArithmetic.CombinePower(
+            arg.Unit, exponentUnit: null, exponentValue: -1m, span);
+        return AttachLinearAlgebraUnit(result, unit, 1m, span);
     }
 
     /// <summary>Euclidean (L2) norm of a vector. Float-promoted (norm [3,4] → 5.0).</summary>
     private static CalcValue Norm(CalcValue arg, SourceSpan span)
     {
+        var vector = RequireVector(arg, "norm", span);
         var v = ToDecimalVector(arg, "norm", span);
         decimal sumSq = 0m;
         foreach (var x in v)
@@ -1800,12 +3087,15 @@ public static class BuiltinFunctions
         }
 
         var value = (decimal)Math.Sqrt((double)sumSq);
-        return new ScalarValue(value, IsFloat: true);       // always print with a decimal point
+        var result = new ScalarValue(value, IsFloat: true); // always print with a decimal point
+        return AttachLinearAlgebraUnit(result, vector.Unit, 1m, span);
     }
 
     /// <summary>Dot product of two equal-length vectors (dot [1,2,3] [4,5,6] → 32).</summary>
     private static CalcValue Dot(CalcValue aArg, CalcValue bArg, SourceSpan span)
     {
+        var left = RequireVector(aArg, "dot", span);
+        var right = RequireVector(bArg, "dot", span);
         var a = ToDecimalVector(aArg, "dot", span);
         var b = ToDecimalVector(bArg, "dot", span);
         if (a.Length != b.Length)
@@ -1820,12 +3110,17 @@ public static class BuiltinFunctions
             sum += a[i] * b[i];
         }
 
-        return FromDecimal(sum);                            // exact integers print bare (32)
+        var result = FromDecimal(sum);                      // exact integers print bare (32)
+        var (unit, fixup) = UnitArithmetic.CombineMultiplicative(
+            left.Unit, right.Unit, sign: +1, span, Registry);
+        return AttachLinearAlgebraUnit(result, unit, fixup, span);
     }
 
     /// <summary>Cross product of two 3-vectors (cross [1,2,3] [4,5,6] → [-3, 6, -3]).</summary>
     private static CalcValue Cross(CalcValue aArg, CalcValue bArg, SourceSpan span)
     {
+        var left = RequireVector(aArg, "cross", span);
+        var right = RequireVector(bArg, "cross", span);
         var a = ToDecimalVector(aArg, "cross", span);
         var b = ToDecimalVector(bArg, "cross", span);
         if (a.Length != 3 || b.Length != 3)
@@ -1841,14 +3136,19 @@ public static class BuiltinFunctions
             (a[2] * b[0]) - (a[0] * b[2]),
             (a[0] * b[1]) - (a[1] * b[0]),
         };
-        return VectorFromDecimals(r);                       // exact integers print bare
+        var result = VectorFromDecimals(r);                 // exact integers print bare
+        var (unit, fixup) = UnitArithmetic.CombineMultiplicative(
+            left.Unit, right.Unit, sign: +1, span, Registry);
+        return AttachLinearAlgebraUnit(result, unit, fixup, span);
     }
 
     /// <summary>Solve A x = b by Gaussian elimination with partial pivoting (spec §7).
     /// Preferred over inv(A)*b. Singular A raises <see cref="ErrorKind.SingularMatrix"/>.</summary>
     private static CalcValue Solve(CalcValue aArg, CalcValue bArg, SourceSpan span)
     {
+        var vectorValue = RequireVector(bArg, "solve", span);
         var a = ToSquareDecimalMatrix(aArg, "solve", span, out var n);
+        var matrixValue = (MatrixValue)aArg;
         var b = ToDecimalVector(bArg, "solve", span);
         if (b.Length != n)
         {
@@ -1857,7 +3157,10 @@ public static class BuiltinFunctions
         }
 
         var x = SolveByElimination(a, b, n, span);         // throws SingularMatrix
-        return VectorFromDecimals(x);                       // whole solutions print bare ([5, -6])
+        var result = VectorFromDecimals(x);                 // whole solutions print bare ([5, -6])
+        var (unit, fixup) = UnitArithmetic.CombineMultiplicative(
+            vectorValue.Unit, matrixValue.Unit, sign: -1, span, Registry);
+        return AttachLinearAlgebraUnit(result, unit, fixup, span);
     }
 
     // ── shape coercion helpers ──────────────────────────────────────────────
@@ -1869,7 +3172,7 @@ public static class BuiltinFunctions
         if (arg is not MatrixValue m)
         {
             throw new CalcError(ErrorKind.Type, span,
-                $"{fn} requires a matrix, not a {TypeName.Of(arg)}",
+                $"{fn} requires a matrix, not {TypeWithIndefiniteArticle(arg)}",
                 hint: $"{fn} is defined for square matrices, e.g. {fn} [1, 2; 3, 4]");
         }
 
@@ -1899,7 +3202,7 @@ public static class BuiltinFunctions
         if (arg is not VectorValue v)
         {
             throw new CalcError(ErrorKind.Type, span,
-                $"{fn} requires a vector, not a {TypeName.Of(arg)}",
+                $"{fn} requires a vector, not {TypeWithIndefiniteArticle(arg)}",
                 hint: $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
         }
 
@@ -2136,7 +3439,7 @@ public static class BuiltinFunctions
         var v = RequireVector(arg, "sum", span);
         if (ContainsNaN(v))
         {
-            return new NaNValue();
+            return new NaNValue { Unit = v.Unit };
         }
 
         decimal total = 0m;
@@ -2173,7 +3476,7 @@ public static class BuiltinFunctions
 
         if (ContainsNaN(v))
         {
-            return new NaNValue();
+            return new NaNValue { Unit = v.Unit };
         }
 
         decimal total = 0m;
@@ -2213,7 +3516,7 @@ public static class BuiltinFunctions
 
         if (ContainsNaN(v))
         {
-            return new NaNValue();
+            return new NaNValue { Unit = v.Unit };
         }
 
         var sorted = v.Elements.Select(e => ToDecimal(e, span)).OrderBy(d => d).ToArray();
@@ -2245,7 +3548,9 @@ public static class BuiltinFunctions
             return ReattachAggregateUnit(squaredUnit, raw, tightenIntegral: true);
         }
 
-        return new NaNValue();   // NaN element propagated
+        var propagatedUnit = UnitArithmetic.CombinePower(
+            v.Unit, exponentUnit: null, exponentValue: 2m, span);
+        return new NaNValue { Unit = propagatedUnit };   // NaN element propagated
     }
 
     /// <summary>
@@ -2266,7 +3571,7 @@ public static class BuiltinFunctions
             return ReattachAggregateUnit(v, raw, tightenIntegral: true);
         }
 
-        return new NaNValue();
+        return new NaNValue { Unit = v.Unit };
     }
 
     /// <summary>
@@ -2338,7 +3643,7 @@ public static class BuiltinFunctions
 
             if (ContainsNaN(v))
             {
-                return new NaNValue();
+                return new NaNValue { Unit = v.Unit };
             }
 
             var best = v.Elements[0];
@@ -2404,7 +3709,7 @@ public static class BuiltinFunctions
             if (e is not (IntegerValue or ScalarValue))
             {
                 throw new CalcError(ErrorKind.Type, span,
-                    $"nansum expects numeric elements, not a {TypeName.Of(e)}");
+                    $"nansum expects numeric elements, not {TypeWithIndefiniteArticle(e)}");
             }
         }
 
@@ -2456,7 +3761,7 @@ public static class BuiltinFunctions
             if (e is not BooleanValue b)
             {
                 throw new CalcError(ErrorKind.Type, span,
-                    $"{name} requires a boolean vector, but found a {TypeName.Of(e)}",
+                    $"{name} requires a boolean vector, but found {TypeWithIndefiniteArticle(e)}",
                     hint: $"every element must be true or false, e.g. {name} [true, false]");
             }
 
@@ -2472,6 +3777,19 @@ public static class BuiltinFunctions
         CalcValue arg, string fn, SourceSpan span, string? hint = null) =>
         arg as VectorValue ?? throw new CalcError(
             ErrorKind.Type, span,
-            $"{fn} requires a vector, not a {TypeName.Of(arg)}",
+            $"{fn} requires a vector, not {TypeWithIndefiniteArticle(arg)}",
             hint: hint ?? $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
+
+    // Runtime type names are a small, fixed vocabulary. Choose the indefinite article
+    // once so every user-facing type error says "an integer" while retaining "a vector",
+    // "a string", etc. The helper owns the grammar instead of duplicating it at call sites.
+    private static string TypeWithIndefiniteArticle(CalcValue value)
+    {
+        var typeName = TypeName.Of(value);
+        var article = typeName.Length > 0
+            && "aeiou".Contains(char.ToLowerInvariant(typeName[0]))
+            ? "an"
+            : "a";
+        return $"{article} {typeName}";
+    }
 }

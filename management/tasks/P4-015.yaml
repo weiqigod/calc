@@ -1,0 +1,28 @@
+id: P4-015
+title: "Propagate warnings through in-script loads"
+status: done
+priority: 2
+created: 2026-07-16
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
+completed_date: 2026-07-16
+verified_by: ai
+phase: "P4: I/O, Batch, and Data Import"
+dependencies: [P4-014]
+observable: |
+  A `.calc` script containing `load "messy.csv"` emits the same header, skipped-column, duplicate-name, and file-size warnings as direct `-f messy.csv`, without changing its exit code.
+behaviors:
+  - "Given an in-script CSV load with sanitized headers, when the load completes, then rename and duplicate warnings reach the CLI diagnostic stream."
+  - "Given an in-script CSV or JSON load with unsupported fields, when the load completes, then skip warnings reach the CLI diagnostic stream."
+  - "Given an in-script load over 10 MB, when the load completes, then Warning[performance] is emitted unless log level suppresses it."
+  - "Given nested calc loads, when evaluation completes, then warnings from every level are preserved exactly once in source order."
+scope: |
+  Add warning transport to ImportResult and merge it into Evaluator's existing warning channel for data and
+  nested-script loads. Preserve direct-load behavior, deduplication policy, log-level routing, and exit codes.
+definition_of_done:
+  - RED IO and real-CLI tests reproduce the warning loss
+  - Import warnings survive all supported load paths
+  - No warning is duplicated
+  - Full test suite passes
+complexity: medium
+estimated_effort: "4-8 hours"

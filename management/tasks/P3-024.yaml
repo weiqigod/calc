@@ -1,6 +1,10 @@
 id: P3-024
 title: "Give map's output vector a shared container unit instead of per-element units"
-status: backlog
+status: done
+completed_date: 2026-07-16
+verified_by: ai
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
 priority: 3
 created: 2026-07-01
 phase: "P3: Functions, Collections, and Linear Algebra"

@@ -42,6 +42,24 @@ public class EvaluatorTests
         Assert.Equal((decimal)long.MaxValue + 1m, value.Value);
     }
 
+    [Fact]
+    public void Eval_CompoundUnitPower_RendersUnambiguously()
+    {
+        var value = Assert.IsType<IntegerValue>(Evaluate("(10 m/s)^2"));
+
+        Assert.Equal(100L, value.Value);
+        Assert.Equal("m^2/s^2", value.Unit?.DisplayName);
+    }
+
+    [Fact]
+    public void Eval_CollectionEquality_RaisesModeledTypeError()
+    {
+        var error = Assert.Throws<CalcError>(() => Evaluate("[1,2,3] == [1,2,3]"));
+
+        Assert.Equal(ErrorKind.Type, error.Kind);
+        Assert.Contains("collections", error.Message);
+    }
+
     // P1-016: out-of-decimal-range float literals raise ErrorKind.Overflow (exit 3),
     // not ErrorKind.Parse (exit 2). The lexer emits a sentinel token; the evaluator
     // raises the overflow when the literal is actually evaluated.
@@ -2537,10 +2555,27 @@ public class EvaluatorTests
             ValueFormatter.Format(EvaluateLast(
                 "let speeds = [120 km/h, 85 km/h, 200 km/h, 60 km/h, 150 km/h]; sortBy (x -> abs (x - 100 km/h)) speeds")));
 
-    [Fact] // map body sees the unit (spec §8a), per-element display
+    [Fact] // map body sees the unit and result re-collapses to a shared unit (P3-024)
     public void Evaluate_MapUnitVector_BodySeesUnit() =>
-        Assert.Equal("[20 m, 40 m]",
+        Assert.Equal("[20, 40] m",
             ValueFormatter.Format(EvaluateLast("let v = [10 m, 20 m]; map (x -> x * 2) v")));
+
+    [Fact]
+    public void Evaluate_MapTemperatureConversion_CollapsesIdenticalOffsetUnit() =>
+        Assert.Equal("[6.85, 21.85] degC",
+            ValueFormatter.Format(EvaluateLast(
+                "let readings_k = [280, 295] K; map (x -> toCelsius x) readings_k")));
+
+    [Fact]
+    public void Evaluate_MapDimensionlessVector_RemainsDimensionless() =>
+        Assert.Equal("[2, 4]",
+            ValueFormatter.Format(EvaluateLast("map (x -> x * 2) [1, 2]")));
+
+    [Fact]
+    public void Evaluate_MapCompatibleMixedUnits_UsesLiteralVectorNormalization() =>
+        Assert.Equal("[1, 1] m",
+            ValueFormatter.Format(EvaluateLast(
+                "map (x -> if x == 1 then 1 m else 100 cm) [1, 2]")));
 
     [Fact] // empty filter result stays empty (unit preserved on the vector, displayed once per spec §"Vector Display")
     public void Evaluate_FilterEmptyResultUnitVector_ReturnsEmpty() =>
@@ -2691,8 +2726,8 @@ public class EvaluatorTests
     [InlineData("[6 m, 8 m] ./ [2 s, 2 s]", "[3.0, 4.0] m/s")]      // ./ combines units (m/s)
     [InlineData("[1 km, 2 km] .+ [500 m, 500 m]", "[1.5, 2.5] km")] // right pre-scaled to left
     [InlineData("[NaN m, 5 m] .+ [1 m, 2 m]", "[NaN, 7] m")]        // behavior 5 (NaN + unit)
-    [InlineData("[1000 m, 2000 m] ./ [1 km, 1 km]", "[1, 2]")]      // full dimension cancel: magnitude fix-up folds the m/km scale ratio (Evaluator.cs:2254-2257)
-    [InlineData("[NaN km, 2 km] ./ [1 m, 1 m]", "[NaN, 2000]")]     // full cancel + NaN-skip guard: NaN preserved, 2 km scaled via fix-up
+    [InlineData("[1000 m, 2000 m] ./ [1 km, 1 km]", "[1.0, 2.0]")]  // division remains float-promoted after the m/km scale fix-up
+    [InlineData("[NaN km, 2 km] ./ [1 m, 1 m]", "[NaN, 2000.0]")]   // full cancel + NaN-skip guard: NaN preserved, division remains float
     public void Evaluate_UnitDottedElementwise_CarriesUnit(string input, string expected) =>
         Assert.Equal(expected, ValueFormatter.Format(Evaluate(input)));
 
@@ -3073,12 +3108,14 @@ public class EvaluatorTests
     [Fact]
     public void Eval_DeepCallChain_Over500_EmitsStackWarningOnce()
     {
-        // Build "let f0 x = x\nlet f1 x = f0 x\n...\nlet f600 x = f599 x\nf600 0"
+        // Exercise the boundary without relying on the xUnit worker thread's much
+        // smaller platform stack. The 1000-level hard-limit tests use a dedicated
+        // large-stack thread in RecursionLimitTests.
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("let f0 x = x");
-        for (int i = 1; i <= 600; i++)
+        for (int i = 1; i <= 510; i++)
             sb.AppendLine($"let f{i} x = f{i - 1} x");
-        sb.Append("f600 0");
+        sb.Append("f510 0");
 
         var s = new Session();
         var r = s.Evaluate(sb.ToString());

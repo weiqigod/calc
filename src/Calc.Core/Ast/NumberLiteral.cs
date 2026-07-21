@@ -17,4 +17,14 @@ namespace Calc.Core.Ast;
 /// (<c>decimal.Zero</c>). The evaluator raises <see cref="Errors.ErrorKind.Overflow"/>
 /// rather than returning a value.
 /// </param>
-public sealed record NumberLiteral(decimal Value, bool IsInteger, bool IsFloat = false, bool IsOverflow = false) : Expr;
+/// <param name="RawText">
+/// Original source spelling for a literal outside the decimal range. This lets the
+/// alternate binary64 engine parse values such as <c>1e308</c> without weakening the
+/// default engine's overflow contract.
+/// </param>
+public sealed record NumberLiteral(
+    decimal Value,
+    bool IsInteger,
+    bool IsFloat = false,
+    bool IsOverflow = false,
+    string? RawText = null) : Expr;

@@ -90,6 +90,7 @@ h (2 s)
 | `-f FILE` | Load file (repeatable; .calc, .csv, .tsv, .json) | — | `calc -f data.csv -f analysis.calc` |
 | `-o FILE` | Write results to file | stdout | `calc -o out.json` |
 | `--format text\|json` | Output format | text | `--format json` |
+| `--notation auto\|scientific\|engineering` | Number notation | auto | `--notation engineering` |
 | `--precision N` | Significant digits | 12 | `--precision 8` |
 | `--angle rad\|deg\|grad` | Trig angle mode | rad | `--angle deg` |
 | `--base 2\|8\|10\|16` | Integer print base | 10 | `--base 16` |
@@ -102,6 +103,11 @@ h (2 s)
 | `--show-expr` | Echo expressions in output | off | `--show-expr` |
 | `--lang-version X.Y` | Lock language version | latest | `--lang-version 1.0` |
 | `--log-level LEVEL` | Logging verbosity | info | `--log-level debug` |
+
+With `--units off`, unit syntax remains accepted so the same script can run in either
+mode, but unit attachments carry no metadata, dimensional checks are skipped, and `=>`
+acts as an identity operation. For example, `calc --units off -e "5 m + 3"` prints `8`.
+Explicit `--units on` is identical to the default behavior.
 
 ### `--float64` Mode
 
@@ -379,12 +385,12 @@ let bmi = weight / height^2     # 21.6 kg/m^2
 ### Custom Units
 
 ```
-unit N    = kg*m/s^2
-unit inch = 2.54 cm
-unit min  = 60 s
-unit L    = 0.001 m^3
-unit rpm  = (2*pi/60) rad/s
-unit Ohm  = kg*m^2/(s^3*A^2)
+unit myforce = kg*m/s^2
+unit inch2   = 2.54 cm
+unit min2    = 60 s
+unit L2      = 0.001 m^3
+unit rpm     = (2*pi/60) rad/s
+unit Ohm2    = kg*m^2/(s^3*A^2)
 ```
 
 Rules:
@@ -400,7 +406,7 @@ The `withUnit` function stamps a unit onto a dimensionless value. This is the pr
 
 ```
 withUnit K 20.1                  # 20.1 K
-withUnit kPa [101.3, 101.2]     # [101.3 kPa, 101.2 kPa]
+withUnit kPa [101.3, 101.2]     # [101.3, 101.2] kPa
 ```
 
 Applied to imported CSV columns:
@@ -730,10 +736,10 @@ let relu x = if x > 0 then x else 0
 Function bodies can span multiple lines using indentation. Lines indented deeper than the `let` keyword are part of the body. Local `let` bindings are scoped to the function. The last expression is the return value:
 
 ```
-let beamStress load length width height =
-    let area = width * height
-    let moment = load * length / 4
-    moment / area
+let beamStress appliedLoad length width height =
+    let moment = appliedLoad * length / 4
+    let sectionModulus = width * height^2 / 6
+    moment / sectionModulus
 
 beamStress (500 lbf) (3 m) (0.1 m) (0.2 m) => psi
 ```
@@ -903,8 +909,8 @@ Units flow through lambdas just as they do through named functions:
 
 ```
 let speeds = [10 m/s, 20 m/s, 30 m/s]
-map (_ => km/h) speeds                     # [36 km/h, 72 km/h, 108 km/h]
-filter (_ > 15 m/s) speeds                 # [20 m/s, 30 m/s]
+map (_ => km/h) speeds                     # [36, 72, 108] km/h
+filter (_ > 15 m/s) speeds                 # [20, 30] m/s
 map (v -> 0.5 * 10 kg * v^2) speeds       # kinetic energies in J
 ```
 
@@ -977,7 +983,7 @@ calc> :vars
   M         = matrix (3×3)
 ```
 
-Shows name, value summary (truncated for large collections), unit if present, and "function" with arity for functions.
+Shows name, value summary (truncated for large collections), unit if present, and "function" with arity for functions. Bindings are listed in definition order. Rebinding an existing name moves it to the position of its newest definition; the reserved `ans` binding is not listed.
 
 ### `:type` and `:info`
 
@@ -1064,10 +1070,10 @@ calc> :reload
 The REPL auto-detects incomplete expressions and shows a continuation prompt:
 
 ```
-calc> let beamStress load length width height =
-....>     let area = width * height
-....>     let moment = load * length / 4
-....>     moment / area
+calc> let beamStress appliedLoad length width height =
+....>     let moment = appliedLoad * length / 4
+....>     let sectionModulus = width * height^2 / 6
+....>     moment / sectionModulus
 ```
 
 **Continuation triggers:** The REPL enters multiline mode when a line ends with an incomplete expression — unclosed `(`, `[`, a trailing `=` on a `let` binding, `if` without matching `else`, or a trailing operator. The `....>` continuation prompt indicates multiline mode.
@@ -1090,7 +1096,7 @@ Complete function names, variable names, unit names, and REPL commands. Tab-comp
 
 ### Notation Modes
 
-The `notation` setting (via config file or future CLI flag) controls how numbers are formatted in output:
+The `notation` setting (via the config file or `--notation`) controls how numbers are formatted in output:
 
 | Mode | Description | `0.00123` | `12345.6` | `1234567890` |
 |------|-------------|-----------|-----------|--------------|
@@ -1162,7 +1168,7 @@ Additional JSON type examples:
 High-precision numbers that exceed ~15 significant digits emit both a machine `value` and a lossless `repr`:
 
 ```json
-{ "repr": "1.234567890123456789", "value": 1.2345678901234568 }
+{ "repr": "1.234567890123456789", "value": 1.2345678901234567 }
 ```
 
 ### Batch Error Handling
@@ -1392,7 +1398,7 @@ let resistance = mean_voltage / mean_current
 
 mean_voltage
 mean_current
-resistance => Ohm
+round (resistance => Ohm) 4
 ```
 
 **Running it:**
@@ -1664,7 +1670,7 @@ The `i` suffix binds to the immediately preceding number. The `+` or `-` between
 
 - `withUnit UNIT VALUE` → returns the value with the specified unit attached
 - Works on scalars: `withUnit K 20.1` → `20.1 K`
-- Works on vectors: `withUnit kPa [101.3, 101.2]` → `[101.3 kPa, 101.2 kPa]`
+- Works on vectors: `withUnit kPa [101.3, 101.2]` → `[101.3, 101.2] kPa`
 - Errors with `already-has-unit` if the value already carries a unit
 - The unit argument must be a valid unit identifier or compound unit expression
 - `withUnit` does not perform conversion — it asserts the value is already in the given unit
@@ -1875,10 +1881,10 @@ history_size = 1000
 ### Engineering
 
 ```
-let beamStress load length width height =
-    let area = width * height
-    let moment = load * length / 4
-    moment / area
+let beamStress appliedLoad length width height =
+    let moment = appliedLoad * length / 4
+    let sectionModulus = width * height^2 / 6
+    moment / sectionModulus
 
 beamStress (500 lbf) (3 m) (0.1 m) (0.2 m) => psi
 ```
@@ -1955,9 +1961,9 @@ resistance => Ohm                    # 0.4997 Ohm
 # Material selector based on temperature
 let select_material temp_k =
     let t = toCelsius temp_k
-    if t < -40 then "stainless steel"
-    else if t < 200 then "carbon steel"
-    else if t < 600 then "alloy steel"
+    if t < -40 degC then "stainless steel"
+    else if t < 200 degC then "carbon steel"
+    else if t < 600 degC then "alloy steel"
     else "nickel alloy"
 
 select_material (450 K)              # "carbon steel"
@@ -2012,10 +2018,10 @@ let readings_k = [280 K, 295 K, 310 K, 268 K, 303 K]
 
 # Convert to Celsius for display
 let readings_c = map (x -> toCelsius x) readings_k
-readings_c                           # [6.85, 21.85, 36.85, -5.15, 29.85] °C
+readings_c                           # [6.85, 21.85, 36.85, -5.15, 29.85] degC
 
 # Find freezing readings
-filter (x -> toCelsius x < 0) readings_k   # [268] K
+filter (x -> toCelsius x < 0 degC) readings_k   # [268] K
 
 # Boiling point check
 let boiling = toK (100 degC)         # 373.15 K
@@ -2061,14 +2067,15 @@ cross v w                            # [-3, 6, -3]
 ### Numeric
 
 - **Integer range**: 64-bit signed (-9.2×10¹⁸ to 9.2×10¹⁸)
-- **Floating point**: IEEE 754 double precision (15–17 significant digits)
-- **Decimal precision**: 28–29 significant digits (financial mode)
+- **Default real engine**: decimal, 28–29 significant digits and exact base-10 arithmetic
+- **`--float64` real engine**: IEEE 754 double precision (15–17 significant digits)
 
 ### Operational
 
 - Maximum vector/list size: 1,000,000 elements
-- Maximum matrix dimensions: 1000×1000 (float64 mode)
+- Maximum matrix dimensions: 1000×1000 (all modes; `--float64` is recommended at this scale)
 - Maximum recursion depth: 1,000 calls
+- Maximum syntactic delimiter nesting: 512 levels (deeper input is a parse error)
 - Maximum file size: 100 MB for scripts and data files
 - Maximum CSV columns: 1,000
 - Maximum JSON nesting depth: 50 levels
@@ -2102,11 +2109,17 @@ sum(zeros(5000))   #=> 0
 ## 19. Security
 
 - No network access
-- No write access to the filesystem
-- No directory listing or file discovery
-- No eval or dynamic code execution
-- **`load` is the sole file-read mechanism**: it reads only `.calc`, `.csv`, `.tsv`, and `.json` files from explicit, static string paths. Paths cannot be computed at runtime. This is the one controlled exception to the otherwise strict sandbox
-- Scripts execute only from explicit paths (CLI `-f` flag or `load` statement)
+- No host-language eval, dynamic code generation, plugin loading, or shell-command execution
+- Calc scripts have no general filesystem API, directory-listing primitive, or computed-path
+  load. A script may read only `.calc`, `.csv`, `.tsv`, and `.json` through
+  `load "literal-path"`.
+- The CLI/REPL host has these controlled read paths: explicit `-f`, `load`/`:load`/`:watch`,
+  the documented config/init/history paths, and interactive path completion after
+  `:load`/`:watch`. Completion may list the directory explicitly being completed; this
+  discovery is not exposed to calc programs.
+- Filesystem writes are limited to an explicit `-o FILE` result and bounded REPL history at
+  `$XDG_STATE_HOME/calc/history`. Calc scripts cannot initiate either write.
+- Scripts execute only from explicit paths (CLI `-f`, `load`, `:load`, or `:watch`)
 - Path resolution: relative to the script's directory (for scripts) or the current working directory (for REPL and CLI)
 
 ---
@@ -2118,7 +2131,10 @@ program      = { stmt [ ';' ] } ;
 stmt         = replcmd | unitdef | loadstmt | letbind | expr ;
 loadstmt     = 'load' STRING ;
 replcmd      = ':' ident { token } ;
-unitdef      = 'unit' ident '=' expr ;
+unitdef      = 'unit' ident '=' [ coefficient ] unit_expr ;
+coefficient  = constant_expr ;
+              (* constant-foldable and dimensionless; syntactically begins with
+                 NUMBER or '(' so the following unit_expr remains unambiguous *)
 letbind      = 'let' ident { ident } '=' body ;
 body         = expr                              # single-line
              | INDENT { stmt NEWLINE } expr DEDENT ;  # multi-line (indented block)
@@ -2130,16 +2146,18 @@ logic_or     = logic_and { '||' logic_and } ;
 logic_and    = equality { '&&' equality } ;
 equality     = comparison { ( '==' | '!=' ) comparison } ;
 comparison   = addition { ( '<' | '<=' | '>' | '>=' ) addition } ;
-addition     = multiply { ( '+' | '-' ) multiply } ;
+addition     = multiply { ( '+' | '-' | '.+' | '.-' ) multiply } ;
 multiply     = power { ( '*' | '/' | '%' | '.*' | './' ) power } ;
 power        = unary ( '^' | '.^' ) power | unary ;   # right-assoc
 unary        = [ '!' | '-' ] apply ;
-apply        = postfix { primary | '(' [ args ] ')' } ;
+apply        = postfix { primary | '(' args ')' } ;
 postfix      = primary { index } ;
 index        = '[' expr { ',' expr } ']' ;
 unit_expr    = unit_factor { ( '*' | '/' ) unit_factor } ;
 unit_factor  = unit_atom | '(' unit_expr ')' ;
 unit_atom    = UNIT_IDENT [ '^' INTEGER ] ;
+              (* UNIT_IDENT uses the identifier character set plus the micro sign µ;
+                 operators such as '*', '/', and '^' are separate tokens *)
 primary      = NUMBER [ unit_expr ]
              | BOOLEAN
              | COMPLEX
@@ -2285,7 +2303,8 @@ args         = expr { ',' expr } ;
 Applies to every phase:
 
 - Documented behavior matches this specification
-- Golden tests lock text and JSON output for all examples
+- Golden tests lock text and JSON output for every example that specifies an expected result;
+  contextual file/REPL workflows have equivalent integration coverage
 - Property tests cover arithmetic identities and unit algebra
 - Parser fuzzing shows no crashes on 1M random inputs
 - CLI integration tests cover flags, exit codes, and batch `--continue`
@@ -2296,9 +2315,11 @@ Applies to every phase:
 
 ## 23. Versioning and Compatibility
 
-- Semantic versioning for both CLI and language
+- CLI releases follow Semantic Versioning
+- The v1 language version is `1.0`; this build accepts only `--lang-version 1.0`
 - Breaking language changes require a major version bump and migration notes
-- `--lang-version` pins behavior; scripts may declare `#!calc lang=X.Y`
+- `--lang-version` pins behavior; scripts may declare a first-line `#!calc lang=X.Y`
+- When both are present they must match; an unsupported or conflicting version is a usage error
 
 ---
 

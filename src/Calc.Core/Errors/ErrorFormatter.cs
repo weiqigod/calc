@@ -42,15 +42,18 @@ public static class ErrorFormatter
     {
         var span = error.Span;
         // Line == 0 is the SourceSpan.None sentinel ("no specific location"); omit location text.
-        var location = span.Line == 0
-            ? string.Empty
-            : span.Line == 1
-                ? $" at col {span.Column}"
-                : $" at line {span.Line}, col {span.Column}";
+        var location = span switch
+        {
+            { FileName: { } file, Line: > 0 } => $" at {file}:{span.Line}:{span.Column}",
+            { FileName: { } file } => $" at {file}",
+            { Line: 0 } => string.Empty,
+            { Line: 1 } => $" at col {span.Column}",
+            _ => $" at line {span.Line}, col {span.Column}",
+        };
         // Location present → "Error[kind] at col N: message". No location (SourceSpan.None,
         // file-level errors like file-not-found / unsupported-format) → "Error[kind] message"
         // with a single space, matching spec §11 (no colon without a location).
-        var separator = span.Line == 0 ? " " : ": ";
+        var separator = location.Length == 0 ? " " : ": ";
         var message = $"Error[{KindToken(error.Kind)}]{location}{separator}{error.Message}";
 
         var builder = new StringBuilder(message);
@@ -58,7 +61,11 @@ public static class ErrorFormatter
         // Caret block (spec §13 / engineering-design §7.2 {context line with caret}) renders
         // immediately under the message, before the call frame and hint. Only appears when a
         // source string is supplied and the span references a real line.
-        if (source is not null && CaretBlock(span, source) is { } caretBlock)
+        // A caller formatting an outer script does not hold the nested file's source;
+        // suppress a misleading caret against that unrelated text when FileName is set.
+        if (span.FileName is null
+            && source is not null
+            && CaretBlock(span, source) is { } caretBlock)
         {
             builder.Append(Environment.NewLine).Append(caretBlock);
         }

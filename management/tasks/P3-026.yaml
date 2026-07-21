@@ -1,0 +1,28 @@
+id: P3-026
+title: "Allow built-ins as higher-order callables"
+status: done
+priority: 2
+created: 2026-07-16
+planned_date: 2026-07-16
+branch: feature/P1-033-complete-remaining-backlog
+completed_date: 2026-07-16
+verified_by: ai
+phase: "P3: Functions, Collections, and Linear Algebra"
+dependencies: [P3-025]
+observable: |
+  `calc -e "map sqrt [1,4,9]"` prints `[1, 2, 3]` and higher-order built-ins enforce the selected built-in's arity and normal error semantics.
+behaviors:
+  - "Given a unary built-in name, when passed to map, filter, or sortBy, then it is resolved and invoked for each element."
+  - "Given a binary built-in name, when passed to reduce or zipWith, then it is resolved and invoked with two arguments."
+  - "Given a built-in with incompatible arity, when used as a higher-order callable, then the call returns Error[arity] with an actionable hint."
+  - "Given a user binding shadowing a built-in, when used as a higher-order callable, then the user binding wins under the normal shadowing rules."
+scope: |
+  Extend higher-order callable resolution to built-in function identifiers without making functions first-class
+  runtime values. Reuse BuiltinFunctions dispatch and preserve inline-lambda and user-function behavior.
+definition_of_done:
+  - RED Core and integration tests cover unary and binary built-ins
+  - Shadowing and arity behavior are locked
+  - Existing lambda restrictions remain unchanged
+  - Full test suite passes
+complexity: medium
+estimated_effort: "4-8 hours"

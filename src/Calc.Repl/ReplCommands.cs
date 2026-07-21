@@ -225,7 +225,7 @@ public static class ReplCommands
           :clear           remove all bindings (and ans)
           :undo            revert the last binding/clear
           :quit            exit the REPL
-          :load FILE       run a .calc script into the session
+          :load FILE       load a .calc, .csv, .tsv, or .json file into the session
           :reload          re-run the last loaded file (clears prior bindings first)
           :watch FILE      load FILE and re-run it automatically on each save
           :unwatch         stop watching the current file
@@ -261,5 +261,6 @@ public static class ReplCommands
 
         Tab completion: press Tab to complete function names, variable names, unit names,
           REPL commands, and file paths after :load/:watch.
+        Line editing: Up/Down recall retained history; Left/Right and Home/End move the caret.
         """;
 }

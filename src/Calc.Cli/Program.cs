@@ -8,7 +8,37 @@ using Calc.Core.Evaluation;
 using Calc.Core.Functions;
 using Calc.IO;
 
-return Execute(args);
+return ExecuteOnCliThread(args);
+
+// The language contract permits 1,000 active calls. Host defaults vary (and some
+// platforms exhaust their main-thread stack before calc's modeled guard at call 1,001),
+// so the CLI runs once on an explicitly sized stack. This is one thread per process,
+// not per expression; batch/REPL state and cancellation remain on that same thread.
+static int ExecuteOnCliThread(string[] args)
+{
+    var exitCode = 3;
+    Exception? captured = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            exitCode = Execute(args);
+        }
+        catch (Exception error)
+        {
+            captured = error;
+        }
+    }, maxStackSize: 32 * 1024 * 1024);
+
+    thread.Start();
+    thread.Join();
+    if (captured is not null)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(captured).Throw();
+    }
+
+    return exitCode;
+}
 
 // Dispatch the command-line arguments. Returns the process exit code:
 // 0 ok, 2 parse error / bad usage, 3 runtime error, 4 IO error (spec §3 line 119).
@@ -33,7 +63,19 @@ static int Execute(string[] args)
 
         if (args[0] == "--repl")
         {
-            return RunRepl();
+            var (replRequest, replParseError, replConfigWarnings) = ParseArgs(args[1..]);
+            if (replParseError is { } replMessage)
+            {
+                Console.Error.WriteLine(replMessage);
+                return 2;
+            }
+
+            foreach (var warning in replConfigWarnings)
+            {
+                Console.Error.WriteLine(warning);
+            }
+
+            return RunReplWithSettings(replRequest.Settings, replRequest.ShowExpr);
         }
 
         // Parse structured options; all other flags are dispatched from the request.
@@ -51,17 +93,16 @@ static int Execute(string[] args)
         // No -e and no -f: fall back to existing no-args / stdin behaviour.
         if (request.Expr is null && request.Files.Count == 0)
         {
-            // Route through the batch path (which owns the CTS + SIGINT handler) when
-            // either --continue or --timeout is active so the appropriate machinery
-            // applies to bare piped stdin.
-            if ((request.Continue || request.TimeoutMs is not null) && Console.IsInputRedirected)
+            // Parsed flags must remain active for piped stdin, so route it through the
+            // normal batch Session rather than the flag-free one-shot interpreter path.
+            if (Console.IsInputRedirected)
             {
                 return RunBatch(request);
             }
 
             // Config was already loaded by ParseArgs and warnings already printed above;
             // pass the derived settings so RunRepl does not load config a second time.
-            return Console.IsInputRedirected ? RunStdinScript(request.LangVersion) : RunReplWithSettings(request.Settings);
+            return RunReplWithSettings(request.Settings, request.ShowExpr);
         }
 
         return RunBatch(request);
@@ -102,6 +143,8 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
     AngleMode? angleOpt = null;        // set only when --angle is passed
     var integerBase = 10;
     var complex = true;
+    var unitsEnabled = true;
+    var useFloat64 = false;
     var strict = false;
     var logLevel = LogLevel.Info;
     string? langVersionOpt = null;   // --lang-version; null = not explicitly pinned (→ latest)
@@ -282,9 +325,35 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
 
                 break;
 
+            case "--units":
+                if (args.Length <= i + 1)
+                {
+                    return (default, "missing argument for --units; try --help", Array.Empty<CalcWarning>());
+                }
+
+                var unitsArg = args[++i];
+                if (unitsArg == "on")
+                {
+                    unitsEnabled = true;
+                }
+                else if (unitsArg == "off")
+                {
+                    unitsEnabled = false;
+                }
+                else
+                {
+                    return (default, $"unknown --units value '{unitsArg}'; valid values: on, off", Array.Empty<CalcWarning>());
+                }
+
+                break;
+
             case "--strict":
                 // P5-007: enable strict evaluation mode (no boolean arg needed).
                 strict = true;
+                break;
+
+            case "--float64":
+                useFloat64 = true;
                 break;
 
             case "--log-level":
@@ -356,6 +425,8 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
         IntegerBase = integerBase,
         Complex = complex,
         Strict = strict,
+        UnitsEnabled = unitsEnabled,
+        UseFloat64 = useFloat64,
         Notation = notation,
         HistorySize = historySize,
     };
@@ -500,7 +571,13 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             string text;
             try
             {
+                loader.ValidateFileSize(path);
                 text = File.ReadAllText(path, Encoding.UTF8);
+            }
+            catch (CalcError error)
+            {
+                Console.Error.WriteLine(ErrorFormatter.Format(error));
+                return ExitCodeFor(error.Kind);
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
@@ -533,7 +610,7 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             // directory. Wire the same resolver the REPL :load and ScriptLoader.Load use
             // so `calc -f analysis.calc` can contain `load "readings.csv"` without error.
             var scriptDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
-            loader.WireImportResolver(session, scriptDir);
+            loader.WireImportResolver(session, scriptDir, Path.GetFullPath(path));
 
             // P5-011: emit file-size advisory before evaluating the script text.
             EmitWarnings(ScriptLoader.PerfWarningFor(Path.GetFullPath(path), text), req.LogLevel);
@@ -542,8 +619,8 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             {
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
                 var exit = req.Continue
-                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation, output, cancellation, req.LogLevel)
-                    : RunSessionText(session, text, req.Precision, req.Notation, output, cancellation, req.LogLevel);
+                    ? RunSessionTextContinue(session, text, req.Precision, req.Notation, output, req.ShowExpr, cancellation, req.LogLevel)
+                    : RunSessionScriptText(session, text, output, req.ShowExpr, cancellation, req.LogLevel);
                 if (!req.Continue && exit != 0) return exit;              // fail-fast (default)
                 if (req.Continue && exit != 0 && batchExit == 0) batchExit = exit; // first error
             }
@@ -604,14 +681,14 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
         var jsonProgram = CombineForJson(accumulated, trailing);
         return req.Continue
             ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation)
-            : RunSessionJson(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation);
+            : RunSessionJson(session, jsonProgram, req.ShowExpr, output, cancellation);
     }
 
     if (trailing is null) return req.Continue ? batchExit : 0; // bare -f data file(s)
 
     var trailingExit = req.Continue
-        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation, output, cancellation, req.LogLevel)
-        : RunSessionText(session, trailing, req.Precision, req.Notation, output, cancellation, req.LogLevel);
+        ? RunSessionTextContinue(session, trailing, req.Precision, req.Notation, output, req.ShowExpr, cancellation, req.LogLevel)
+        : RunSessionText(session, trailing, req.Precision, req.Notation, output, req.ShowExpr, cancellation, req.LogLevel);
     return req.Continue ? (batchExit != 0 ? batchExit : trailingExit) : trailingExit;
 }
 
@@ -630,10 +707,10 @@ static void EmitWarnings(IEnumerable<CalcWarning> warnings, LogLevel level)
 // Evaluate a fragment against the shared session, print output, map outcome to
 // exit code (Parse→2, IO-family→4, timeout→5, else→3). Warnings → stderr (non-fatal).
 static int RunSessionText(Session session, string source, int precision, NotationMode notation,
-    TextWriter output, CancellationToken cancellation = default,
+    TextWriter output, bool showExpr = false, CancellationToken cancellation = default,
     LogLevel logLevel = LogLevel.Info)
 {
-    var r = session.Evaluate(source, precision, notation, cancellation);
+    var r = session.Evaluate(source, precision, notation, cancellation, showExpr);
     if (r.Error is { } err)
     {
         Console.Error.WriteLine(ErrorFormatter.Format(err, source));
@@ -650,12 +727,42 @@ static int RunSessionText(Session session, string source, int precision, Notatio
     return 0;
 }
 
+// Evaluate a .calc batch script statement by statement so setting directives can
+// affect subsequent expressions. Stops at the first error, preserving prior bindings.
+static int RunSessionScriptText(
+    Session session,
+    string source,
+    TextWriter output,
+    bool showExpr = false,
+    CancellationToken cancellation = default,
+    LogLevel logLevel = LogLevel.Info)
+{
+    var result = session.EvaluateScript(source, cancellation, showExpr);
+    EmitWarnings(result.SafeWarnings, logLevel);
+    foreach (var item in result.Outputs)
+    {
+        if (item.Length > 0)
+        {
+            output.WriteLine(item);
+        }
+    }
+
+    if (!result.Errors.IsDefaultOrEmpty)
+    {
+        var error = result.Errors[0];
+        Console.Error.WriteLine(ErrorFormatter.Format(error, source));
+        return ExitCodeFor(error.Kind);
+    }
+
+    return 0;
+}
+
 // Evaluate the trailing program in JSON mode against the shared session and emit
 // one spec §10 envelope. Exit code mirrors the captured error kind.
-static int RunSessionJson(Session session, string source, int precision, bool showExpr,
-    NotationMode notation, TextWriter output, CancellationToken cancellation = default)
+static int RunSessionJson(Session session, string source, bool showExpr,
+    TextWriter output, CancellationToken cancellation = default)
 {
-    var jr = session.EvaluateJson(source, precision, showExpr, notation, cancellation);
+    var jr = session.EvaluateJsonScript(source, showExpr, cancellation);
     output.WriteLine(JsonOutputFormatter.Format(jr));
     return jr.Error is { } e ? ExitCodeFor(e.Kind) : 0;
 }
@@ -663,10 +770,10 @@ static int RunSessionJson(Session session, string source, int precision, bool sh
 // Continue mode (text): evaluate every statement, print each success to stdout in
 // source order, print each error to stderr; return ExitCodeFor(firstError), else 0.
 static int RunSessionTextContinue(Session session, string source, int precision, NotationMode notation,
-    TextWriter output, CancellationToken cancellation = default,
+    TextWriter output, bool showExpr = false, CancellationToken cancellation = default,
     LogLevel logLevel = LogLevel.Info)
 {
-    var r = session.EvaluateContinue(source, precision, notation, cancellation);
+    var r = session.EvaluateContinue(source, precision, notation, cancellation, showExpr);
     EmitWarnings(r.SafeWarnings, logLevel);
     foreach (var o in r.Outputs)
     {
@@ -693,9 +800,7 @@ static int RunSessionJsonContinue(Session session, string source, int precision,
 static string? TrailingSource(in CliRequest req)
 {
     if (req.Expr is not null) return req.Expr;
-    if (Console.IsInputRedirected
-        && (req.Files.Count > 0
-            || ((req.Continue || req.TimeoutMs is not null) && req.Expr is null)))
+    if (Console.IsInputRedirected)
     {
         return Console.In.ReadToEnd();
     }
@@ -743,11 +848,13 @@ static int RunRepl()
 
 // Entry point for the ParseArgs fall-through path (config already loaded and warnings
 // already printed by Execute; settings already derived with flag precedence applied).
-static int RunReplWithSettings(CalcSettings settings)
+static int RunReplWithSettings(CalcSettings settings, bool showExpr = false)
 {
     var engine = new Calc.Repl.ReplEngine(
-        Console.In, Console.Out, Console.Error, new Calc.Repl.HistoryFile(), settings,
-        interactive: !Console.IsInputRedirected, fileSystem: Calc.IO.FileSystem.Default);
+        Console.In, Console.Out, Console.Error,
+        new Calc.Repl.HistoryFile(settings.HistorySize), settings,
+        interactive: !Console.IsInputRedirected, fileSystem: Calc.IO.FileSystem.Default,
+        showExpr: showExpr);
     return engine.Run();
 }
 
@@ -819,8 +926,12 @@ static string HelpText()
       --notation MODE         Number notation: 'auto' (default), 'scientific', or
                               'engineering' (exponents in multiples of 3) (spec §10)
       --precision N           Significant digits for decimal output (default: 12)
+      --float64              Use IEEE-754 binary64 real arithmetic (15-17 digits),
+                              useful for large vectors and matrices; default is exact decimal.
       --angle MODE            Trig angle mode: 'rad' (default), 'deg', or 'grad'
       --base N                Integer display base: 2, 8, 10 (default), or 16
+      --units on|off          Unit system (default: on). With 'off', unit syntax remains
+                              valid but annotations and conversions are dimensionless.
       --complex on|off        Complex-number support (default: on). With 'off', operations
                               that would promote to complex (e.g. sqrt(-1)) raise Error[domain].
       --strict                Stricter domain/unit rules: no implicit complex promotion;
@@ -837,7 +948,8 @@ static string HelpText()
                               1.0; supported: 1.0). A script may instead declare a first-line
                               pragma '#!calc lang=X.Y'; an explicit --lang-version flag wins
                               and a conflicting pragma is an error (exit 2).
-      --show-expr             In JSON mode, also emit let/function bindings
+      --show-expr             Label text results as 'expr = value' and show value let
+                              bindings; in JSON mode, also emit non-function let bindings
       --continue              Continue after an error in a batch (-f files or piped
                               stdin): evaluate every statement, print results to stdout
                               and errors to stderr; exit code reflects the first error.
@@ -999,6 +1111,9 @@ static string HelpText()
       (zipWith (x y -> x + y) [1, 2, 3] [4, 5, 6] is [5, 7, 9]); unequal lengths are an error.
     sortBy orders a vector ascending by a computed key
       (sortBy (_ * -1) [3, 1, 4] is [4, 3, 1]).
+
+    Safety limits: callable depth is capped at 1,000; delimiter nesting is capped at 512.
+    Exceeding either limit returns a modeled error instead of overflowing the host stack.
     """;
 }
 

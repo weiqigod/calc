@@ -55,7 +55,9 @@ public static class ValueFormatter
         // The parens appear ONLY when a complex carries a unit AND has a non-zero imaginary
         // part; a bare complex stays `3+4i`, a zero-imaginary complex collapses to the real
         // part and renders `3 Ohm` (no parens), and a real/integer with a unit stays `5 m`.
-        var body = value is Types.ComplexValue { Imaginary: not 0m } ? $"({text})" : text;
+        var body = value is Types.ComplexValue complex && ComplexHasImaginaryPart(complex)
+            ? $"({text})"
+            : text;
         return $"{body} {unit}";
     }
 
@@ -67,10 +69,14 @@ public static class ValueFormatter
     internal static string FormatMagnitude(CalcValue value, int precision,
         NotationMode mode = NotationMode.Auto, int integerBase = 10) => value switch
         {
-            // Integers: use base display when auto; route through notation only when explicit.
-            IntegerValue i => mode == NotationMode.Auto
+            // Non-decimal bases own the Auto display. Base-10 integers use the same
+            // magnitude threshold as integer-origin scalars, so large values switch
+            // to scientific notation instead of bypassing the Auto rule (P4-013).
+            IntegerValue i => mode == NotationMode.Auto && integerBase != 10
                 ? FormatInteger(i.Value, integerBase)
                 : FormatNumber((decimal)i.Value, precision, mode, isFloat: false),
+            ScalarValue { Binary64Value: { } d } s =>
+                FormatBinary64(d, precision, mode, s.IsFloat),
             ScalarValue { IsFloat: true } s => FormatNumber(s.Value, precision, mode, isFloat: true),
             ScalarValue { IsFloat: false } s => FormatNumber(s.Value, precision, mode, isFloat: false),
             BooleanValue b => b.Value ? "true" : "false",
@@ -144,6 +150,60 @@ public static class ValueFormatter
             _ => isFloat ? FormatFloat(value, precision) : FormatIntegerOriginScalar(value, precision),
         };
 
+    // Binary64 Auto output uses the runtime's round-trip representation rather than
+    // the decimal engine's user-selected precision. This is the contract that makes
+    // `0.1 + 0.2` visibly demonstrate binary floating-point as
+    // `0.30000000000000004`. Explicit notation still honours the requested number of
+    // significant digits.
+    private static string FormatBinary64(
+        double value, int precision, NotationMode mode, bool isFloat) => mode switch
+        {
+            NotationMode.Scientific => NormalizeBinary64Exponent(
+                value.ToString($"E{Math.Clamp(precision - 1, 0, 16)}", CultureInfo.InvariantCulture),
+                keepFloatMarker: false),
+            NotationMode.Engineering => FormatBinary64Engineering(value, precision),
+            _ => NormalizeBinary64Exponent(
+                value.ToString("R", CultureInfo.InvariantCulture), isFloat),
+        };
+
+    private static string FormatBinary64Engineering(double value, int precision)
+    {
+        if (value == 0d)
+        {
+            return "0e0";
+        }
+
+        var exponent = (int)Math.Floor(Math.Log10(Math.Abs(value)) / 3d) * 3;
+        var mantissa = value / Math.Pow(10d, exponent);
+        var wholeDigits = Math.Max(1, (int)Math.Floor(Math.Log10(Math.Abs(mantissa))) + 1);
+        var decimalPlaces = Math.Clamp(precision - wholeDigits, 0, 16);
+        var body = mantissa.ToString($"F{decimalPlaces}", CultureInfo.InvariantCulture)
+            .TrimEnd('0')
+            .TrimEnd('.');
+        return $"{body}e{exponent.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    private static string NormalizeBinary64Exponent(string text, bool keepFloatMarker)
+    {
+        var exponentIndex = text.IndexOfAny(['e', 'E']);
+        if (exponentIndex < 0)
+        {
+            return keepFloatMarker && !text.Contains('.') ? text + ".0" : text;
+        }
+
+        var mantissa = text[..exponentIndex].TrimEnd('0').TrimEnd('.');
+        if (mantissa is "" or "-")
+        {
+            mantissa += "0";
+        }
+
+        var exponent = int.Parse(
+            text[(exponentIndex + 1)..],
+            NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture);
+        return $"{mantissa}e{exponent.ToString(CultureInfo.InvariantCulture)}";
+    }
+
     /// <summary>
     /// Renders a vector as comma-space-separated elements inside square brackets.
     /// A homogeneous-unit vector carries its shared unit on the <see cref="VectorValue"/>
@@ -195,6 +255,21 @@ public static class ValueFormatter
     private static string FormatComplex(Types.ComplexValue c, int precision,
         NotationMode mode = NotationMode.Auto)
     {
+        if (c is { Binary64Real: { } binaryReal, Binary64Imaginary: { } binaryImaginary })
+        {
+            if (binaryImaginary == 0d)
+            {
+                return FormatBinary64(binaryReal, precision, mode, isFloat: false);
+            }
+
+            var binaryRealText = FormatBinary64(
+                binaryReal, precision, mode, isFloat: false);
+            var binarySign = binaryImaginary < 0d ? "-" : "+";
+            var binaryImaginaryText = FormatBinary64(
+                Math.Abs(binaryImaginary), precision, mode, isFloat: false);
+            return $"{binaryRealText}{binarySign}{binaryImaginaryText}i";
+        }
+
         if (c.Imaginary == 0m)
         {
             return FormatRealComponent(c.Real, precision, mode);
@@ -205,6 +280,11 @@ public static class ValueFormatter
         var imag = FormatRealComponent(Math.Abs(c.Imaginary), precision, mode);
         return $"{real}{sign}{imag}i";
     }
+
+    private static bool ComplexHasImaginaryPart(Types.ComplexValue value) =>
+        value.Binary64Imaginary is { } binary
+            ? binary != 0d
+            : value.Imaginary != 0m;
 
     // Render one real component of a complex value. Integral values print bare
     // (3, 0, 150); non-integral values use the float renderer so they keep a

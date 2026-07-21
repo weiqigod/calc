@@ -8,17 +8,17 @@ using Calc.Core.Evaluation;
 namespace Calc.Core.Tests;
 
 /// <summary>
-/// P5-012: a hard cap on user-function call depth (spec §17: 1,000 calls), tracked
-/// BEFORE argument evaluation so argument-position recursion (<c>f (f (f (...))))</c>)
-/// trips the guard instead of overflowing the real .NET call stack uncatchably.
+/// A hard cap on callable depth (spec §17: 1,000 calls), plus a separate parser
+/// nesting guard that rejects pathologically deep delimiter structure before the
+/// recursive-descent parser can overflow the host stack.
 /// </summary>
 public class RecursionLimitTests
 {
     // Deeply nested SOURCE must be parsed/evaluated on a large stack: the recursive-
     // descent parser uses ~6 frames/level and would overflow a 1 MB xunit worker thread
     // (uncatchably crashing the whole test host) before the evaluator's guard even runs.
-    // 64 MB comfortably fits both the ~1500-level parse and the 1001-level eval descent,
-    // so the modelled guard — not the host's own stack — is what stops evaluation.
+    // 64 MB comfortably fits the boundary-shaped parser and evaluator tests, so the
+    // modeled guards — not the test host's own stack — determine the outcome.
     private static T RunWithLargeStack<T>(Func<T> body)
     {
         T result = default!;
@@ -38,22 +38,56 @@ public class RecursionLimitTests
     private static string ArgNest(int depth) =>
         "let f x = x\n" + string.Concat(Enumerable.Repeat("f (", depth)) + "0" + new string(')', depth);
 
+    private static string BuiltinNest(int depth) =>
+        string.Concat(Enumerable.Repeat("sqrt(", depth)) + "1" + new string(')', depth);
+
+    private static string ReturnChain(int depth)
+    {
+        var source = new StringBuilder("let f0 x = x\n");
+        for (var index = 1; index <= depth; index++)
+        {
+            source.AppendLine($"let f{index} x = f{index - 1} x + 1");
+        }
+
+        source.Append($"f{depth} 0");
+        return source.ToString();
+    }
+
     [Fact]
     public void KindToken_RecursionLimit_IsKebabCase() =>
         Assert.Equal("recursion-limit", ErrorFormatter.KindToken(ErrorKind.RecursionLimit));
 
-    [Fact] // Behavior 1 + 4: argument-position depth is tracked; guard fires, no crash.
-    public void Eval_DeepArgumentNesting_RaisesRecursionLimit_NotStackOverflow()
+    [Fact]
+    public void Parse_DelimiterNestingOverSafetyLimit_RaisesModeledParseError()
     {
-        var r = RunWithLargeStack(() => new Session().Evaluate(ArgNest(1500)));
+        var r = RunWithLargeStack(() => new Session().Evaluate(BuiltinNest(513)));
+        Assert.NotNull(r.Error);
+        Assert.Equal(ErrorKind.Parse, r.Error!.Kind);
+        Assert.Contains("nesting depth exceeds", r.Error.Message);
+    }
+
+    [Fact]
+    public void Eval_DeepReturnChain_RaisesRecursionLimit_NotStackOverflow()
+    {
+        var r = RunWithLargeStack(() => new Session().Evaluate(ReturnChain(1000)));
         Assert.NotNull(r.Error);
         Assert.Equal(ErrorKind.RecursionLimit, r.Error!.Kind);
+    }
+
+    [Fact]
+    public void Eval_BuiltinNesting_Over500Under1000_WarnsButReturns()
+    {
+        var r = RunWithLargeStack(() => new Session().Evaluate(BuiltinNest(510)));
+        Assert.Null(r.Error);
+        Assert.Equal("1", r.Output);
+        Assert.Contains(r.SafeWarnings,
+            warning => warning.Kind == "performance" && warning.Message.Contains("500 levels"));
     }
 
     [Fact] // Behavior 4: 500<depth<1000 argument-position now WARNS (was untracked -> no warning before fix).
     public void Eval_ArgumentNesting_Over500Under1000_WarnsButNoError()
     {
-        var r = RunWithLargeStack(() => new Session().Evaluate(ArgNest(700)));
+        var r = RunWithLargeStack(() => new Session().Evaluate(ArgNest(510)));
         Assert.Null(r.Error);
         Assert.Equal("0", r.Output);
         Assert.Contains(r.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("500 levels"));

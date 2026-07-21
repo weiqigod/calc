@@ -15,6 +15,9 @@ public interface IFileSystem
     /// <summary>Reads and returns all text from <paramref name="fullPath"/>.</summary>
     string ReadAllText(string fullPath);
 
+    /// <summary>Returns the file size in bytes for <paramref name="fullPath"/>.</summary>
+    long GetFileSize(string fullPath);
+
     /// <summary>Returns <see langword="true"/> if a directory exists at <paramref name="fullPath"/>.</summary>
     bool DirectoryExists(string fullPath);
 

@@ -135,8 +135,10 @@ public enum TokenKind
     /// <summary>
     /// A complex-number literal: either a purely-imaginary suffix (<c>5i</c>)
     /// or a combined real+imaginary form with no whitespace (<c>3+4i</c>, <c>3-4i</c>).
-    /// The token's <c>Value</c> is a boxed <c>(decimal Real, decimal Imaginary)</c>
-    /// value-tuple. See spec §12 and <see cref="Lexer"/> for the scanning rules.
+    /// The token's <c>Value</c> is normally a boxed
+    /// <c>(decimal Real, decimal Imaginary)</c> value-tuple. When a component exceeds
+    /// decimal range, a third boolean overflow marker is included so the float64
+    /// engine can parse the retained lexeme. See spec §12 and <see cref="Lexer"/>.
     /// </summary>
     Complex,
 

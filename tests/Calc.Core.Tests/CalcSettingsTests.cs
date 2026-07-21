@@ -11,6 +11,8 @@ public class CalcSettingsTests
         Assert.Equal(AngleMode.Radians, s.AngleMode);
         Assert.Equal(12, s.Precision);
         Assert.Equal(10, s.IntegerBase);
+        Assert.True(s.UnitsEnabled);
+        Assert.False(s.UseFloat64);
     }
 
     [Theory]

@@ -433,6 +433,9 @@ The grammar in the product spec (§20) has 12 precedence levels, right-associati
 - Right-associative operators: right binding power = left binding power - 1
 - Prefix operators (unary `-`, `!`) have a dedicated null denotation
 - The parser is a single recursive function with a `minBindingPower` parameter
+- Before recursive parsing begins, a linear token preflight rejects delimiter nesting
+  deeper than 512 levels. This keeps adversarial but line-length-valid input from
+  overflowing the host stack and turns it into a modeled parse error.
 
 This is dramatically simpler than a recursive descent parser with 12+ mutual recursion levels, and handles precedence changes (future versions) by adjusting a table rather than restructuring code.
 
@@ -599,12 +602,15 @@ The following is a precise, mechanically implementable grammar. It replaces the 
 
 ```peg
 # Top-level
-Program      ← Statement (NEWLINE / ';') Statement)* EOF
+Program      ← Statement ((NEWLINE / ';') Statement)* EOF
 Statement    ← ReplCmd / UnitDef / LoadStmt / LetBind / Expr
 
 # Statements
 ReplCmd      ← ':' IDENT RestOfLine
-UnitDef      ← 'unit' IDENT '=' UnitExpr
+UnitDef      ← 'unit' IDENT '=' Coefficient? UnitExpr
+Coefficient  ← ConstantExpr
+# ConstantExpr is a constant-foldable, dimensionless value expression beginning
+# with NUMBER or '('; it is folded by the evaluator against built-in constants.
 LoadStmt     ← 'load' STRING
 LetBind      ← 'let' IDENT IDENT* '=' Body
 Body         ← INDENT (Statement NEWLINE)* Expr DEDENT    # multi-line
@@ -619,13 +625,18 @@ Expr         ← PrattParse(minBp=0)
 Atom         ← NUMBER UnitExpr?       # number with optional unit
              / COMPLEX                  # complex literal
              / BOOLEAN
+             / STRING
              / 'NaN'
+             / WithUnit
              / IDENT
              / '(' LambdaOrGroup ')'
              / '[' CollectionInner ']'
              / IfExpr
              / '-' Atom                 # unary negate (bp=20)
              / '!' Atom                 # unary not (bp=20)
+
+WithUnit     ← 'withUnit' UnitExpr Expr
+# The first operand is parsed as a unit expression, not a value lookup.
 
 # Lambda or grouped expression
 LambdaOrGroup ← IDENT+ '->' Expr       # arrow lambda
@@ -671,7 +682,8 @@ IfExpr       ← 'if' Expr 'then' Expr 'else' Expr
 #   bp 2/1: -> (lambda arrow, right-assoc)
 
 # Unit expressions (right side of '=>' and postfix on numbers)
-UnitExpr     ← UnitAtom (('*' / '/') UnitAtom)*
+UnitExpr     ← UnitFactor (('*' / '/') UnitFactor)*
+UnitFactor   ← UnitAtom / '(' UnitExpr ')'
 UnitAtom     ← UNIT_IDENT ('^' INTEGER)?
 
 # Tokens
@@ -684,7 +696,7 @@ COMPLEX      ← NUMBER [+-] NUMBER 'i'    # no whitespace around +/-
 BOOLEAN      ← 'true' / 'false'
 STRING       ← '"' [^"]* '"'
 IDENT        ← [a-zA-Z_] [a-zA-Z0-9_]*   # not a keyword
-UNIT_IDENT   ← [a-zA-Z_°µ] [a-zA-Z0-9_^/]* # broader charset for units
+UNIT_IDENT   ← [a-zA-Z_µ] [a-zA-Z0-9_µ]* # value identifiers plus the micro sign
 
 # Whitespace
 NEWLINE      ← '\n' / '\r\n'
@@ -1502,7 +1514,11 @@ Target: <60ms (spec §18). To achieve this:
 - Avoid reflection-heavy DI containers at startup
 - Load the unit database eagerly but from a pre-computed source (not by parsing unit definitions)
 - Defer tab-completion trie building until first tab press
-- Use `ReadyToRun` (R2R) AOT compilation in the build pipeline
+- Publish the shipping executable with NativeAOT (`scripts/publish.sh`). Framework-dependent
+  builds remain the development path; §18 startup acceptance measures the NativeAOT binary.
+- Run the CLI lifecycle on one 32 MB managed thread. Platform main-thread stack defaults
+  are not consistently large enough to reach the language's modeled 1,000-call guard;
+  the explicit stack makes that limit portable without creating a thread per expression.
 
 ---
 

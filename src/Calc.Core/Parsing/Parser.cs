@@ -15,6 +15,8 @@ namespace Calc.Core.Parsing;
 /// </summary>
 public sealed class Parser
 {
+    private const int MaxSyntaxNesting = 512;
+
     private readonly IReadOnlyList<Token> _tokens;
     private readonly UnitRegistry _units;
     private int _pos;
@@ -41,6 +43,11 @@ public sealed class Parser
     // on exit (PushScope/PopScope), mirroring the _inUnderscoreLambdaBody save/restore
     // idiom already used in this class.
     private HashSet<string> _boundNames;
+    // Subset of _boundNames known to hold user-defined functions. Bracket syntax is
+    // otherwise ambiguous after an identifier (`f [1,2]` versus `v[1,2]`), so this
+    // small amount of runtime/parser context preserves value indexing while allowing
+    // bracket literals as arguments to user functions (P3-021).
+    private HashSet<string> _callableNames;
 
     /// <summary>Initializes a parser over a tokenized source.</summary>
     /// <param name="tokens">The tokens to parse, terminated by <see cref="TokenKind.Eof"/>.</param>
@@ -61,12 +68,55 @@ public sealed class Parser
     /// <param name="units">The unit registry for resolving unit names in unit expressions.</param>
     /// <param name="knownBindings">Names already in scope, or <see langword="null"/> for none.</param>
     public Parser(IReadOnlyList<Token> tokens, UnitRegistry units, IEnumerable<string>? knownBindings)
+        : this(tokens, units, knownBindings, null) { }
+
+    /// <summary>
+    /// Creates a parser seeded with live binding names and the subset known to be
+    /// callable. This disambiguates bracket arguments from postfix indexing.
+    /// </summary>
+    /// <param name="tokens">The tokens to parse.</param>
+    /// <param name="units">The unit registry used for unit expressions.</param>
+    /// <param name="knownBindings">Names already in scope.</param>
+    /// <param name="knownCallables">Bound names whose values are functions.</param>
+    public Parser(
+        IReadOnlyList<Token> tokens,
+        UnitRegistry units,
+        IEnumerable<string>? knownBindings,
+        IEnumerable<string>? knownCallables)
     {
+        ValidateSyntaxNesting(tokens);
         _tokens = tokens;
         _units = units;
         _boundNames = knownBindings is null
             ? new HashSet<string>(StringComparer.Ordinal)
             : new HashSet<string>(knownBindings, StringComparer.Ordinal);
+        _callableNames = knownCallables is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(knownCallables, StringComparer.Ordinal);
+    }
+
+    private static void ValidateSyntaxNesting(IReadOnlyList<Token> tokens)
+    {
+        var depth = 0;
+        foreach (var token in tokens)
+        {
+            if (token.Kind is TokenKind.LParen or TokenKind.LBracket)
+            {
+                depth++;
+                if (depth > MaxSyntaxNesting)
+                {
+                    throw new CalcError(
+                        ErrorKind.Parse,
+                        token.Span,
+                        $"expression nesting depth exceeds the safety limit of {MaxSyntaxNesting}",
+                        hint: "split the expression into intermediate let bindings");
+                }
+            }
+            else if (token.Kind is TokenKind.RParen or TokenKind.RBracket)
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+        }
     }
 
     private Token Current => _tokens[_pos];
@@ -109,8 +159,14 @@ public sealed class Parser
     {
         switch (statement)
         {
-            case LetBinding lb: _boundNames.Add(lb.Name); break;
-            case FunctionDefinition fd: _boundNames.Add(fd.Name); break;
+            case LetBinding lb:
+                _boundNames.Add(lb.Name);
+                _callableNames.Remove(lb.Name);
+                break;
+            case FunctionDefinition fd:
+                _boundNames.Add(fd.Name);
+                _callableNames.Add(fd.Name);
+                break;
         }
     }
 
@@ -120,19 +176,25 @@ public sealed class Parser
     // (a parameter shadowing an outer bound name is dropped when the scope exits,
     // leaving the outer binding intact) and confines local-let additions made during
     // the scope to that scope only.
-    private HashSet<string> PushScope(IEnumerable<string> names)
+    private (HashSet<string> BoundNames, HashSet<string> CallableNames) PushScope(IEnumerable<string> names)
     {
-        var outer = _boundNames;
-        _boundNames = new HashSet<string>(outer, StringComparer.Ordinal);
+        var outer = (BoundNames: _boundNames, CallableNames: _callableNames);
+        _boundNames = new HashSet<string>(outer.BoundNames, StringComparer.Ordinal);
+        _callableNames = new HashSet<string>(outer.CallableNames, StringComparer.Ordinal);
         foreach (var name in names)
         {
             _boundNames.Add(name);
+            _callableNames.Remove(name);
         }
 
         return outer;
     }
 
-    private void PopScope(HashSet<string> outer) => _boundNames = outer;
+    private void PopScope((HashSet<string> BoundNames, HashSet<string> CallableNames) outer)
+    {
+        _boundNames = outer.BoundNames;
+        _callableNames = outer.CallableNames;
+    }
 
     // The soft keyword string for the `unit` statement (lexes as Identifier).
     private const string UnitKeyword = "unit";
@@ -197,7 +259,7 @@ public sealed class Parser
         };
     }
 
-    // unitdef = 'unit' NAME '=' [ NUMBER ] UnitExpr      (top-level only, spec §6)
+    // unitdef = 'unit' NAME '=' [ coefficient ] UnitExpr (top-level only, spec §6)
     // The new NAME is validated, checked for built-in/user collision, and then the
     // RHS dimension is computed and registered IMMEDIATELY so subsequent statements
     // in the same program can use the new unit name.
@@ -431,6 +493,7 @@ public sealed class Parser
         // a unit, inside the body (spec §920, P1-032).
         var savedScope = PushScope(parameters);
         _boundNames.Add(nameToken.Lexeme);
+        _callableNames.Add(nameToken.Lexeme);
         FunctionBody body;
         try
         {
@@ -857,9 +920,10 @@ public sealed class Parser
         // bracket literal is another argument, not postfix indexing).
         // For an ordinary non-builtin callee the '[' stays a postfix index.
         TokenKind.LBracket =>
-            (callee is Identifier bracketCallee && BuiltinFunctions.IsBuiltin(bracketCallee.Name))
+            (callee is Identifier bracketCallee && CanTakeBracketArgument(bracketCallee))
             || HeadIsHigherOrder(callee)
-            || HeadIsBuiltin(callee),
+            || HeadIsBuiltin(callee)
+            || HeadIsCallableOrUndefined(callee),
         TokenKind.Identifier =>
             _boundNames.Contains(Current.Lexeme) || _units.Resolve(Current.Lexeme) is null,
         // Inside an underscore-lambda body a bare '_' is a placeholder reference and
@@ -911,6 +975,40 @@ public sealed class Parser
         return node is Identifier id && BuiltinFunctions.IsBuiltin(id.Name);
     }
 
+    // A bare callee may consume a bracket literal when it is a builtin, a known user
+    // function, or currently undefined (so evaluation can produce the intended
+    // unknown-function/did-you-mean error). An ordinary bound value keeps indexing.
+    private bool CanTakeBracketArgument(Identifier callee) =>
+        BuiltinFunctions.IsBuiltin(callee.Name)
+        || (HasWhitespaceBeforeCurrent(callee)
+            && (_callableNames.Contains(callee.Name) || !_boundNames.Contains(callee.Name)));
+
+    // Mid-application equivalent of CanTakeBracketArgument, for `f x [1,2]`.
+    private bool HeadIsCallableOrUndefined(Expr callee)
+    {
+        if (callee is not FunctionApplication)
+        {
+            return false;
+        }
+
+        var node = callee;
+        while (node is FunctionApplication app)
+        {
+            node = app.Callee;
+        }
+
+        return node is Identifier id
+            && HasWhitespaceBeforeCurrent(callee)
+            && (_callableNames.Contains(id.Name) || !_boundNames.Contains(id.Name));
+    }
+
+    // Juxtaposition application is whitespace-separated (`f [1,2]`); postfix indexing
+    // is adjacent (`v[0]`). Tokens retain source columns, giving the parser a reliable
+    // discriminator without guessing from the bracket's contents.
+    private bool HasWhitespaceBeforeCurrent(Expr callee) =>
+        callee.Span.Line == Current.Span.Line
+        && Current.Span.Column > callee.Span.Column + callee.Span.Length;
+
     private Expr ParsePrefix()
     {
         var token = Current;
@@ -925,7 +1023,15 @@ public sealed class Parser
                 // Unit attachment is handled as a postfix in ParseExpr, not here.
                 return token.Value switch
                 {
-                    long l => new NumberLiteral(l, IsInteger: true) { Span = token.Span },
+                    long l => new NumberLiteral(
+                        l,
+                        IsInteger: true,
+                        RawText: token.Lexeme.Contains('e', StringComparison.OrdinalIgnoreCase)
+                            ? token.Lexeme
+                            : null)
+                    {
+                        Span = token.Span,
+                    },
                     decimal d => new NumberLiteral(d, IsInteger: false) { Span = token.Span },
                     _ => throw new InvalidOperationException("integer token without a numeric value"),
                 };
@@ -941,8 +1047,23 @@ public sealed class Parser
                 // Unit attachment is handled as a postfix in ParseExpr, not here.
                 return token.Value switch
                 {
-                    Lexing.ScalarOverflow => new NumberLiteral(decimal.Zero, IsInteger: false, IsFloat: true, IsOverflow: true) { Span = token.Span },
-                    decimal d => new NumberLiteral(d, IsInteger: false, IsFloat: true) { Span = token.Span },
+                    Lexing.ScalarOverflow => new NumberLiteral(
+                        decimal.Zero,
+                        IsInteger: false,
+                        IsFloat: true,
+                        IsOverflow: true,
+                        RawText: token.Lexeme)
+                    {
+                        Span = token.Span,
+                    },
+                    decimal d => new NumberLiteral(
+                        d,
+                        IsInteger: false,
+                        IsFloat: true,
+                        RawText: token.Lexeme)
+                    {
+                        Span = token.Span,
+                    },
                     _ => throw new InvalidOperationException("float token without a numeric value"),
                 };
 
@@ -975,8 +1096,9 @@ public sealed class Parser
                     if (ContainsTopLevelUnderscoreBeforeRParen())
                         return ParseUnderscoreLambda(lparen);
                     var inner = ParseExpr(0);
+                    var close = Current;
                     Expect(TokenKind.RParen, "expected ')'");
-                    return inner;
+                    return inner with { Span = BracketSpan(lparen, close) };
                 }
 
             case TokenKind.Underscore:
@@ -1032,7 +1154,19 @@ public sealed class Parser
                 return token.Value switch
                 {
                     ValueTuple<decimal, decimal> parts =>
-                        new ComplexLiteral(parts.Item1, parts.Item2) { Span = token.Span },
+                        new ComplexLiteral(parts.Item1, parts.Item2, token.Lexeme)
+                        {
+                            Span = token.Span,
+                        },
+                    ValueTuple<decimal, decimal, bool> parts =>
+                        new ComplexLiteral(
+                            parts.Item1,
+                            parts.Item2,
+                            token.Lexeme,
+                            IsOverflow: parts.Item3)
+                        {
+                            Span = token.Span,
+                        },
                     _ => throw new InvalidOperationException(
                         "complex token without a (decimal, decimal) value"),
                 };
