@@ -231,9 +231,10 @@ if false then 1 else if true then 2 else 3  #=> 2
 
 ## Functions
 
-Define a function with `let name params = body`. Function **application is
-curried and space-separated** (F#-style); `f(x)` is simply a single parenthesized
-argument, and multi-argument calls use spaces:
+Define a function with `let name params = body`. Function calls are
+**space-separated** (F#-style), and every call must supply all declared
+arguments — calc does not support currying or partial application. Parentheses
+accept either one argument or a comma-separated argument list:
 
 ```calc
 let f x y = x + y; f 2 3        #=> 5
@@ -241,6 +242,7 @@ let area r = pi * r^2; area 5   #=> 78.5398163397
 sqrt 49                          #=> 7
 sqrt(49)                         #=> 7
 gcd 24 36                        #=> 12
+gcd(24, 36)                      #=> 12
 nCr 5 2                          #=> 10
 atan2 1 1                        #=> 0.785398163397
 round 3.14159 2                  #=> 3.14
@@ -470,7 +472,7 @@ linspace 0 1 5  #=> [0, 0.25, 0.5, 0.75, 1]
 ## Higher-order functions and comprehensions
 
 `map`, `filter`, `reduce`, `zipWith`, and `sortBy` take a function as their first
-(curried) argument:
+argument:
 
 ```calc
 map (x -> x * 2) [1, 2, 3]                  #=> [2, 4, 6]
