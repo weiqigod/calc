@@ -126,12 +126,14 @@ calc -e "let f x = x^2 + 1
 map f [1,2,3]"                                      # [2, 5, 10]
 ```
 
-Function application is **curried and space-separated** (F#-style). The `f(x)`
-form is just a single parenthesized argument; multi-argument calls use spaces:
+Function calls are **space-separated** (F#-style), and every call must supply
+all declared arguments — calc does not support currying or partial application.
+Parentheses work for a single argument or a comma-separated argument list:
 
 ```bash
 calc -e "sqrt 49"          # 7   (same as sqrt(49))
 calc -e "gcd 24 36"        # 12
+calc -e "gcd(24, 36)"      # 12
 calc -e "nCr 5 2"          # 10
 calc -e "atan2 1 1"        # 0.785398163397
 calc -e "round 3.14159 2"  # 3.14
@@ -283,6 +285,12 @@ Development follows test-driven, vertical-slice delivery: every change ships
 input-to-output with its error handling and at least one test that exercises the
 real binary. See [`docs/DEVELOPMENT_PHILOSOPHY.md`](docs/DEVELOPMENT_PHILOSOPHY.md).
 
+Run `./scripts/ci-local.sh` before opening or merging a pull request. Automatic
+GitHub Actions triggers are temporarily paused because of an account-level
+billing/spending-limit issue; the workflow remains manually runnable and calls
+the same local gate. See [`.github/CI_DISABLED.md`](.github/CI_DISABLED.md) for
+the current policy and re-enable procedure.
+
 ## License
 
-No license has been chosen yet. Until one is added, all rights are reserved.
+calc is available under the [MIT License](LICENSE).

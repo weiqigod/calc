@@ -290,7 +290,7 @@ public enum UnaryOperator { Negate, Not }
 
 1. **`UnitAttachment` is a separate node from `BinaryOp`.** Unit attachment (`5 m`) is not multiplication — it has different precedence, different semantics (attaching a dimension), and different error modes. Keeping it distinct avoids special-casing in the evaluator.
 
-2. **`ApplicationChain` handles curried-style function calls.** `f x y` parses as `ApplicationChain(Identifier("f"), [Identifier("x"), Identifier("y")])`, not as nested binary applications. This simplifies arity checking.
+2. **`ApplicationChain` handles multi-argument function calls.** `f x y` parses as `ApplicationChain(Identifier("f"), [Identifier("x"), Identifier("y")])`, not as nested binary applications. This simplifies arity checking without introducing partial application.
 
 3. **`UnderscoreLambda` is desugared to `ArrowLambda` during parsing.** The parser rewrites `(_ * 2)` into `ArrowLambda(["_arg"], BinaryOp(Identifier("_arg"), Mul, NumberLiteral(2)))`. The evaluator never sees underscore lambdas.
 
@@ -592,7 +592,7 @@ If there is no top-level comma, control falls through unchanged to the existing 
 ```
 After an applicable callee, when Current is '(':
   Scan ahead (bracket-depth-aware, non-consuming) for a top-level ',' before the matching ')'.
-  If found:  →  parse a comma-separated argument list; fold into curried application (P1-030)
+  If found:  →  parse a comma-separated argument list; fold into the application chain (P1-030)
   Else:      →  unchanged: '(' is parsed as the existing grouped-expression / lambda atom
 ```
 
@@ -643,7 +643,7 @@ LambdaOrGroup ← IDENT+ '->' Expr       # arrow lambda
               / '_' BodyWithUnderscore  # underscore lambda
               / Expr                    # grouped expression
 
-# Parenthesized call-argument list (P1-030) — sugar for curried application, not a
+# Parenthesized call-argument list (P1-030) — sugar for multi-argument application, not a
 # tuple (the grammar has no tuple type). Selected only when a top-level comma is
 # present (bracket-depth-aware lookahead) inside the '(' immediately following an
 # applicable callee (IDENT or in-progress application chain); a comma-free '(' Expr ')'
