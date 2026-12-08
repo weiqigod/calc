@@ -116,10 +116,10 @@ public static class JsonValueFormatter
     /// </summary>
     private static bool IsLossyThroughDouble(decimal d)
     {
-        var roundtrip = DoubleRoundtrip(d);
+        var roundtrip = ((double)d).ToString("G15", CultureInfo.InvariantCulture);
         try
         {
-            var back = (decimal)double.Parse(roundtrip, NumberStyles.Float, CultureInfo.InvariantCulture);
+            var back = decimal.Parse(roundtrip, NumberStyles.Float, CultureInfo.InvariantCulture);
             return back != d;
         }
         catch (OverflowException)

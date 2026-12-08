@@ -451,6 +451,8 @@ public static class BuiltinFunctions
                     return Float64Clamp(args, calleeSpan);
                 case "lerp":
                     return Float64Lerp(args, calleeSpan);
+                case "rem":
+                    return Float64Rem(args, calleeSpan);
                 case "toK":
                     return UnarySafe("toK", args, calleeSpan,
                         (v, s) => Float64ConvertTemperature(v, "K", "toK", s));
@@ -558,11 +560,13 @@ public static class BuiltinFunctions
     private static CalcValue Float64Sqrt(
         CalcValue arg, SourceSpan span, bool complex, bool strict)
     {
+        var (rootUnit, fixup) = UnitArithmetic.CombineRoot(arg.Unit, 2, span, Registry);
+
         // Explicit complex inputs retain the established complex kernel. The binary64
         // complex representation is audited in a later P5-017 RED/GREEN increment.
         if (arg is Types.ComplexValue complexValue)
         {
-            return Float64ComplexSqrt(complexValue, span);
+            return Float64ComplexSqrt(complexValue, span, rootUnit, fixup);
         }
 
         var x = ToBinary64(arg, span);
@@ -576,10 +580,12 @@ public static class BuiltinFunctions
             }
 
             return Float64ComplexSqrt(
-                FromBinary64Complex(x, 0d, span), span);
+                FromBinary64Complex(x, 0d, span), span, rootUnit, fixup);
         }
 
-        return FromBinary64(Math.Sqrt(x), span, tightenIntegral: true);
+        var magnitude = Math.Sqrt(x) * (double)fixup;
+        var result = FromBinary64(magnitude, span, tightenIntegral: true);
+        return rootUnit is { } u ? result with { Unit = u } : result;
     }
 
     private static CalcValue Float64Exp(CalcValue arg, SourceSpan span, bool strict)
@@ -592,8 +598,13 @@ public static class BuiltinFunctions
         return FromBinary64(Math.Exp(ToBinary64(arg, span)), span, tightenIntegral: true);
     }
 
-    private static CalcValue Float64Cbrt(CalcValue arg, SourceSpan span) =>
-        FromBinary64(Math.Cbrt(ToBinary64(arg, span)), span, tightenIntegral: true);
+    private static CalcValue Float64Cbrt(CalcValue arg, SourceSpan span)
+    {
+        var (rootUnit, fixup) = UnitArithmetic.CombineRoot(arg.Unit, 3, span, Registry);
+        var magnitude = Math.Cbrt(ToBinary64(arg, span)) * (double)fixup;
+        var result = FromBinary64(magnitude, span, tightenIntegral: true);
+        return rootUnit is { } u ? result with { Unit = u } : result;
+    }
 
     private static CalcValue Float64Abs(CalcValue arg, SourceSpan span)
     {
@@ -720,6 +731,7 @@ public static class BuiltinFunctions
         var places = 0;
         if (args.Length == 2)
         {
+            RequireDimensionlessArgument(args[1], "round", "decimal places", span);
             var rawPlaces = ToBinary64(args[1], span);
             if (rawPlaces != Math.Truncate(rawPlaces) || rawPlaces < 0d || rawPlaces > 28d)
             {
@@ -761,10 +773,11 @@ public static class BuiltinFunctions
             RequireAngleOrDimensionless(args[1], "atan2", span);
         }
 
+        var (_, xFactor) = ReconcileCompatibleUnits(args[0], args[1], "atan2", span);
+        var y = ToBinary64(args[0], span);
+        var x = ToBinary64(args[1], span) * (double)xFactor;
         return FromBinary64(
-            FromRadians(
-                Math.Atan2(ToBinary64(args[0], span), ToBinary64(args[1], span)),
-                angle),
+            FromRadians(Math.Atan2(y, x), angle),
             span,
             tightenIntegral: true);
     }
@@ -777,10 +790,11 @@ public static class BuiltinFunctions
             throw ArityError("hypot", expected: "2 arguments", got: args.Length, span);
         }
 
-        return FromBinary64(
-            double.Hypot(ToBinary64(args[0], span), ToBinary64(args[1], span)),
-            span,
-            tightenIntegral: true);
+        var (unit, yFactor) = ReconcileCompatibleUnits(args[0], args[1], "hypot", span);
+        var x = ToBinary64(args[0], span);
+        var y = ToBinary64(args[1], span) * (double)yFactor;
+        var result = FromBinary64(double.Hypot(x, y), span, tightenIntegral: true);
+        return unit is { } u ? result with { Unit = u } : result;
     }
 
     private static CalcValue Float64Clamp(
@@ -791,9 +805,8 @@ public static class BuiltinFunctions
             throw ArityError("clamp", expected: "3 arguments", got: args.Length, span);
         }
 
-        var value = ToBinary64(args[0], span);
-        var lower = ToBinary64(args[1], span);
-        var upper = ToBinary64(args[2], span);
+        var (value, lower) = ReconcileFloat64Pair(args[0], args[1], "clamp", span);
+        var (_, upper) = ReconcileFloat64Pair(args[0], args[2], "clamp", span);
         if (lower > upper)
         {
             throw new CalcError(ErrorKind.Domain, span,
@@ -812,10 +825,37 @@ public static class BuiltinFunctions
             throw ArityError("lerp", expected: "3 arguments", got: args.Length, span);
         }
 
+        RequireDimensionlessArgument(args[2], "lerp", "interpolation factor", span);
+        var (unit, bFactor) = ReconcileCompatibleUnits(args[0], args[1], "lerp", span);
         var a = ToBinary64(args[0], span);
-        var b = ToBinary64(args[1], span);
+        var b = ToBinary64(args[1], span) * (double)bFactor;
         var t = ToBinary64(args[2], span);
-        return FromBinary64(((1d - t) * a) + (t * b), span, tightenIntegral: true);
+        var result = FromBinary64(((1d - t) * a) + (t * b), span, tightenIntegral: true);
+        return unit is { } u ? result with { Unit = u } : result;
+    }
+
+    private static CalcValue Float64Rem(
+        ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length != 2)
+        {
+            throw ArityError("rem", expected: "2 arguments", got: args.Length, span);
+        }
+
+        var (unit, bFactor) = ReconcileCompatibleUnits(args[0], args[1], "rem", span);
+        var av = ToBinary64(args[0], span);
+        var bv = ToBinary64(args[1], span) * (double)bFactor;
+        if (bv == 0d)
+        {
+            throw new CalcError(ErrorKind.DivisionByZero, span,
+                "remainder by zero",
+                hint: "check that the divisor is non-zero");
+        }
+
+        var m = av % bv;
+        var r = m < 0d ? m + Math.Abs(bv) : m;
+        var result = FromBinary64(r, span, tightenIntegral: true);
+        return unit is { } u ? result with { Unit = u } : result;
     }
 
     private static CalcValue Float64ConvertTemperature(
@@ -1066,11 +1106,10 @@ public static class BuiltinFunctions
         {
             if (args[0] is NaNValue || args[1] is NaNValue)
             {
-                return new NaNValue();
+                return new NaNValue { Unit = args[0].Unit ?? args[1].Unit };
             }
 
-            var left = ToBinary64(args[0], span);
-            var right = ToBinary64(args[1], span);
+            var (left, right) = ReconcileFloat64Pair(args[0], args[1], name, span);
             return (isMin ? left <= right : left >= right) ? args[0] : args[1];
         }
 
@@ -1142,17 +1181,18 @@ public static class BuiltinFunctions
             throw ArityError("linspace", expected: "3 arguments", got: args.Length, span);
         }
 
+        var (unit, endFactor) = ReconcileCompatibleUnits(args[0], args[1], "linspace", span);
         var start = ToBinary64(args[0], span);
-        var end = ToBinary64(args[1], span);
+        var end = ToBinary64(args[1], span) * (double)endFactor;
         var count = ToVectorCount(args[2], "linspace", span);
         if (count == 0)
         {
-            return new VectorValue([]);
+            return new VectorValue([]) { Unit = unit };
         }
 
         if (count == 1)
         {
-            return new VectorValue([FromBinary64(start, span, tightenIntegral: true)]);
+            return new VectorValue([FromBinary64(start, span, tightenIntegral: true)]) { Unit = unit };
         }
 
         var builder = ImmutableArray.CreateBuilder<CalcValue>((int)count);
@@ -1163,7 +1203,7 @@ public static class BuiltinFunctions
             builder.Add(FromBinary64(value, span, tightenIntegral: true));
         }
 
-        return new VectorValue(builder.MoveToImmutable());
+        return new VectorValue(builder.MoveToImmutable()) { Unit = unit };
     }
 
     private static CalcValue Float64Sort(CalcValue arg, SourceSpan span)
@@ -1551,16 +1591,20 @@ public static class BuiltinFunctions
     };
 
     private static CalcValue Float64ComplexSqrt(
-        Types.ComplexValue value, SourceSpan span)
+        Types.ComplexValue value,
+        SourceSpan span,
+        UnitDimension? rootUnit,
+        decimal fixup)
     {
         var (real, imaginary) = Float64ComplexComponents(value);
         var result = System.Numerics.Complex.Sqrt(
             new System.Numerics.Complex(real, imaginary));
+        var scale = (double)fixup;
         var complex = FromBinary64Complex(
-            SnapBinary64Component(result.Real),
-            SnapBinary64Component(result.Imaginary),
+            SnapBinary64Component(result.Real * scale),
+            SnapBinary64Component(result.Imaginary * scale),
             span);
-        return value.Unit is { } unit ? complex with { Unit = unit } : complex;
+        return rootUnit is { } unit ? complex with { Unit = unit } : complex;
     }
 
     private static (double Real, double Imaginary) Float64ComplexComponents(
@@ -1709,11 +1753,14 @@ public static class BuiltinFunctions
 
     private static CalcValue Sqrt(CalcValue arg, SourceSpan span, bool complex, bool strict)
     {
+        var (rootUnit, fixup) = UnitArithmetic.CombineRoot(arg.Unit, 2, span, Registry);
+
         // A complex argument: take the principal complex square root.
         // An explicit complex input is not an implicit promotion, so the gate does NOT apply.
         if (arg is Types.ComplexValue cx)
         {
-            return ComplexSqrt(cx);
+            var complexResult = ComplexSqrt(cx, fixup);
+            return rootUnit is { } cu ? complexResult with { Unit = cu } : complexResult;
         }
 
         var x = ToDecimal(arg, span);
@@ -1729,10 +1776,12 @@ public static class BuiltinFunctions
                     hint: "enable complex mode (--complex on) or omit --strict");
             }
 
-            return ComplexSqrt(new Types.ComplexValue(x, 0m));
+            var promoted = ComplexSqrt(new Types.ComplexValue(x, 0m), fixup);
+            return rootUnit is { } pu ? promoted with { Unit = pu } : promoted;
         }
 
-        return FromRoot(Math.Sqrt((double)x));
+        var rootValue = FromRoot(Math.Sqrt((double)x) * (double)fixup);
+        return rootUnit is { } u ? rootValue with { Unit = u } : rootValue;
     }
 
     // Principal complex square root via polar form, with integer re-tightening of
@@ -1742,18 +1791,22 @@ public static class BuiltinFunctions
     //   im' = sqrt(r) · sin(θ/2)
     // A component within SnapEpsilon of an integer is snapped to that integer so
     // sqrt(-1) renders as exactly 0+1i rather than 6e-17+1i.
-    private static CalcValue ComplexSqrt(Types.ComplexValue z)
+    private static CalcValue ComplexSqrt(Types.ComplexValue z, decimal fixup = 1m)
     {
         var r = double.Hypot((double)z.Real, (double)z.Imaginary);
         var theta = Math.Atan2((double)z.Imaginary, (double)z.Real);
-        var sqrtR = Math.Sqrt(r);
+        var sqrtR = Math.Sqrt(r) * (double)fixup;
         var re = sqrtR * Math.Cos(theta / 2.0);
         var im = sqrtR * Math.Sin(theta / 2.0);
         return new Types.ComplexValue(SnapToInteger(re), SnapToInteger(im));
     }
 
-    private static CalcValue Cbrt(CalcValue arg, SourceSpan span) =>
-        FromRoot(Math.Cbrt((double)ToDecimal(arg, span)));
+    private static CalcValue Cbrt(CalcValue arg, SourceSpan span)
+    {
+        var (rootUnit, fixup) = UnitArithmetic.CombineRoot(arg.Unit, 3, span, Registry);
+        var rootValue = FromRoot(Math.Cbrt((double)ToDecimal(arg, span)) * (double)fixup);
+        return rootUnit is { } u ? rootValue with { Unit = u } : rootValue;
+    }
 
     private static CalcValue Abs(CalcValue arg, SourceSpan span)
     {
@@ -1794,7 +1847,8 @@ public static class BuiltinFunctions
         var floored = Math.Floor(ToDecimal(arg, span));
         try
         {
-            return new IntegerValue(checked((long)floored));
+            var result = new IntegerValue(checked((long)floored));
+            return arg.Unit is { } unit ? result with { Unit = unit } : result;
         }
         catch (OverflowException)
         {
@@ -1810,7 +1864,8 @@ public static class BuiltinFunctions
         var ceiled = Math.Ceiling(ToDecimal(arg, span));
         try
         {
-            return new IntegerValue(checked((long)ceiled));
+            var result = new IntegerValue(checked((long)ceiled));
+            return arg.Unit is { } unit ? result with { Unit = unit } : result;
         }
         catch (OverflowException)
         {
@@ -2022,8 +2077,9 @@ public static class BuiltinFunctions
             return unit is { } u ? result with { Unit = u } : result;
         }
 
-        // 2-arg: round to n decimal places. n must be a non-negative integer in
+        // 2-arg: round to n decimal places. n must be a dimensionless non-negative integer in
         // decimal's supported range (0..28).
+        RequireDimensionlessArgument(args[1], "round", "decimal places", span);
         var places = ToDecimal(args[1], span);
         if (places != Math.Truncate(places) || places < 0m || places > 28m)
         {
@@ -2061,33 +2117,42 @@ public static class BuiltinFunctions
             RequireAngleOrDimensionless(y, "atan2", span);
             RequireAngleOrDimensionless(x, "atan2", span);
         }
-        return FromDouble(FromRadians(Math.Atan2((double)ToDecimal(y, span), (double)ToDecimal(x, span)), m));
+
+        var (_, xFactor) = ReconcileCompatibleUnits(y, x, "atan2", span);
+        var dy = (double)ToDecimal(y, span);
+        var dx = (double)(ToDecimal(x, span) * xFactor);
+        return FromDouble(FromRadians(Math.Atan2(dy, dx), m));
     }
 
     /// <summary>sqrt(x² + y²) computed without intermediate overflow (spec §8).</summary>
     private static CalcValue Hypot(CalcValue x, CalcValue y, SourceSpan span)
     {
+        var (unit, yFactor) = ReconcileCompatibleUnits(x, y, "hypot", span);
         var dx = (double)ToDecimal(x, span);
-        var dy = (double)ToDecimal(y, span);
-        return FromDouble(double.Hypot(dx, dy)); // .NET 10: overflow-safe implementation
+        var dy = (double)(ToDecimal(y, span) * yFactor);
+        var result = FromDouble(double.Hypot(dx, dy)); // overflow-safe implementation
+        return unit is { } u ? result with { Unit = u } : result;
     }
 
     /// <summary>Linear interpolation a + t*(b - a) (spec §8). Computed on decimal
     /// for exactness, then integer-retightened so <c>lerp 0 100 0.25</c> prints <c>25</c>.</summary>
     private static CalcValue Lerp(CalcValue a, CalcValue b, CalcValue t, SourceSpan span)
     {
+        RequireDimensionlessArgument(t, "lerp", "interpolation factor", span);
+        var (unit, bFactor) = ReconcileCompatibleUnits(a, b, "lerp", span);
         var da = ToDecimal(a, span);
-        var db = ToDecimal(b, span);
+        var db = ToDecimal(b, span) * bFactor;
         var dt = ToDecimal(t, span);
-        return FromDecimal(da + dt * (db - da));
+        var result = FromDecimal(da + dt * (db - da));
+        return unit is { } u ? result with { Unit = u } : result;
     }
 
     /// <summary>Bounds x to [lo, hi], returning the surviving operand unchanged.
     /// Invalid bounds (lo &gt; hi) raise <see cref="ErrorKind.Domain"/>.</summary>
     private static CalcValue Clamp(CalcValue x, CalcValue lo, CalcValue hi, SourceSpan span)
     {
-        var lov = ToDecimal(lo, span);
-        var hiv = ToDecimal(hi, span);
+        var (xv, lov) = ReconcileDecimalPair(x, lo, "clamp", span);
+        var (_, hiv) = ReconcileDecimalPair(x, hi, "clamp", span);
         if (lov > hiv)
         {
             throw new CalcError(ErrorKind.Domain, span,
@@ -2095,8 +2160,7 @@ public static class BuiltinFunctions
                 hint: "the lower bound must not exceed the upper bound");
         }
 
-        var xv = ToDecimal(x, span);
-        if (xv < lov) return lo;   // return the ORIGINAL operand value, preserving its type
+        if (xv < lov) return lo;   // return the ORIGINAL operand value, preserving its type and unit
         if (xv > hiv) return hi;
         return x;
     }
@@ -2152,8 +2216,9 @@ public static class BuiltinFunctions
     /// from the floored-modulo <c>%</c> operator. <c>rem _ 0</c> is division-by-zero.</summary>
     private static CalcValue Rem(CalcValue a, CalcValue b, SourceSpan span)
     {
+        var (unit, bFactor) = ReconcileCompatibleUnits(a, b, "rem", span);
         var av = ToDecimal(a, span);
-        var bv = ToDecimal(b, span);
+        var bv = ToDecimal(b, span) * bFactor;
         if (bv == 0m)
         {
             throw new CalcError(ErrorKind.DivisionByZero, span,
@@ -2163,9 +2228,12 @@ public static class BuiltinFunctions
 
         var m = av % bv;                          // C# decimal % is truncated (sign of dividend)
         var r = m < 0m ? m + Math.Abs(bv) : m;   // shift into [0, |b|)
-        return a is IntegerValue && b is IntegerValue
+        CalcValue result = bFactor == 1m && a is IntegerValue && b is IntegerValue
             ? new IntegerValue((long)r)
-            : new ScalarValue(r, IsFloat: false);
+            : bFactor != 1m
+                ? FromDecimal(r)
+                : new ScalarValue(r, IsFloat: false);
+        return unit is { } u ? result with { Unit = u } : result;
     }
 
     // -------------------------------------------------------------------------
@@ -2263,6 +2331,7 @@ public static class BuiltinFunctions
     // the spec's wording ('<name>' requires a non-negative integer, got <v>).
     private static long ToNonNegativeInteger(CalcValue value, SourceSpan span, string name)
     {
+        RequireDimensionlessArgument(value, name, "integer argument", span);
         var d = ToDecimal(value, span);   // raises Type for non-numeric (e.g. boolean)
         if (d != Math.Truncate(d))
         {
@@ -2526,6 +2595,7 @@ public static class BuiltinFunctions
     // outside long range raises ErrorKind.Domain naming the function.
     private static long ToInteger(CalcValue value, SourceSpan span, string name)
     {
+        RequireDimensionlessArgument(value, name, "integer argument", span);
         var d = ToDecimal(value, span);
         if (d != Math.Truncate(d) || d < long.MinValue || d > long.MaxValue)
         {
@@ -2614,18 +2684,19 @@ public static class BuiltinFunctions
     /// (linspace 0 1 5 → [0, 0.25, 0.5, 0.75, 1]).</summary>
     private static CalcValue Linspace(CalcValue aArg, CalcValue bArg, CalcValue nArg, SourceSpan span)
     {
+        var (unit, bFactor) = ReconcileCompatibleUnits(aArg, bArg, "linspace", span);
         var a = ToDecimal(aArg, span);
-        var b = ToDecimal(bArg, span);
+        var b = ToDecimal(bArg, span) * bFactor;
         var n = ToVectorCount(nArg, "linspace", span);
 
         if (n == 0)
         {
-            return new VectorValue([]);
+            return new VectorValue([]) { Unit = unit };
         }
 
         if (n == 1)
         {
-            return new VectorValue([FromDecimal(a)]);
+            return new VectorValue([FromDecimal(a)]) { Unit = unit };
         }
 
         var builder = ImmutableArray.CreateBuilder<CalcValue>((int)n);
@@ -2636,7 +2707,7 @@ public static class BuiltinFunctions
             builder.Add(FromDecimal(value));
         }
 
-        return new VectorValue(builder.MoveToImmutable());
+        return new VectorValue(builder.MoveToImmutable()) { Unit = unit };
     }
 
     /// <summary>Coerces a construction count to a non-negative long bounded by the spec §17
@@ -2850,6 +2921,7 @@ public static class BuiltinFunctions
     /// length).</summary>
     private static long ToCount(CalcValue value, string name, SourceSpan span)
     {
+        RequireDimensionlessArgument(value, name, "count", span);
         var d = ToDecimal(value, span);   // raises Type for a non-number
         if (d != Math.Truncate(d))
         {
@@ -3013,27 +3085,38 @@ public static class BuiltinFunctions
     }
 
     /// <summary>contains v x — whether vector v contains element x (spec §7), via
-    /// numeric value equality (so 2 contains 2.0). contains [] x → false.</summary>
+    /// unit-aware numeric value equality (so 1 m contains 100 cm, and 2 contains 2.0).
+    /// Incompatible dimensions raise <see cref="ErrorKind.UnitMismatch"/>.
+    /// contains [] x → false.</summary>
     private static CalcValue Contains(CalcValue vecArg, CalcValue elem, SourceSpan span)
     {
         var v = RequireVector(vecArg, "contains", span);
-        return new BooleanValue(v.Elements.Any(e => ElementsEqual(e, elem, span)));
+        return new BooleanValue(v.Elements.Any(
+            e => ElementsEqual(ReattachVectorUnit(v, e), elem, span)));
     }
 
     /// <summary>Element equality for unique/contains: numeric values compare by
-    /// decimal magnitude (so 2 equals 2.0), reusing <see cref="ToDecimal"/>;
-    /// non-numeric elements fall back to structural record equality.</summary>
+    /// unit-aware magnitude (so 2 equals 2.0 and 1 m equals 100 cm; incompatible
+    /// dimensions raise <see cref="ErrorKind.UnitMismatch"/>). Non-numeric elements
+    /// fall back to structural record equality.</summary>
     private static bool ElementsEqual(CalcValue a, CalcValue b, SourceSpan span)
     {
+        if (a is NaNValue || b is NaNValue)
+        {
+            return false;
+        }
+
         if (a is (IntegerValue or ScalarValue) && b is (IntegerValue or ScalarValue))
         {
             if (a is ScalarValue { Binary64Value: not null }
                 || b is ScalarValue { Binary64Value: not null })
             {
-                return ToBinary64(a, span) == ToBinary64(b, span);
+                var (fa, fb) = ReconcileFloat64Pair(a, b, "contains", span);
+                return fa == fb;
             }
 
-            return ToDecimal(a, span) == ToDecimal(b, span);
+            var (da, db) = ReconcileDecimalPair(a, b, "contains", span);
+            return da == db;
         }
 
         return a.Equals(b);   // VectorValue/BooleanValue/etc. structural record equality
@@ -3667,11 +3750,10 @@ public static class BuiltinFunctions
         {
             if (args[0] is NaNValue || args[1] is NaNValue)
             {
-                return new NaNValue();
+                return new NaNValue { Unit = args[0].Unit ?? args[1].Unit };
             }
 
-            var a = ToDecimal(args[0], span);
-            var b = ToDecimal(args[1], span);
+            var (a, b) = ReconcileDecimalPair(args[0], args[1], name, span);
             return (isMin ? a <= b : a >= b) ? args[0] : args[1];
         }
 
@@ -3783,6 +3865,155 @@ public static class BuiltinFunctions
     // Runtime type names are a small, fixed vocabulary. Choose the indefinite article
     // once so every user-facing type error says "an integer" while retaining "a vector",
     // "a string", etc. The helper owns the grammar instead of duplicating it at call sites.
+    private static void RequireDimensionlessArgument(
+        CalcValue value, string fnName, string role, SourceSpan span)
+    {
+        if (value.Unit is { } unit)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"'{fnName}' requires a dimensionless {role}, got {UnitNaming.CategoryName(unit)}",
+                hint: $"pass a plain dimensionless number for the {role}");
+        }
+    }
+
+    private static (UnitDimension? Unit, decimal SecondFactor) ReconcileCompatibleUnits(
+        CalcValue first, CalcValue second, string fnName, SourceSpan span)
+    {
+        var lu = first.Unit;
+        var ru = second.Unit;
+        if (lu is null && ru is null)
+        {
+            return (null, 1m);
+        }
+
+        if (lu is null || ru is null)
+        {
+            var present = lu ?? ru!.Value;
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"'{fnName}' cannot combine {UnitNaming.CategoryName(present)} and dimensionless [1]",
+                hint: "all arguments must share compatible units, or all be dimensionless");
+        }
+
+        var l = lu.Value;
+        var r = ru.Value;
+        if (l.Offset != 0m || r.Offset != 0m)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"'{fnName}' does not support offset temperature units ({l.DisplayName}, {r.DisplayName})",
+                hint: "convert absolute temperatures with toK before combining");
+        }
+
+        if (!Registry.AreDimensionsCompatible(l, r))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"'{fnName}' cannot combine {UnitNaming.CategoryName(l)} and {UnitNaming.CategoryName(r)}",
+                hint: "convert arguments to compatible units of the same dimension");
+        }
+
+        var factor = l.Scale == r.Scale ? 1m : r.Scale / l.Scale;
+        return (l, factor);
+    }
+
+    private static (decimal Left, decimal Right) ReconcileDecimalPair(
+        CalcValue first, CalcValue second, string fnName, SourceSpan span)
+    {
+        var a = ToDecimal(first, span);
+        var b = ToDecimal(second, span);
+        var lu = first.Unit;
+        var ru = second.Unit;
+        if (lu is null && ru is null)
+        {
+            return (a, b);
+        }
+
+        if (lu is null || ru is null)
+        {
+            var present = lu ?? ru!.Value;
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"'{fnName}' cannot compare {UnitNaming.CategoryName(present)} and dimensionless [1]",
+                hint: "compare values of the same dimension");
+        }
+
+        var l = lu.Value;
+        var r = ru.Value;
+        if (!Registry.AreDimensionsCompatible(l, r))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"'{fnName}' cannot compare {UnitNaming.CategoryName(l)} and {UnitNaming.CategoryName(r)}",
+                hint: "compare values of the same dimension");
+        }
+
+        if (l.Scale == r.Scale && l.Offset == r.Offset)
+        {
+            return (a, b);
+        }
+
+        if (l.Offset != 0m || r.Offset != 0m)
+        {
+            return (a * l.Scale + l.Offset, b * r.Scale + r.Offset);
+        }
+
+        return (a, b * (r.Scale / l.Scale));
+    }
+
+    private static (double Left, double Right) ReconcileFloat64Pair(
+        CalcValue first, CalcValue second, string fnName, SourceSpan span)
+    {
+        var a = ToBinary64(first, span);
+        var b = ToBinary64(second, span);
+        var lu = first.Unit;
+        var ru = second.Unit;
+        if (lu is null && ru is null)
+        {
+            return (a, b);
+        }
+
+        if (lu is null || ru is null)
+        {
+            var present = lu ?? ru!.Value;
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"'{fnName}' cannot compare {UnitNaming.CategoryName(present)} and dimensionless [1]",
+                hint: "compare values of the same dimension");
+        }
+
+        var l = lu.Value;
+        var r = ru.Value;
+        if (!Registry.AreDimensionsCompatible(l, r))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"'{fnName}' cannot compare {UnitNaming.CategoryName(l)} and {UnitNaming.CategoryName(r)}",
+                hint: "compare values of the same dimension");
+        }
+
+        if (l.Scale == r.Scale && l.Offset == r.Offset)
+        {
+            return (a, b);
+        }
+
+        if (l.Offset != 0m || r.Offset != 0m)
+        {
+            return (a * (double)l.Scale + (double)l.Offset, b * (double)r.Scale + (double)r.Offset);
+        }
+
+        return (a, b * (double)(r.Scale / l.Scale));
+    }
+
     private static string TypeWithIndefiniteArticle(CalcValue value)
     {
         var typeName = TypeName.Of(value);

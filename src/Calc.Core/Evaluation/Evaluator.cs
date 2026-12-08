@@ -3951,30 +3951,44 @@ public sealed class Evaluator
             }
 
             // Complex equality is well-defined: two complex numbers are equal iff
-            // both real AND imaginary parts are equal. When either operand is complex,
-            // promote the other (if numeric) and compare component-wise. Ordering
-            // operators (< <= > >=) on complex still raise an error (see below).
+            // both real AND imaginary parts are equal (after reconciling compatible
+            // units). Incompatible or mixed unit/dimensionless operands raise
+            // UnitMismatch, matching real comparisons. Ordering operators (< <= > >=)
+            // on complex still raise an error (see below).
             if (left is ComplexValue || right is ComplexValue)
             {
+                var rightScale = ReconcileEqualityUnitScale(left, right, operatorSpan);
                 bool equal;
                 if (_useFloat64)
                 {
-                    equal = Float64Components(ToFloat64Complex(left, operatorSpan))
-                        == Float64Components(ToFloat64Complex(right, operatorSpan));
+                    var lc = Float64Components(ToFloat64Complex(left, operatorSpan));
+                    var rc = Float64Components(ToFloat64Complex(right, operatorSpan));
+                    var factor = (double)rightScale;
+                    equal = lc.Real == rc.Real * factor
+                        && lc.Imaginary == rc.Imaginary * factor;
                 }
                 else
                 {
                     var leftComplex = ToComplexForEquality(left, operatorSpan);
                     var rightComplex = ToComplexForEquality(right, operatorSpan);
-                    equal = leftComplex.Real == rightComplex.Real
-                        && leftComplex.Imaginary == rightComplex.Imaginary;
+                    equal = leftComplex.Real == rightComplex.Real * rightScale
+                        && leftComplex.Imaginary == rightComplex.Imaginary * rightScale;
                 }
                 return new BooleanValue(op == BinaryOperator.Eq ? equal : !equal);
             }
 
-            var numericEqual = _useFloat64
-                ? ToFloat64Operand(left, operatorSpan) == ToFloat64Operand(right, operatorSpan)
-                : ToComparable(left, operatorSpan) == ToComparable(right, operatorSpan);
+            bool numericEqual;
+            if (_useFloat64)
+            {
+                var (floatLeft, floatRight) = ReconcileFloat64ForComparison(
+                    left, right, op, operatorSpan);
+                numericEqual = floatLeft == floatRight;
+            }
+            else
+            {
+                var (leftVal, rightVal) = ReconcileForComparison(left, right, op, operatorSpan);
+                numericEqual = leftVal == rightVal;
+            }
             return new BooleanValue(op == BinaryOperator.Eq ? numericEqual : !numericEqual);
         }
 
@@ -4042,8 +4056,52 @@ public sealed class Evaluator
                 hint: "compare values of the same dimension");
         }
 
-        var scaledRight = l.Scale == r.Scale ? b : b * (double)(r.Scale / l.Scale);
+        if (l.Scale == r.Scale && l.Offset == r.Offset)
+        {
+            return (a, b);
+        }
+
+        if (l.Offset != 0m || r.Offset != 0m)
+        {
+            return (a * (double)l.Scale + (double)l.Offset, b * (double)r.Scale + (double)r.Offset);
+        }
+
+        var scaledRight = b * (double)(r.Scale / l.Scale);
         return (a, scaledRight);
+    }
+
+    private decimal ReconcileEqualityUnitScale(
+        CalcValue left, CalcValue right, SourceSpan operatorSpan)
+    {
+        var lu = left.Unit;
+        var ru = right.Unit;
+        if (lu is null && ru is null)
+        {
+            return 1m;
+        }
+
+        if (lu is null || ru is null)
+        {
+            var present = lu ?? ru!.Value;
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                $"cannot compare {UnitNaming.CategoryName(present)} and dimensionless [1]",
+                hint: "compare values of the same dimension");
+        }
+
+        var l = lu.Value;
+        var r = ru.Value;
+        if (!_units.AreDimensionsCompatible(l, r))
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                $"cannot compare {UnitNaming.CategoryName(l)} and {UnitNaming.CategoryName(r)}",
+                hint: "compare values of the same dimension");
+        }
+
+        return l.Scale == r.Scale ? 1m : r.Scale / l.Scale;
     }
 
     /// <summary>
@@ -4099,8 +4157,19 @@ public sealed class Evaluator
                 hint: "compare values of the same dimension");
         }
 
-        // Same dimension: scale the right magnitude into the left's unit before comparing.
-        var scaledRight = l.Scale == r.Scale ? b : b * (r.Scale / l.Scale);
+        // Same dimension: identical scale+offset compare directly; offset temperatures
+        // compare in kelvin; otherwise scale the right magnitude into the left's unit.
+        if (l.Scale == r.Scale && l.Offset == r.Offset)
+        {
+            return (a, b);
+        }
+
+        if (l.Offset != 0m || r.Offset != 0m)
+        {
+            return (a * l.Scale + l.Offset, b * r.Scale + r.Offset);
+        }
+
+        var scaledRight = b * (r.Scale / l.Scale);
         return (a, scaledRight);
     }
 

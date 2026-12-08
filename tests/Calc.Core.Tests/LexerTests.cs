@@ -476,11 +476,11 @@ public class LexerTests
     }
 
     [Theory]
-    [InlineData("1.23e-4", 0.000123)]    // 0.000123 → Float token
-    [InlineData("1.5e-1", 0.15)]         // 0.15     → Float token
-    public void Tokenize_FractionalScientific_ProducesFloatToken(string src, double expectedDouble)
+    [InlineData("1.23e-4", "0.000123")]    // 0.000123 → Float token
+    [InlineData("1.5e-1", "0.15")]         // 0.15     → Float token
+    public void Tokenize_FractionalScientific_ProducesFloatToken(string src, string expectedText)
     {
-        var expected = (decimal)expectedDouble;
+        var expected = decimal.Parse(expectedText, System.Globalization.CultureInfo.InvariantCulture);
         var tokens = new Lexer(src).Tokenize();
         Assert.Equal(TokenKind.Float, tokens[0].Kind);
         Assert.Equal(expected, Assert.IsType<decimal>(tokens[0].Value));

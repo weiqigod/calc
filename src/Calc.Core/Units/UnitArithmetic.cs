@@ -221,6 +221,130 @@ public static class UnitArithmetic
         return raised with { DisplayName = UnitNaming.Power(baseName, exp) };
     }
 
+    /// <summary>
+    /// Combines a unit dimension for an integer root (<c>sqrt</c> with root 2, <c>cbrt</c>
+    /// with root 3): divides every dimension exponent by <paramref name="root"/> when all
+    /// exponents are evenly divisible, otherwise raises <see cref="ErrorKind.UnitMismatch"/>
+    /// (mirroring fractional power rejection). Returns the rooted dimension and any scale
+    /// fix-up to multiply into the numeric magnitude.
+    /// </summary>
+    /// <param name="baseUnit">The operand's unit dimension (null = dimensionless).</param>
+    /// <param name="root">The positive integer root degree (2 for sqrt, 3 for cbrt).</param>
+    /// <param name="operatorSpan">Source span of the call, used to anchor any error.</param>
+    /// <param name="registry">Optional unit registry for scale resolution and display normalization.</param>
+    /// <returns>The rooted unit dimension and any magnitude scale fix-up.</returns>
+    public static (UnitDimension? Unit, decimal MagnitudeScaleFixup) CombineRoot(
+        UnitDimension? baseUnit,
+        int root,
+        SourceSpan operatorSpan,
+        UnitRegistry? registry = null)
+    {
+        if (baseUnit is null)
+        {
+            return (null, 1m);
+        }
+
+        var d = baseUnit.Value;
+        if (d.Offset != 0m)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                $"cannot take root {root} of an offset temperature unit ({d.DisplayName})",
+                hint: "convert to kelvin (toK) before taking roots");
+        }
+
+        if (d.Length % root != 0 || d.Mass % root != 0 || d.Time % root != 0 ||
+            d.Current % root != 0 || d.Temperature % root != 0 || d.Amount % root != 0 ||
+            d.Luminosity % root != 0 || d.Angle % root != 0 || d.Data % root != 0)
+        {
+            var summary = UnitNaming.DimensionSummary(d);
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                $"cannot take root {root} of {CategoryPrefix(d)}{summary}; fractional unit powers are not representable",
+                hint: $"every dimension exponent must be divisible by {root}");
+        }
+
+        var rootedExponents = new UnitDimension(
+            Length: d.Length / root,
+            Mass: d.Mass / root,
+            Time: d.Time / root,
+            Current: d.Current / root,
+            Temperature: d.Temperature / root,
+            Amount: d.Amount / root,
+            Luminosity: d.Luminosity / root,
+            Angle: d.Angle / root,
+            Data: d.Data / root,
+            Scale: 1m,
+            Offset: 0m,
+            DisplayName: null);
+
+        if (IsDimensionless(rootedExponents))
+        {
+            return (null, 1m);
+        }
+
+        if (d.DisplayName is { } displayName
+            && UnitNaming.TryRoot(displayName, root, out var rootedName, out var factors)
+            && TryComputeFactorScale(factors, registry, out var exactScale))
+        {
+            var rooted = rootedExponents with { Scale = exactScale };
+            var preferredName = registry?.NormalizeDisplayName(rooted)
+                ?? registry?.NormalizeBaseUnitName(rooted)
+                ?? rootedName;
+            return (rooted with { DisplayName = preferredName }, 1m);
+        }
+
+        // Atomic derived unit whose spelling cannot be split by factor exponents
+        // (e.g. ha = 10000 m^2): fold the root of its scale into the numeric magnitude
+        // and express the result in the normalized SI unit.
+        var siName = registry?.NormalizeDisplayName(rootedExponents)
+            ?? registry?.NormalizeBaseUnitName(rootedExponents)
+            ?? UnitNaming.SiBaseName(rootedExponents);
+        var scaleRoot = root switch
+        {
+            2 => Math.Sqrt((double)d.Scale),
+            3 => Math.Cbrt((double)d.Scale),
+            _ => Math.Pow((double)d.Scale, 1.0 / root),
+        };
+        var fixup = d.Scale == 1m
+            ? 1m
+            : decimal.Parse(
+                scaleRoot.ToString("G15", System.Globalization.CultureInfo.InvariantCulture),
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture);
+        return (rootedExponents with { DisplayName = siName }, fixup);
+    }
+
+    private static bool TryComputeFactorScale(
+        IReadOnlyList<(string Name, int Exponent)> factors,
+        UnitRegistry? registry,
+        out decimal scale)
+    {
+        scale = 1m;
+        if (registry is null)
+        {
+            return false;
+        }
+
+        foreach (var (name, exp) in factors)
+        {
+            if (registry.Resolve(name) is not { } resolved)
+            {
+                return false;
+            }
+
+            var absExp = Math.Abs(exp);
+            for (var i = 0; i < absExp; i++)
+            {
+                scale = exp > 0 ? scale * resolved.Scale : scale / resolved.Scale;
+            }
+        }
+
+        return scale > 0m;
+    }
+
     // True when all nine base-dimension exponents are zero.
     private static bool IsDimensionless(in UnitDimension dim) =>
         dim.Length == 0 && dim.Mass == 0 && dim.Time == 0 &&
