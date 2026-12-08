@@ -52,6 +52,85 @@ public static class UnitNaming
         return $"{baseName}^{exponent.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
     }
 
+    /// <summary>
+    /// Attempts to compute the display name and simplified factor list for an integer
+    /// root (e.g. square root or cube root) of a unit expression: <c>m^2</c> with root 2
+    /// → <c>m</c>, <c>m^2/s^2</c> with root 2 → <c>m/s</c>, <c>m^3</c> with root 3 → <c>m</c>.
+    /// Returns <see langword="false"/> if the expression cannot be parsed or any combined
+    /// factor exponent is not evenly divisible by <paramref name="root"/>.
+    /// </summary>
+    /// <param name="baseName">The display name of the base unit.</param>
+    /// <param name="root">The positive integer root degree (e.g. 2 for sqrt, 3 for cbrt).</param>
+    /// <param name="result">The formatted rooted unit display name on success.</param>
+    /// <param name="rootedFactors">The rooted (name, exponent) factors on success.</param>
+    /// <returns><see langword="true"/> when every factor exponent divides evenly by <paramref name="root"/>.</returns>
+    public static bool TryRoot(
+        string baseName,
+        int root,
+        out string result,
+        out IReadOnlyList<(string Name, int Exponent)> rootedFactors)
+    {
+        result = string.Empty;
+        rootedFactors = [];
+        if (root <= 0 || string.IsNullOrWhiteSpace(baseName))
+        {
+            return false;
+        }
+
+        var ordered = new List<(string Name, int Exponent)>();
+        if (!TryCollectFactors(baseName, sign: 1, ordered))
+        {
+            return false;
+        }
+
+        var combined = CombineFactors(ordered);
+        if (combined.Count == 0)
+        {
+            return false;
+        }
+
+        var divided = new List<(string Name, int Exponent)>(combined.Count);
+        foreach (var (name, exp) in combined)
+        {
+            if (exp % root != 0)
+            {
+                return false;
+            }
+
+            divided.Add((name, exp / root));
+        }
+
+        result = FormatFactors(divided);
+        rootedFactors = divided;
+        return true;
+    }
+
+    /// <summary>
+    /// Formats a dimension vector using SI base unit symbols (<c>m</c>, <c>kg</c>, <c>s</c>,
+    /// <c>A</c>, <c>K</c>, <c>mol</c>, <c>cd</c>, <c>rad</c>, <c>B</c>) when no named unit
+    /// spelling is available.
+    /// </summary>
+    /// <param name="dim">The dimension vector to render.</param>
+    /// <returns>An SI compound unit spelling such as <c>m/s</c> or <c>kg*m/s^2</c>.</returns>
+    public static string SiBaseName(in UnitDimension dim)
+    {
+        ReadOnlySpan<int> exponents = [
+            dim.Length, dim.Mass, dim.Time, dim.Current, dim.Temperature,
+            dim.Amount, dim.Luminosity, dim.Angle, dim.Data
+        ];
+        ReadOnlySpan<string> symbols = ["m", "kg", "s", "A", "K", "mol", "cd", "rad", "B"];
+        var factors = new List<(string Name, int Exponent)>();
+        for (var i = 0; i < exponents.Length; i++)
+        {
+            if (exponents[i] != 0)
+            {
+                factors.Add((symbols[i], exponents[i]));
+            }
+        }
+
+        return FormatFactors(factors);
+    }
+
     private static bool TryRaiseCompound(string expression, int multiplier, out string result)
     {
         var ordered = new List<(string Name, int Exponent)>();
@@ -77,6 +156,34 @@ public static class UnitNaming
             }
         }
 
+        result = FormatFactors(combined);
+        return true;
+    }
+
+    private static List<(string Name, int Exponent)> CombineFactors(
+        List<(string Name, int Exponent)> ordered)
+    {
+        var combined = new List<(string Name, int Exponent)>();
+        foreach (var (name, factorExponent) in ordered)
+        {
+            var index = combined.FindIndex(item => item.Name == name);
+            if (index < 0)
+            {
+                combined.Add((name, factorExponent));
+            }
+            else
+            {
+                var current = combined[index];
+                combined[index] = (name, current.Exponent + factorExponent);
+            }
+        }
+
+        combined.RemoveAll(item => item.Exponent == 0);
+        return combined;
+    }
+
+    private static string FormatFactors(List<(string Name, int Exponent)> combined)
+    {
         var numerator = combined
             .Where(item => item.Exponent > 0)
             .Select(item => FormatFactor(item.Name, item.Exponent))
@@ -89,15 +196,13 @@ public static class UnitNaming
         var numeratorText = numerator.Length == 0 ? "1" : string.Join('*', numerator);
         if (denominator.Length == 0)
         {
-            result = numeratorText;
-            return true;
+            return numeratorText;
         }
 
         var denominatorText = denominator.Length == 1
             ? denominator[0]
             : $"({string.Join('*', denominator)})";
-        result = $"{numeratorText}/{denominatorText}";
-        return true;
+        return $"{numeratorText}/{denominatorText}";
     }
 
     private static bool TryCollectFactors(

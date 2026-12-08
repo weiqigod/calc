@@ -777,18 +777,27 @@ public class BuiltinFunctionsTests
     }
 
     [Fact]
-    public void Apply_NonStrictAtan2_UnitBearing_Unchanged()
+    public void Apply_NonStrictAtan2_CompatibleUnits_Allowed_IncompatibleUnits_Rejected()
     {
-        // atan2(5 m, 3 s) in non-strict mode → silently strips units, no error.
+        // Non-strict atan2 allows compatible units (dimensionless ratio y/x) and rejects
+        // incompatible dimensions with UnitMismatch (see BuiltinUnitPolicyTests).
         var units = new UnitRegistry();
         var mUnit = units.Resolve("m") ?? throw new InvalidOperationException("m unit not found");
+        var cmUnit = units.Resolve("cm") ?? throw new InvalidOperationException("cm unit not found");
         var sUnit = units.Resolve("s") ?? throw new InvalidOperationException("s unit not found");
         var yArg = new ScalarValue(5m, IsFloat: false) with { Unit = mUnit };
-        var xArg = new ScalarValue(3m, IsFloat: false) with { Unit = sUnit };
+        var xCompat = new ScalarValue(300m, IsFloat: false) with { Unit = cmUnit };
+        var xIncompat = new ScalarValue(3m, IsFloat: false) with { Unit = sUnit };
+
         var result = BuiltinFunctions.Apply(
-            "atan2", ImmutableArray.Create<CalcValue>(yArg, xArg), Span(),
+            "atan2", ImmutableArray.Create<CalcValue>(yArg, xCompat), Span(),
             AngleMode.Radians, complex: true, strict: false);
-        Assert.NotNull(result); // no exception
+        Assert.NotNull(result);
+
+        var ex = Assert.Throws<CalcError>(() => BuiltinFunctions.Apply(
+            "atan2", ImmutableArray.Create<CalcValue>(yArg, xIncompat), Span(),
+            AngleMode.Radians, complex: true, strict: false));
+        Assert.Equal(ErrorKind.UnitMismatch, ex.Kind);
     }
 
     private static SourceSpan Span() => new(1, 1, 1);
