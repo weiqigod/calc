@@ -143,10 +143,11 @@ public class UnitRegistryTests
     // P2-005: cm and inch seeded for mixed-unit comparison + conversion observables.
 
     [Theory]
-    [InlineData("cm", 0.01)]
-    [InlineData("inch", 0.0254)]
-    public void Resolve_SeededLengthUnit_HasExpectedScale(string name, decimal scale)
+    [InlineData("cm", "0.01")]
+    [InlineData("inch", "0.0254")]
+    public void Resolve_SeededLengthUnit_HasExpectedScale(string name, string expectedScale)
     {
+        var scale = decimal.Parse(expectedScale, System.Globalization.CultureInfo.InvariantCulture);
         var dim = new UnitRegistry().Resolve(name);
         Assert.NotNull(dim);
         Assert.Equal(1, dim!.Value.Length);
@@ -364,15 +365,16 @@ public class UnitRegistryTests
     /// match always wins over prefix-splitting.
     /// </summary>
     [Theory]
-    [InlineData("kN", 1000)]            // k(1e3) × N(scale 1)
-    [InlineData("mL", 0.000001)]        // EXACT catalog entry, NOT m+L — scale stays 1e-6
-    [InlineData("nOhm", 0.000000001)]   // n(1e-9) × Ohm(scale 1)
-    [InlineData("µs", 0.000001)]        // µ(1e-6) × s(scale 1)
-    [InlineData("kg", 1)]               // EXACT base unit, NOT k+g
-    [InlineData("km", 1000)]            // EXACT catalog entry (scale 1000)
-    [InlineData("daN", 10)]             // da(deca, two-char prefix) × N
-    public void Resolve_PrefixedOrExact_HasExpectedScale(string name, decimal expectedScale)
+    [InlineData("kN", "1000")]            // k(1e3) × N(scale 1)
+    [InlineData("mL", "0.000001")]        // EXACT catalog entry, NOT m+L — scale stays 1e-6
+    [InlineData("nOhm", "0.000000001")]   // n(1e-9) × Ohm(scale 1)
+    [InlineData("µs", "0.000001")]        // µ(1e-6) × s(scale 1)
+    [InlineData("kg", "1")]               // EXACT base unit, NOT k+g
+    [InlineData("km", "1000")]            // EXACT catalog entry (scale 1000)
+    [InlineData("daN", "10")]             // da(deca, two-char prefix) × N
+    public void Resolve_PrefixedOrExact_HasExpectedScale(string name, string expectedScaleText)
     {
+        var expectedScale = decimal.Parse(expectedScaleText, System.Globalization.CultureInfo.InvariantCulture);
         var dim = new UnitRegistry().Resolve(name);
         Assert.NotNull(dim);
         Assert.Equal(expectedScale, dim!.Value.Scale);
@@ -452,10 +454,11 @@ public class UnitRegistryTests
     }
 
     [Theory]
-    [InlineData("mmol", 0.001)]
-    [InlineData("kmol", 1000)]
-    public void Resolve_PrefixedMol_HasExpectedScale(string name, decimal scale)
+    [InlineData("mmol", "0.001")]
+    [InlineData("kmol", "1000")]
+    public void Resolve_PrefixedMol_HasExpectedScale(string name, string expectedScale)
     {
+        var scale = decimal.Parse(expectedScale, System.Globalization.CultureInfo.InvariantCulture);
         var dim = new UnitRegistry().Resolve(name);
         Assert.NotNull(dim);
         Assert.Equal(1, dim!.Value.Amount);

@@ -255,9 +255,8 @@ public class CliTests
     [Fact]
     public void Cli_NoArgs_NonTty_PrintsNothingExit0()
     {
-        // Under dotnet test the process inherits a redirected (non-TTY) stdin.
-        // With the P1-027 change, bare calc + piped stdin = empty script = nothing printed, exit 0.
-        var result = RunCli();
+        // Bare calc with redirected empty stdin = empty script = nothing printed, exit 0.
+        var result = RunCliWithStdin(string.Empty);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(string.Empty, result.Stdout.Trim());
@@ -1994,7 +1993,7 @@ public class CliTests
     {
         var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
         var tfm = Path.GetFileName(baseDir);
-        // AppContext.BaseDirectory is always a deep test-output path (e.g. bin/Debug/net10.0),
+        // AppContext.BaseDirectory is always a deep test-output path (e.g. bin/Debug/net11.0),
         // never a filesystem root, so GetDirectoryName returns a non-null parent directory.
         var config = Path.GetFileName(Path.GetDirectoryName(baseDir)!);
 
