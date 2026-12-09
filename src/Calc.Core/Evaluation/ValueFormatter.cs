@@ -215,13 +215,30 @@ public static class ValueFormatter
     private static string FormatVector(VectorValue value, int precision,
         NotationMode mode = NotationMode.Auto)
     {
-        // When the vector carries a shared unit, render each element via FormatMagnitude
-        // (suppresses any per-element unit suffix). After Step 2 the elements are always
-        // dimensionless, but this is explicit and defensive.
-        var renderElement = value.Unit is null
-            ? (Func<CalcValue, string>)(element => Format(element, precision, mode))
-            : element => FormatMagnitude(element, precision, mode);
-        return "[" + string.Join(", ", value.Elements.Select(renderElement)) + "]";
+        var len = value.Length;
+        if (len == 0)
+        {
+            return "[]";
+        }
+
+        var sb = new StringBuilder();
+        sb.Append('[');
+        var hasSharedUnit = value.Unit is not null;
+        for (var i = 0; i < len; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(", ");
+            }
+
+            var element = value.ElementAt(i);
+            sb.Append(hasSharedUnit
+                ? FormatMagnitude(element, precision, mode)
+                : Format(element, precision, mode));
+        }
+
+        sb.Append(']');
+        return sb.ToString();
     }
 
     /// <summary>

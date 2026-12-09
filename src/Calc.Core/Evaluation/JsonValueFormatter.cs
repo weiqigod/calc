@@ -34,7 +34,7 @@ public static class JsonValueFormatter
         NotationMode mode = NotationMode.Auto) =>
         value switch
         {
-            VectorValue v => "[" + string.Join(",", v.Elements.Select(e => FormatValue(e, precision, mode))) + "]",
+            VectorValue v => FormatVector(v, precision, mode),
             MatrixValue m => FormatMatrix(m, precision, mode),
             Types.ComplexValue c => FormatComplex(c, precision, mode),
             NaNValue => "\"NaN\"",
@@ -205,6 +205,30 @@ public static class JsonValueFormatter
         }
 
         sb.Append('"');
+        return sb.ToString();
+    }
+
+    private static string FormatVector(VectorValue v, int precision, NotationMode mode)
+    {
+        var len = v.Length;
+        if (len == 0)
+        {
+            return "[]";
+        }
+
+        var sb = new StringBuilder();
+        sb.Append('[');
+        for (var i = 0; i < len; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(',');
+            }
+
+            sb.Append(FormatValue(v.ElementAt(i), precision, mode));
+        }
+
+        sb.Append(']');
         return sb.ToString();
     }
 }

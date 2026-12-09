@@ -891,10 +891,41 @@ public static class BuiltinFunctions
 
         var total = 0d;
         var hasFloat = false;
-        foreach (var element in vector.Elements)
+        if (vector.IsPackedFloat64)
         {
-            total += ToBinary64(element, span);
-            hasFloat |= element is ScalarValue { IsFloat: true };
+            var data = vector.AsFloat64Span();
+            for (var i = 0; i < data.Length; i++)
+            {
+                total += data[i];
+            }
+
+            hasFloat = vector.PackedIsFloat;
+        }
+        else if (vector.IsPackedInt64)
+        {
+            var data = vector.AsInt64Span();
+            for (var i = 0; i < data.Length; i++)
+            {
+                total += data[i];
+            }
+        }
+        else if (vector.IsPackedDecimal)
+        {
+            var data = vector.AsDecimalSpan();
+            for (var i = 0; i < data.Length; i++)
+            {
+                total += (double)data[i];
+            }
+
+            hasFloat = vector.PackedIsFloat;
+        }
+        else
+        {
+            foreach (var element in vector.Elements)
+            {
+                total += ToBinary64(element, span);
+                hasFloat |= element is ScalarValue { IsFloat: true };
+            }
         }
 
         CalcValue result = !hasFloat && IsBinary64Long(total)
@@ -906,12 +937,15 @@ public static class BuiltinFunctions
     private static CalcValue Float64NanSum(CalcValue arg, SourceSpan span)
     {
         var filtered = FilterNaN(RequireVector(arg, "nansum", span));
-        foreach (var element in filtered.Elements)
+        if (!filtered.IsPackedNumeric)
         {
-            if (element is not (IntegerValue or ScalarValue))
+            foreach (var element in filtered.Elements)
             {
-                throw new CalcError(ErrorKind.Type, span,
-                    $"nansum expects numeric elements, not {TypeWithIndefiniteArticle(element)}");
+                if (element is not (IntegerValue or ScalarValue))
+                {
+                    throw new CalcError(ErrorKind.Type, span,
+                        $"nansum expects numeric elements, not {TypeWithIndefiniteArticle(element)}");
+                }
             }
         }
 
@@ -943,10 +977,40 @@ public static class BuiltinFunctions
             return new NaNValue { Unit = vector.Unit };
         }
 
-        var sorted = vector.Elements
-            .Select(element => ToBinary64(element, span))
-            .OrderBy(value => value)
-            .ToArray();
+        double[] sorted;
+        if (vector.IsPackedFloat64)
+        {
+            sorted = vector.AsFloat64Span().ToArray();
+        }
+        else if (vector.IsPackedInt64)
+        {
+            var src = vector.AsInt64Span();
+            sorted = new double[src.Length];
+            for (var i = 0; i < src.Length; i++)
+            {
+                sorted[i] = src[i];
+            }
+        }
+        else if (vector.IsPackedDecimal)
+        {
+            var src = vector.AsDecimalSpan();
+            sorted = new double[src.Length];
+            for (var i = 0; i < src.Length; i++)
+            {
+                sorted[i] = (double)src[i];
+            }
+        }
+        else
+        {
+            var elements = vector.Elements;
+            sorted = new double[elements.Length];
+            for (var i = 0; i < elements.Length; i++)
+            {
+                sorted[i] = ToBinary64(elements[i], span);
+            }
+        }
+
+        Array.Sort(sorted);
         var middle = sorted.Length / 2;
         var resultValue = sorted.Length % 2 == 1
             ? sorted[middle]
@@ -970,7 +1034,7 @@ public static class BuiltinFunctions
             return new NaNValue { Unit = propagatedSquaredUnit };
         }
 
-        var variance = (scale * scale) * (scaledSquares / (vector.Elements.Length - 1));
+        var variance = (scale * scale) * (scaledSquares / (vector.Length - 1));
         var result = FromBinary64(variance, span, isFloat: true);
         var squaredUnit = UnitArithmetic.CombinePower(
             vector.Unit, exponentUnit: null, exponentValue: 2m, span);
@@ -987,7 +1051,7 @@ public static class BuiltinFunctions
             return new NaNValue { Unit = vector.Unit };
         }
 
-        var stdev = scale * Math.Sqrt(scaledSquares / (vector.Elements.Length - 1));
+        var stdev = scale * Math.Sqrt(scaledSquares / (vector.Length - 1));
         var result = FromBinary64(stdev, span, isFloat: true);
         return ReattachAggregateUnit(vector, result, tightenIntegral: true);
     }
@@ -998,14 +1062,14 @@ public static class BuiltinFunctions
         SourceSpan span,
         int minimumCount)
     {
-        if (vector.Elements.Length == 0)
+        if (vector.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
                 $"'{name}' requires a non-empty vector",
                 hint: ErrorHints.EmptyCollection);
         }
 
-        if (vector.Elements.Length < minimumCount)
+        if (vector.Length < minimumCount)
         {
             throw new CalcError(ErrorKind.Domain, span,
                 $"'{name}' requires at least {minimumCount} elements for sample variance",
@@ -1029,9 +1093,17 @@ public static class BuiltinFunctions
         }
 
         var mean = Float64ScaledMean(vector, span);
-        foreach (var element in vector.Elements)
+        var len = vector.Length;
+        for (var i = 0; i < len; i++)
         {
-            var deviation = Math.Abs(ToBinary64(element, span) - mean);
+            var value = vector.IsPackedFloat64
+                ? vector.AsFloat64Span()[i]
+                : vector.IsPackedInt64
+                    ? vector.AsInt64Span()[i]
+                    : vector.IsPackedDecimal
+                        ? (double)vector.AsDecimalSpan()[i]
+                        : ToBinary64(vector.Elements[i], span);
+            var deviation = Math.Abs(value - mean);
             if (deviation == 0d)
             {
                 continue;
@@ -1056,6 +1128,37 @@ public static class BuiltinFunctions
     private static double Float64ScaledMean(VectorValue vector, SourceSpan span)
     {
         var scale = 0d;
+        var len = vector.Length;
+        if (vector.IsPackedFloat64)
+        {
+            var data = vector.AsFloat64Span();
+            for (var i = 0; i < len; i++) scale = Math.Max(scale, Math.Abs(data[i]));
+            if (scale == 0d) return 0d;
+            var total = 0d;
+            for (var i = 0; i < len; i++) total += data[i] / scale;
+            return scale * (total / len);
+        }
+
+        if (vector.IsPackedInt64)
+        {
+            var data = vector.AsInt64Span();
+            for (var i = 0; i < len; i++) scale = Math.Max(scale, Math.Abs((double)data[i]));
+            if (scale == 0d) return 0d;
+            var total = 0d;
+            for (var i = 0; i < len; i++) total += data[i] / scale;
+            return scale * (total / len);
+        }
+
+        if (vector.IsPackedDecimal)
+        {
+            var data = vector.AsDecimalSpan();
+            for (var i = 0; i < len; i++) scale = Math.Max(scale, Math.Abs((double)data[i]));
+            if (scale == 0d) return 0d;
+            var total = 0d;
+            for (var i = 0; i < len; i++) total += (double)data[i] / scale;
+            return scale * (total / len);
+        }
+
         foreach (var element in vector.Elements)
         {
             scale = Math.Max(scale, Math.Abs(ToBinary64(element, span)));
@@ -1072,7 +1175,7 @@ public static class BuiltinFunctions
             scaledTotal += ToBinary64(element, span) / scale;
         }
 
-        return scale * (scaledTotal / vector.Elements.Length);
+        return scale * (scaledTotal / len);
     }
 
     private static CalcValue Float64MinMax(
@@ -1087,15 +1190,62 @@ public static class BuiltinFunctions
                 return new NaNValue { Unit = vector.Unit };
             }
 
+            if (vector.IsPackedFloat64)
+            {
+                var data = vector.AsFloat64Span();
+                var bestIdx = 0;
+                var bestKey = data[0];
+                for (var i = 1; i < data.Length; i++)
+                {
+                    if (isMin ? data[i] < bestKey : data[i] > bestKey)
+                    {
+                        bestKey = data[i];
+                        bestIdx = i;
+                    }
+                }
+
+                return ReattachVectorUnit(vector, vector.ElementAt(bestIdx));
+            }
+
+            if (vector.IsPackedInt64)
+            {
+                var data = vector.AsInt64Span();
+                var bestVal = data[0];
+                for (var i = 1; i < data.Length; i++)
+                {
+                    if (isMin ? data[i] < bestVal : data[i] > bestVal)
+                    {
+                        bestVal = data[i];
+                    }
+                }
+
+                return ReattachVectorUnit(vector, new IntegerValue(bestVal));
+            }
+
+            if (vector.IsPackedDecimal)
+            {
+                var data = vector.AsDecimalSpan();
+                var bestVal = data[0];
+                for (var i = 1; i < data.Length; i++)
+                {
+                    if (isMin ? data[i] < bestVal : data[i] > bestVal)
+                    {
+                        bestVal = data[i];
+                    }
+                }
+
+                return ReattachVectorUnit(vector, new ScalarValue(bestVal, vector.PackedIsFloat));
+            }
+
             var best = vector.Elements[0];
-            var bestKey = ToBinary64(best, span);
+            var bestBoxedKey = ToBinary64(best, span);
             for (var i = 1; i < vector.Elements.Length; i++)
             {
                 var key = ToBinary64(vector.Elements[i], span);
-                if (isMin ? key < bestKey : key > bestKey)
+                if (isMin ? key < bestBoxedKey : key > bestBoxedKey)
                 {
                     best = vector.Elements[i];
-                    bestKey = key;
+                    bestBoxedKey = key;
                 }
             }
 
@@ -2643,6 +2793,17 @@ public static class BuiltinFunctions
     private static CalcValue FilledVector(CalcValue arg, string name, SourceSpan span, CalcValue fill)
     {
         var n = ToVectorCount(arg, name, span);
+        if (fill is IntegerValue iv)
+        {
+            var values = new long[(int)n];
+            if (iv.Value != 0L)
+            {
+                Array.Fill(values, iv.Value);
+            }
+
+            return VectorValue.WrapInt64s(values);
+        }
+
         var builder = ImmutableArray.CreateBuilder<CalcValue>((int)n);
         for (var i = 0L; i < n; i++)
         {
@@ -2759,7 +2920,7 @@ public static class BuiltinFunctions
     /// <summary>shape: [n] for a vector, [rows, cols] for a matrix (spec §7).</summary>
     private static CalcValue Shape(CalcValue arg, SourceSpan span) => arg switch
     {
-        VectorValue v => new VectorValue([new IntegerValue(v.Elements.Length)]),
+        VectorValue v => new VectorValue([new IntegerValue(v.Length)]),
         MatrixValue mat => new VectorValue([new IntegerValue(mat.Rows), new IntegerValue(mat.Cols)]),
         _ => throw new CalcError(
             ErrorKind.Type, span,
@@ -2770,7 +2931,7 @@ public static class BuiltinFunctions
     /// <summary>length: element count (vector length, or rows×cols for a matrix; spec §7).</summary>
     private static CalcValue Length(CalcValue arg, SourceSpan span) => arg switch
     {
-        VectorValue v => new IntegerValue(v.Elements.Length),
+        VectorValue v => new IntegerValue(v.Length),
         MatrixValue mat => new IntegerValue(mat.Rows * mat.Cols),
         _ => throw new CalcError(
             ErrorKind.Type, span,
@@ -2787,7 +2948,7 @@ public static class BuiltinFunctions
     private static CalcValue First(CalcValue arg, SourceSpan span)
     {
         var v = RequireVector(arg, "first", span);
-        if (v.Elements.Length == 0)
+        if (v.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
                 "'first' requires a non-empty vector",
@@ -2798,7 +2959,7 @@ public static class BuiltinFunctions
         // (P3-017: a homogeneous-unit vector stores dimensionless elements + shared unit
         // on the VectorValue itself). For per-element-unit or dimensionless vectors the
         // element already carries any unit or none, so the `with` expression is a no-op.
-        return ReattachVectorUnit(v, v.Elements[0]);
+        return ReattachVectorUnit(v, v.ElementAt(0));
     }
 
     /// <summary>last v — the last element of a non-empty vector (spec §7).
@@ -2806,14 +2967,14 @@ public static class BuiltinFunctions
     private static CalcValue Last(CalcValue arg, SourceSpan span)
     {
         var v = RequireVector(arg, "last", span);
-        if (v.Elements.Length == 0)
+        if (v.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
                 "'last' requires a non-empty vector",
                 hint: ErrorHints.EmptyCollection);
         }
 
-        return ReattachVectorUnit(v, v.Elements[^1]);
+        return ReattachVectorUnit(v, v.ElementAt(v.Length - 1));
     }
 
     // Re-attach the shared unit from a normalised homogeneous-unit vector to a single
@@ -3616,12 +3777,43 @@ public static class BuiltinFunctions
 
         decimal total = 0m;
         var hasFloat = false;
-        foreach (var e in v.Elements)
+        if (v.IsPackedInt64)
         {
-            total += ToDecimal(e, span);
-            if (e is ScalarValue s && s.IsFloat)
+            var data = v.AsInt64Span();
+            for (var i = 0; i < data.Length; i++)
             {
-                hasFloat = true;
+                total += data[i];
+            }
+        }
+        else if (v.IsPackedDecimal)
+        {
+            var data = v.AsDecimalSpan();
+            for (var i = 0; i < data.Length; i++)
+            {
+                total += data[i];
+            }
+
+            hasFloat = v.PackedIsFloat;
+        }
+        else if (v.IsPackedFloat64)
+        {
+            var data = v.AsFloat64Span();
+            for (var i = 0; i < data.Length; i++)
+            {
+                total += (decimal)data[i];
+            }
+
+            hasFloat = v.PackedIsFloat;
+        }
+        else
+        {
+            foreach (var e in v.Elements)
+            {
+                total += ToDecimal(e, span);
+                if (e is ScalarValue s && s.IsFloat)
+                {
+                    hasFloat = true;
+                }
             }
         }
 
@@ -3639,7 +3831,7 @@ public static class BuiltinFunctions
     private static CalcValue Mean(CalcValue arg, SourceSpan span, string fn = "mean")
     {
         var v = RequireVector(arg, fn, span);
-        if (v.Elements.Length == 0)
+        if (v.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
                 $"'{fn}' requires a non-empty vector",
@@ -3652,13 +3844,40 @@ public static class BuiltinFunctions
         }
 
         decimal total = 0m;
-        foreach (var e in v.Elements)
+        if (v.IsPackedInt64)
         {
-            total += ToDecimal(e, span);
+            var data = v.AsInt64Span();
+            for (var i = 0; i < data.Length; i++)
+            {
+                total += data[i];
+            }
+        }
+        else if (v.IsPackedDecimal)
+        {
+            var data = v.AsDecimalSpan();
+            for (var i = 0; i < data.Length; i++)
+            {
+                total += data[i];
+            }
+        }
+        else if (v.IsPackedFloat64)
+        {
+            var data = v.AsFloat64Span();
+            for (var i = 0; i < data.Length; i++)
+            {
+                total += (decimal)data[i];
+            }
+        }
+        else
+        {
+            foreach (var e in v.Elements)
+            {
+                total += ToDecimal(e, span);
+            }
         }
 
         // tightenIntegral: true — mean [180 cm, …] = 179.0 → "179 cm" (spec §7).
-        var raw = new ScalarValue(total / v.Elements.Length, IsFloat: true);
+        var raw = new ScalarValue(total / v.Length, IsFloat: true);
         return ReattachAggregateUnit(v, raw, tightenIntegral: true);
     }
 
@@ -3666,7 +3885,7 @@ public static class BuiltinFunctions
     private static CalcValue Count(CalcValue arg, SourceSpan span)
     {
         var v = RequireVector(arg, "count", span);
-        return new IntegerValue(v.Elements.Count(e => e is not NaNValue));
+        return new IntegerValue(v.NonNaNCount);
     }
 
     /// <summary>
@@ -3679,7 +3898,7 @@ public static class BuiltinFunctions
     private static CalcValue Median(CalcValue arg, SourceSpan span, string fn = "median")
     {
         var v = RequireVector(arg, fn, span);
-        if (v.Elements.Length == 0)
+        if (v.Length == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
                 $"'{fn}' requires a non-empty vector",
@@ -3691,7 +3910,42 @@ public static class BuiltinFunctions
             return new NaNValue { Unit = v.Unit };
         }
 
-        var sorted = v.Elements.Select(e => ToDecimal(e, span)).OrderBy(d => d).ToArray();
+        if (v.IsPackedInt64)
+        {
+            var sortedLongs = v.AsInt64Span().ToArray();
+            Array.Sort(sortedLongs);
+            var nLong = sortedLongs.Length;
+            CalcValue rawLong = nLong % 2 == 1
+                ? new IntegerValue(sortedLongs[nLong / 2])
+                : new ScalarValue(((decimal)sortedLongs[nLong / 2 - 1] + sortedLongs[nLong / 2]) / 2m, IsFloat: true);
+            return ReattachAggregateUnit(v, rawLong, tightenIntegral: true);
+        }
+
+        decimal[] sorted;
+        if (v.IsPackedDecimal)
+        {
+            sorted = v.AsDecimalSpan().ToArray();
+        }
+        else if (v.IsPackedFloat64)
+        {
+            var src = v.AsFloat64Span();
+            sorted = new decimal[src.Length];
+            for (var i = 0; i < src.Length; i++)
+            {
+                sorted[i] = (decimal)src[i];
+            }
+        }
+        else
+        {
+            var elems = v.Elements;
+            sorted = new decimal[elems.Length];
+            for (var i = 0; i < elems.Length; i++)
+            {
+                sorted[i] = ToDecimal(elems[i], span);
+            }
+        }
+
+        Array.Sort(sorted);
         var n = sorted.Length;
         CalcValue raw = n % 2 == 1
             ? FromDecimal(sorted[n / 2])   // integer middle prints bare
@@ -3756,7 +4010,8 @@ public static class BuiltinFunctions
     private static bool TrySampleVariance(VectorValue v, string fn, SourceSpan span, out decimal result)
     {
         result = 0m;
-        if (v.Elements.Length == 0)
+        var len = v.Length;
+        if (len == 0)
         {
             throw new CalcError(ErrorKind.EmptyCollection, span,
                 $"'{fn}' requires a non-empty vector",
@@ -3768,7 +4023,7 @@ public static class BuiltinFunctions
             return false;   // caller returns NaNValue
         }
 
-        if (v.Elements.Length < 2)
+        if (len < 2)
         {
             throw new CalcError(ErrorKind.Domain, span,
                 $"'{fn}' requires at least 2 elements for sample variance",
@@ -3776,21 +4031,52 @@ public static class BuiltinFunctions
         }
 
         decimal mean = 0m;
-        foreach (var e in v.Elements)
-        {
-            mean += ToDecimal(e, span);
-        }
-
-        mean /= v.Elements.Length;
-
         decimal sumSq = 0m;
-        foreach (var e in v.Elements)
+        if (v.IsPackedInt64)
         {
-            var d = ToDecimal(e, span) - mean;
-            sumSq += d * d;
+            var data = v.AsInt64Span();
+            for (var i = 0; i < data.Length; i++) mean += data[i];
+            mean /= len;
+            for (var i = 0; i < data.Length; i++)
+            {
+                var d = data[i] - mean;
+                sumSq += d * d;
+            }
+        }
+        else if (v.IsPackedDecimal)
+        {
+            var data = v.AsDecimalSpan();
+            for (var i = 0; i < data.Length; i++) mean += data[i];
+            mean /= len;
+            for (var i = 0; i < data.Length; i++)
+            {
+                var d = data[i] - mean;
+                sumSq += d * d;
+            }
+        }
+        else if (v.IsPackedFloat64)
+        {
+            var data = v.AsFloat64Span();
+            for (var i = 0; i < data.Length; i++) mean += (decimal)data[i];
+            mean /= len;
+            for (var i = 0; i < data.Length; i++)
+            {
+                var d = (decimal)data[i] - mean;
+                sumSq += d * d;
+            }
+        }
+        else
+        {
+            foreach (var e in v.Elements) mean += ToDecimal(e, span);
+            mean /= len;
+            foreach (var e in v.Elements)
+            {
+                var d = ToDecimal(e, span) - mean;
+                sumSq += d * d;
+            }
         }
 
-        result = sumSq / (v.Elements.Length - 1);
+        result = sumSq / (len - 1);
         return true;
     }
 
@@ -3806,7 +4092,7 @@ public static class BuiltinFunctions
 
         if (args.Length == 1 && args[0] is VectorValue v)
         {
-            if (v.Elements.Length == 0)
+            if (v.Length == 0)
             {
                 throw new CalcError(ErrorKind.EmptyCollection, span,
                     $"'{name}' requires a non-empty vector",
@@ -3816,6 +4102,53 @@ public static class BuiltinFunctions
             if (ContainsNaN(v))
             {
                 return new NaNValue { Unit = v.Unit };
+            }
+
+            if (v.IsPackedInt64)
+            {
+                var data = v.AsInt64Span();
+                var bestVal = data[0];
+                for (var i = 1; i < data.Length; i++)
+                {
+                    if (isMin ? data[i] < bestVal : data[i] > bestVal)
+                    {
+                        bestVal = data[i];
+                    }
+                }
+
+                return ReattachVectorUnit(v, new IntegerValue(bestVal));
+            }
+
+            if (v.IsPackedDecimal)
+            {
+                var data = v.AsDecimalSpan();
+                var bestVal = data[0];
+                for (var i = 1; i < data.Length; i++)
+                {
+                    if (isMin ? data[i] < bestVal : data[i] > bestVal)
+                    {
+                        bestVal = data[i];
+                    }
+                }
+
+                return ReattachVectorUnit(v, new ScalarValue(bestVal, v.PackedIsFloat));
+            }
+
+            if (v.IsPackedFloat64)
+            {
+                var data = v.AsFloat64Span();
+                var bestIdx = 0;
+                var bestVal = data[0];
+                for (var i = 1; i < data.Length; i++)
+                {
+                    if (isMin ? data[i] < bestVal : data[i] > bestVal)
+                    {
+                        bestVal = data[i];
+                        bestIdx = i;
+                    }
+                }
+
+                return ReattachVectorUnit(v, v.ElementAt(bestIdx));
             }
 
             var best = v.Elements[0];
@@ -3851,7 +4184,7 @@ public static class BuiltinFunctions
 
     /// <summary>Returns <see langword="true"/> when any element of <paramref name="v"/>
     /// is a <see cref="NaNValue"/>.</summary>
-    private static bool ContainsNaN(VectorValue v) => v.Elements.Any(e => e is NaNValue);
+    private static bool ContainsNaN(VectorValue v) => v.HasNaN;
 
     // -------------------------------------------------------------------------
     // P3-016: NaN-skipping statistics + boolean aggregation (spec §7)
@@ -3862,11 +4195,7 @@ public static class BuiltinFunctions
     /// integer/float nature is unaffected) and the shared unit is carried through so
     /// nan-* aggregates stay unit-aware (e.g. <c>nansum [10 m, NaN m, 20 m] → 30 m</c>).
     /// Shared by the nan-* variants.</summary>
-    private static VectorValue FilterNaN(VectorValue v)
-    {
-        var kept = v.Elements.Where(e => e is not NaNValue).ToImmutableArray();
-        return v.Unit is { } u ? new VectorValue(kept) { Unit = u } : new VectorValue(kept);
-    }
+    private static VectorValue FilterNaN(VectorValue v) => v.FilterNaN();
 
     /// <summary><c>nansum v</c> — <see cref="Sum"/> over the non-NaN elements (NaN skipped).
     /// An all-NaN (or empty) vector filters to <c>[]</c>, so nansum → 0, matching
@@ -3875,12 +4204,15 @@ public static class BuiltinFunctions
     private static CalcValue NanSum(CalcValue arg, SourceSpan span)
     {
         var filtered = FilterNaN(RequireVector(arg, "nansum", span));
-        foreach (var e in filtered.Elements)
+        if (!filtered.IsPackedNumeric)
         {
-            if (e is not (IntegerValue or ScalarValue))
+            foreach (var e in filtered.Elements)
             {
-                throw new CalcError(ErrorKind.Type, span,
-                    $"nansum expects numeric elements, not {TypeWithIndefiniteArticle(e)}");
+                if (e is not (IntegerValue or ScalarValue))
+                {
+                    throw new CalcError(ErrorKind.Type, span,
+                        $"nansum expects numeric elements, not {TypeWithIndefiniteArticle(e)}");
+                }
             }
         }
 

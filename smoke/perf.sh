@@ -16,16 +16,16 @@
 # Budgets are generous (≈4x measured wall time, ≈2x measured RSS) to absorb
 # machine variance and cold caches. Override via env if your machine differs:
 #   CALC_PERF_ROWS            (default 1000000)
-#   CALC_PERF_TIME_BUDGET_S   (default 5.0)
-#   CALC_PERF_RSS_BUDGET_MB   (default 1500)
+#   CALC_PERF_TIME_BUDGET_S   (default 1.5)
+#   CALC_PERF_RSS_BUDGET_MB   (default 400)
 #   CALC_PERF_STARTUP_BUDGET_S(default 1.0)
 #
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ROWS="${CALC_PERF_ROWS:-1000000}"
-TIME_BUDGET_S="${CALC_PERF_TIME_BUDGET_S:-5.0}"
-RSS_BUDGET_MB="${CALC_PERF_RSS_BUDGET_MB:-1500}"
+TIME_BUDGET_S="${CALC_PERF_TIME_BUDGET_S:-1.5}"
+RSS_BUDGET_MB="${CALC_PERF_RSS_BUDGET_MB:-400}"
 STARTUP_BUDGET_S="${CALC_PERF_STARTUP_BUDGET_S:-1.0}"
 
 CLI_PROJECT="src/Calc.Cli"
@@ -36,7 +36,7 @@ fi
 
 echo "perf: building Release binary..."
 dotnet build -c Release -v quiet "${CLI_PROJECT}" >/dev/null
-DLL=$(find "${CLI_PROJECT}/bin/Release" -name calc.dll | head -1)
+DLL=$(find "${CLI_PROJECT}/bin/Release" -maxdepth 2 -name calc.dll | head -1)
 [ -n "${DLL}" ] || { echo "perf: could not locate calc.dll after build" >&2; exit 1; }
 RUN=(dotnet "${DLL}")
 

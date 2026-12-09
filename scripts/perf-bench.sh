@@ -24,7 +24,7 @@ SIZES=("$@")
 
 echo "### Building Release binary..."
 dotnet build -c Release -v quiet src/Calc.Cli >/dev/null
-DLL=$(find src/Calc.Cli/bin/Release -name calc.dll | head -1)
+DLL=$(find src/Calc.Cli/bin/Release -maxdepth 2 -name calc.dll | head -1)
 [ -n "$DLL" ] || { echo "could not locate calc.dll after build" >&2; exit 1; }
 echo "binary: $DLL"
 RUN=(dotnet "$DLL")
