@@ -5149,4 +5149,44 @@ public class CliTests
         Assert.Equal("[20] m*s\n-2.0 m^2\n[1, 1] s/m", result.Stdout.Trim());
         Assert.Equal(string.Empty, result.Stderr.Trim());
     }
+
+    [Fact]
+    public void Cli_ReplFlag_AcceptedInAnyArgumentPosition()
+    {
+        var result = RunCliWithStdin(
+            "2 + 2\n:quit\n",
+            "--notation", "auto", "--precision", "6", "--repl");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("4", result.Stdout);
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
+    public void Cli_MultilineScriptError_EchoesFailingLineUnderCaret()
+    {
+        var tempFile = Path.Combine(
+            Path.GetTempPath(),
+            $"calc-multiline-err-{Guid.NewGuid():N}.calc");
+        try
+        {
+            File.WriteAllText(
+                tempFile,
+                "#!calc lang=1.0\n# setup\nlet a = 5\n1 / 0\n");
+
+            var result = RunCli("-f", tempFile);
+
+            Assert.Equal(3, result.ExitCode);
+            Assert.Contains("at line 4, col 3", result.Stderr);
+            Assert.Contains("  1 / 0", result.Stderr);
+            Assert.DoesNotContain("#!calc lang=1.0", result.Stderr);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
 }

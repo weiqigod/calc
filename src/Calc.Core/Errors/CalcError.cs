@@ -78,4 +78,29 @@ public sealed class CalcError : Exception
                 Hint,
                 Suggestion)
             { CallSite = CallSite };
+
+    /// <summary>
+    /// Returns a copy whose line numbers are shifted by <paramref name="lineOffset"/> when
+    /// the error belongs to the current source (no nested <see cref="SourceSpan.FileName"/>).
+    /// Used by chunked script evaluation to map chunk-local line numbers back to the full script.
+    /// </summary>
+    /// <param name="lineOffset">Zero-based line offset to add to 1-based line numbers.</param>
+    /// <returns>The error with adjusted line coordinates.</returns>
+    public CalcError WithLineOffset(int lineOffset)
+    {
+        if (lineOffset <= 0 || Span.FileName is not null)
+        {
+            return this;
+        }
+
+        var shiftedSpan = Span.Line > 0 ? Span with { Line = Span.Line + lineOffset } : Span;
+        var shiftedCallSite = CallSite is { CallLine: > 0 } cs
+            ? cs with { CallLine = cs.CallLine + lineOffset }
+            : CallSite;
+
+        return new CalcError(Kind, shiftedSpan, Message, Hint, Suggestion)
+        {
+            CallSite = shiftedCallSite,
+        };
+    }
 }

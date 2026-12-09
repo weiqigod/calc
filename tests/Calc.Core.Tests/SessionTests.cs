@@ -943,4 +943,22 @@ public class SessionTests
         Assert.Null(result.Error);
         Assert.Equal(expected, result.Output);
     }
+
+    [Theory]
+    [InlineData("[2, 3, 4] .^ 2", "[4.0, 9.0, 16.0]")]
+    [InlineData("[1, 2; 3, 4] .^ 2", "[1.0, 4.0; 9.0, 16.0]")]
+    [InlineData("[10, 20, 30] ./ [2, 4, 5]", "[5.0, 5.0, 6.0]")]
+    [InlineData("[10, 20; 30, 40] ./ [2, 5; 6, 8]", "[5.0, 4.0; 5.0, 5.0]")]
+    [InlineData("[-4, 9] .^ 0.5", "[0+2i, 3.0]")]
+    public void Evaluate_Float64Setting_ElementwiseDivAndPow_Succeed(
+        string source, string expected)
+    {
+        var session = new Session();
+        session.ApplySettings(CalcSettings.Default with { UseFloat64 = true });
+
+        var result = session.Evaluate(source);
+
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.Output);
+    }
 }

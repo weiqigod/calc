@@ -10,7 +10,11 @@ namespace Calc.Core.Units;
 /// </summary>
 /// <param name="Unit">The result unit dimension, or <see langword="null"/> for dimensionless.</param>
 /// <param name="RightScaleFactor">Factor to multiply the right operand's magnitude by before the operation.</param>
-public readonly record struct UnitResolution(UnitDimension? Unit, decimal RightScaleFactor);
+/// <param name="RightOffset">Additive offset to apply to the scaled right operand (non-zero for cross-scale absolute temperature subtraction).</param>
+public readonly record struct UnitResolution(
+    UnitDimension? Unit,
+    decimal RightScaleFactor,
+    decimal RightOffset = 0m);
 
 /// <summary>
 /// Temperature-specific arithmetic rules for absolute scales (degC, degF) under
@@ -84,31 +88,51 @@ public static class TemperatureRules
         {
             // left! / right!: both non-null because IsAbsolute(x) returned true above.
             var diffUnit = ToDifferenceUnit(left!.Value, registry);
-            // When scales differ (degC − degF), rescale the right to left's scale.
+            // Convert right into left's absolute scale before subtracting:
+            //   (x_L * s_L + o_L) - (x_R * s_R + o_R) = s_L * (x_L - (x_R * (s_R/s_L) + (o_R - o_L)/s_L))
             var rightFactor = right!.Value.Scale / left!.Value.Scale;
-            return new UnitResolution(diffUnit, rightFactor);
+            var rightOffset = (right!.Value.Offset - left!.Value.Offset) / left!.Value.Scale;
+            return new UnitResolution(diffUnit, rightFactor, rightOffset);
         }
 
         // absolute ± difference → absolute. The absolute unit is kept as the result.
-        // absolute on the left: the Evaluator scales right → leftover unit is left (absolute).
+        // absolute on the left: require right to be a pure temperature difference unit.
         if (leftIsAbsolute)
         {
-            // left!: non-null because IsAbsolute(left) returned true above.
+            if (right is not { } rightUnit || !IsPureTemperature(rightUnit))
+            {
+                var rightDesc = right.HasValue
+                    ? UnitNaming.CategoryName(right.Value)
+                    : "dimensionless [1]";
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    operatorSpan,
+                    $"cannot {(isAdd ? "add" : "subtract")} {rightDesc} {(isAdd ? "to" : "from")} an absolute temperature ({left!.Value.DisplayName})",
+                    hint: "use a temperature difference (deltaC, deltaF, or K)");
+            }
+
             // Convert right (difference) into left's scale before numeric add/sub.
-            var rightFactor = right.HasValue ? right.Value.Scale / left!.Value.Scale : 1m;
+            var rightFactor = rightUnit.Scale / left!.Value.Scale;
             return new UnitResolution(left, rightFactor);
         }
 
         // absolute on the right: difference ± absolute.
-        // The Evaluator applies `left op (right * rightFactor)` and sets the result unit.
-        // This only works correctly when both scales are equal (rightFactor = 1) — the
-        // result is then `left_magnitude + right_magnitude` with the absolute unit.
-        // Cross-scale (e.g. deltaF + degC) would require scaling the LEFT operand, which
-        // the Evaluator's contract does not support, so we reject it explicitly.
+        // Require left to be a pure temperature difference unit with matching scale.
         {
-            // right!: non-null because IsAbsolute(right) returned true (rightIsAbsolute is true here).
+            if (left is not { } leftUnit || !IsPureTemperature(leftUnit))
+            {
+                var leftDesc = left.HasValue
+                    ? UnitNaming.CategoryName(left.Value)
+                    : "dimensionless [1]";
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    operatorSpan,
+                    $"cannot {(isAdd ? "add" : "subtract")} {leftDesc} and an absolute temperature ({right!.Value.DisplayName})",
+                    hint: "use a temperature difference (deltaC, deltaF, or K)");
+            }
+
             var absScale = right!.Value.Scale;
-            var diffScale = left.HasValue ? left.Value.Scale : absScale;
+            var diffScale = leftUnit.Scale;
             if (diffScale != absScale)
             {
                 throw new CalcError(
