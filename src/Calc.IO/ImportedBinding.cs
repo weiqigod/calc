@@ -21,7 +21,7 @@ public sealed record ImportedBinding(string Name, CalcValue Value)
     /// </summary>
     public string Descriptor => Value switch
     {
-        VectorValue v => $"vector, {v.Elements.Length} values",
+        VectorValue v => $"vector, {v.Length} values",
         MatrixValue m => $"matrix, {m.Rows}×{m.Cols}",
         ComplexValue => "complex",
         BooleanValue => "boolean",

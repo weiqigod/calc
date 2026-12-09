@@ -677,7 +677,7 @@ public sealed class Evaluator
         }
 
         if (value is BooleanValue or StringValue or FunctionValue
-            || (value is VectorValue vec && vec.Elements.Any(
+            || (value is VectorValue vec && !vec.IsPackedNumeric && vec.Elements.Any(
                 e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue))
             || (value is MatrixValue mat && mat.Elements.Any(
                 e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue)))
@@ -860,6 +860,81 @@ public sealed class Evaluator
         if (value is VectorValue vec)
         {
             var factor = source.Scale / target.Scale;
+            if (vec.IsPackedInt64)
+            {
+                var src = vec.AsInt64Span();
+                var dst = new decimal[src.Length];
+                for (var i = 0; i < src.Length; i++)
+                {
+                    if (!vec.IsNaNAt(i))
+                    {
+                        dst[i] = src[i] * factor;
+                    }
+                }
+
+                return VectorValue.FromDecimals(
+                    System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                    isFloat: false,
+                    vec.NaNBits,
+                    vec.NaNCount) with
+                {
+                    Unit = target,
+                };
+            }
+
+            if (vec.IsPackedDecimal)
+            {
+                var src = vec.AsDecimalSpan();
+                var dst = new decimal[src.Length];
+                for (var i = 0; i < src.Length; i++)
+                {
+                    if (!vec.IsNaNAt(i))
+                    {
+                        dst[i] = src[i] * factor;
+                    }
+                }
+
+                return VectorValue.FromDecimals(
+                    System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                    isFloat: false,
+                    vec.NaNBits,
+                    vec.NaNCount) with
+                {
+                    Unit = target,
+                };
+            }
+
+            if (vec.IsPackedFloat64)
+            {
+                var src = vec.AsFloat64Span();
+                var dst = new double[src.Length];
+                var dFactor = (double)factor;
+                for (var i = 0; i < src.Length; i++)
+                {
+                    var v = src[i];
+                    if (double.IsNaN(v))
+                    {
+                        dst[i] = double.NaN;
+                    }
+                    else
+                    {
+                        var scaled = v * dFactor;
+                        if (!double.IsFinite(scaled))
+                        {
+                            throw new CalcError(
+                                ErrorKind.Overflow,
+                                node.TargetUnit.Span,
+                                "result exceeds representable range",
+                                hint: "the float64 engine rejects Infinity; reduce the input magnitude");
+                        }
+
+                        dst[i] = scaled;
+                    }
+                }
+
+                return VectorValue.WrapFloat64s(dst, vec.PackedIsFloat) with { Unit = target };
+            }
+
             var converted = vec.Elements
                 .Select(e => e switch
                 {
@@ -1640,8 +1715,8 @@ public sealed class Evaluator
     {
         string? message = value switch
         {
-            VectorValue v when v.Elements.Length > PerfCollectionThreshold
-                => $"vector has {v.Elements.Length} elements (over {PerfCollectionThreshold}); operations may be slow",
+            VectorValue v when v.Length > PerfCollectionThreshold
+                => $"vector has {v.Length} elements (over {PerfCollectionThreshold}); operations may be slow",
             MatrixValue m when (long)m.Rows * m.Cols > PerfCollectionThreshold
                 => $"matrix has {m.Rows}×{m.Cols} elements (over {PerfCollectionThreshold}); operations may be slow",
             _ => null,
@@ -4522,19 +4597,19 @@ public sealed class Evaluator
                 hint: "narrow the range or increase the step");
         }
 
-        var builder = ImmutableArray.CreateBuilder<CalcValue>((int)count);
+        var values = new long[(int)count];
         var value = start;
-        for (var k = 0L; k < count; k++)
+        for (var k = 0; k < values.Length; k++)
         {
             // Throttled check: EvalRange materializes without re-entering Evaluate, so it
             // needs its own observation point. Check every 16384 elements to keep cancellation
             // responsive (≤ a few ms at 1M elements) without per-element overhead.
             if ((k & 0x3FFF) == 0) _cancellation.ThrowIfCancellationRequested();
-            builder.Add(new IntegerValue(value));
+            values[k] = value;
             value += step;
         }
 
-        var rangeResult = new VectorValue(builder.MoveToImmutable());
+        var rangeResult = VectorValue.WrapInt64s(values);
         WarnIfLargeCollection(rangeResult);
         return rangeResult;
     }
@@ -4777,18 +4852,18 @@ public sealed class Evaluator
         }
 
         var i = RequireIndex(node.Index, env);
-        if (i < 0 || i >= vector.Elements.Length)
+        if (i < 0 || i >= vector.Length)
         {
             throw new CalcError(
                 ErrorKind.IndexOutOfBounds,
                 node.Index.Span,
-                $"index {i} is out of bounds for a vector of length {vector.Elements.Length}",
-                hint: vector.Elements.IsEmpty
+                $"index {i} is out of bounds for a vector of length {vector.Length}",
+                hint: vector.IsEmpty
                     ? "the vector is empty"
-                    : $"valid indices are 0 to {vector.Elements.Length - 1}");
+                    : $"valid indices are 0 to {vector.Length - 1}");
         }
 
-        var element = vector.Elements[(int)i];
+        var element = vector.ElementAt((int)i);
 
         // A homogeneous-unit vector carries its shared unit on the VectorValue
         // (set in EvalVector / EvaluateUnitAttachment); re-attach it so indexing

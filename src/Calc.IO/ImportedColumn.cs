@@ -11,5 +11,5 @@ namespace Calc.IO;
 public sealed record ImportedColumn(string Name, VectorValue Values)
 {
     /// <summary>Number of elements (including NaN placeholders for empty cells).</summary>
-    public int Count => Values.Elements.Length;
+    public int Count => Values.Length;
 }

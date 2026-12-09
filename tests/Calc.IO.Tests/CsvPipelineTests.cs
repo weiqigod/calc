@@ -372,4 +372,27 @@ public class CsvPipelineTests
         Assert.StartsWith("warning: renamed columns:", result.Warnings[2]);
         Assert.Contains("temp_c", result.Warnings[2]);
     }
+
+    [Fact]
+    public void Process_NumericColumns_ReturnPackedNumericVectors()
+    {
+        const string csv = "idx,voltage,label\n0,4.98,a\n1,,b\n2,5.02,c\n";
+        var result = CsvPipeline.Process(csv, ',');
+
+        Assert.Equal(2, result.Columns.Length);
+        var idx = result.Columns[0].Values;
+        var voltage = result.Columns[1].Values;
+
+        Assert.True(idx.IsPackedInt64);
+        Assert.False(idx.HasNaN);
+        Assert.Equal(3, idx.Length);
+
+        Assert.True(voltage.IsPackedDecimal);
+        Assert.True(voltage.PackedIsFloat);
+        Assert.True(voltage.HasNaN);
+        Assert.Equal(3, voltage.Length);
+        Assert.Equal(2, voltage.NonNaNCount);
+        Assert.IsType<NaNValue>(voltage.ElementAt(1));
+        Assert.Equal(new ScalarValue(5.02m, IsFloat: true), voltage.ElementAt(2));
+    }
 }
