@@ -41,8 +41,8 @@ $ calc -e "let r = 5; pi * r^2"
 
 ## Requirements
 
-- [.NET SDK 10.0](https://dotnet.microsoft.com/download) or later (the repo pins
-  `10.0.100` via `global.json`).
+- [.NET SDK 11.0](https://dotnet.microsoft.com/download) or later (the repo pins
+  `11.0.100` via `global.json`).
 
 > **Note:** There are no pre-built release binaries yet — build from source as
 > shown below.
@@ -73,6 +73,25 @@ by the local NativeAOT toolchain:
 
 Then put the published `calc` binary somewhere on your `PATH`. NativeAOT is the
 release path because it also satisfies the specification's startup target.
+
+### Full capabilities showcase & dogfooding
+
+Run the interactive 10-chapter showcase to demonstrate every capability end-to-end
+(decimal vs `--float64`, display modes & JSON, dimensional units & temperatures,
+AC complex phasors, multi-line functions & collections, linear algebra, CSV/TSV/JSON
+pipelines, REPL commands & `init.calc`, `config.toml` precedence, and structured
+diagnostics across exit codes `0`/`2`/`3`/`4`/`5`):
+
+```bash
+./scripts/demo.sh                    # run all 10 chapters with live output
+./scripts/demo.sh --list             # list available chapters
+./scripts/demo.sh units repl         # run specific chapters
+./scripts/demo.sh --pause            # presenter mode (pause between chapters)
+./scripts/demo.sh --check            # strict dogfooding gate (141 assertions)
+./scripts/demo.sh --binary ./dist/osx-arm64/calc --check  # dogfood NativeAOT binary
+```
+
+Individual runnable scripts and datasets live under [`sample/showcase/`](sample/showcase/).
 
 ## Usage
 

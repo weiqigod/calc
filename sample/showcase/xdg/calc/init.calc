@@ -1,0 +1,3 @@
+# REPL startup script (runs only in REPL mode)
+let golden_ratio = (1 + sqrt 5) / 2
+let c_to_k c = toK (c degC)

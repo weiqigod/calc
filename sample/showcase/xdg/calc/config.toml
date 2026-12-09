@@ -1,0 +1,7 @@
+[display]
+precision = 6
+notation = "engineering"
+angle = "deg"
+
+[behavior]
+history_size = 500

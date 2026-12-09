@@ -1,0 +1,41 @@
+#!calc lang=1.0
+# Chapter 6: Multi-Format Data Pipeline (CSV + TSV + JSON + NaN-Aware Stats)
+
+# Load CSV (non-numeric sensor_id skipped with warning; empty cells become NaN)
+load "telemetry.csv"
+load "calibration.tsv"
+load "lab_config.json"
+load "samples.json"
+
+# Inspect length (total elements) vs count (non-NaN elements)
+length voltage_mv
+count voltage_mv
+
+# Strict vs NaN-skipping statistics
+sum voltage_mv
+nansum voltage_mv
+nanmean voltage_mv
+nanmedian voltage_mv
+round (nanstdev voltage_mv) 4
+
+# Annotate CSV vectors with units and convert to SI
+let voltage_v = (withUnit mV voltage_mv) => V
+let current_a = (withUnit mA current_ma) => A
+let mean_v = nanmean voltage_v
+let mean_i = mean current_a
+mean_v
+mean_i
+round ((mean_v / mean_i) => Ohm) 4
+
+# Boolean aggregation over threshold checks (filtering NaN via x == x)
+let valid_v = filter (x -> x == x) voltage_mv
+all (map (_ < max_voltage_v * 1000) valid_v)
+any (map (_ > 5015) valid_v)
+
+# TSV & JSON bindings (including JSON complex object & bare-array stem)
+mean gain
+ref_impedance
+abs ref_impedance
+mean samples
+round (variance samples) 4
+round (stdev samples) 4
