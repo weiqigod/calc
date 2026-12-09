@@ -1,0 +1,52 @@
+#!calc lang=1.0
+# Chapter 2: Units, Dimensional Analysis, Physics, and Temperatures
+
+# Kinematics & unit algebra
+let g = 9.80665 m/s^2
+let t = 3 s
+let v = g * t
+let d = 0.5 * g * t^2
+v => m/s
+round (d => m) 3
+
+# Dimension cancellation and automatic unit reconciliation
+10 m / 2 m
+1 km + 500 m
+1 km == 1000 m
+
+# Kinetic energy and power conversions
+let mass = 1500 kg
+let speed = 90 km/h
+let ke = 0.5 * mass * speed^2
+round (ke => kJ) 2
+round ((ke / 10 s) => kW) 2
+round ((ke / 10 s) => hp) 2
+
+# SI prefixes & amount of substance (mol)
+1 kN => N
+250 µs => ms
+500 mL => L
+2 mol
+
+# Custom units & withUnit normalization
+unit fortnight = 14 day
+3 fortnight => day
+withUnit kg*m/s^2 5
+
+# Dimensional roots and unit-aware built-ins
+sqrt (100 m^2)
+cbrt (27 m^3)
+hypot (3 m) (400 cm)
+round (atan2 (100 cm) (1 m)) 6
+clamp (150 cm) (1 m) (2 m)
+lerp (0 m) (1 km) 0.25
+linspace (0 m) (1 km) 5
+
+# Temperature scales (absolute conversions & delta arithmetic)
+toK (20 degC)
+toCelsius (300 K)
+toFahrenheit (20 degC)
+20 degC == 68 degF
+5 deltaC => deltaF
+20 degC + 5 deltaC
+25 degC - 20 degC

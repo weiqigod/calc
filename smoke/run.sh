@@ -84,6 +84,16 @@ check "complex: 4 ^ 0.5 fixed"    "2"     "$(run -e '4 ^ 0.5' | tr -d '[:space:]
 check "repl: :load testdata/physics.calc then h 2 prints 19.6133" "true" \
   "$(printf ':load testdata/physics.calc\nh 2\n:quit\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '19.6133' && echo 'true' || echo 'false')"
 
+# Full Phases 1-5 dogfood showcase (units, complex, collections, linalg, data, REPL, config, diagnostics)
+if [ -x ./scripts/demo.sh ]; then
+  if demo_summary="$(./scripts/demo.sh --no-build --check 2>&1 | tail -n 1)"; then
+    echo "ok   - showcase: ${demo_summary}"
+  else
+    echo "FAIL - showcase: ${demo_summary}"
+    fail=1
+  fi
+fi
+
 if [ "${fail}" -ne 0 ]; then
   echo "smoke: FAIL"
   exit 1

@@ -676,6 +676,28 @@ public sealed class Evaluator
             return value with { Unit = null };
         }
 
+        if (value is BooleanValue or StringValue or FunctionValue
+            || (value is VectorValue vec && vec.Elements.Any(
+                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue))
+            || (value is MatrixValue mat && mat.Elements.Any(
+                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue)))
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.Unit.Span,
+                $"cannot attach unit '{node.Unit.DisplayName}' to a {TypeName.Of(value)}",
+                hint: "units can only be attached to numeric values or numeric collections");
+        }
+
+        if (value.Unit is { } existing)
+        {
+            throw new CalcError(
+                ErrorKind.AlreadyHasUnit,
+                node.Unit.Span,
+                $"value already has unit '{existing.DisplayName}'; cannot attach '{node.Unit.DisplayName}'",
+                hint: "use '=>' to convert between compatible units");
+        }
+
         var dimension = BuildUnitDimension(node.Unit);   // never null: parser already resolved every atom
         return value with { Unit = dimension };
     }
@@ -811,6 +833,15 @@ public sealed class Evaluator
                 ErrorKind.UnitMismatch,
                 node.TargetUnit.Span,
                 $"cannot use '=>' on an absolute temperature ({source.DisplayName})",
+                hint: "use toK, toCelsius, or toFahrenheit for offset temperature conversions");
+        }
+
+        if (target.Offset != 0m)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                node.TargetUnit.Span,
+                $"cannot use '=>' to convert to an absolute temperature ({target.DisplayName})",
                 hint: "use toK, toCelsius, or toFahrenheit for offset temperature conversions");
         }
 
@@ -1761,6 +1792,62 @@ public sealed class Evaluator
             IsFloat: value is ScalarValue { IsFloat: true });
     }
 
+    private static CalcValue ScaleAndOffsetValue(CalcValue value, decimal factor, decimal offset)
+    {
+        if (offset == 0m)
+        {
+            return ScaleValue(value, factor);
+        }
+
+        if (value is ScalarValue { Binary64Value: { } binary } scalar)
+        {
+            return CreateFloat64(
+                binary * (double)factor + (double)offset,
+                scalar.IsFloat,
+                SourceSpan.None);
+        }
+
+        var magnitude = ToDecimal(value) * factor + offset;
+        return new ScalarValue(
+            magnitude,
+            IsFloat: value is ScalarValue { IsFloat: true });
+    }
+
+    private static (UnitDimension? Unit, decimal RightFactor) CombineModuloUnits(
+        UnitDimension? left, UnitDimension? right, SourceSpan operatorSpan)
+    {
+        if (left is { Offset: not 0m } || right is { Offset: not 0m })
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "modulo is not defined on offset temperature scales",
+                hint: "use a temperature difference (deltaC, deltaF) or convert to kelvin first");
+        }
+
+        return Units.UnitArithmetic.CombineAdditive(left, right, isAdd: false, operatorSpan);
+    }
+
+    private static decimal SnapTemperatureResidual(decimal value, decimal referenceScale)
+    {
+        var tolerance = 1e-24m * Math.Max(1m, referenceScale);
+        if (Math.Abs(value) <= tolerance)
+        {
+            return 0m;
+        }
+
+        if (value >= decimal.MinValue / 2m && value <= decimal.MaxValue / 2m)
+        {
+            var rounded = Math.Round(value, MidpointRounding.AwayFromZero);
+            if (Math.Abs(value - rounded) <= tolerance)
+            {
+                return rounded;
+            }
+        }
+
+        return value;
+    }
+
     // Negation overflows only at long.MinValue (no positive counterpart); promote it
     // to a decimal scalar to match the integer-arithmetic overflow contract.
     private static CalcValue NegateInteger(long value)
@@ -1995,14 +2082,24 @@ public sealed class Evaluator
             return divFinal;
         }
 
-        // Modulo by zero is a division-by-zero error, anchored at the operator.
-        if (node.Op == BinaryOperator.Mod && ToDecimalOperand(right, node.OperatorSpan) == 0m)
+        // Floored modulo: result takes the sign of the divisor (spec §5).
+        // Reconcile compatible non-offset units and preserve the left unit.
+        if (node.Op == BinaryOperator.Mod)
         {
-            throw new CalcError(
-                ErrorKind.DivisionByZero,
-                node.OperatorSpan,
-                "modulo by zero",
-                hint: "check that the divisor is non-zero");
+            ToDecimalOperand(left, node.OperatorSpan);
+            var divisor = ToDecimalOperand(right, node.OperatorSpan);
+            var (modUnit, rightFactor) = CombineModuloUnits(left.Unit, right.Unit, node.OperatorSpan);
+            if (divisor == 0m)
+            {
+                throw new CalcError(
+                    ErrorKind.DivisionByZero,
+                    node.OperatorSpan,
+                    "modulo by zero",
+                    hint: "check that the divisor is non-zero");
+            }
+
+            var effectiveRight = rightFactor == 1m ? right : ScaleValue(right, rightFactor);
+            return Modulo(left, effectiveRight) with { Unit = modUnit };
         }
 
         // Power: a negative exponent yields a float; otherwise an exact integer
@@ -2024,15 +2121,6 @@ public sealed class Evaluator
             return powFinal;
         }
 
-        // Floored modulo: result takes the sign of the divisor (spec §5).
-        // Validate both operands before delegating (booleans must not reach Modulo).
-        if (node.Op == BinaryOperator.Mod)
-        {
-            ToDecimalOperand(left, node.OperatorSpan);
-            ToDecimalOperand(right, node.OperatorSpan);
-            return Modulo(left, right);
-        }
-
         // Additive operators + and -: unit check first (may raise UnitMismatch),
         // then the numeric path with the scale-adjusted right operand.
         if (node.Op is BinaryOperator.Add or BinaryOperator.Sub)
@@ -2046,14 +2134,27 @@ public sealed class Evaluator
             var tempAdd = Units.TemperatureRules.ApplyAdditive(
                 left.Unit, right.Unit, isAdd, node.OperatorSpan, _units);
 
-            var (addUnit, rightFactor) = tempAdd is { } t
-                ? (t.Unit, t.RightScaleFactor)
-                : Units.UnitArithmetic.CombineAdditive(left.Unit, right.Unit, isAdd, node.OperatorSpan);
+            var (addUnit, rightFactor, rightOffset) = tempAdd is { } t
+                ? (t.Unit, t.RightScaleFactor, t.RightOffset)
+                : Units.UnitArithmetic.CombineAdditive(left.Unit, right.Unit, isAdd, node.OperatorSpan) switch
+                {
+                    var (u, f) => (u, f, 0m),
+                };
 
-            // When scales differ, pre-scale the right operand before the numeric add/sub.
-            // Same-scale (rightFactor == 1) leaves the integer path untouched.
-            var effectiveRight = rightFactor == 1m ? right : ScaleValue(right, rightFactor);
+            // When scales or offsets differ, pre-transform the right operand before numeric add/sub.
+            // Same-scale/zero-offset leaves the integer path untouched.
+            var effectiveRight = rightFactor == 1m && rightOffset == 0m
+                ? right
+                : ScaleAndOffsetValue(right, rightFactor, rightOffset);
             var addResult = IntegerOrDecimalArithmetic(left, effectiveRight, node.Op, node.OperatorSpan);
+            if (rightOffset != 0m && addResult is ScalarValue scalarAdd)
+            {
+                var snapped = SnapTemperatureResidual(
+                    scalarAdd.Value,
+                    Math.Abs(ToDecimal(left)) + Math.Abs(ToDecimal(effectiveRight)));
+                addResult = scalarAdd with { Value = snapped };
+            }
+
             return addResult with { Unit = addUnit };
         }
 
@@ -2126,6 +2227,7 @@ public sealed class Evaluator
 
         if (op == BinaryOperator.Mod)
         {
+            var (modUnit, rightFactor) = CombineModuloUnits(left.Unit, right.Unit, operatorSpan);
             if (b == 0d)
             {
                 throw new CalcError(
@@ -2135,7 +2237,12 @@ public sealed class Evaluator
                     hint: "check that the divisor is non-zero");
             }
 
-            return CreateFloat64(a - Math.Floor(a / b) * b, isFloat, operatorSpan);
+            var scaledB = b * (double)rightFactor;
+            return CreateFloat64(a - Math.Floor(a / scaledB) * scaledB, isFloat, operatorSpan)
+                with
+            {
+                Unit = modUnit,
+            };
         }
 
         if (op == BinaryOperator.Pow)
@@ -2171,12 +2278,31 @@ public sealed class Evaluator
             var isAdd = op == BinaryOperator.Add;
             var temperature = Units.TemperatureRules.ApplyAdditive(
                 left.Unit, right.Unit, isAdd, operatorSpan, _units);
-            var (unit, rightFactor) = temperature is { } t
-                ? (t.Unit, t.RightScaleFactor)
+            var (unit, rightFactor, rightOffset) = temperature is { } t
+                ? (t.Unit, t.RightScaleFactor, t.RightOffset)
                 : Units.UnitArithmetic.CombineAdditive(
-                    left.Unit, right.Unit, isAdd, operatorSpan);
-            var adjustedRight = b * (double)rightFactor;
-            var magnitude = isAdd ? a + adjustedRight : a - adjustedRight;
+                    left.Unit, right.Unit, isAdd, operatorSpan) switch
+                {
+                    var (u, f) => (u, f, 0m),
+                };
+            double magnitude;
+            if (rightOffset != 0m)
+            {
+                // Cross-scale absolute temperature subtraction: compute in decimal scale/offset
+                // if representable, or double fallback, avoiding 1e-15 ULP artifacts around 0.
+                var adjusted = b * (double)rightFactor + (double)rightOffset;
+                magnitude = isAdd ? a + adjusted : a - adjusted;
+                if (Math.Abs(magnitude) < 1e-12 * Math.Max(1d, Math.Abs(a) + Math.Abs(adjusted)))
+                {
+                    magnitude = 0d;
+                }
+            }
+            else
+            {
+                var adjustedRight = b * (double)rightFactor;
+                magnitude = isAdd ? a + adjustedRight : a - adjustedRight;
+            }
+
             return CreateFloat64(magnitude, isFloat, operatorSpan) with { Unit = unit };
         }
 
@@ -3000,23 +3126,26 @@ public sealed class Evaluator
         MatrixValue exponentMatrix,
         SourceSpan operatorSpan)
     {
+        if (exponentMatrix.Unit is not null)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "the exponent must be dimensionless");
+        }
+
+        if (baseUnit is null)
+        {
+            return null;
+        }
+
         if (exponentMatrix.Elements.IsEmpty)
         {
-            if (exponentMatrix.Unit is not null)
-            {
-                throw new CalcError(
-                    ErrorKind.UnitMismatch,
-                    operatorSpan,
-                    "the exponent must be dimensionless");
-            }
-
-            return baseUnit is null
-                ? null
-                : throw new CalcError(
-                    ErrorKind.UnitMismatch,
-                    operatorSpan,
-                    "cannot infer one result unit from an empty exponent matrix",
-                    hint: "use one integer scalar exponent");
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "cannot infer one result unit from an empty exponent matrix",
+                hint: "use one integer scalar exponent");
         }
 
         var exponent = UnitExponent(exponentMatrix.Elements[0], operatorSpan);
@@ -3097,23 +3226,26 @@ public sealed class Evaluator
         VectorValue exponentVector,
         SourceSpan operatorSpan)
     {
+        if (exponentVector.Unit is not null)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "the exponent must be dimensionless");
+        }
+
+        if (baseUnit is null)
+        {
+            return null;
+        }
+
         if (exponentVector.Elements.IsEmpty)
         {
-            if (exponentVector.Unit is not null)
-            {
-                throw new CalcError(
-                    ErrorKind.UnitMismatch,
-                    operatorSpan,
-                    "the exponent must be dimensionless");
-            }
-
-            return baseUnit is null
-                ? null
-                : throw new CalcError(
-                    ErrorKind.UnitMismatch,
-                    operatorSpan,
-                    "cannot infer one result unit from an empty exponent vector",
-                    hint: "use one integer scalar exponent");
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                operatorSpan,
+                "cannot infer one result unit from an empty exponent vector",
+                hint: "use one integer scalar exponent");
         }
 
         var exponent = UnitExponent(exponentVector.Elements[0], operatorSpan);
@@ -3234,13 +3366,15 @@ public sealed class Evaluator
         };
     }
 
-    // Map a dotted operator to its plain numeric counterpart for IntegerOrDecimalArithmetic.
+    // Map a dotted operator to its plain numeric counterpart for elementwise arithmetic.
     private static BinaryOperator ToPlainOp(BinaryOperator op) => op switch
     {
         BinaryOperator.DotAdd => BinaryOperator.Add,
         BinaryOperator.DotSub => BinaryOperator.Sub,
         BinaryOperator.DotMul => BinaryOperator.Mul,
-        _ => op, // Add, Sub, Mul pass through unchanged
+        BinaryOperator.DotDiv => BinaryOperator.Div,
+        BinaryOperator.DotPow => BinaryOperator.Pow,
+        _ => op, // Add, Sub, Mul, Div, Pow pass through unchanged
     };
 
     // Per-element power with a numeric-operand guard. Power's ToDecimal throws on
@@ -4222,7 +4356,12 @@ public sealed class Evaluator
     // An empty or fully dimensionless vector is returned unchanged.
     private VectorValue NormalizeVectorUnits(ImmutableArray<CalcValue> elements, SourceSpan span)
     {
-        if (elements.IsEmpty || elements[0].Unit is not { } shared)
+        if (elements.IsEmpty || elements.Any(e => e is VectorValue or MatrixValue))
+        {
+            return new VectorValue(elements);
+        }
+
+        if (elements[0].Unit is not { } shared)
         {
             // No leading unit: require ALL elements dimensionless (mixed [1, 2 m] → mismatch).
             foreach (var element in elements)
@@ -4437,6 +4576,14 @@ public sealed class Evaluator
     private long RequireRangeInteger(Expr expr, Environment env, string role)
     {
         var value = Evaluate(expr, env);
+        if (value.Unit is not null)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch, expr.Span,
+                $"{role} must be dimensionless",
+                hint: "range bounds and step cannot carry a unit");
+        }
+
         if (value is not IntegerValue integer)
         {
             throw new CalcError(
@@ -4654,6 +4801,15 @@ public sealed class Evaluator
     private long RequireIndex(Expr indexExpr, Environment env)
     {
         var value = Evaluate(indexExpr, env);
+        if (value.Unit is not null)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                indexExpr.Span,
+                "index must be dimensionless",
+                hint: "indices cannot carry a unit");
+        }
+
         if (value is not IntegerValue integer)
         {
             throw new CalcError(
@@ -4694,6 +4850,14 @@ public sealed class Evaluator
                     ErrorKind.Domain, span,
                     "sortBy cannot order a NaN key",
                     hint: "the key function produced NaN for an element; filter NaNs out first");
+            }
+
+            if (owner._useFloat64
+                || x is ScalarValue { Binary64Value: not null }
+                || y is ScalarValue { Binary64Value: not null })
+            {
+                var (fa, fb) = owner.ReconcileFloat64ForComparison(x!, y!, BinaryOperator.Lt, span);
+                return fa.CompareTo(fb);
             }
 
             var (a, b) = owner.ReconcileForComparison(x!, y!, BinaryOperator.Lt, span);

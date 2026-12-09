@@ -1,0 +1,46 @@
+#!calc lang=1.0
+# Chapter 1: Exact Decimal Precision, Literals, Operators, and Core Math
+
+# Exact base-10 arithmetic (no IEEE-754 0.30000000000000004 surprise)
+0.1 + 0.2
+(100000000000000000000 + 1) - 100000000000000000000
+
+# Integer literals (hex, binary) and scientific notation
+0xFF
+0b101010
+1.23e-4
+
+# Strings and NaN semantics
+"calc" == "calc"
+NaN == NaN
+NaN != NaN
+
+# Precedence: right-associative ^, unary minus looser than ^
+2 ^ 3 ^ 2
+-2 ^ 2
+(-2) ^ 2
+
+# Floored modulo (%) vs Euclidean remainder (rem)
+-7 % 3
+7 % -3
+rem -7 3
+
+# Short-circuit booleans and if/then/else expressions
+false && (1 / 0 == 0)
+let score = 88
+if score >= 90 then "A" else if score >= 80 then "B" else "C"
+
+# Elementary, logarithms, combinatorics, interpolation
+gcd 48 18
+lcm 12 18
+factorial 10
+nCr 52 5
+nPr 10 3
+log 1000
+ln e
+clamp 15 0 10
+lerp 0 100 0.25
+
+# Previous result chaining via ans
+21 * 2
+ans + 8

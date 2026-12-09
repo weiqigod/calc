@@ -61,24 +61,8 @@ static int Execute(string[] args)
             return PrintHelp();
         }
 
-        if (args[0] == "--repl")
-        {
-            var (replRequest, replParseError, replConfigWarnings) = ParseArgs(args[1..]);
-            if (replParseError is { } replMessage)
-            {
-                Console.Error.WriteLine(replMessage);
-                return 2;
-            }
-
-            foreach (var warning in replConfigWarnings)
-            {
-                Console.Error.WriteLine(warning);
-            }
-
-            return RunReplWithSettings(replRequest.Settings, replRequest.ShowExpr);
-        }
-
-        // Parse structured options; all other flags are dispatched from the request.
+        // Parse structured options; all other flags (including --repl in any position)
+        // are dispatched from the request.
         var (request, parseError, configWarnings) = ParseArgs(args);
         if (parseError is { } msg)
         {
@@ -88,6 +72,11 @@ static int Execute(string[] args)
         foreach (var w in configWarnings)
         {
             Console.Error.WriteLine(w);
+        }
+
+        if (request.Repl)
+        {
+            return RunReplWithSettings(request.Settings, request.ShowExpr);
         }
 
         // No -e and no -f: fall back to existing no-args / stdin behaviour.
@@ -148,6 +137,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
     var strict = false;
     var logLevel = LogLevel.Info;
     string? langVersionOpt = null;   // --lang-version; null = not explicitly pinned (→ latest)
+    var repl = false;
 
     for (var i = 0; i < args.Length; i++)
     {
@@ -352,6 +342,10 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
                 strict = true;
                 break;
 
+            case "--repl":
+                repl = true;
+                break;
+
             case "--float64":
                 useFloat64 = true;
                 break;
@@ -430,7 +424,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
         Notation = notation,
         HistorySize = historySize,
     };
-    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel, langVersionOpt),
+    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel, langVersionOpt, repl),
         null, config.Warnings);
 }
 
@@ -1172,4 +1166,5 @@ readonly record struct CliRequest(
     int? TimeoutMs,          // --timeout N; null = no limit (spec §3 default)
     CalcSettings Settings,   // angle/base/complex/precision seeded into the batch Session
     LogLevel LogLevel,       // --log-level; parsed + validated (routing is P5-011)
-    string? LangVersion);   // --lang-version; null = not explicitly pinned (→ latest)
+    string? LangVersion,     // --lang-version; null = not explicitly pinned (→ latest)
+    bool Repl = false);      // --repl; force interactive REPL even on piped stdin

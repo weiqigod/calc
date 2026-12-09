@@ -1,0 +1,5 @@
+{
+  "shunt_ohm": 5.0,
+  "max_voltage_v": 5.1,
+  "ref_impedance": { "re": 50, "im": 12 }
+}

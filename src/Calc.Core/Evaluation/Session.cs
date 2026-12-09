@@ -414,14 +414,15 @@ public sealed class Session
         var errors = ImmutableArray.CreateBuilder<CalcError>();
         var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
 
-        foreach (var chunk in SplitStatements(source))
+        foreach (var (chunk, startLine) in SplitStatements(source))
         {
+            var lineOffset = startLine - 1;
             var (isDirective, directiveError) = ApplyBatchDirective(chunk);
             if (isDirective)
             {
                 if (directiveError is { } error)
                 {
-                    errors.Add(error);
+                    errors.Add(error.WithLineOffset(lineOffset));
                     if (!continueOnError)
                     {
                         break;
@@ -441,16 +442,17 @@ public sealed class Session
             var r = Evaluate(chunk, precision, notation, cancellation, showExpr); // commits env on success
             if (r.Error is { } err)
             {
+                var located = err.WithLineOffset(lineOffset);
                 // A timeout is process-fatal: stop the batch immediately (not collected-and-continued).
-                if (err.Kind == ErrorKind.Timeout)
+                if (located.Kind == ErrorKind.Timeout)
                 {
                     return new SessionBatchResult(
                         outputs.ToImmutable(),
-                        ImmutableArray.Create(err),
+                        ImmutableArray.Create(located),
                         warnings.Count == 0 ? default : warnings.ToImmutable());
                 }
 
-                errors.Add(err);
+                errors.Add(located);
                 if (!continueOnError)
                 {
                     break;
@@ -596,25 +598,27 @@ public sealed class Session
         var errors = ImmutableArray.CreateBuilder<CalcError>();
         var warnings = ImmutableArray.CreateBuilder<CalcWarning>();
 
-        foreach (var chunk in SplitStatements(source))
+        foreach (var (chunk, startLine) in SplitStatements(source))
         {
+            var lineOffset = startLine - 1;
             var (isDirective, directiveError) = ApplyBatchDirective(chunk);
             if (isDirective)
             {
                 if (directiveError is { } error)
                 {
+                    var located = error.WithLineOffset(lineOffset);
                     if (!continueOnError)
                     {
                         return new JsonRunResult(
                             items.ToImmutable(),
-                            error,
+                            located,
                             precision,
                             Settings.AngleLabel,
                             warnings.Count == 0 ? default : warnings.ToImmutable(),
                             Notation: notation);
                     }
 
-                    errors.Add(error);
+                    errors.Add(located);
                 }
                 else
                 {
@@ -629,11 +633,12 @@ public sealed class Session
             warnings.AddRange(jr.SafeWarnings);
             if (jr.Error is { } err)
             {
+                var located = err.WithLineOffset(lineOffset);
                 // A timeout is process-fatal: stop the batch immediately.
-                if (err.Kind == ErrorKind.Timeout)
+                if (located.Kind == ErrorKind.Timeout)
                 {
                     return new JsonRunResult(
-                        items.ToImmutable(), err, precision, Settings.AngleLabel,
+                        items.ToImmutable(), located, precision, Settings.AngleLabel,
                         warnings.Count == 0 ? default : warnings.ToImmutable(),
                         Notation: notation);
                 }
@@ -641,12 +646,12 @@ public sealed class Session
                 if (!continueOnError)
                 {
                     return new JsonRunResult(
-                        items.ToImmutable(), err, precision, Settings.AngleLabel,
+                        items.ToImmutable(), located, precision, Settings.AngleLabel,
                         warnings.Count == 0 ? default : warnings.ToImmutable(),
                         Notation: notation);
                 }
 
-                errors.Add(err);
+                errors.Add(located);
             }
         }
 
@@ -664,14 +669,16 @@ public sealed class Session
     // can surface a meaningful error for the fragment).
     // Shared by LoadSource, EvaluateContinue, and EvaluateJsonContinue so chunk semantics
     // are identical across all three callers.
-    private static IEnumerable<string> SplitStatements(string source)
+    private static IEnumerable<(string Text, int StartLine)> SplitStatements(string source)
     {
         var lines = source.Split('\n');
         var buffer = new System.Text.StringBuilder();
+        var chunkStartLine = 1;
 
-        foreach (var rawLine in lines)
+        for (var i = 0; i < lines.Length; i++)
         {
-            var line = rawLine.TrimEnd('\r'); // strip Windows CR if present
+            var lineNumber = i + 1;
+            var line = lines[i].TrimEnd('\r'); // strip Windows CR if present
 
             if (buffer.Length == 0)
             {
@@ -682,10 +689,11 @@ public sealed class Session
 
                 if (line.TrimStart().StartsWith(':'))
                 {
-                    yield return line;
+                    yield return (line, lineNumber);
                     continue;
                 }
 
+                chunkStartLine = lineNumber;
                 buffer.Append(line);
             }
             else
@@ -700,7 +708,7 @@ public sealed class Session
                 continue; // accumulate more lines (e.g. indented function body)
             }
 
-            yield return accumulated;
+            yield return (accumulated, chunkStartLine);
             buffer.Clear();
         }
 
@@ -710,7 +718,7 @@ public sealed class Session
             var remainder = buffer.ToString();
             if (!string.IsNullOrWhiteSpace(remainder))
             {
-                yield return remainder;
+                yield return (remainder, chunkStartLine);
             }
         }
     }

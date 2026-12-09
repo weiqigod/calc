@@ -1,0 +1,50 @@
+#!calc lang=1.0
+# Chapter 4: Functions, Lambdas, Ranges, Comprehensions, and Collections
+
+# Multi-line indented function with local let & nested helper
+let compound_amount principal rate years =
+    let factor = 1 + rate
+    let grow n = principal * (factor ^ n)
+    round (grow years) 2
+
+compound_amount 1000 0.05 10
+
+# Ranges (ascending, stepped, descending)
+[1..5]
+[0..2..10]
+[10..-2..0]
+
+# Lambdas, underscore shorthand, and higher-order functions
+let nums = [1, 2, 3, 4, 5]
+map (x -> x ^ 2) nums
+map (_ * 10) nums
+filter (_ % 2 == 0) nums
+reduce (x y -> x + y) 0 nums
+zipWith (x y -> x * y) [1, 2, 3] [10, 20, 30]
+sortBy (_ * -1) [3, 1, 4, 1, 5]
+
+# map over a matrix
+map (_ * 2) [1, 2; 3, 4]
+
+# List comprehensions (filtered and multi-clause)
+[x^2 for x in 1..10 if x % 2 == 0]
+[a * b for a in 1..3, for b in 1..3 if a <= b]
+
+# Collection operations & unit-aware vectors
+let vals = [3, 1, 4, 1, 5, 9]
+first vals
+last vals
+take 3 vals
+drop 3 vals
+reverse [1, 2, 3]
+sort vals
+unique vals
+zip [1, 2] [10, 20]
+flatten [[1, 2], [3, 4]]
+contains [1 km, 2 km] (1000 m)
+
+# Unit-bearing collection normalization & statistics
+let heights = [180 cm, 1.75 m, 183 cm, 178 cm]
+heights
+mean heights
+sort [5 m, 300 cm, 1 km]

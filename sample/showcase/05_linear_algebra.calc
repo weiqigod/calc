@@ -1,0 +1,35 @@
+#!calc lang=1.0
+# Chapter 5: Vectors, Matrices, and Linear Algebra
+
+# Construction helpers & shape
+zeros 4
+ones 3
+identity 3
+shape [1, 2, 3; 4, 5, 6]
+
+# Indexing, broadcasting, matrix multiply vs elementwise operators
+let m1 = [1, 2; 3, 4]
+let m2 = [5, 6; 7, 8]
+m1[1, 0]
+m1 * m2
+m1 .* m2
+[1, 2, 3] * 2 + 10
+[2, 3, 4] .^ 2
+
+# Matrix operations
+det m1
+transpose m1
+inv m1
+
+# Solving a 3x3 linear system A * x = b and verifying A * x = b
+let A = [2, 1, -1; -3, -1, 2; -2, 1, 2]
+let b = [8, -11, -3]
+let sol = solve A b
+sol
+A * [sol[0]; sol[1]; sol[2]]
+round (det (A * inv A)) 6
+
+# Vector geometry
+dot [1, 2, 3] [4, 5, 6]
+cross [1, 2, 3] [4, 5, 6]
+norm [3, 4, 12]

@@ -682,7 +682,7 @@ public static class BuiltinFunctions
     {
         if (strict)
         {
-            RequireAngleOrDimensionless(arg, name, span);
+            RequireDimensionless(arg, name, span);
         }
 
         var value = ToBinary64(arg, span);
@@ -1971,7 +1971,7 @@ public static class BuiltinFunctions
     /// <summary>Returns asin(x); result converted back to the session angle mode. Domain [-1, 1].</summary>
     private static CalcValue Asin(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
     {
-        if (strict) RequireAngleOrDimensionless(arg, "asin", span);
+        if (strict) RequireDimensionless(arg, "asin", span);
         var x = ToDecimal(arg, span);
         if (x < -1m || x > 1m)
         {
@@ -1985,7 +1985,7 @@ public static class BuiltinFunctions
     /// <summary>Returns acos(x); result converted back to the session angle mode. Domain [-1, 1].</summary>
     private static CalcValue Acos(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
     {
-        if (strict) RequireAngleOrDimensionless(arg, "acos", span);
+        if (strict) RequireDimensionless(arg, "acos", span);
         var x = ToDecimal(arg, span);
         if (x < -1m || x > 1m)
         {
@@ -1999,7 +1999,7 @@ public static class BuiltinFunctions
     /// <summary>Returns atan(x); result converted back to the session angle mode.</summary>
     private static CalcValue Atan(CalcValue arg, SourceSpan span, AngleMode m = AngleMode.Radians, bool strict = false)
     {
-        if (strict) RequireAngleOrDimensionless(arg, "atan", span);
+        if (strict) RequireDimensionless(arg, "atan", span);
         return FromDouble(FromRadians(Math.Atan((double)ToDecimal(arg, span)), m));
     }
 
@@ -3075,13 +3075,102 @@ public static class BuiltinFunctions
                     }
                 }
 
-                return new VectorValue(builder.ToImmutable());
+                return NormalizeFlattenedVector(builder.ToImmutable(), span);
             default:
                 throw new CalcError(
                     ErrorKind.Type, span,
                     $"flatten requires a vector or matrix, not {TypeWithIndefiniteArticle(arg)}",
                     hint: "flatten is defined for a vector-of-vectors or a matrix, e.g. flatten [[1, 2], [3, 4]]");
         }
+    }
+
+    private static VectorValue NormalizeFlattenedVector(
+        ImmutableArray<CalcValue> elements, SourceSpan span)
+    {
+        if (elements.IsEmpty || elements.Any(e => e is VectorValue or MatrixValue))
+        {
+            return new VectorValue(elements);
+        }
+
+        if (elements[0].Unit is not { } shared)
+        {
+            if (elements.Any(e => e.Unit is not null))
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    span,
+                    "cannot flatten mixed dimensionless and unit-bearing elements",
+                    hint: "give every element a compatible unit, or none");
+            }
+
+            return new VectorValue(elements);
+        }
+
+        if (shared.Offset != 0m)
+        {
+            throw new CalcError(
+                ErrorKind.UnitMismatch,
+                span,
+                $"cannot flatten absolute temperatures ({shared.DisplayName})",
+                hint: "use toK, toCelsius, or toFahrenheit before flattening");
+        }
+
+        var normalized = ImmutableArray.CreateBuilder<CalcValue>(elements.Length);
+        foreach (var element in elements)
+        {
+            if (element.Unit is not { } eu)
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    span,
+                    "cannot flatten mixed dimensionless and unit-bearing elements",
+                    hint: "give every element a compatible unit, or none");
+            }
+
+            if (eu.Offset != 0m)
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    span,
+                    $"cannot flatten absolute temperatures ({eu.DisplayName})",
+                    hint: "use toK, toCelsius, or toFahrenheit before flattening");
+            }
+
+            if (!Registry.AreDimensionsCompatible(shared, eu))
+            {
+                throw new CalcError(
+                    ErrorKind.UnitMismatch,
+                    span,
+                    $"cannot flatten {UnitNaming.CategoryName(shared)} and {UnitNaming.CategoryName(eu)} into one vector",
+                    hint: "all flattened elements must share a compatible unit");
+            }
+
+            if (element is NaNValue)
+            {
+                normalized.Add(new NaNValue());
+                continue;
+            }
+
+            var factor = eu.Scale / shared.Scale;
+            if (element is ScalarValue { Binary64Value: { } binary } scalar)
+            {
+                normalized.Add(FromBinary64(binary * (double)factor, span, tightenIntegral: !scalar.IsFloat));
+            }
+            else if (factor == 1m)
+            {
+                normalized.Add(element with { Unit = null });
+            }
+            else
+            {
+                var scaled = ToDecimal(element, span) * factor;
+                normalized.Add(
+                    scaled == Math.Truncate(scaled) && scaled >= long.MinValue && scaled <= long.MaxValue
+                        ? new IntegerValue((long)scaled)
+                        : new ScalarValue(scaled, IsFloat: true));
+            }
+        }
+
+        return new VectorValue(normalized.MoveToImmutable()) { Unit = shared };
     }
 
     /// <summary>contains v x — whether vector v contains element x (spec §7), via
