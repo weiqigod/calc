@@ -46,6 +46,12 @@ public sealed class InMemoryFiles : IFileSystem
             : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
 
     /// <inheritdoc />
+    public Stream OpenRead(string fullPath) =>
+        _files.TryGetValue(fullPath, out var content)
+            ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content), writable: false)
+            : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
+
+    /// <inheritdoc />
     public void WriteAllText(string fullPath, string content)
     {
         var canonical = Canonical(fullPath);

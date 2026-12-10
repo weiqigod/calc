@@ -77,4 +77,27 @@ public static class DataImporter
 
         return CsvPipeline.Process(text, delimiter);
     }
+
+    /// <summary>
+    /// Streams a UTF-8 CSV or TSV byte <paramref name="stream"/> directly into packed
+    /// column vectors without materializing a whole-file UTF-16 string.
+    /// </summary>
+    /// <param name="stream">Readable UTF-8 byte stream.</param>
+    /// <param name="kind">The data kind (must be Csv or Tsv).</param>
+    /// <param name="useFloat64">
+    /// Whether fractional numeric columns should pack directly into binary64 (<see cref="double"/>).
+    /// </param>
+    /// <returns>A <see cref="CsvParseResult"/> carrying imported columns and advisory warnings.</returns>
+    public static CsvParseResult ProcessData(Stream stream, ImportKind kind, bool useFloat64 = false)
+    {
+        var delimiter = kind switch
+        {
+            ImportKind.Csv => ',',
+            ImportKind.Tsv => '\t',
+            _ => throw new InvalidOperationException(
+                $"ProcessData only handles CSV/TSV; got {kind}"),
+        };
+
+        return CsvPipeline.ProcessUtf8(stream, delimiter, useFloat64);
+    }
 }

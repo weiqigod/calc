@@ -134,6 +134,42 @@ public static class MatrixUtilities
                 {
                     var n = vector.Length;
                     NumericsHelpers.ValidateMatrixDimensions(n, n, "diag", span);
+                    if (vector.IsPackedInt64 && !vector.HasNaN)
+                    {
+                        var src = vector.AsInt64Span();
+                        var dst = new long[n * n];
+                        for (var i = 0; i < n; i++)
+                        {
+                            dst[(i * n) + i] = src[i];
+                        }
+
+                        return MatrixValue.WrapInt64s(n, n, dst) with { Unit = vector.Unit };
+                    }
+
+                    if (vector.IsPackedFloat64 && !vector.HasNaN)
+                    {
+                        var src = vector.AsFloat64Span();
+                        var dst = new double[n * n];
+                        for (var i = 0; i < n; i++)
+                        {
+                            dst[(i * n) + i] = src[i];
+                        }
+
+                        return MatrixValue.WrapFloat64s(n, n, dst, vector.PackedIsFloat) with { Unit = vector.Unit };
+                    }
+
+                    if (vector.IsPackedDecimal && !vector.HasNaN)
+                    {
+                        var src = vector.AsDecimalSpan();
+                        var dst = new decimal[n * n];
+                        for (var i = 0; i < n; i++)
+                        {
+                            dst[(i * n) + i] = src[i];
+                        }
+
+                        return MatrixValue.WrapDecimals(n, n, dst, vector.PackedIsFloat) with { Unit = vector.Unit };
+                    }
+
                     var zero = new IntegerValue(0);
                     var builder = ImmutableArray.CreateBuilder<CalcValue>(n * n);
                     for (var r = 0; r < n; r++)
@@ -144,7 +180,7 @@ public static class MatrixUtilities
                         }
                     }
 
-                    return new MatrixValue(n, n, builder.MoveToImmutable()) { Unit = vector.Unit };
+                    return MatrixValue.FromElements(n, n, builder.MoveToImmutable()) with { Unit = vector.Unit };
                 }
 
             case MatrixValue matrix:
@@ -211,6 +247,67 @@ public static class MatrixUtilities
             a.Unit, b.Unit, sign: +1, span, registry);
 
         var hasComplex = NumericsHelpers.HasComplex(a) || NumericsHelpers.HasComplex(b);
+        if (!hasComplex && a.IsPackedNumeric && b.IsPackedNumeric && !a.HasNaN && !b.HasNaN)
+        {
+            var mLen = a.Length;
+            var nLen = b.Length;
+            if (useFloat64 || a.IsPackedFloat64 || b.IsPackedFloat64)
+            {
+                var aVals = NumericsHelpers.RequireRealVector(a, "outer", span, out _);
+                var bVals = NumericsHelpers.RequireRealVector(b, "outer", span, out _);
+                var isFloat = (a.IsPackedDecimal || a.IsPackedFloat64 ? a.PackedIsFloat : false)
+                    || (b.IsPackedDecimal || b.IsPackedFloat64 ? b.PackedIsFloat : false);
+                var dst = new double[mLen * nLen];
+                var idx = 0;
+                for (var i = 0; i < mLen; i++)
+                {
+                    var ai = aVals[i];
+                    for (var j = 0; j < nLen; j++, idx++)
+                    {
+                        var v = ai * bVals[j];
+                        if (!double.IsFinite(v))
+                        {
+                            throw new CalcError(ErrorKind.Overflow, span, "result exceeds representable range");
+                        }
+
+                        dst[idx] = v == 0d ? 0d : v;
+                    }
+                }
+
+                return NumericsHelpers.AttachUnit(
+                    MatrixValue.WrapFloat64s(mLen, nLen, dst, isFloat), unit, fixup, span);
+            }
+
+            if (a.IsPackedInt64 && b.IsPackedInt64)
+            {
+                try
+                {
+                    var aSpan = a.AsInt64Span();
+                    var bSpan = b.AsInt64Span();
+                    var dst = new long[mLen * nLen];
+                    var idx = 0;
+                    checked
+                    {
+                        for (var i = 0; i < mLen; i++)
+                        {
+                            var ai = aSpan[i];
+                            for (var j = 0; j < nLen; j++, idx++)
+                            {
+                                dst[idx] = ai * bSpan[j];
+                            }
+                        }
+                    }
+
+                    return NumericsHelpers.AttachUnit(
+                        MatrixValue.WrapInt64s(mLen, nLen, dst), unit, fixup, span);
+                }
+                catch (OverflowException)
+                {
+                    // Fall through to decimal path.
+                }
+            }
+        }
+
         var builder = ImmutableArray.CreateBuilder<CalcValue>(a.Length * b.Length);
 
         if (hasComplex)
@@ -459,22 +556,8 @@ public static class MatrixUtilities
         var scale = 0d;
         var scaledSquares = 1d;
 
-        void Accumulate(CalcValue element)
+        void AccumulateMagnitude(double magnitude)
         {
-            var magnitude = element switch
-            {
-                IntegerValue i => Math.Abs((double)i.Value),
-                ScalarValue { Binary64Value: { } b } => Math.Abs(b),
-                ScalarValue s => Math.Abs((double)s.Value),
-                ComplexValue { Binary64Real: { } re, Binary64Imaginary: { } im } =>
-                    NumericsHelpers.Hypot(re, im),
-                ComplexValue c => NumericsHelpers.Hypot((double)c.Real, (double)c.Imaginary),
-                NaNValue => double.NaN,
-                _ => throw new CalcError(
-                    ErrorKind.Type, span,
-                    $"norm requires numeric elements, not {NumericsHelpers.DescribeType(element)}"),
-            };
-
             if (double.IsNaN(magnitude))
             {
                 scale = double.NaN;
@@ -499,20 +582,93 @@ public static class MatrixUtilities
             }
         }
 
+        void Accumulate(CalcValue element)
+        {
+            var magnitude = element switch
+            {
+                IntegerValue i => Math.Abs((double)i.Value),
+                ScalarValue { Binary64Value: { } b } => Math.Abs(b),
+                ScalarValue s => Math.Abs((double)s.Value),
+                ComplexValue { Binary64Real: { } re, Binary64Imaginary: { } im } =>
+                    NumericsHelpers.Hypot(re, im),
+                ComplexValue c => NumericsHelpers.Hypot((double)c.Real, (double)c.Imaginary),
+                NaNValue => double.NaN,
+                _ => throw new CalcError(
+                    ErrorKind.Type, span,
+                    $"norm requires numeric elements, not {NumericsHelpers.DescribeType(element)}"),
+            };
+            AccumulateMagnitude(magnitude);
+        }
+
         switch (arg)
         {
             case VectorValue vector:
-                for (var i = 0; i < vector.Length; i++)
+                if (vector.IsPackedFloat64)
                 {
-                    Accumulate(vector.ElementAt(i));
+                    var f64 = vector.AsFloat64Span();
+                    for (var i = 0; i < f64.Length; i++)
+                    {
+                        AccumulateMagnitude(Math.Abs(f64[i]));
+                    }
+                }
+                else if (vector.IsPackedDecimal)
+                {
+                    var dec = vector.AsDecimalSpan();
+                    var hasNaN = vector.HasNaN;
+                    for (var i = 0; i < dec.Length; i++)
+                    {
+                        AccumulateMagnitude(hasNaN && vector.IsNaNAt(i) ? double.NaN : Math.Abs((double)dec[i]));
+                    }
+                }
+                else if (vector.IsPackedInt64)
+                {
+                    var i64 = vector.AsInt64Span();
+                    var hasNaN = vector.HasNaN;
+                    for (var i = 0; i < i64.Length; i++)
+                    {
+                        AccumulateMagnitude(hasNaN && vector.IsNaNAt(i) ? double.NaN : Math.Abs((double)i64[i]));
+                    }
+                }
+                else
+                {
+                    for (var i = 0; i < vector.Length; i++)
+                    {
+                        Accumulate(vector.ElementAt(i));
+                    }
                 }
 
                 break;
 
             case MatrixValue matrix:
-                for (var i = 0; i < matrix.Elements.Length; i++)
+                if (matrix.TryGetPackedFloat64Span(out var mf64))
                 {
-                    Accumulate(matrix.Elements[i]);
+                    for (var i = 0; i < mf64.Length; i++)
+                    {
+                        AccumulateMagnitude(Math.Abs(mf64[i]));
+                    }
+                }
+                else if (matrix.TryGetPackedDecimalSpan(out var mdec))
+                {
+                    var hasNaN = matrix.HasNaN;
+                    for (var i = 0; i < mdec.Length; i++)
+                    {
+                        AccumulateMagnitude(hasNaN && matrix.IsNaNAt(i) ? double.NaN : Math.Abs((double)mdec[i]));
+                    }
+                }
+                else if (matrix.TryGetPackedInt64Span(out var mi64))
+                {
+                    var hasNaN = matrix.HasNaN;
+                    for (var i = 0; i < mi64.Length; i++)
+                    {
+                        AccumulateMagnitude(hasNaN && matrix.IsNaNAt(i) ? double.NaN : Math.Abs((double)mi64[i]));
+                    }
+                }
+                else
+                {
+                    for (var i = 0; i < matrix.Count; i++)
+                    {
+                        Accumulate(matrix.ElementAt(i));
+                    }
                 }
 
                 break;

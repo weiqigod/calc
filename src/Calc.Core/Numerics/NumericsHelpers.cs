@@ -29,9 +29,14 @@ internal static class NumericsHelpers
     /// <summary>Checks whether a collection contains any <see cref="ComplexValue"/>.</summary>
     internal static bool HasComplex(MatrixValue matrix)
     {
-        for (var i = 0; i < matrix.Elements.Length; i++)
+        if (matrix.IsPackedNumeric)
         {
-            if (matrix.Elements[i] is ComplexValue)
+            return false;
+        }
+
+        for (var i = 0; i < matrix.Count; i++)
+        {
+            if (matrix.ElementAt(i) is ComplexValue)
             {
                 return true;
             }
@@ -185,6 +190,105 @@ internal static class NumericsHelpers
         }
     }
 
+    /// <summary>Extracts a real <see cref="MatrixValue"/> into a <c>double[,]</c> without boxing packed storage.</summary>
+    internal static double[,] ExtractRealMatrix(MatrixValue m, string fn, SourceSpan span)
+    {
+        var rows = m.Rows;
+        var cols = m.Cols;
+        var data = new double[rows, cols];
+
+        if (m.TryGetPackedFloat64Span(out var f64))
+        {
+            var idx = 0;
+            for (var r = 0; r < rows; r++)
+            {
+                for (var c = 0; c < cols; c++, idx++)
+                {
+                    var v = f64[idx];
+                    if (double.IsNaN(v))
+                    {
+                        throw new CalcError(
+                            ErrorKind.Domain, span,
+                            $"{fn} does not accept NaN elements");
+                    }
+
+                    if (!double.IsFinite(v))
+                    {
+                        throw new CalcError(
+                            ErrorKind.Overflow, span,
+                            $"{fn} encountered a non-finite numeric value");
+                    }
+
+                    data[r, c] = v;
+                }
+            }
+
+            return data;
+        }
+
+        if (m.TryGetPackedDecimalSpan(out var dec))
+        {
+            var hasNaN = m.HasNaN;
+            var idx = 0;
+            for (var r = 0; r < rows; r++)
+            {
+                for (var c = 0; c < cols; c++, idx++)
+                {
+                    if (hasNaN && m.IsNaNAt(idx))
+                    {
+                        throw new CalcError(
+                            ErrorKind.Domain, span,
+                            $"{fn} does not accept NaN elements");
+                    }
+
+                    var v = (double)dec[idx];
+                    if (!double.IsFinite(v))
+                    {
+                        throw new CalcError(
+                            ErrorKind.Overflow, span,
+                            $"{fn} encountered a non-finite numeric value");
+                    }
+
+                    data[r, c] = v;
+                }
+            }
+
+            return data;
+        }
+
+        if (m.TryGetPackedInt64Span(out var i64))
+        {
+            var hasNaN = m.HasNaN;
+            var idx = 0;
+            for (var r = 0; r < rows; r++)
+            {
+                for (var c = 0; c < cols; c++, idx++)
+                {
+                    if (hasNaN && m.IsNaNAt(idx))
+                    {
+                        throw new CalcError(
+                            ErrorKind.Domain, span,
+                            $"{fn} does not accept NaN elements");
+                    }
+
+                    data[r, c] = i64[idx];
+                }
+            }
+
+            return data;
+        }
+
+        for (var r = 0; r < rows; r++)
+        {
+            for (var c = 0; c < cols; c++)
+            {
+                data[r, c] = ToDouble(m.At(r, c), fn, span);
+            }
+        }
+
+        return data;
+    }
+
     /// <summary>Extracts a real <see cref="MatrixValue"/> into a <c>double[,]</c>.</summary>
     internal static double[,] RequireRealMatrix(
         CalcValue arg, string fn, SourceSpan span, out MatrixValue matrix)
@@ -204,16 +308,7 @@ internal static class NumericsHelpers
         }
 
         matrix = m;
-        var data = new double[m.Rows, m.Cols];
-        for (var r = 0; r < m.Rows; r++)
-        {
-            for (var c = 0; c < m.Cols; c++)
-            {
-                data[r, c] = ToDouble(m.At(r, c), fn, span);
-            }
-        }
-
-        return data;
+        return ExtractRealMatrix(m, fn, span);
     }
 
     /// <summary>Extracts a square real <see cref="MatrixValue"/> into a <c>double[,]</c>.</summary>
@@ -244,6 +339,68 @@ internal static class NumericsHelpers
 
         vector = v;
         var data = new double[v.Length];
+        if (v.IsPackedFloat64)
+        {
+            var f64 = v.AsFloat64Span();
+            for (var i = 0; i < f64.Length; i++)
+            {
+                var x = f64[i];
+                if (double.IsNaN(x))
+                {
+                    throw new CalcError(ErrorKind.Domain, span, $"{fn} does not accept NaN elements");
+                }
+
+                if (!double.IsFinite(x))
+                {
+                    throw new CalcError(ErrorKind.Overflow, span, $"{fn} encountered a non-finite numeric value");
+                }
+
+                data[i] = x;
+            }
+
+            return data;
+        }
+
+        if (v.IsPackedDecimal)
+        {
+            var dec = v.AsDecimalSpan();
+            var hasNaN = v.HasNaN;
+            for (var i = 0; i < dec.Length; i++)
+            {
+                if (hasNaN && v.IsNaNAt(i))
+                {
+                    throw new CalcError(ErrorKind.Domain, span, $"{fn} does not accept NaN elements");
+                }
+
+                var x = (double)dec[i];
+                if (!double.IsFinite(x))
+                {
+                    throw new CalcError(ErrorKind.Overflow, span, $"{fn} encountered a non-finite numeric value");
+                }
+
+                data[i] = x;
+            }
+
+            return data;
+        }
+
+        if (v.IsPackedInt64)
+        {
+            var i64 = v.AsInt64Span();
+            var hasNaN = v.HasNaN;
+            for (var i = 0; i < i64.Length; i++)
+            {
+                if (hasNaN && v.IsNaNAt(i))
+                {
+                    throw new CalcError(ErrorKind.Domain, span, $"{fn} does not accept NaN elements");
+                }
+
+                data[i] = i64[i];
+            }
+
+            return data;
+        }
+
         for (var i = 0; i < v.Length; i++)
         {
             data[i] = ToDouble(v.ElementAt(i), fn, span);
@@ -475,7 +632,16 @@ internal static class NumericsHelpers
         return new ComplexValue(dRe, dIm);
     }
 
-    /// <summary>Builds a <see cref="MatrixValue"/> from a <c>double[,]</c>.</summary>
+    /// <summary>Builds a packed <see cref="MatrixValue"/> from a <c>double[,]</c> without per-cell boxing.</summary>
+    internal static MatrixValue ToMatrix(
+        double[,] data,
+        SourceSpan span,
+        bool useFloat64,
+        double zeroSnapTol = 0d,
+        UnitDimension? unit = null) =>
+        MatrixFromDoubles(data, span, useFloat64, zeroSnapTol, unit);
+
+    /// <summary>Builds a packed <see cref="MatrixValue"/> from a <c>double[,]</c>.</summary>
     internal static MatrixValue MatrixFromDoubles(
         double[,] data,
         SourceSpan span,
@@ -485,19 +651,83 @@ internal static class NumericsHelpers
     {
         var rows = data.GetLength(0);
         var cols = data.GetLength(1);
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(rows * cols);
+        var count = rows * cols;
+
+        if (useFloat64)
+        {
+            var flat = new double[count];
+            var idx = 0;
+            for (var r = 0; r < rows; r++)
+            {
+                for (var c = 0; c < cols; c++, idx++)
+                {
+                    var v = data[r, c];
+                    if (!double.IsFinite(v))
+                    {
+                        throw new CalcError(
+                            ErrorKind.Overflow, span,
+                            "result exceeds representable range");
+                    }
+
+                    if (zeroSnapTol > 0d && Math.Abs(v) <= zeroSnapTol)
+                    {
+                        v = 0d;
+                    }
+                    else if (v == 0d)
+                    {
+                        v = 0d;
+                    }
+
+                    flat[idx] = v;
+                }
+            }
+
+            return MatrixValue.WrapFloat64s(rows, cols, flat, isFloat: false) with { Unit = unit };
+        }
+
+        var decs = new decimal[count];
+        var dIdx = 0;
         for (var r = 0; r < rows; r++)
         {
-            for (var c = 0; c < cols; c++)
+            for (var c = 0; c < cols; c++, dIdx++)
             {
-                builder.Add(FromDouble(data[r, c], span, useFloat64, zeroSnapTol: zeroSnapTol));
+                var v = data[r, c];
+                if (!double.IsFinite(v))
+                {
+                    throw new CalcError(
+                        ErrorKind.Overflow, span,
+                        "result exceeds representable range");
+                }
+
+                if (zeroSnapTol > 0d && Math.Abs(v) <= zeroSnapTol)
+                {
+                    v = 0d;
+                }
+                else if (v == 0d)
+                {
+                    v = 0d;
+                }
+
+                decimal dec;
+                try
+                {
+                    dec = (decimal)v;
+                }
+                catch (OverflowException)
+                {
+                    throw new CalcError(
+                        ErrorKind.Overflow, span,
+                        "result exceeds representable decimal range");
+                }
+
+                decs[dIdx] = SnapDecimalNoise(dec);
             }
         }
 
-        return new MatrixValue(rows, cols, builder.MoveToImmutable()) { Unit = unit };
+        return MatrixValue.WrapDecimals(rows, cols, decs, isFloat: false) with { Unit = unit };
     }
 
-    /// <summary>Builds a <see cref="MatrixValue"/> from a <c>Complex[,]</c>.</summary>
+    /// <summary>Builds a <see cref="MatrixValue"/> from a <c>Complex[,]</c>, packing as real when all entries collapse to real.</summary>
     internal static MatrixValue MatrixFromComplexes(
         Complex[,] data,
         SourceSpan span,
@@ -509,6 +739,46 @@ internal static class NumericsHelpers
     {
         var rows = data.GetLength(0);
         var cols = data.GetLength(1);
+
+        if (collapseReal)
+        {
+            var allReal = true;
+            for (var r = 0; r < rows && allReal; r++)
+            {
+                for (var c = 0; c < cols; c++)
+                {
+                    var z = data[r, c];
+                    if (!double.IsFinite(z.Real) || !double.IsFinite(z.Imaginary))
+                    {
+                        throw new CalcError(
+                            ErrorKind.Overflow, span,
+                            "complex result exceeds representable range");
+                    }
+
+                    var tol = Math.Max(imagSnapTol, 1e-12 * Math.Abs(z.Real));
+                    if (Math.Abs(z.Imaginary) > Math.Max(zeroSnapTol, tol))
+                    {
+                        allReal = false;
+                        break;
+                    }
+                }
+            }
+
+            if (allReal)
+            {
+                var reals = new double[rows, cols];
+                for (var r = 0; r < rows; r++)
+                {
+                    for (var c = 0; c < cols; c++)
+                    {
+                        reals[r, c] = data[r, c].Real;
+                    }
+                }
+
+                return MatrixFromDoubles(reals, span, useFloat64, zeroSnapTol: zeroSnapTol, unit: unit);
+            }
+        }
+
         var builder = ImmutableArray.CreateBuilder<CalcValue>(rows * cols);
         for (var r = 0; r < rows; r++)
         {
@@ -526,7 +796,7 @@ internal static class NumericsHelpers
         return new MatrixValue(rows, cols, builder.MoveToImmutable()) { Unit = unit };
     }
 
-    /// <summary>Builds a <see cref="VectorValue"/> from a <c>double[]</c>.</summary>
+    /// <summary>Builds a packed <see cref="VectorValue"/> from a <c>double[]</c>.</summary>
     internal static VectorValue VectorFromDoubles(
         double[] data,
         SourceSpan span,
@@ -534,16 +804,73 @@ internal static class NumericsHelpers
         double zeroSnapTol = 0d,
         UnitDimension? unit = null)
     {
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(data.Length);
-        for (var i = 0; i < data.Length; i++)
+        if (useFloat64)
         {
-            builder.Add(FromDouble(data[i], span, useFloat64, zeroSnapTol: zeroSnapTol));
+            var flat = new double[data.Length];
+            for (var i = 0; i < data.Length; i++)
+            {
+                var v = data[i];
+                if (!double.IsFinite(v))
+                {
+                    throw new CalcError(
+                        ErrorKind.Overflow, span,
+                        "result exceeds representable range");
+                }
+
+                if (zeroSnapTol > 0d && Math.Abs(v) <= zeroSnapTol)
+                {
+                    v = 0d;
+                }
+                else if (v == 0d)
+                {
+                    v = 0d;
+                }
+
+                flat[i] = v;
+            }
+
+            return VectorValue.WrapFloat64s(flat, isFloat: false) with { Unit = unit };
         }
 
-        return new VectorValue(builder.MoveToImmutable()) { Unit = unit };
+        var decs = new decimal[data.Length];
+        for (var i = 0; i < data.Length; i++)
+        {
+            var v = data[i];
+            if (!double.IsFinite(v))
+            {
+                throw new CalcError(
+                    ErrorKind.Overflow, span,
+                    "result exceeds representable range");
+            }
+
+            if (zeroSnapTol > 0d && Math.Abs(v) <= zeroSnapTol)
+            {
+                v = 0d;
+            }
+            else if (v == 0d)
+            {
+                v = 0d;
+            }
+
+            decimal dec;
+            try
+            {
+                dec = (decimal)v;
+            }
+            catch (OverflowException)
+            {
+                throw new CalcError(
+                    ErrorKind.Overflow, span,
+                    "result exceeds representable decimal range");
+            }
+
+            decs[i] = SnapDecimalNoise(dec);
+        }
+
+        return VectorValue.WrapDecimals(decs, isFloat: false) with { Unit = unit };
     }
 
-    /// <summary>Builds a <see cref="VectorValue"/> from a <c>Complex[]</c>.</summary>
+    /// <summary>Builds a <see cref="VectorValue"/> from a <c>Complex[]</c>, packing as real when all entries collapse to real.</summary>
     internal static VectorValue VectorFromComplexes(
         Complex[] data,
         SourceSpan span,
@@ -552,6 +879,39 @@ internal static class NumericsHelpers
         bool collapseReal = true,
         UnitDimension? unit = null)
     {
+        if (collapseReal)
+        {
+            var allReal = true;
+            for (var i = 0; i < data.Length; i++)
+            {
+                var z = data[i];
+                if (!double.IsFinite(z.Real) || !double.IsFinite(z.Imaginary))
+                {
+                    throw new CalcError(
+                        ErrorKind.Overflow, span,
+                        "complex result exceeds representable range");
+                }
+
+                var imagTol = Math.Max(zeroSnapTol, 1e-12 * Math.Abs(z.Real));
+                if (Math.Abs(z.Imaginary) > imagTol)
+                {
+                    allReal = false;
+                    break;
+                }
+            }
+
+            if (allReal)
+            {
+                var reals = new double[data.Length];
+                for (var i = 0; i < data.Length; i++)
+                {
+                    reals[i] = data[i].Real;
+                }
+
+                return VectorFromDoubles(reals, span, useFloat64, zeroSnapTol: zeroSnapTol, unit: unit);
+            }
+        }
+
         var builder = ImmutableArray.CreateBuilder<CalcValue>(data.Length);
         for (var i = 0; i < data.Length; i++)
         {
@@ -591,6 +951,56 @@ internal static class NumericsHelpers
 
     private static VectorValue ScaleVector(VectorValue vector, decimal factor, SourceSpan span)
     {
+        if (vector.IsPackedFloat64)
+        {
+            var src = vector.AsFloat64Span();
+            var dst = new double[src.Length];
+            var dFactor = (double)factor;
+            for (var i = 0; i < src.Length; i++)
+            {
+                var v = src[i];
+                if (double.IsNaN(v))
+                {
+                    dst[i] = double.NaN;
+                }
+                else
+                {
+                    var scaled = v * dFactor;
+                    if (!double.IsFinite(scaled))
+                    {
+                        throw new CalcError(ErrorKind.Overflow, span, "result exceeds representable range");
+                    }
+
+                    dst[i] = scaled;
+                }
+            }
+
+            return VectorValue.WrapFloat64s(dst, vector.PackedIsFloat) with { Unit = vector.Unit };
+        }
+
+        if (vector.IsPackedDecimal)
+        {
+            var src = vector.AsDecimalSpan();
+            var dst = new decimal[src.Length];
+            var hasNaN = vector.HasNaN;
+            for (var i = 0; i < src.Length; i++)
+            {
+                if (!hasNaN || !vector.IsNaNAt(i))
+                {
+                    dst[i] = src[i] * factor;
+                }
+            }
+
+            return VectorValue.FromDecimals(
+                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                vector.PackedIsFloat,
+                vector.NaNBits,
+                vector.NaNCount) with
+            {
+                Unit = vector.Unit,
+            };
+        }
+
         var builder = ImmutableArray.CreateBuilder<CalcValue>(vector.Length);
         for (var i = 0; i < vector.Length; i++)
         {
@@ -602,13 +1012,63 @@ internal static class NumericsHelpers
 
     private static MatrixValue ScaleMatrix(MatrixValue matrix, decimal factor, SourceSpan span)
     {
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(matrix.Elements.Length);
-        for (var i = 0; i < matrix.Elements.Length; i++)
+        if (matrix.TryGetPackedFloat64Span(out var f64))
         {
-            builder.Add(ScaleValue(matrix.Elements[i], factor, span));
+            var dst = new double[f64.Length];
+            var dFactor = (double)factor;
+            for (var i = 0; i < f64.Length; i++)
+            {
+                var v = f64[i];
+                if (double.IsNaN(v))
+                {
+                    dst[i] = double.NaN;
+                }
+                else
+                {
+                    var scaled = v * dFactor;
+                    if (!double.IsFinite(scaled))
+                    {
+                        throw new CalcError(ErrorKind.Overflow, span, "result exceeds representable range");
+                    }
+
+                    dst[i] = scaled;
+                }
+            }
+
+            return MatrixValue.WrapFloat64s(matrix.Rows, matrix.Cols, dst, matrix.PackedIsFloat) with { Unit = matrix.Unit };
         }
 
-        return new MatrixValue(matrix.Rows, matrix.Cols, builder.MoveToImmutable()) { Unit = matrix.Unit };
+        if (matrix.TryGetPackedDecimalSpan(out var dec))
+        {
+            var dst = new decimal[dec.Length];
+            var hasNaN = matrix.HasNaN;
+            for (var i = 0; i < dec.Length; i++)
+            {
+                if (!hasNaN || !matrix.IsNaNAt(i))
+                {
+                    dst[i] = dec[i] * factor;
+                }
+            }
+
+            return MatrixValue.FromDecimals(
+                matrix.Rows,
+                matrix.Cols,
+                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                matrix.PackedIsFloat,
+                matrix.NaNBits,
+                matrix.NaNCount) with
+            {
+                Unit = matrix.Unit,
+            };
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(matrix.Count);
+        for (var i = 0; i < matrix.Count; i++)
+        {
+            builder.Add(ScaleValue(matrix.ElementAt(i), factor, span));
+        }
+
+        return MatrixValue.FromElements(matrix.Rows, matrix.Cols, builder.MoveToImmutable()) with { Unit = matrix.Unit };
     }
 
     /// <summary>Computes the maximum absolute element magnitude of a real matrix.</summary>

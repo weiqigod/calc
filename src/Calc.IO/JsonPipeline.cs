@@ -482,7 +482,7 @@ public static class JsonPipeline
             }
         }
 
-        mapped = new MatrixValue(rows.Count, cols, elements.ToImmutable());
+        mapped = MatrixValue.FromElements(rows.Count, cols, elements.ToImmutable());
         skipReason = null;
         return true;
     }

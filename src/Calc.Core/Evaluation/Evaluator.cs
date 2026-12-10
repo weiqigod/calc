@@ -701,7 +701,7 @@ public sealed class Evaluator
         if (value is BooleanValue or StringValue or FunctionValue or RecordValue or PlotValue
             || (value is VectorValue vec && !vec.IsPackedNumeric && vec.Elements.Any(
                 e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue or RecordValue or PlotValue))
-            || (value is MatrixValue mat && mat.Elements.Any(
+            || (value is MatrixValue mat && !mat.IsPackedNumeric && mat.Elements.Any(
                 e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue or RecordValue or PlotValue)))
         {
             throw new CalcError(
@@ -978,6 +978,101 @@ public sealed class Evaluator
                 })
                 .ToImmutableArray();
             return vec with { Elements = converted, Unit = target };
+        }
+
+        if (value is MatrixValue mat)
+        {
+            var factor = source.Scale / target.Scale;
+            if (mat.TryGetPackedInt64Span(out var mi64))
+            {
+                var dst = new decimal[mi64.Length];
+                var hasNaN = mat.HasNaN;
+                for (var i = 0; i < mi64.Length; i++)
+                {
+                    if (!hasNaN || !mat.IsNaNAt(i))
+                    {
+                        dst[i] = mi64[i] * factor;
+                    }
+                }
+
+                return MatrixValue.FromDecimals(
+                    mat.Rows,
+                    mat.Cols,
+                    System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                    isFloat: false,
+                    mat.NaNBits,
+                    mat.NaNCount) with
+                {
+                    Unit = target,
+                };
+            }
+
+            if (mat.TryGetPackedDecimalSpan(out var mdec))
+            {
+                var dst = new decimal[mdec.Length];
+                var hasNaN = mat.HasNaN;
+                for (var i = 0; i < mdec.Length; i++)
+                {
+                    if (!hasNaN || !mat.IsNaNAt(i))
+                    {
+                        dst[i] = mdec[i] * factor;
+                    }
+                }
+
+                return MatrixValue.FromDecimals(
+                    mat.Rows,
+                    mat.Cols,
+                    System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                    isFloat: false,
+                    mat.NaNBits,
+                    mat.NaNCount) with
+                {
+                    Unit = target,
+                };
+            }
+
+            if (mat.TryGetPackedFloat64Span(out var mf64))
+            {
+                var dst = new double[mf64.Length];
+                var dFactor = (double)factor;
+                for (var i = 0; i < mf64.Length; i++)
+                {
+                    var v = mf64[i];
+                    if (double.IsNaN(v))
+                    {
+                        dst[i] = double.NaN;
+                    }
+                    else
+                    {
+                        var scaled = v * dFactor;
+                        if (!double.IsFinite(scaled))
+                        {
+                            throw new CalcError(
+                                ErrorKind.Overflow,
+                                node.TargetUnit.Span,
+                                "result exceeds representable range",
+                                hint: "the float64 engine rejects Infinity; reduce the input magnitude");
+                        }
+
+                        dst[i] = scaled;
+                    }
+                }
+
+                return MatrixValue.WrapFloat64s(mat.Rows, mat.Cols, dst, mat.PackedIsFloat) with { Unit = target };
+            }
+
+            var converted = mat.Elements
+                .Select(e => e switch
+                {
+                    NaNValue => e,
+                    DualValue => ScaleValue(e, factor),
+                    UncertainValue => ScaleValue(e, factor),
+                    ScalarValue { Binary64Value: { } d } s =>
+                        CreateFloat64(d * (double)factor, s.IsFloat, node.TargetUnit.Span),
+                    _ => MakeDimensionlessElement(ToDecimal(e) * factor),
+                })
+                .ToImmutableArray();
+            return MatrixValue.FromElements(mat.Rows, mat.Cols, converted) with { Unit = target };
         }
 
         if (value is DualValue or UncertainValue)
@@ -1745,9 +1840,10 @@ public sealed class Evaluator
 
             case MatrixValue m:
                 {
-                    var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Elements.Length);
-                    foreach (var element in m.Elements)
+                    var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Count);
+                    for (var i = 0; i < m.Count; i++)
                     {
+                        var element = m.ElementAt(i);
                         var input = m.Unit is { } unit
                             ? element with { Unit = unit }
                             : element;
@@ -2005,9 +2101,10 @@ public sealed class Evaluator
 
             case MatrixValue m:
                 {
-                    var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Elements.Length);
-                    foreach (var element in m.Elements)
+                    var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Count);
+                    for (var i = 0; i < m.Count; i++)
                     {
+                        var element = m.ElementAt(i);
                         var input = m.Unit is { } unit ? element with { Unit = unit } : element;
                         EnterCall(span);
                         try
@@ -4160,10 +4257,151 @@ public sealed class Evaluator
 
         var (resultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
             a.Unit, b.Unit, sign: +1, operatorSpan, _units);
-        var elems = ImmutableArray.CreateBuilder<CalcValue>(a.Rows * b.Cols);
         var useFloat64MatMul = _useFloat64 || HasBinary64(a) || HasBinary64(b);
-        var hasSpecialMatMul = a.Elements.Any(e => e is ComplexValue or DualValue or UncertainValue)
-            || b.Elements.Any(e => e is ComplexValue or DualValue or UncertainValue);
+
+        // Packed numeric fast paths (cache-friendly i-k-j traversal, zero per-cell boxing).
+        if (a.IsPackedNumeric && b.IsPackedNumeric)
+        {
+            var rows = a.Rows;
+            var inner = a.Cols;
+            var cols = b.Cols;
+
+            if (!useFloat64MatMul && a.TryGetPackedInt64Span(out var ai64) && b.TryGetPackedInt64Span(out var bi64)
+                && !a.HasNaN && !b.HasNaN)
+            {
+                try
+                {
+                    var result = new long[rows * cols];
+                    checked
+                    {
+                        for (var i = 0; i < rows; i++)
+                        {
+                            var aRow = i * inner;
+                            var cRow = i * cols;
+                            for (var k = 0; k < inner; k++)
+                            {
+                                var aik = ai64[aRow + k];
+                                if (aik == 0L)
+                                {
+                                    continue;
+                                }
+
+                                var bRow = k * cols;
+                                for (var j = 0; j < cols; j++)
+                                {
+                                    result[cRow + j] += aik * bi64[bRow + j];
+                                }
+                            }
+                        }
+                    }
+
+                    return FinalizeMatrixUnit(
+                        MatrixValue.WrapInt64s(rows, cols, result),
+                        resultUnit,
+                        magnitudeFixup,
+                        operatorSpan);
+                }
+                catch (OverflowException)
+                {
+                    // Fall through to decimal packed matmul below.
+                }
+            }
+
+            if (useFloat64MatMul)
+            {
+                var aFlat = ExtractPackedFloat64Flat(a);
+                var bFlat = ExtractPackedFloat64Flat(b);
+                var isFloat = (a.IsPackedDecimal || a.IsPackedFloat64 ? a.PackedIsFloat : false)
+                    || (b.IsPackedDecimal || b.IsPackedFloat64 ? b.PackedIsFloat : false);
+                var result = new double[rows * cols];
+                for (var i = 0; i < rows; i++)
+                {
+                    var aRow = i * inner;
+                    var cRow = i * cols;
+                    for (var k = 0; k < inner; k++)
+                    {
+                        var aik = aFlat[aRow + k];
+                        var bRow = k * cols;
+                        for (var j = 0; j < cols; j++)
+                        {
+                            result[cRow + j] += aik * bFlat[bRow + j];
+                        }
+                    }
+                }
+
+                for (var idx = 0; idx < result.Length; idx++)
+                {
+                    var v = result[idx];
+                    if (double.IsInfinity(v))
+                    {
+                        throw new CalcError(
+                            ErrorKind.Overflow,
+                            operatorSpan,
+                            "result exceeds representable range",
+                            hint: "the float64 engine rejects Infinity; reduce the input magnitude");
+                    }
+
+                    if (v == 0d)
+                    {
+                        result[idx] = 0d;
+                    }
+                }
+
+                return FinalizeMatrixUnit(
+                    MatrixValue.WrapFloat64s(rows, cols, result, isFloat),
+                    resultUnit,
+                    magnitudeFixup,
+                    operatorSpan);
+            }
+
+            if (!a.HasNaN && !b.HasNaN)
+            {
+                var aFlat = ExtractPackedDecimalFlat(a);
+                var bFlat = ExtractPackedDecimalFlat(b);
+                var isFloat = (a.IsPackedDecimal && a.PackedIsFloat)
+                    || (b.IsPackedDecimal && b.PackedIsFloat);
+                var result = new decimal[rows * cols];
+                try
+                {
+                    for (var i = 0; i < rows; i++)
+                    {
+                        var aRow = i * inner;
+                        var cRow = i * cols;
+                        for (var k = 0; k < inner; k++)
+                        {
+                            var aik = aFlat[aRow + k];
+                            if (aik == 0m)
+                            {
+                                continue;
+                            }
+
+                            var bRow = k * cols;
+                            for (var j = 0; j < cols; j++)
+                            {
+                                result[cRow + j] += aik * bFlat[bRow + j];
+                            }
+                        }
+                    }
+                }
+                catch (OverflowException)
+                {
+                    throw new CalcError(
+                        ErrorKind.Overflow,
+                        operatorSpan,
+                        "matrix multiplication overflowed decimal range");
+                }
+
+                return FinalizeMatrixUnit(
+                    MatrixValue.WrapDecimals(rows, cols, result, isFloat),
+                    resultUnit,
+                    magnitudeFixup,
+                    operatorSpan);
+            }
+        }
+
+        var elems = ImmutableArray.CreateBuilder<CalcValue>(a.Rows * b.Cols);
+        var hasSpecialMatMul = (!a.IsPackedNumeric && a.Elements.Any(e => e is ComplexValue or DualValue or UncertainValue))
+            || (!b.IsPackedNumeric && b.Elements.Any(e => e is ComplexValue or DualValue or UncertainValue));
         if (useFloat64MatMul && !hasSpecialMatMul)
         {
             for (var i = 0; i < a.Rows; i++)
@@ -4187,9 +4425,10 @@ public sealed class Evaluator
             }
 
             return FinalizeMatrixUnit(
-                new MatrixValue(a.Rows, b.Cols, elems.MoveToImmutable()),
+                MatrixValue.FromElements(a.Rows, b.Cols, elems.MoveToImmutable()),
                 resultUnit,
-                magnitudeFixup);
+                magnitudeFixup,
+                operatorSpan);
         }
 
         for (var i = 0; i < a.Rows; i++)
@@ -4208,22 +4447,155 @@ public sealed class Evaluator
         }
 
         return FinalizeMatrixUnit(
-            new MatrixValue(a.Rows, b.Cols, elems.MoveToImmutable()),
+            MatrixValue.FromElements(a.Rows, b.Cols, elems.MoveToImmutable()),
             resultUnit,
-            magnitudeFixup);
+            magnitudeFixup,
+            operatorSpan);
+    }
+
+    private static double[] ExtractPackedFloat64Flat(MatrixValue m)
+    {
+        if (m.TryGetPackedFloat64Span(out var f64))
+        {
+            return f64.ToArray();
+        }
+
+        var dst = new double[m.Count];
+        var hasNaN = m.HasNaN;
+        if (m.TryGetPackedDecimalSpan(out var dec))
+        {
+            for (var i = 0; i < dec.Length; i++)
+            {
+                dst[i] = hasNaN && m.IsNaNAt(i) ? double.NaN : (double)dec[i];
+            }
+
+            return dst;
+        }
+
+        var i64 = m.AsInt64Span();
+        for (var i = 0; i < i64.Length; i++)
+        {
+            dst[i] = hasNaN && m.IsNaNAt(i) ? double.NaN : i64[i];
+        }
+
+        return dst;
+    }
+
+    private static decimal[] ExtractPackedDecimalFlat(MatrixValue m)
+    {
+        if (m.TryGetPackedDecimalSpan(out var dec))
+        {
+            return dec.ToArray();
+        }
+
+        var dst = new decimal[m.Count];
+        if (m.TryGetPackedInt64Span(out var i64))
+        {
+            for (var i = 0; i < i64.Length; i++)
+            {
+                dst[i] = i64[i];
+            }
+
+            return dst;
+        }
+
+        var f64 = m.AsFloat64Span();
+        for (var i = 0; i < f64.Length; i++)
+        {
+            dst[i] = (decimal)f64[i];
+        }
+
+        return dst;
     }
 
     private static MatrixValue FinalizeMatrixUnit(
-        MatrixValue matrix, UnitDimension? unit, decimal magnitudeFixup)
+        MatrixValue matrix, UnitDimension? unit, decimal magnitudeFixup, SourceSpan span = default)
     {
-        var elements = magnitudeFixup == 1m
-            ? matrix.Elements
-            : matrix.Elements
-                .Select(element => element is NaNValue
-                    ? element
-                    : ScaleValue(element, magnitudeFixup))
-                .ToImmutableArray();
-        return matrix with { Elements = elements, Unit = unit };
+        if (magnitudeFixup == 1m)
+        {
+            return matrix with { Unit = unit };
+        }
+
+        if (matrix.TryGetPackedFloat64Span(out var f64))
+        {
+            var dst = new double[f64.Length];
+            var dFactor = (double)magnitudeFixup;
+            for (var i = 0; i < f64.Length; i++)
+            {
+                var v = f64[i];
+                if (double.IsNaN(v))
+                {
+                    dst[i] = double.NaN;
+                }
+                else
+                {
+                    var scaled = v * dFactor;
+                    if (!double.IsFinite(scaled))
+                    {
+                        throw new CalcError(ErrorKind.Overflow, span, "result exceeds representable range");
+                    }
+
+                    dst[i] = scaled;
+                }
+            }
+
+            return MatrixValue.WrapFloat64s(matrix.Rows, matrix.Cols, dst, matrix.PackedIsFloat) with { Unit = unit };
+        }
+
+        if (matrix.TryGetPackedDecimalSpan(out var dec))
+        {
+            var dst = new decimal[dec.Length];
+            var hasNaN = matrix.HasNaN;
+            for (var i = 0; i < dec.Length; i++)
+            {
+                if (!hasNaN || !matrix.IsNaNAt(i))
+                {
+                    dst[i] = dec[i] * magnitudeFixup;
+                }
+            }
+
+            return MatrixValue.FromDecimals(
+                matrix.Rows,
+                matrix.Cols,
+                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                matrix.PackedIsFloat,
+                matrix.NaNBits,
+                matrix.NaNCount) with
+            {
+                Unit = unit,
+            };
+        }
+
+        if (matrix.TryGetPackedInt64Span(out var i64))
+        {
+            var dst = new decimal[i64.Length];
+            var hasNaN = matrix.HasNaN;
+            for (var i = 0; i < i64.Length; i++)
+            {
+                if (!hasNaN || !matrix.IsNaNAt(i))
+                {
+                    dst[i] = i64[i] * magnitudeFixup;
+                }
+            }
+
+            return MatrixValue.FromDecimals(
+                matrix.Rows,
+                matrix.Cols,
+                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                isFloat: false,
+                matrix.NaNBits,
+                matrix.NaNCount) with
+            {
+                Unit = unit,
+            };
+        }
+
+        var elements = matrix.Elements
+            .Select(element => element is NaNValue
+                ? element
+                : ScaleValue(element, magnitudeFixup))
+            .ToImmutableArray();
+        return MatrixValue.FromElements(matrix.Rows, matrix.Cols, elements) with { Unit = unit };
     }
 
     // Broadcast a scalar across all elements of a matrix, preserving operand order for
@@ -4274,9 +4646,20 @@ public sealed class Evaluator
             resultUnit = matrix.Unit;
         }
 
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(matrix.Elements.Length);
-        foreach (var element in matrix.Elements)
+        if (matrix.IsPackedNumeric
+            && effectiveScalar is IntegerValue or ScalarValue
+            && op is BinaryOperator.Add or BinaryOperator.Sub or BinaryOperator.Mul or BinaryOperator.Div
+                or BinaryOperator.DotAdd or BinaryOperator.DotSub or BinaryOperator.DotMul or BinaryOperator.DotDiv)
         {
+            return BroadcastPackedMatrixScalar(
+                matrix, effectiveScalar, matrixOnLeft, op, resultUnit, magnitudeFixup,
+                operatorSpan, useFloat64 || HasBinary64(matrix) || HasBinary64(effectiveScalar));
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(matrix.Count);
+        for (var i = 0; i < matrix.Count; i++)
+        {
+            var element = matrix.ElementAt(i);
             var (l, r) = matrixOnLeft
                 ? (element, effectiveScalar)
                 : (effectiveScalar, element);
@@ -4291,7 +4674,159 @@ public sealed class Evaluator
             builder.Add(output);
         }
 
-        return new MatrixValue(matrix.Rows, matrix.Cols, builder.MoveToImmutable())
+        return MatrixValue.FromElements(matrix.Rows, matrix.Cols, builder.MoveToImmutable()) with
+        {
+            Unit = resultUnit,
+        };
+    }
+
+    private static MatrixValue BroadcastPackedMatrixScalar(
+        MatrixValue matrix,
+        CalcValue scalar,
+        bool matrixOnLeft,
+        BinaryOperator op,
+        UnitDimension? resultUnit,
+        decimal magnitudeFixup,
+        SourceSpan operatorSpan,
+        bool useFloat64)
+    {
+        var count = matrix.Count;
+        var isDiv = op is BinaryOperator.Div or BinaryOperator.DotDiv;
+        var isAdd = op is BinaryOperator.Add or BinaryOperator.DotAdd;
+        var isSub = op is BinaryOperator.Sub or BinaryOperator.DotSub;
+        var isFloat = isDiv
+            || ((matrix.IsPackedDecimal || matrix.IsPackedFloat64) && matrix.PackedIsFloat)
+            || scalar is ScalarValue { IsFloat: true };
+
+        if (useFloat64)
+        {
+            var sVal = scalar switch
+            {
+                IntegerValue iv => (double)iv.Value,
+                ScalarValue { Binary64Value: { } b } => b,
+                ScalarValue sv => (double)sv.Value,
+                _ => throw new InvalidOperationException("unexpected scalar"),
+            };
+            var src = ExtractPackedFloat64Flat(matrix);
+            var dst = new double[count];
+            var dFix = (double)magnitudeFixup;
+            for (var i = 0; i < count; i++)
+            {
+                var mVal = src[i];
+                if (double.IsNaN(mVal))
+                {
+                    dst[i] = double.NaN;
+                    continue;
+                }
+
+                var l = matrixOnLeft ? mVal : sVal;
+                var r = matrixOnLeft ? sVal : mVal;
+                if (isDiv && r == 0d)
+                {
+                    throw new CalcError(ErrorKind.DivisionByZero, operatorSpan, "division by zero");
+                }
+
+                var v = isAdd ? l + r : isSub ? l - r : isDiv ? l / r : l * r;
+                if (magnitudeFixup != 1m)
+                {
+                    v *= dFix;
+                }
+
+                if (!double.IsFinite(v))
+                {
+                    throw new CalcError(
+                        ErrorKind.Overflow,
+                        operatorSpan,
+                        "result exceeds representable range",
+                        hint: "the float64 engine rejects Infinity; reduce the input magnitude");
+                }
+
+                dst[i] = v == 0d ? 0d : v;
+            }
+
+            return MatrixValue.WrapFloat64s(matrix.Rows, matrix.Cols, dst, isFloat) with { Unit = resultUnit };
+        }
+
+        // Exact int64 fast path when both operands are int64 and op is not div.
+        if (!isDiv && !isFloat && magnitudeFixup == 1m && matrix.TryGetPackedInt64Span(out var mi64) && scalar is IntegerValue siv)
+        {
+            try
+            {
+                var sLong = siv.Value;
+                var dst = new long[count];
+                var hasNaN = matrix.HasNaN;
+                checked
+                {
+                    for (var i = 0; i < count; i++)
+                    {
+                        if (hasNaN && matrix.IsNaNAt(i))
+                        {
+                            continue;
+                        }
+
+                        var l = matrixOnLeft ? mi64[i] : sLong;
+                        var r = matrixOnLeft ? sLong : mi64[i];
+                        dst[i] = isAdd ? l + r : isSub ? l - r : l * r;
+                    }
+                }
+
+                return MatrixValue.FromInt64s(
+                    matrix.Rows,
+                    matrix.Cols,
+                    System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                    matrix.NaNBits,
+                    matrix.NaNCount) with
+                {
+                    Unit = resultUnit,
+                };
+            }
+            catch (OverflowException)
+            {
+                // Fall through to decimal path below.
+            }
+        }
+
+        var sDec = scalar is IntegerValue iv2 ? (decimal)iv2.Value : ((ScalarValue)scalar).Value;
+        var mDec = ExtractPackedDecimalFlat(matrix);
+        var dDst = new decimal[count];
+        var mHasNaN = matrix.HasNaN;
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (mHasNaN && matrix.IsNaNAt(i))
+                {
+                    continue;
+                }
+
+                var l = matrixOnLeft ? mDec[i] : sDec;
+                var r = matrixOnLeft ? sDec : mDec[i];
+                if (isDiv && r == 0m)
+                {
+                    throw new CalcError(ErrorKind.DivisionByZero, operatorSpan, "division by zero");
+                }
+
+                var v = isAdd ? l + r : isSub ? l - r : isDiv ? l / r : l * r;
+                if (magnitudeFixup != 1m)
+                {
+                    v *= magnitudeFixup;
+                }
+
+                dDst[i] = v == 0m ? 0m : v;
+            }
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(ErrorKind.Overflow, operatorSpan, "arithmetic overflow");
+        }
+
+        return MatrixValue.FromDecimals(
+            matrix.Rows,
+            matrix.Cols,
+            System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dDst),
+            isFloat,
+            matrix.NaNBits,
+            matrix.NaNCount) with
         {
             Unit = resultUnit,
         };
@@ -4400,15 +4935,25 @@ public sealed class Evaluator
                         lm.Unit, rm, operatorSpan);
                 }
 
-                var mBuilder = ImmutableArray.CreateBuilder<CalcValue>(lm.Elements.Length);
-                for (var idx = 0; idx < lm.Elements.Length; idx++)
+                if (lm.IsPackedNumeric && rm.IsPackedNumeric
+                    && op is BinaryOperator.DotAdd or BinaryOperator.DotSub
+                        or BinaryOperator.DotMul or BinaryOperator.DotDiv)
                 {
+                    return CombinePackedMatrixElementwise(
+                        lm, rm, op, matrixResultUnit, matrixRightFactor, matrixMagnitudeFixup,
+                        operatorSpan, _useFloat64 || HasBinary64(lm) || HasBinary64(rm));
+                }
+
+                var mBuilder = ImmutableArray.CreateBuilder<CalcValue>(lm.Count);
+                for (var idx = 0; idx < lm.Count; idx++)
+                {
+                    var rightElem = rm.ElementAt(idx);
                     var rightElement = matrixRightFactor == 1m
-                        || rm.Elements[idx] is NaNValue
-                            ? rm.Elements[idx]
-                            : ScaleValue(rm.Elements[idx], matrixRightFactor);
+                        || rightElem is NaNValue
+                            ? rightElem
+                            : ScaleValue(rightElem, matrixRightFactor);
                     var output = ApplyElementBinary(
-                        lm.Elements[idx], rightElement, op, operatorSpan,
+                        lm.ElementAt(idx), rightElement, op, operatorSpan,
                         complex, strict, _useFloat64);
                     if (matrixMagnitudeFixup != 1m && output is not NaNValue)
                     {
@@ -4418,7 +4963,7 @@ public sealed class Evaluator
                     mBuilder.Add(output);
                 }
 
-                return new MatrixValue(lm.Rows, lm.Cols, mBuilder.MoveToImmutable())
+                return MatrixValue.FromElements(lm.Rows, lm.Cols, mBuilder.MoveToImmutable()) with
                 {
                     Unit = matrixResultUnit,
                 };
@@ -4457,6 +5002,147 @@ public sealed class Evaluator
                     $"cannot apply '{OperatorText(op)}' to a {TypeName.Of(left)} and a {TypeName.Of(right)}",
                     hint: "elementwise operations require matching collection shapes");
         }
+    }
+
+    private static MatrixValue CombinePackedMatrixElementwise(
+        MatrixValue lm,
+        MatrixValue rm,
+        BinaryOperator op,
+        UnitDimension? resultUnit,
+        decimal rightFactor,
+        decimal magnitudeFixup,
+        SourceSpan operatorSpan,
+        bool useFloat64)
+    {
+        var count = lm.Count;
+        var isDiv = op == BinaryOperator.DotDiv;
+        var isAdd = op == BinaryOperator.DotAdd;
+        var isSub = op == BinaryOperator.DotSub;
+        var isFloat = isDiv
+            || ((lm.IsPackedDecimal || lm.IsPackedFloat64) && lm.PackedIsFloat)
+            || ((rm.IsPackedDecimal || rm.IsPackedFloat64) && rm.PackedIsFloat);
+
+        if (useFloat64)
+        {
+            var lFlat = ExtractPackedFloat64Flat(lm);
+            var rFlat = ExtractPackedFloat64Flat(rm);
+            var dst = new double[count];
+            var dRight = (double)rightFactor;
+            var dFix = (double)magnitudeFixup;
+            for (var i = 0; i < count; i++)
+            {
+                var l = lFlat[i];
+                var r = rFlat[i];
+                if (double.IsNaN(l) || double.IsNaN(r))
+                {
+                    dst[i] = double.NaN;
+                    continue;
+                }
+
+                if (rightFactor != 1m)
+                {
+                    r *= dRight;
+                }
+
+                if (isDiv && r == 0d)
+                {
+                    throw new CalcError(ErrorKind.DivisionByZero, operatorSpan, "division by zero");
+                }
+
+                var v = isAdd ? l + r : isSub ? l - r : isDiv ? l / r : l * r;
+                if (magnitudeFixup != 1m)
+                {
+                    v *= dFix;
+                }
+
+                if (!double.IsFinite(v))
+                {
+                    throw new CalcError(
+                        ErrorKind.Overflow,
+                        operatorSpan,
+                        "result exceeds representable range",
+                        hint: "the float64 engine rejects Infinity; reduce the input magnitude");
+                }
+
+                dst[i] = v == 0d ? 0d : v;
+            }
+
+            return MatrixValue.WrapFloat64s(lm.Rows, lm.Cols, dst, isFloat) with { Unit = resultUnit };
+        }
+
+        if (!isDiv && !isFloat && rightFactor == 1m && magnitudeFixup == 1m
+            && lm.TryGetPackedInt64Span(out var li64) && rm.TryGetPackedInt64Span(out var ri64))
+        {
+            try
+            {
+                var dst = new long[count];
+                var anyNaN = lm.HasNaN || rm.HasNaN;
+                ulong[]? nanBits = anyNaN ? new ulong[(count + 63) >> 6] : null;
+                var nanCount = 0;
+                checked
+                {
+                    for (var i = 0; i < count; i++)
+                    {
+                        if (anyNaN && (lm.IsNaNAt(i) || rm.IsNaNAt(i)))
+                        {
+                            nanBits![i >> 6] |= 1UL << (i & 63);
+                            nanCount++;
+                            continue;
+                        }
+
+                        var l = li64[i];
+                        var r = ri64[i];
+                        dst[i] = isAdd ? l + r : isSub ? l - r : l * r;
+                    }
+                }
+
+                return MatrixValue.WrapInt64s(lm.Rows, lm.Cols, dst, nanBits, nanCount) with { Unit = resultUnit };
+            }
+            catch (OverflowException)
+            {
+                // Fall through to decimal path.
+            }
+        }
+
+        var lDec = ExtractPackedDecimalFlat(lm);
+        var rDec = ExtractPackedDecimalFlat(rm);
+        var dDst = new decimal[count];
+        var dAnyNaN = lm.HasNaN || rm.HasNaN;
+        ulong[]? dNanBits = dAnyNaN ? new ulong[(count + 63) >> 6] : null;
+        var dNanCount = 0;
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                if (dAnyNaN && (lm.IsNaNAt(i) || rm.IsNaNAt(i)))
+                {
+                    dNanBits![i >> 6] |= 1UL << (i & 63);
+                    dNanCount++;
+                    continue;
+                }
+
+                var l = lDec[i];
+                var r = rightFactor == 1m ? rDec[i] : rDec[i] * rightFactor;
+                if (isDiv && r == 0m)
+                {
+                    throw new CalcError(ErrorKind.DivisionByZero, operatorSpan, "division by zero");
+                }
+
+                var v = isAdd ? l + r : isSub ? l - r : isDiv ? l / r : l * r;
+                if (magnitudeFixup != 1m)
+                {
+                    v *= magnitudeFixup;
+                }
+
+                dDst[i] = v == 0m ? 0m : v;
+            }
+        }
+        catch (OverflowException)
+        {
+            throw new CalcError(ErrorKind.Overflow, operatorSpan, "arithmetic overflow");
+        }
+
+        return MatrixValue.WrapDecimals(lm.Rows, lm.Cols, dDst, isFloat, dNanBits, dNanCount) with { Unit = resultUnit };
     }
 
     private static UnitDimension? CombineMatrixElementwisePowerUnit(
@@ -5220,7 +5906,8 @@ public sealed class Evaluator
         ComplexValue { Binary64Real: not null } => true,
         VectorValue { IsPackedFloat64: true } => true,
         VectorValue v when !v.IsPackedNumeric => v.Elements.Any(HasBinary64),
-        MatrixValue m => m.Elements.Any(HasBinary64),
+        MatrixValue { IsPackedFloat64: true } => true,
+        MatrixValue m when !m.IsPackedNumeric => m.Elements.Any(HasBinary64),
         _ => false,
     };
 
@@ -5912,10 +6599,12 @@ public sealed class Evaluator
                 return false;
             }
 
-            for (var i = 0; i < lm.Elements.Length; i++)
+            for (var i = 0; i < lm.Count; i++)
             {
-                var le = lm.Unit is { } lu ? lm.Elements[i] with { Unit = lu } : lm.Elements[i];
-                var re = rm.Unit is { } ru ? rm.Elements[i] with { Unit = ru } : rm.Elements[i];
+                var leElem = lm.ElementAt(i);
+                var reElem = rm.ElementAt(i);
+                var le = lm.Unit is { } lu ? leElem with { Unit = lu } : leElem;
+                var re = rm.Unit is { } ru ? reElem with { Unit = ru } : reElem;
                 if (!AreRecordFieldValuesEqual(le, re, operatorSpan))
                 {
                     return false;
@@ -6087,7 +6776,7 @@ public sealed class Evaluator
         SourceSpan span)
     {
         var normalized = NormalizeMappedVectorUnits(elements, span);
-        return new MatrixValue(rows, columns, normalized.Elements)
+        return MatrixValue.FromElements(rows, columns, normalized.Elements) with
         {
             Unit = normalized.Unit,
         };

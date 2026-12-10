@@ -1290,7 +1290,8 @@ public static partial class BuiltinFunctions
         ComplexValue { Binary64Real: not null } => true,
         VectorValue { IsPackedFloat64: true } => true,
         VectorValue v when !v.IsPackedNumeric => v.Elements.Any(HasBinary64Value),
-        MatrixValue m => m.Elements.Any(HasBinary64Value),
+        MatrixValue { IsPackedFloat64: true } => true,
+        MatrixValue m when !m.IsPackedNumeric => m.Elements.Any(HasBinary64Value),
         _ => false,
     };
 
@@ -2205,6 +2206,66 @@ public static partial class BuiltinFunctions
 
         size = matrix.Rows;
         var result = new double[size, size];
+        if (matrix.TryGetPackedFloat64Span(out var f64))
+        {
+            var idx = 0;
+            for (var row = 0; row < size; row++)
+            {
+                for (var column = 0; column < size; column++, idx++)
+                {
+                    var v = f64[idx];
+                    if (double.IsNaN(v))
+                    {
+                        throw new CalcError(ErrorKind.Domain, span, "matrix contains NaN");
+                    }
+
+                    result[row, column] = v;
+                }
+            }
+
+            return result;
+        }
+
+        if (matrix.TryGetPackedDecimalSpan(out var dec))
+        {
+            var hasNaN = matrix.HasNaN;
+            var idx = 0;
+            for (var row = 0; row < size; row++)
+            {
+                for (var column = 0; column < size; column++, idx++)
+                {
+                    if (hasNaN && matrix.IsNaNAt(idx))
+                    {
+                        throw new CalcError(ErrorKind.Domain, span, "matrix contains NaN");
+                    }
+
+                    result[row, column] = (double)dec[idx];
+                }
+            }
+
+            return result;
+        }
+
+        if (matrix.TryGetPackedInt64Span(out var i64))
+        {
+            var hasNaN = matrix.HasNaN;
+            var idx = 0;
+            for (var row = 0; row < size; row++)
+            {
+                for (var column = 0; column < size; column++, idx++)
+                {
+                    if (hasNaN && matrix.IsNaNAt(idx))
+                    {
+                        throw new CalcError(ErrorKind.Domain, span, "matrix contains NaN");
+                    }
+
+                    result[row, column] = i64[idx];
+                }
+            }
+
+            return result;
+        }
+
         for (var row = 0; row < size; row++)
         {
             for (var column = 0; column < size; column++)
@@ -2220,10 +2281,60 @@ public static partial class BuiltinFunctions
         CalcValue arg, string name, SourceSpan span)
     {
         var vector = RequireVector(arg, name, span);
-        var result = new double[vector.Elements.Length];
-        for (var i = 0; i < vector.Elements.Length; i++)
+        var result = new double[vector.Length];
+        if (vector.IsPackedFloat64)
         {
-            result[i] = ToBinary64(vector.Elements[i], span);
+            var f64 = vector.AsFloat64Span();
+            for (var i = 0; i < f64.Length; i++)
+            {
+                if (double.IsNaN(f64[i]))
+                {
+                    throw new CalcError(ErrorKind.Domain, span, "vector contains NaN");
+                }
+
+                result[i] = f64[i];
+            }
+
+            return result;
+        }
+
+        if (vector.IsPackedDecimal)
+        {
+            var dec = vector.AsDecimalSpan();
+            var hasNaN = vector.HasNaN;
+            for (var i = 0; i < dec.Length; i++)
+            {
+                if (hasNaN && vector.IsNaNAt(i))
+                {
+                    throw new CalcError(ErrorKind.Domain, span, "vector contains NaN");
+                }
+
+                result[i] = (double)dec[i];
+            }
+
+            return result;
+        }
+
+        if (vector.IsPackedInt64)
+        {
+            var i64 = vector.AsInt64Span();
+            var hasNaN = vector.HasNaN;
+            for (var i = 0; i < i64.Length; i++)
+            {
+                if (hasNaN && vector.IsNaNAt(i))
+                {
+                    throw new CalcError(ErrorKind.Domain, span, "vector contains NaN");
+                }
+
+                result[i] = i64[i];
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < vector.Length; i++)
+        {
+            result[i] = ToBinary64(vector.ElementAt(i), span);
         }
 
         return result;
@@ -2325,36 +2436,82 @@ public static partial class BuiltinFunctions
     private static double[] SolveByElimination(
         double[,] source, double[] right, int size, SourceSpan span)
     {
-        var augmented = new double[size, size + 1];
+        // Flat row-major [A | b] buffer with SIMD-accelerated elimination for fast O(n^3) solves.
+        var stride = size + 1;
+        var augmented = new double[size * stride];
         for (var row = 0; row < size; row++)
         {
+            var rowOff = row * stride;
             for (var column = 0; column < size; column++)
             {
-                augmented[row, column] = source[row, column];
+                augmented[rowOff + column] = source[row, column];
             }
 
-            augmented[row, size] = right[row];
+            augmented[rowOff + size] = right[row];
         }
+
+        var vecWidth = System.Numerics.Vector<double>.Count;
+        var augSpan = augmented.AsSpan();
 
         for (var column = 0; column < size; column++)
         {
-            var pivotRow = FindPivot(augmented, size, column);
-            if (augmented[pivotRow, column] == 0d)
+            var pivotRow = column;
+            var bestMag = Math.Abs(augSpan[(column * stride) + column]);
+            for (var r = column + 1; r < size; r++)
+            {
+                var mag = Math.Abs(augSpan[(r * stride) + column]);
+                if (mag > bestMag)
+                {
+                    bestMag = mag;
+                    pivotRow = r;
+                }
+            }
+
+            if (bestMag == 0d)
             {
                 throw SingularError("solve", span);
             }
 
+            var colOff = column * stride;
             if (pivotRow != column)
             {
-                SwapRows(augmented, size + 1, pivotRow, column);
+                var pivOff = pivotRow * stride;
+                for (var c = column; c <= size; c++)
+                {
+                    (augSpan[colOff + c], augSpan[pivOff + c]) = (augSpan[pivOff + c], augSpan[colOff + c]);
+                }
             }
+
+            var invPivot = 1d / augSpan[colOff + column];
+            var pivotSlice = augSpan.Slice(colOff, stride);
 
             for (var row = column + 1; row < size; row++)
             {
-                var factor = augmented[row, column] / augmented[column, column];
-                for (var innerColumn = column; innerColumn <= size; innerColumn++)
+                var rowOff = row * stride;
+                var factor = augSpan[rowOff + column] * invPivot;
+                if (factor == 0d)
                 {
-                    augmented[row, innerColumn] -= factor * augmented[column, innerColumn];
+                    continue;
+                }
+
+                augSpan[rowOff + column] = 0d;
+                var rowSlice = augSpan.Slice(rowOff, stride);
+                var c = column + 1;
+                if (System.Numerics.Vector.IsHardwareAccelerated && (stride - c) >= vecWidth)
+                {
+                    var vFactor = new System.Numerics.Vector<double>(factor);
+                    var limit = stride - vecWidth;
+                    for (; c <= limit; c += vecWidth)
+                    {
+                        var vRow = new System.Numerics.Vector<double>(rowSlice.Slice(c, vecWidth));
+                        var vPiv = new System.Numerics.Vector<double>(pivotSlice.Slice(c, vecWidth));
+                        (vRow - (vFactor * vPiv)).CopyTo(rowSlice.Slice(c, vecWidth));
+                    }
+                }
+
+                for (; c <= size; c++)
+                {
+                    rowSlice[c] -= factor * pivotSlice[c];
                 }
             }
         }
@@ -2362,13 +2519,14 @@ public static partial class BuiltinFunctions
         var result = new double[size];
         for (var row = size - 1; row >= 0; row--)
         {
-            var value = augmented[row, size];
+            var rowOff = row * stride;
+            var value = augSpan[rowOff + size];
             for (var column = row + 1; column < size; column++)
             {
-                value -= augmented[row, column] * result[column];
+                value -= augSpan[rowOff + column] * result[column];
             }
 
-            result[row] = value / augmented[row, row];
+            result[row] = value / augSpan[rowOff + row];
         }
 
         return result;
@@ -2377,27 +2535,44 @@ public static partial class BuiltinFunctions
     private static MatrixValue MatrixFromBinary64(
         double[,] data, int rows, int columns, SourceSpan span)
     {
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(rows * columns);
+        var flat = new double[rows * columns];
+        var idx = 0;
         for (var row = 0; row < rows; row++)
         {
-            for (var column = 0; column < columns; column++)
+            for (var column = 0; column < columns; column++, idx++)
             {
-                builder.Add(FromBinary64(data[row, column], span, tightenIntegral: true));
+                var v = data[row, column];
+                if (!double.IsFinite(v))
+                {
+                    throw new CalcError(
+                        ErrorKind.Overflow, span,
+                        "result exceeds representable range");
+                }
+
+                flat[idx] = v == 0d ? 0d : v;
             }
         }
 
-        return new MatrixValue(rows, columns, builder.MoveToImmutable());
+        return MatrixValue.WrapFloat64s(rows, columns, flat, isFloat: false);
     }
 
     private static VectorValue VectorFromBinary64(double[] data, SourceSpan span)
     {
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(data.Length);
-        foreach (var value in data)
+        var flat = new double[data.Length];
+        for (var i = 0; i < data.Length; i++)
         {
-            builder.Add(FromBinary64(value, span, tightenIntegral: true));
+            var v = data[i];
+            if (!double.IsFinite(v))
+            {
+                throw new CalcError(
+                    ErrorKind.Overflow, span,
+                    "result exceeds representable range");
+            }
+
+            flat[i] = v == 0d ? 0d : v;
         }
 
-        return new VectorValue(builder.MoveToImmutable());
+        return VectorValue.WrapFloat64s(flat, isFloat: false);
     }
 
     private static CalcValue AttachLinearAlgebraUnit(
@@ -2428,25 +2603,137 @@ public static partial class BuiltinFunctions
             Types.ComplexValue complex => new Types.ComplexValue(
                 complex.Real * factor,
                 complex.Imaginary * factor),
-            VectorValue vector => vector with
-            {
-                Elements = vector.Elements
-                    .Select(element => element is NaNValue
-                        ? element
-                        : ScaleLinearAlgebraResult(element, factor, span))
-                    .ToImmutableArray(),
-            },
-            MatrixValue matrix => matrix with
-            {
-                Elements = matrix.Elements
-                    .Select(element => element is NaNValue
-                        ? element
-                        : ScaleLinearAlgebraResult(element, factor, span))
-                    .ToImmutableArray(),
-            },
+            VectorValue vector => ScalePackedOrGeneralVector(vector, factor, span),
+            MatrixValue matrix => ScalePackedOrGeneralMatrix(matrix, factor, span),
             NaNValue => value,
             _ => throw DomainOrType(value, span),
         };
+
+    private static VectorValue ScalePackedOrGeneralVector(
+        VectorValue vector, decimal factor, SourceSpan span)
+    {
+        if (vector.IsPackedFloat64)
+        {
+            var src = vector.AsFloat64Span();
+            var dst = new double[src.Length];
+            var dFactor = (double)factor;
+            for (var i = 0; i < src.Length; i++)
+            {
+                var v = src[i];
+                if (double.IsNaN(v))
+                {
+                    dst[i] = double.NaN;
+                }
+                else
+                {
+                    var scaled = v * dFactor;
+                    if (!double.IsFinite(scaled))
+                    {
+                        throw new CalcError(ErrorKind.Overflow, span, "result exceeds representable range");
+                    }
+
+                    dst[i] = scaled;
+                }
+            }
+
+            return VectorValue.WrapFloat64s(dst, vector.PackedIsFloat) with { Unit = vector.Unit };
+        }
+
+        if (vector.IsPackedDecimal)
+        {
+            var src = vector.AsDecimalSpan();
+            var dst = new decimal[src.Length];
+            var hasNaN = vector.HasNaN;
+            for (var i = 0; i < src.Length; i++)
+            {
+                if (!hasNaN || !vector.IsNaNAt(i))
+                {
+                    dst[i] = src[i] * factor;
+                }
+            }
+
+            return VectorValue.FromDecimals(
+                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                vector.PackedIsFloat,
+                vector.NaNBits,
+                vector.NaNCount) with
+            {
+                Unit = vector.Unit,
+            };
+        }
+
+        return vector with
+        {
+            Elements = vector.Elements
+                .Select(element => element is NaNValue
+                    ? element
+                    : ScaleLinearAlgebraResult(element, factor, span))
+                .ToImmutableArray(),
+        };
+    }
+
+    private static MatrixValue ScalePackedOrGeneralMatrix(
+        MatrixValue matrix, decimal factor, SourceSpan span)
+    {
+        if (matrix.TryGetPackedFloat64Span(out var f64))
+        {
+            var dst = new double[f64.Length];
+            var dFactor = (double)factor;
+            for (var i = 0; i < f64.Length; i++)
+            {
+                var v = f64[i];
+                if (double.IsNaN(v))
+                {
+                    dst[i] = double.NaN;
+                }
+                else
+                {
+                    var scaled = v * dFactor;
+                    if (!double.IsFinite(scaled))
+                    {
+                        throw new CalcError(ErrorKind.Overflow, span, "result exceeds representable range");
+                    }
+
+                    dst[i] = scaled;
+                }
+            }
+
+            return MatrixValue.WrapFloat64s(matrix.Rows, matrix.Cols, dst, matrix.PackedIsFloat) with { Unit = matrix.Unit };
+        }
+
+        if (matrix.TryGetPackedDecimalSpan(out var dec))
+        {
+            var dst = new decimal[dec.Length];
+            var hasNaN = matrix.HasNaN;
+            for (var i = 0; i < dec.Length; i++)
+            {
+                if (!hasNaN || !matrix.IsNaNAt(i))
+                {
+                    dst[i] = dec[i] * factor;
+                }
+            }
+
+            return MatrixValue.FromDecimals(
+                matrix.Rows,
+                matrix.Cols,
+                System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(dst),
+                matrix.PackedIsFloat,
+                matrix.NaNBits,
+                matrix.NaNCount) with
+            {
+                Unit = matrix.Unit,
+            };
+        }
+
+        return matrix with
+        {
+            Elements = matrix.Elements
+                .Select(element => element is NaNValue
+                    ? element
+                    : ScaleLinearAlgebraResult(element, factor, span))
+                .ToImmutableArray(),
+        };
+    }
 
     private static int FindPivot(double[,] matrix, int rows, int column)
     {
@@ -3571,18 +3858,14 @@ public static partial class BuiltinFunctions
                 hint: "the largest constructible identity matrix is 1000×1000");
         }
 
-        var zero = new IntegerValue(0);
-        var one = new IntegerValue(1);
-        var builder = ImmutableArray.CreateBuilder<CalcValue>((int)(n * n));
-        for (var r = 0L; r < n; r++)
+        var dim = (int)n;
+        var values = new long[dim * dim];
+        for (var i = 0; i < dim; i++)
         {
-            for (var c = 0L; c < n; c++)
-            {
-                builder.Add(r == c ? one : zero);
-            }
+            values[(i * dim) + i] = 1L;
         }
 
-        return new MatrixValue((int)n, (int)n, builder.MoveToImmutable());
+        return MatrixValue.WrapInt64s(dim, dim, values);
     }
 
     /// <summary>linspace a b n — n evenly-spaced points from a to b inclusive (spec §7).
@@ -3648,16 +3931,79 @@ public static partial class BuiltinFunctions
                 hint: "transpose is defined for matrices, e.g. transpose [1, 2; 3, 4]");
         }
 
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Rows * m.Cols);
-        for (var c = 0; c < m.Cols; c++)
+        var rows = m.Rows;
+        var cols = m.Cols;
+        var count = rows * cols;
+
+        if (m.TryGetPackedInt64Span(out var i64))
         {
-            for (var r = 0; r < m.Rows; r++)
+            var dst = new long[count];
+            var hasNaN = m.HasNaN;
+            var nanBits = hasNaN ? new ulong[(count + 63) >> 6] : null;
+            var dstIdx = 0;
+            for (var c = 0; c < cols; c++)
+            {
+                for (var r = 0; r < rows; r++, dstIdx++)
+                {
+                    var srcIdx = (r * cols) + c;
+                    dst[dstIdx] = i64[srcIdx];
+                    if (hasNaN && m.IsNaNAt(srcIdx))
+                    {
+                        nanBits![dstIdx >> 6] |= 1UL << (dstIdx & 63);
+                    }
+                }
+            }
+
+            return MatrixValue.WrapInt64s(cols, rows, dst, nanBits, m.NaNCount) with { Unit = m.Unit };
+        }
+
+        if (m.TryGetPackedDecimalSpan(out var dec))
+        {
+            var dst = new decimal[count];
+            var hasNaN = m.HasNaN;
+            var nanBits = hasNaN ? new ulong[(count + 63) >> 6] : null;
+            var dstIdx = 0;
+            for (var c = 0; c < cols; c++)
+            {
+                for (var r = 0; r < rows; r++, dstIdx++)
+                {
+                    var srcIdx = (r * cols) + c;
+                    dst[dstIdx] = dec[srcIdx];
+                    if (hasNaN && m.IsNaNAt(srcIdx))
+                    {
+                        nanBits![dstIdx >> 6] |= 1UL << (dstIdx & 63);
+                    }
+                }
+            }
+
+            return MatrixValue.WrapDecimals(cols, rows, dst, m.PackedIsFloat, nanBits, m.NaNCount) with { Unit = m.Unit };
+        }
+
+        if (m.TryGetPackedFloat64Span(out var f64))
+        {
+            var dst = new double[count];
+            var dstIdx = 0;
+            for (var c = 0; c < cols; c++)
+            {
+                for (var r = 0; r < rows; r++, dstIdx++)
+                {
+                    dst[dstIdx] = f64[(r * cols) + c];
+                }
+            }
+
+            return MatrixValue.WrapFloat64s(cols, rows, dst, m.PackedIsFloat) with { Unit = m.Unit };
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(count);
+        for (var c = 0; c < cols; c++)
+        {
+            for (var r = 0; r < rows; r++)
             {
                 builder.Add(m.At(r, c));
             }
         }
 
-        return new MatrixValue(m.Cols, m.Rows, builder.MoveToImmutable())
+        return new MatrixValue(cols, rows, builder.MoveToImmutable())
         {
             Unit = m.Unit,
         };
@@ -3981,7 +4327,7 @@ public static partial class BuiltinFunctions
         switch (arg)
         {
             case MatrixValue m:
-                return new VectorValue(m.Elements) { Unit = m.Unit }; // row-major, shared unit preserved
+                return m.ToFlatVector(); // row-major, packed storage & shared unit preserved
             case VectorValue v:
                 if (v.Elements.All(element => element is not VectorValue))
                 {
@@ -4283,6 +4629,66 @@ public static partial class BuiltinFunctions
 
         n = m.Rows;
         var a = new decimal[n, n];
+        if (m.TryGetPackedDecimalSpan(out var dec))
+        {
+            var hasNaN = m.HasNaN;
+            var idx = 0;
+            for (var r = 0; r < n; r++)
+            {
+                for (var c = 0; c < n; c++, idx++)
+                {
+                    if (hasNaN && m.IsNaNAt(idx))
+                    {
+                        throw new CalcError(ErrorKind.Domain, span, "matrix contains NaN");
+                    }
+
+                    a[r, c] = dec[idx];
+                }
+            }
+
+            return a;
+        }
+
+        if (m.TryGetPackedInt64Span(out var i64))
+        {
+            var hasNaN = m.HasNaN;
+            var idx = 0;
+            for (var r = 0; r < n; r++)
+            {
+                for (var c = 0; c < n; c++, idx++)
+                {
+                    if (hasNaN && m.IsNaNAt(idx))
+                    {
+                        throw new CalcError(ErrorKind.Domain, span, "matrix contains NaN");
+                    }
+
+                    a[r, c] = i64[idx];
+                }
+            }
+
+            return a;
+        }
+
+        if (m.TryGetPackedFloat64Span(out var f64))
+        {
+            var idx = 0;
+            for (var r = 0; r < n; r++)
+            {
+                for (var c = 0; c < n; c++, idx++)
+                {
+                    var v = f64[idx];
+                    if (double.IsNaN(v))
+                    {
+                        throw new CalcError(ErrorKind.Domain, span, "matrix contains NaN");
+                    }
+
+                    a[r, c] = (decimal)v;
+                }
+            }
+
+            return a;
+        }
+
         for (var r = 0; r < n; r++)
         {
             for (var c = 0; c < n; c++)
@@ -4305,10 +4711,44 @@ public static partial class BuiltinFunctions
                 hint: $"{fn} is defined for vectors, e.g. {fn} [1, 2, 3]");
         }
 
-        var result = new decimal[v.Elements.Length];
-        for (var i = 0; i < v.Elements.Length; i++)
+        var result = new decimal[v.Length];
+        if (v.IsPackedDecimal)
         {
-            result[i] = ToDecimal(v.Elements[i], span);
+            var dec = v.AsDecimalSpan();
+            var hasNaN = v.HasNaN;
+            for (var i = 0; i < dec.Length; i++)
+            {
+                if (hasNaN && v.IsNaNAt(i))
+                {
+                    throw new CalcError(ErrorKind.Domain, span, "vector contains NaN");
+                }
+
+                result[i] = dec[i];
+            }
+
+            return result;
+        }
+
+        if (v.IsPackedInt64)
+        {
+            var i64 = v.AsInt64Span();
+            var hasNaN = v.HasNaN;
+            for (var i = 0; i < i64.Length; i++)
+            {
+                if (hasNaN && v.IsNaNAt(i))
+                {
+                    throw new CalcError(ErrorKind.Domain, span, "vector contains NaN");
+                }
+
+                result[i] = i64[i];
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < v.Length; i++)
+        {
+            result[i] = ToDecimal(v.ElementAt(i), span);
         }
 
         return result;
@@ -4316,27 +4756,30 @@ public static partial class BuiltinFunctions
 
     private static MatrixValue MatrixFromDecimals(decimal[,] data, int rows, int cols)
     {
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(rows * cols);
+        var flat = new decimal[rows * cols];
+        var idx = 0;
         for (var r = 0; r < rows; r++)
         {
-            for (var c = 0; c < cols; c++)
+            for (var c = 0; c < cols; c++, idx++)
             {
-                builder.Add(FromDecimal(RoundEliminationResult(data[r, c])));
+                var v = RoundEliminationResult(data[r, c]);
+                flat[idx] = v == 0m ? 0m : v;
             }
         }
 
-        return new MatrixValue(rows, cols, builder.MoveToImmutable());
+        return MatrixValue.WrapDecimals(rows, cols, flat, isFloat: false);
     }
 
     private static VectorValue VectorFromDecimals(decimal[] data)
     {
-        var builder = ImmutableArray.CreateBuilder<CalcValue>(data.Length);
-        foreach (var x in data)
+        var flat = new decimal[data.Length];
+        for (var i = 0; i < data.Length; i++)
         {
-            builder.Add(FromDecimal(RoundEliminationResult(x)));
+            var v = RoundEliminationResult(data[i]);
+            flat[i] = v == 0m ? 0m : v;
         }
 
-        return new VectorValue(builder.MoveToImmutable());
+        return VectorValue.WrapDecimals(flat, isFloat: false);
     }
 
     // Round a decimal result from Gaussian elimination to remove numerical noise.

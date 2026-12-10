@@ -1247,7 +1247,7 @@ internal static class DualMath
     {
         DualValue or UncertainValue => true,
         VectorValue v when !v.IsPackedNumeric => v.Elements.Any(ContainsDualOrUncertain),
-        MatrixValue m => m.Elements.Any(ContainsDualOrUncertain),
+        MatrixValue m when !m.IsPackedNumeric => m.Elements.Any(ContainsDualOrUncertain),
         _ => false,
     };
 
@@ -1258,7 +1258,7 @@ internal static class DualMath
     {
         DualValue => true,
         VectorValue v when !v.IsPackedNumeric => v.Elements.Any(ContainsDual),
-        MatrixValue m => m.Elements.Any(ContainsDual),
+        MatrixValue m when !m.IsPackedNumeric => m.Elements.Any(ContainsDual),
         _ => false,
     };
 
@@ -1269,7 +1269,7 @@ internal static class DualMath
     {
         UncertainValue => true,
         VectorValue v when !v.IsPackedNumeric => v.Elements.Any(ContainsUncertain),
-        MatrixValue m => m.Elements.Any(ContainsUncertain),
+        MatrixValue m when !m.IsPackedNumeric => m.Elements.Any(ContainsUncertain),
         _ => false,
     };
 
@@ -2246,7 +2246,8 @@ internal static class DualMath
         UncertainValue { Binary64Value: not null } => true,
         VectorValue { IsPackedFloat64: true } => true,
         VectorValue v when !v.IsPackedNumeric => v.Elements.Any(HasBinary64),
-        MatrixValue m => m.Elements.Any(HasBinary64),
+        MatrixValue { IsPackedFloat64: true } => true,
+        MatrixValue m when !m.IsPackedNumeric => m.Elements.Any(HasBinary64),
         _ => false,
     };
 
