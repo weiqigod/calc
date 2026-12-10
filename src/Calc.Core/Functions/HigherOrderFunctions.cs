@@ -23,6 +23,7 @@ public static class HigherOrderFunctions
             "root", "minimize", "fsolve",
             "rk4", "rk4Trace", "ode",
             "plot", "semilogx", "loglog", "bode",
+            "autodiff", "adGrad", "adJacobian",
         };
 
     private static readonly IReadOnlyDictionary<string, BuiltinFunctions.BuiltinInfo> Info =
@@ -66,6 +67,12 @@ public static class HigherOrderFunctions
                 new(["f", "a", "b"], 3), "plotting"),
             ["bode"] = new("3", "Evaluates transfer function H(f) across [fMin, fMax] and renders a 2-panel Bode plot (Magnitude dB + unwrapped Phase deg).",
                 new(["H", "fMin", "fMax"], 3), "plotting"),
+            ["autodiff"] = new("2", "Forward-mode automatic differentiation of f at x; returns { value, deriv } to full decimal precision with units (U/V).",
+                new(["f", "x"], 2), "calculus"),
+            ["adGrad"] = new("2", "Exact forward-mode gradient vector ∇f(v0) of a scalar function at vector v0 with units (U/V).",
+                new(["f", "v0"], 2), "calculus"),
+            ["adJacobian"] = new("2", "Exact forward-mode Jacobian matrix J[i, j] = ∂f_i/∂v_j of vector function f at vector v0 with units (U/V).",
+                new(["f", "v0"], 2), "calculus"),
         };
 
     /// <summary>Whether <paramref name="name"/> is a higher-order built-in.</summary>

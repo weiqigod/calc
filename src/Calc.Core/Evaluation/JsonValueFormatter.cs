@@ -39,6 +39,8 @@ public static class JsonValueFormatter
             RecordValue r => FormatRecord(r, precision, mode),
             PlotValue p => FormatPlot(p),
             Types.ComplexValue c => FormatComplex(c, precision, mode),
+            UncertainValue u => FormatUncertain(u, precision, mode),
+            DualValue d => FormatDual(d, precision, mode),
             NaNValue => "\"NaN\"",
             StringValue s => JsonString(s.Value),
             BooleanValue b => b.Value ? "true" : "false",
@@ -146,6 +148,34 @@ public static class JsonValueFormatter
         }
 
         return "[" + string.Join(",", rows) + "]";
+    }
+
+    private static string FormatUncertain(UncertainValue u, int precision,
+        NotationMode mode = NotationMode.Auto)
+    {
+        var val = u.Binary64Value is { } binaryVal
+            ? ValueFormatter.FormatMagnitude(
+                new ScalarValue(u.Value, IsFloat: false, binaryVal), precision, mode)
+            : FormatComponent(u.Value, precision, mode);
+        var err = u.Binary64Error is { } binaryErr
+            ? ValueFormatter.FormatMagnitude(
+                new ScalarValue(u.Error, IsFloat: false, binaryErr), precision, mode)
+            : FormatComponent(u.Error, precision, mode);
+        return "{\"value\":" + val + ",\"error\":" + err + "}";
+    }
+
+    private static string FormatDual(DualValue d, int precision,
+        NotationMode mode = NotationMode.Auto)
+    {
+        var val = d.Binary64Value is { } binaryVal
+            ? ValueFormatter.FormatMagnitude(
+                new ScalarValue(d.Value, IsFloat: false, binaryVal), precision, mode)
+            : FormatComponent(d.Value, precision, mode);
+        var deriv = d.Binary64Deriv is { } binaryDeriv
+            ? ValueFormatter.FormatMagnitude(
+                new ScalarValue(d.Deriv, IsFloat: false, binaryDeriv), precision, mode)
+            : FormatComponent(d.Deriv, precision, mode);
+        return "{\"value\":" + val + ",\"deriv\":" + deriv + "}";
     }
 
     private static string FormatComplex(Types.ComplexValue c, int precision,

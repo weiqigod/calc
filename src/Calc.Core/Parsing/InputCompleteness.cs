@@ -194,6 +194,7 @@ public static class InputCompleteness
         TokenKind.PipeForward => true,
         TokenKind.Dot => true,
         TokenKind.DotDot => true,  // range operator; trailing '..' signals more input needed
+        TokenKind.PlusMinus => true,
         _ => false,
     };
 }

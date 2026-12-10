@@ -26,6 +26,8 @@ public sealed record ImportedBinding(string Name, CalcValue Value)
         RecordValue r => $"record, {r.Fields.Length} fields",
         PlotValue => "plot",
         ComplexValue => "complex",
+        UncertainValue { Unit: not null } => ValueFormatter.Format(Value),
+        UncertainValue => "uncertain",
         BooleanValue => "boolean",
         // A scalar/integer with a declared unit renders its full value+unit
         // (spec §11 vars-seed summary: "g (9.80665 m/s^2)").

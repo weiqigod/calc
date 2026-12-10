@@ -83,6 +83,8 @@ public static class ValueFormatter
             NaNValue => "NaN",
             StringValue s => s.Value,
             Types.ComplexValue c => FormatComplex(c, precision, mode),
+            UncertainValue u => FormatUncertain(u, precision, mode),
+            DualValue d => FormatDual(d, precision, mode),
             VectorValue v => FormatVector(v, precision, mode),
             MatrixValue m => FormatMatrix(m, precision, mode),
             RecordValue r => FormatRecord(r, precision, mode, integerBase),
@@ -291,6 +293,36 @@ public static class ValueFormatter
         FunctionKind.Builtin or FunctionKind.HigherOrder => $"<builtin {fn.Name}>",
         _ => $"<function {fn.Name}({string.Join(", ", fn.Parameters)})>",
     };
+
+    private static string FormatUncertain(UncertainValue u, int precision,
+        NotationMode mode = NotationMode.Auto)
+    {
+        if (u is { Binary64Value: { } bv, Binary64Error: { } be })
+        {
+            var bvText = FormatBinary64(bv, precision, mode, isFloat: false);
+            var beText = FormatBinary64(be, precision, mode, isFloat: false);
+            return $"{bvText} ± {beText}";
+        }
+
+        var valText = FormatNumber(u.Value, precision, mode, isFloat: false);
+        var errText = FormatNumber(u.Error, precision, mode, isFloat: false);
+        return $"{valText} ± {errText}";
+    }
+
+    private static string FormatDual(DualValue d, int precision,
+        NotationMode mode = NotationMode.Auto)
+    {
+        if (d is { Binary64Value: { } bv, Binary64Deriv: { } bd })
+        {
+            var bvText = FormatBinary64(bv, precision, mode, isFloat: false);
+            var bdText = FormatBinary64(bd, precision, mode, isFloat: false);
+            return $"{bvText} + {bdText}ε";
+        }
+
+        var valText = FormatRealComponent(d.Value, precision, mode);
+        var derivText = FormatRealComponent(d.Deriv, precision, mode);
+        return $"{valText} + {derivText}ε";
+    }
 
     // Render a complex value as `a+bi` / `a-bi`. A zero imaginary part collapses
     // to the real part alone (spec §12: `3+0i` prints `3`). Each component is

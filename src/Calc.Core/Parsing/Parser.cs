@@ -1656,6 +1656,7 @@ public sealed class Parser
         TokenKind.DotPlus => (BindingPower.Additive.L, BindingPower.Additive.R, BinaryOperator.DotAdd),
         TokenKind.DotMinus => (BindingPower.Additive.L, BindingPower.Additive.R, BinaryOperator.DotSub),
         TokenKind.DotCaret => (BindingPower.Power.L, BindingPower.Power.R, BinaryOperator.DotPow),
+        TokenKind.PlusMinus => (BindingPower.PlusMinus.L, BindingPower.PlusMinus.R, BinaryOperator.PlusMinus),
         _ => null,
     };
 
