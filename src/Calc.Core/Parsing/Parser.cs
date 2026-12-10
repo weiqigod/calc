@@ -731,7 +731,7 @@ public sealed class Parser
         // identifiers before ParseExpr inspects the postfix position.
         if (!_inUnitCoefficient && BindingPower.UnitAttachment >= minBp && Current.Kind == TokenKind.Identifier)
         {
-            var unit = ParseUnitExpr(allowBoundAsUnit: false);
+            var unit = ParseUnitExpr(allowValueBreak: true);
             left = new UnitAttachment(left, unit) { Span = SpanOf(left, unit) };
         }
 
@@ -1710,20 +1710,20 @@ public sealed class Parser
         return expr;
     }
 
-    private UnitExpr ParseUnitExpr(bool allowBoundAsUnit = true)
+    private UnitExpr ParseUnitExpr(bool allowValueBreak = false)
     {
         var factors = ImmutableArray.CreateBuilder<UnitFactor>();
         var displayBuilder = new StringBuilder();
         var startSpan = Current.Span;
 
-        var endSpan = ParseUnitFactor(sign: 1, displayBuilder, factors, allowBoundAsUnit);
-        while (AtUnitSeparator(allowBoundAsUnit))
+        var endSpan = ParseUnitFactor(sign: 1, displayBuilder, factors, allowValueBreak);
+        while (AtUnitSeparator(allowValueBreak))
         {
             var isStar = Current.Kind == TokenKind.Star;
             displayBuilder.Append(isStar ? '*' : '/');
             var sign = isStar ? 1 : -1;
             Advance();
-            endSpan = ParseUnitFactor(sign, displayBuilder, factors, allowBoundAsUnit);
+            endSpan = ParseUnitFactor(sign, displayBuilder, factors, allowValueBreak);
         }
 
         var displayName = displayBuilder.ToString();
@@ -1746,7 +1746,7 @@ public sealed class Parser
     // span, or — for a group — the closing ')' token's span), so the caller's overall
     // UnitExpr.Span correctly extends past a trailing ')' instead of stopping at the last atom.
     private SourceSpan ParseUnitFactor(
-        int sign, StringBuilder displayBuilder, ImmutableArray<UnitFactor>.Builder factors, bool allowBoundAsUnit)
+        int sign, StringBuilder displayBuilder, ImmutableArray<UnitFactor>.Builder factors, bool allowValueBreak)
     {
         if (Current.Kind != TokenKind.LParen)
         {
@@ -1757,14 +1757,14 @@ public sealed class Parser
 
         Advance(); // consume '('
         displayBuilder.Append('(');
-        ParseUnitFactor(sign, displayBuilder, factors, allowBoundAsUnit);
-        while (AtUnitSeparator(allowBoundAsUnit))
+        ParseUnitFactor(sign, displayBuilder, factors, allowValueBreak: false);
+        while (AtUnitSeparator(allowValueBreak: false))
         {
             var isStar = Current.Kind == TokenKind.Star;
             displayBuilder.Append(isStar ? '*' : '/');
             var innerSign = isStar ? sign : -sign;
             Advance();
-            ParseUnitFactor(innerSign, displayBuilder, factors, allowBoundAsUnit);
+            ParseUnitFactor(innerSign, displayBuilder, factors, allowValueBreak: false);
         }
 
         var closeToken = Current;
@@ -1775,20 +1775,69 @@ public sealed class Parser
 
     // True when Current is a unit-expression separator ('*' or '/') that continues the
     // CURRENT unit expression, rather than starting an unrelated arithmetic operation or a
-    // parenthesized VALUE group. A separator continues the unit expression when it is
-    // followed directly by a unit atom (an Identifier), or by a parenthesized UNIT group
-    // ('(' then an Identifier — unit names never start with a numeric coefficient, so this
-    // 2-token lookahead unambiguously excludes a value group like '(2 s)').
-    // In postfix unit-attachment position (allowBoundAsUnit == false), a bound variable
-    // (e.g. `9.8 m/s^2 * t^2`) breaks out of the unit expression so `* t^2` parses as
-    // arithmetic, while explicit unit-only positions (`=> km/h`, `withUnit`, `unit`) always
-    // accept unit names even when shadowed by a variable/function like `h`.
-    private bool AtUnitSeparator(bool allowBoundAsUnit) =>
-        Current.Kind is TokenKind.Star or TokenKind.Slash
-        && ((TokenKindAt(1) == TokenKind.Identifier
-                && (allowBoundAsUnit || !_boundNames.Contains(_tokens[_pos + 1].Lexeme)))
-            || (TokenKindAt(1) == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier
-                && (allowBoundAsUnit || !_boundNames.Contains(_tokens[_pos + 2].Lexeme))));
+    // parenthesized VALUE group. In explicit unit contexts (`=> km/h`, `withUnit`, `unit =`),
+    // allowValueBreak is false so shadowed unit names like `h` still parse as units. In
+    // postfix attachment (`9.8 m/s^2 * t^2`, `100 N/m * x`, `10 m * pi`), allowValueBreak is
+    // true so `* <boundVar/constant/func>` breaks out of the unit into value arithmetic while
+    // compact compound units like `10 km/h` (no whitespace around `/`) still parse as units.
+    private bool AtUnitSeparator(bool allowValueBreak)
+    {
+        if (Current.Kind is not (TokenKind.Star or TokenKind.Slash))
+        {
+            return false;
+        }
+
+        if (TokenKindAt(1) == TokenKind.Identifier)
+        {
+            if (!allowValueBreak)
+            {
+                return true;
+            }
+
+            var next = TokenAt(1);
+            var hasSpace = HasWhitespaceBetween(Current, next)
+                || (_pos > 0 && HasWhitespaceBetween(_tokens[_pos - 1], Current));
+            return IsUnitAtomCandidate(next.Lexeme, hasSpace);
+        }
+
+        if (TokenKindAt(1) == TokenKind.LParen && TokenKindAt(2) == TokenKind.Identifier)
+        {
+            if (!allowValueBreak)
+            {
+                return true;
+            }
+
+            var inner = TokenAt(2);
+            return IsUnitAtomCandidate(inner.Lexeme, hasSpaceAroundOperator: true)
+                && TokenKindAt(3) is TokenKind.Star or TokenKind.Slash or TokenKind.Caret or TokenKind.RParen;
+        }
+
+        return false;
+    }
+
+    private bool IsUnitAtomCandidate(string name, bool hasSpaceAroundOperator)
+    {
+        if (Constants.Lookup(name) is not null
+            || BuiltinFunctions.IsBuiltin(name)
+            || HigherOrderFunctions.IsHigherOrder(name))
+        {
+            return false;
+        }
+
+        if (_boundNames.Contains(name))
+        {
+            // A bound variable that is NOT a known unit (e.g. t, x, y, p) always breaks into
+            // value arithmetic; a bound variable that ALSO names a unit (e.g. h, s, m) breaks
+            // when spaced (`10 km / h`), while compact `10 km/h` remains a compound unit.
+            return !hasSpaceAroundOperator && _units.Resolve(name) is not null;
+        }
+
+        return true;
+    }
+
+    private static bool HasWhitespaceBetween(Token left, Token right) =>
+        left.Span.Line != right.Span.Line
+        || right.Span.Column > left.Span.Column + left.Span.Length;
 
     // UnitAtom ← UNIT_IDENT ('^' INTEGER)?    Resolves the name against the registry NOW,
     // so an unknown unit fails at parse time with the atom's column (behavior 5).
@@ -1857,6 +1906,9 @@ public sealed class Parser
     // coefficient, so this lookahead is unambiguous.
     private TokenKind TokenKindAt(int offset) =>
         _pos + offset < _tokens.Count ? _tokens[_pos + offset].Kind : TokenKind.Eof;
+
+    private Token TokenAt(int offset) =>
+        _pos + offset < _tokens.Count ? _tokens[_pos + offset] : _tokens[^1];
 
     private Token Advance() => _tokens[_pos++];
 

@@ -145,17 +145,24 @@ public static class ReplCommands
             return CommandOutcome.Fail("Error[usage] :info requires a built-in name, e.g. :info sqrt");
         }
 
-        if (!BuiltinFunctions.TryGetInfo(arg, out var info))
+        if (BuiltinFunctions.TryGetInfo(arg, out var info))
         {
-            var suggestion = BuiltinFunctions.ClosestBuiltin(arg);
-            return CommandOutcome.Ok(suggestion is null
-                ? $"  '{arg}' is not a built-in"
-                : $"  '{arg}' is not a built-in\n  did you mean '{suggestion}'?");
+            var signature = BuiltinFunctions.RenderSignature(arg);
+            return CommandOutcome.Ok(
+                $"  {arg} : built-in function, signature: {signature}, arity: {info.Arity}\n  {info.Description}");
         }
 
-        var signature = BuiltinFunctions.RenderSignature(arg);
-        return CommandOutcome.Ok(
-            $"  {arg} : built-in function, signature: {signature}, arity: {info.Arity}\n  {info.Description}");
+        if (HigherOrderFunctions.TryGetInfo(arg, out var hoInfo))
+        {
+            var signature = HigherOrderFunctions.RenderSignature(arg);
+            return CommandOutcome.Ok(
+                $"  {arg} : built-in higher-order function, signature: {signature}, arity: {hoInfo.Arity}\n  {hoInfo.Description}");
+        }
+
+        var suggestion = BuiltinFunctions.ClosestBuiltin(arg) ?? HigherOrderFunctions.ClosestHigherOrder(arg);
+        return CommandOutcome.Ok(suggestion is null
+            ? $"  '{arg}' is not a built-in"
+            : $"  '{arg}' is not a built-in\n  did you mean '{suggestion}'?");
     }
 
     private static CommandOutcome Clear(Session session)

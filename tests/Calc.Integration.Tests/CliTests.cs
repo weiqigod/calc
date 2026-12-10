@@ -5361,6 +5361,60 @@ public class CliTests
     }
 
     [Fact]
+    public void Cli_Phase7_CalculusRootsAndOdes_EndToEnd()
+    {
+        const string script = """
+            deriv (t -> 0.5 * 9.8 m/s^2 * t^2) (3 s)
+            deriv2 (t -> 0.5 * 9.8 m/s^2 * t^2) (3 s)
+            integrate (x -> 100 N/m * x) (0 m) (0.5 m)
+            trapz ([0, 1, 2] s) ([0, 5, 10] m/s)
+            root (x -> x^2 - 2) 1 2
+            minimize (x -> (x - 3)^2 + 1) 0 10
+            fsolve (v -> [v[0]^2 + v[1]^2 - 5, v[0] - v[1] - 1]) [1.5, 0.5]
+            let sol = ode (t y -> [y[1], -y[0]]) 0 [1, 0] (2 * pi)
+            sol.y |> last
+            """;
+
+        var result = RunCli("-e", script);
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.Stdout.Replace("\r\n", "\n").Trim().Split('\n');
+        Assert.Equal(8, lines.Length);
+        Assert.Equal("29.4 m/s", lines[0]);
+        Assert.Equal("9.8 m/s^2", lines[1]);
+        Assert.Equal("12.5 J", lines[2]);
+        Assert.Equal("10 m", lines[3]);
+        Assert.StartsWith("1.414213562", lines[4]);
+        Assert.StartsWith("3", lines[5]);
+        Assert.StartsWith("[2", lines[6]);
+        var shoParts = lines[7].Trim('[', ']').Split(',');
+        Assert.Equal(2, shoParts.Length);
+        Assert.InRange(Math.Abs(double.Parse(shoParts[0], System.Globalization.CultureInfo.InvariantCulture) - 1.0), 0.0, 1e-6);
+        Assert.InRange(Math.Abs(double.Parse(shoParts[1], System.Globalization.CultureInfo.InvariantCulture)), 0.0, 1e-6);
+
+        // Float64 engine parity
+        var f64 = RunCli("--float64", "-e", "integrate (x -> 100 N/m * x) (0 m) (0.5 m)");
+        Assert.Equal(0, f64.ExitCode);
+        Assert.Equal("12.5 J", f64.Stdout.Trim());
+
+        // JSON output of ODE trajectory record
+        var jsonOde = RunCli("--format", "json", "-e", "rk4Trace (t y -> -y) 0 1 1 2");
+        Assert.Equal(0, jsonOde.ExitCode);
+        Assert.Contains("\"t\":[", jsonOde.Stdout);
+        Assert.Contains("\"y\":[", jsonOde.Stdout);
+
+        // Sad path: non-bracketing root raises Error[domain] with exit code 3
+        var badRoot = RunCli("-e", "root (x -> x^2 + 1) (-1) 1");
+        Assert.Equal(3, badRoot.ExitCode);
+        Assert.Contains("Error[domain]", badRoot.Stderr);
+
+        // --help lists calculus category and trapz
+        var help = RunCli("--help");
+        Assert.Equal(0, help.ExitCode);
+        Assert.Contains("calculus", help.Stdout);
+        Assert.Contains("trapz", help.Stdout);
+    }
+
+    [Fact]
     public void Cli_Phase8_LinearAlgebraPolynomialsAndFftShowcase_EndToEnd()
     {
         const string script = """
