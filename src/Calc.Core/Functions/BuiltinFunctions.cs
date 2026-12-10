@@ -16,7 +16,7 @@ namespace Calc.Core.Functions;
 /// functions are wrapped via <see cref="Unary"/> which enforces exactly 1 argument.
 /// This type has zero I/O dependencies (Calc.Core boundary).
 /// </summary>
-public static class BuiltinFunctions
+public static partial class BuiltinFunctions
 {
     private static readonly IReadOnlyDictionary<string, Func<ImmutableArray<CalcValue>, SourceSpan, CalcValue>> Table =
         new Dictionary<string, Func<ImmutableArray<CalcValue>, SourceSpan, CalcValue>>
@@ -105,6 +105,54 @@ public static class BuiltinFunctions
             ["ones"] = Unary("ones", Ones),
             ["identity"] = Unary("identity", Identity),
             ["linspace"] = Ternary("linspace", Linspace),
+            // P6-001: complex dissection & polar forms
+            ["re"] = Unary("re", (v, s) => Re(v, s)),
+            ["im"] = Unary("im", (v, s) => Im(v, s)),
+            ["conj"] = Unary("conj", (v, s) => Conj(v, s)),
+            ["arg"] = Unary("arg", (v, s) => Arg(v, s)),
+            ["polar"] = Binary("polar", (r, t, s) => Polar(r, t, s)),
+            // P6-002: hyperbolic, log2/logb, trunc/fract/mod
+            ["sinh"] = Unary("sinh", (v, s) => Sinh(v, s)),
+            ["cosh"] = Unary("cosh", (v, s) => Cosh(v, s)),
+            ["tanh"] = Unary("tanh", (v, s) => Tanh(v, s)),
+            ["asinh"] = Unary("asinh", (v, s) => Asinh(v, s)),
+            ["acosh"] = Unary("acosh", (v, s) => Acosh(v, s)),
+            ["atanh"] = Unary("atanh", (v, s) => Atanh(v, s)),
+            ["log2"] = Unary("log2", (v, s) => Log2(v, s)),
+            ["logb"] = Binary("logb", (b, x, s) => Logb(b, x, s)),
+            ["trunc"] = Unary("trunc", (v, s) => Trunc(v, s)),
+            ["fract"] = Unary("fract", (v, s) => Fract(v, s)),
+            ["mod"] = Binary("mod", (a, b, s) => Mod(a, b, s)),
+            // P6-003: special functions
+            ["gamma"] = Unary("gamma", (v, s) => Gamma(v, s)),
+            ["lgamma"] = Unary("lgamma", (v, s) => Lgamma(v, s)),
+            ["erf"] = Unary("erf", (v, s) => Erf(v, s)),
+            ["erfc"] = Unary("erfc", (v, s) => Erfc(v, s)),
+            ["beta"] = Binary("beta", (a, b, s) => Beta(a, b, s)),
+            // P6-004: bitwise & programmer math
+            ["bitAnd"] = Binary("bitAnd", BitAnd),
+            ["bitOr"] = Binary("bitOr", BitOr),
+            ["bitXor"] = Binary("bitXor", BitXor),
+            ["bitNot"] = Unary("bitNot", BitNot),
+            ["shl"] = Binary("shl", Shl),
+            ["shr"] = Binary("shr", Shr),
+            ["popcount"] = Unary("popcount", Popcount),
+            // P6-005: extended descriptive & bivariate statistics
+            ["percentile"] = Binary("percentile", (p, v, s) => Percentile(p, v, s)),
+            ["quantile"] = Binary("quantile", (q, v, s) => Quantile(q, v, s)),
+            ["iqr"] = Unary("iqr", (v, s) => Iqr(v, s)),
+            ["cov"] = Binary("cov", (x, y, s) => Cov(x, y, s)),
+            ["corr"] = Binary("corr", (x, y, s) => Corr(x, y, s)),
+            ["cumsum"] = Unary("cumsum", (v, s) => Cumsum(v, s)),
+            ["diff"] = Unary("diff", (v, s) => Diff(v, s)),
+            ["weightedMean"] = Binary("weightedMean", (w, v, s) => WeightedMean(w, v, s)),
+            // P6-006: probability distributions
+            ["normPdf"] = Ternary("normPdf", (x, mu, sigma, s) => NormPdf(x, mu, sigma, s)),
+            ["normCdf"] = Ternary("normCdf", (x, mu, sigma, s) => NormCdf(x, mu, sigma, s)),
+            ["normInv"] = Ternary("normInv", (p, mu, sigma, s) => NormInv(p, mu, sigma, s)),
+            ["binomPmf"] = Ternary("binomPmf", (k, n, p, s) => BinomPmf(k, n, p, s)),
+            ["poissonPmf"] = Binary("poissonPmf", (k, lam, s) => PoissonPmf(k, lam, s)),
+            ["tCdf"] = Binary("tCdf", (x, df, s) => TCdf(x, df, s)),
         };
 
     /// <summary>
@@ -277,6 +325,96 @@ public static class BuiltinFunctions
                 new(["n"], 1), "construction"),
             ["linspace"] = new("3", "n evenly-spaced points from a to b inclusive. n must be a non-negative integer.",
                 new(["a", "b", "n"], 3), "construction"),
+            // P6-001: complex dissection & polar forms
+            ["re"] = new("1", "Real part of a complex or real number. Preserves units and propagates NaN.",
+                new(["z"], 1), "complex"),
+            ["im"] = new("1", "Imaginary part of a complex or real number. Preserves units and propagates NaN.",
+                new(["z"], 1), "complex"),
+            ["conj"] = new("1", "Complex conjugate (real numbers unchanged). Preserves units and propagates NaN.",
+                new(["z"], 1), "complex"),
+            ["arg"] = new("1", "Phase angle of a complex or real number in the active --angle mode (returns 0 for 0).",
+                new(["z"], 1, "angle"), "complex"),
+            ["polar"] = new("2", "Construct a complex number r*(cos(theta) + i*sin(theta)). Respects --angle and angle units; preserves unit of r.",
+                new(["r", "theta"], 2), "complex"),
+            // P6-002: hyperbolic, log2/logb, trunc/fract/mod
+            ["sinh"] = new("1", "Hyperbolic sine (real and complex). Dimensionless only.",
+                new(["x"], 1), "hyperbolic"),
+            ["cosh"] = new("1", "Hyperbolic cosine (real and complex). Dimensionless only.",
+                new(["x"], 1), "hyperbolic"),
+            ["tanh"] = new("1", "Hyperbolic tangent (real and complex). Dimensionless only.",
+                new(["x"], 1), "hyperbolic"),
+            ["asinh"] = new("1", "Inverse hyperbolic sine (real and complex). Dimensionless only.",
+                new(["x"], 1), "hyperbolic"),
+            ["acosh"] = new("1", "Inverse hyperbolic cosine. Domain x >= 1 in real mode; promotes to complex for x < 1 when complex mode is enabled.",
+                new(["x"], 1), "hyperbolic"),
+            ["atanh"] = new("1", "Inverse hyperbolic tangent. Domain (-1, 1) in real mode; promotes to complex for |x| > 1; poles at -1 and 1.",
+                new(["x"], 1), "hyperbolic"),
+            ["log2"] = new("1", "Base-2 logarithm. Domain x > 0 in real mode; promotes to complex for x < 0 when complex mode is enabled.",
+                new(["x"], 1), "exp/log"),
+            ["logb"] = new("2", "Arbitrary-base logarithm ln(x)/ln(base). Requires base > 0, base != 1, and x != 0.",
+                new(["base", "x"], 2), "exp/log"),
+            ["trunc"] = new("1", "Truncate toward zero (integer part). Preserves units.",
+                new(["x"], 1), "rounding"),
+            ["fract"] = new("1", "Fractional part x - trunc(x). Preserves units.",
+                new(["x"], 1), "rounding"),
+            ["mod"] = new("2", "Euclidean non-negative modulo a - |b|*floor(a/|b|), always in [0, |b|). Reconciles compatible units.",
+                new(["a", "b"], 2), "integer"),
+            // P6-003: special functions
+            ["gamma"] = new("1", "Euler Gamma function Γ(x). Exact on positive integers within decimal range; undefined at 0 and negative integers.",
+                new(["x"], 1), "special"),
+            ["lgamma"] = new("1", "Natural logarithm of |Γ(x)|. Handles large positive arguments without overflowing gamma(x).",
+                new(["x"], 1), "special"),
+            ["erf"] = new("1", "Gauss error function erf(x). Dimensionless only.",
+                new(["x"], 1), "special"),
+            ["erfc"] = new("1", "Complementary error function erfc(x) = 1 - erf(x), accurate in the tail without cancellation.",
+                new(["x"], 1), "special"),
+            ["beta"] = new("2", "Euler Beta function B(a, b) = Γ(a)Γ(b)/Γ(a+b). Dimensionless only.",
+                new(["a", "b"], 2), "special"),
+            // P6-004: bitwise & programmer math
+            ["bitAnd"] = new("2", "Bitwise AND of two 64-bit integers.",
+                new(["a", "b"], 2), "bitwise"),
+            ["bitOr"] = new("2", "Bitwise OR of two 64-bit integers.",
+                new(["a", "b"], 2), "bitwise"),
+            ["bitXor"] = new("2", "Bitwise XOR of two 64-bit integers.",
+                new(["a", "b"], 2), "bitwise"),
+            ["bitNot"] = new("1", "Bitwise NOT (64-bit two's-complement inversion ~a).",
+                new(["a"], 1), "bitwise"),
+            ["shl"] = new("2", "Left bit shift a << n on 64-bit integers (0 <= n <= 63).",
+                new(["a", "n"], 2), "bitwise"),
+            ["shr"] = new("2", "Arithmetic right bit shift a >> n on 64-bit signed integers (0 <= n <= 63).",
+                new(["a", "n"], 2), "bitwise"),
+            ["popcount"] = new("1", "Number of set 1-bits in a non-negative integer.",
+                new(["a"], 1), "bitwise"),
+            // P6-005: extended descriptive & bivariate statistics
+            ["percentile"] = new("2", "Linear-interpolated percentile (type-7) for p in [0, 100]. Preserves units and propagates NaN.",
+                new(["p", "v"], 2), "statistics"),
+            ["quantile"] = new("2", "Linear-interpolated quantile (type-7) for q in [0, 1]. Preserves units and propagates NaN.",
+                new(["q", "v"], 2), "statistics"),
+            ["iqr"] = new("1", "Interquartile range quantile(0.75, v) - quantile(0.25, v). Preserves units and propagates NaN.",
+                new(["v"], 1), "statistics"),
+            ["cov"] = new("2", "Sample covariance (divisor n-1) of two equal-length vectors (>= 2 elements). Multiplies units; propagates NaN.",
+                new(["x", "y"], 2), "statistics"),
+            ["corr"] = new("2", "Pearson correlation coefficient of two equal-length vectors (>= 2 elements, non-zero variance). Dimensionless.",
+                new(["x", "y"], 2), "statistics"),
+            ["cumsum"] = new("1", "Cumulative sum vector of the same length. Preserves units and propagates NaN.",
+                new(["v"], 1), "statistics"),
+            ["diff"] = new("1", "First-difference vector [v[1]-v[0], ...]. Preserves units and propagates NaN.",
+                new(["v"], 1), "statistics"),
+            ["weightedMean"] = new("2", "Weighted mean sum(w_i * v_i) / sum(w_i) with non-negative weights and positive total weight. Preserves unit of v.",
+                new(["w", "v"], 2), "statistics"),
+            // P6-006: probability distributions
+            ["normPdf"] = new("3", "Normal probability density function at x with mean mu and standard deviation sigma > 0.",
+                new(["x", "mu", "sigma"], 3), "probability"),
+            ["normCdf"] = new("3", "Normal cumulative distribution function at x with mean mu and standard deviation sigma > 0.",
+                new(["x", "mu", "sigma"], 3), "probability"),
+            ["normInv"] = new("3", "Inverse normal CDF (probit) for 0 < p < 1 with mean mu and standard deviation sigma > 0.",
+                new(["p", "mu", "sigma"], 3), "probability"),
+            ["binomPmf"] = new("3", "Binomial probability mass function for integer k, n >= 0, and 0 <= p <= 1 (0 outside [0, n]).",
+                new(["k", "n", "p"], 3), "probability"),
+            ["poissonPmf"] = new("2", "Poisson probability mass function for integer k and rate lambda >= 0 (0 for k < 0).",
+                new(["k", "lambda"], 2), "probability"),
+            ["tCdf"] = new("2", "Student's t cumulative distribution function at x with df > 0 degrees of freedom.",
+                new(["x", "df"], 2), "probability"),
         };
 
     /// <summary>
@@ -328,8 +466,9 @@ public static class BuiltinFunctions
     // Fixed category order for --help Functions section (mirrors the :units rendering style).
     private static readonly string[] CategoryOrder =
     [
-        "elementary", "trig", "exp/log", "rounding", "interpolation", "integer",
-        "combinatorics", "temperature", "linear algebra", "construction", "collections", "statistics",
+        "elementary", "trig", "hyperbolic", "exp/log", "rounding", "interpolation", "integer",
+        "bitwise", "combinatorics", "complex", "special", "temperature", "linear algebra",
+        "construction", "collections", "statistics", "probability",
     ];
 
     /// <summary>
@@ -511,19 +650,136 @@ public static class BuiltinFunctions
                     return Float64Linspace(args, calleeSpan);
                 case "sort":
                     return UnarySafe("sort", args, calleeSpan, Float64Sort);
+                // P6-001: complex dissection & polar forms
+                case "re":
+                    return UnarySafe("re", args, calleeSpan, (v, s) => Re(v, s, useFloat64: true));
+                case "im":
+                    return UnarySafe("im", args, calleeSpan, (v, s) => Im(v, s, useFloat64: true));
+                case "conj":
+                    return UnarySafe("conj", args, calleeSpan, (v, s) => Conj(v, s, useFloat64: true));
+                case "arg":
+                    return UnarySafe("arg", args, calleeSpan, (v, s) => Arg(v, s, angle, useFloat64: true));
+                case "polar":
+                    if (args.Length != 2)
+                        throw ArityError("polar", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Polar(args[0], args[1], calleeSpan, angle, useFloat64: true);
+                // P6-002: hyperbolic, log2/logb, trunc/fract/mod
+                case "sinh":
+                    return UnarySafe("sinh", args, calleeSpan, (v, s) => Sinh(v, s, useFloat64: true));
+                case "cosh":
+                    return UnarySafe("cosh", args, calleeSpan, (v, s) => Cosh(v, s, useFloat64: true));
+                case "tanh":
+                    return UnarySafe("tanh", args, calleeSpan, (v, s) => Tanh(v, s, useFloat64: true));
+                case "asinh":
+                    return UnarySafe("asinh", args, calleeSpan, (v, s) => Asinh(v, s, useFloat64: true));
+                case "acosh":
+                    return UnarySafe("acosh", args, calleeSpan, (v, s) => Acosh(v, s, complex, strict, useFloat64: true));
+                case "atanh":
+                    return UnarySafe("atanh", args, calleeSpan, (v, s) => Atanh(v, s, complex, strict, useFloat64: true));
+                case "log2":
+                    return UnarySafe("log2", args, calleeSpan, (v, s) => Log2(v, s, complex, strict, useFloat64: true));
+                case "logb":
+                    if (args.Length != 2)
+                        throw ArityError("logb", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Logb(args[0], args[1], calleeSpan, complex, strict, useFloat64: true);
+                case "trunc":
+                    return UnarySafe("trunc", args, calleeSpan, (v, s) => Trunc(v, s, useFloat64: true));
+                case "fract":
+                    return UnarySafe("fract", args, calleeSpan, (v, s) => Fract(v, s, useFloat64: true));
+                case "mod":
+                    if (args.Length != 2)
+                        throw ArityError("mod", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Mod(args[0], args[1], calleeSpan, useFloat64: true);
+                // P6-003: special functions
+                case "gamma":
+                    return UnarySafe("gamma", args, calleeSpan, (v, s) => Gamma(v, s, useFloat64: true));
+                case "lgamma":
+                    return UnarySafe("lgamma", args, calleeSpan, (v, s) => Lgamma(v, s, useFloat64: true));
+                case "erf":
+                    return UnarySafe("erf", args, calleeSpan, (v, s) => Erf(v, s, useFloat64: true));
+                case "erfc":
+                    return UnarySafe("erfc", args, calleeSpan, (v, s) => Erfc(v, s, useFloat64: true));
+                case "beta":
+                    if (args.Length != 2)
+                        throw ArityError("beta", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Beta(args[0], args[1], calleeSpan, useFloat64: true);
+                // P6-005: extended descriptive & bivariate stats
+                case "percentile":
+                    if (args.Length != 2)
+                        throw ArityError("percentile", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Percentile(args[0], args[1], calleeSpan, useFloat64: true);
+                case "quantile":
+                    if (args.Length != 2)
+                        throw ArityError("quantile", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Quantile(args[0], args[1], calleeSpan, useFloat64: true);
+                case "iqr":
+                    return UnarySafe("iqr", args, calleeSpan, (v, s) => Iqr(v, s, useFloat64: true));
+                case "cov":
+                    if (args.Length != 2)
+                        throw ArityError("cov", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Cov(args[0], args[1], calleeSpan, useFloat64: true);
+                case "corr":
+                    if (args.Length != 2)
+                        throw ArityError("corr", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Corr(args[0], args[1], calleeSpan, useFloat64: true);
+                case "cumsum":
+                    return UnarySafe("cumsum", args, calleeSpan, (v, s) => Cumsum(v, s, useFloat64: true));
+                case "diff":
+                    return UnarySafe("diff", args, calleeSpan, (v, s) => Diff(v, s, useFloat64: true));
+                case "weightedMean":
+                    if (args.Length != 2)
+                        throw ArityError("weightedMean", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return WeightedMean(args[0], args[1], calleeSpan, useFloat64: true);
+                // P6-006: probability distributions
+                case "normPdf":
+                    if (args.Length != 3)
+                        throw ArityError("normPdf", expected: "3 arguments", got: args.Length, calleeSpan);
+                    return NormPdf(args[0], args[1], args[2], calleeSpan, useFloat64: true);
+                case "normCdf":
+                    if (args.Length != 3)
+                        throw ArityError("normCdf", expected: "3 arguments", got: args.Length, calleeSpan);
+                    return NormCdf(args[0], args[1], args[2], calleeSpan, useFloat64: true);
+                case "normInv":
+                    if (args.Length != 3)
+                        throw ArityError("normInv", expected: "3 arguments", got: args.Length, calleeSpan);
+                    return NormInv(args[0], args[1], args[2], calleeSpan, useFloat64: true);
+                case "binomPmf":
+                    if (args.Length != 3)
+                        throw ArityError("binomPmf", expected: "3 arguments", got: args.Length, calleeSpan);
+                    return BinomPmf(args[0], args[1], args[2], calleeSpan, useFloat64: true);
+                case "poissonPmf":
+                    if (args.Length != 2)
+                        throw ArityError("poissonPmf", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return PoissonPmf(args[0], args[1], calleeSpan, useFloat64: true);
+                case "tCdf":
+                    if (args.Length != 2)
+                        throw ArityError("tCdf", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return TCdf(args[0], args[1], calleeSpan, useFloat64: true);
             }
         }
 
-        // P5-007: sqrt is dispatched explicitly when complex-off or strict so that
-        // the domain-error gate can be applied. The common path (complex-on, non-strict)
-        // falls through to the table for zero extra overhead.
+        // P5-007 / P6-002: complex-promoting functions are dispatched explicitly when
+        // complex-off or strict so that the domain-error gate can be applied.
         if (!complex || strict)
         {
-            if (name == "sqrt")
-                return UnarySafe("sqrt", args, calleeSpan, (v, s) => Sqrt(v, s, complex, strict));
+            switch (name)
+            {
+                case "sqrt":
+                    return UnarySafe("sqrt", args, calleeSpan, (v, s) => Sqrt(v, s, complex, strict));
+                case "acosh":
+                    return UnarySafe("acosh", args, calleeSpan, (v, s) => Acosh(v, s, complex, strict));
+                case "atanh":
+                    return UnarySafe("atanh", args, calleeSpan, (v, s) => Atanh(v, s, complex, strict));
+                case "log2":
+                    return UnarySafe("log2", args, calleeSpan, (v, s) => Log2(v, s, complex, strict));
+                case "logb":
+                    if (args.Length != 2)
+                        throw ArityError("logb", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Logb(args[0], args[1], calleeSpan, complex, strict);
+            }
         }
 
-        // P5-007: strict mode requires trig/exp/log unit validation. Run the extended
+        // P5-007 / P6-001: strict mode requires trig/exp/log unit validation. Run the extended
         // dispatch when strict is set (even in radians mode where angle == Radians).
         // For all other functions, only dispatch to the angle-aware path when non-Radians.
         if (angle != AngleMode.Radians || strict)
@@ -540,6 +796,11 @@ public static class BuiltinFunctions
                     if (args.Length != 2)
                         throw ArityError("atan2", expected: "2 arguments", got: args.Length, calleeSpan);
                     return Atan2(args[0], args[1], calleeSpan, angle, strict);
+                case "arg": return UnarySafe("arg", args, calleeSpan, (v, s) => Arg(v, s, angle));
+                case "polar":
+                    if (args.Length != 2)
+                        throw ArityError("polar", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Polar(args[0], args[1], calleeSpan, angle);
                 // P5-007: strict exp/log unit validation
                 case "exp": return UnarySafe("exp", args, calleeSpan, (v, s) => Exp(v, s, strict));
                 case "ln": return UnarySafe("ln", args, calleeSpan, (v, s) => Ln(v, s, strict));

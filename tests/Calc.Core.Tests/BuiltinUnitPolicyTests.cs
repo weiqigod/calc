@@ -132,6 +132,30 @@ public sealed class BuiltinUnitPolicyTests
         // ── construction ─────────────────────────────────────────────────────
         { "linspace", "linspace (0 m) (1 m) 3", "[0, 0.5, 1] m" },
         { "linspace", "(linspace (0 m) (100 cm) 3) => cm", "[0, 50, 100] cm" },
+
+        // ── Phase 6: complex dissection & polar forms ────────────────────────
+        { "re", "re ((3+4i) Ohm)", "3 Ohm" },
+        { "re", "re (5 m)", "5 m" },
+        { "im", "im ((3+4i) Ohm)", "4 Ohm" },
+        { "im", "im (5 m)", "0 m" },
+        { "conj", "conj ((3+4i) Ohm)", "(3-4i) Ohm" },
+        { "arg", "arg ((1+1i) Ohm)", "0.785398163397" },
+        { "polar", "polar (5 Ohm) (90 deg)", "(0+5i) Ohm" },
+
+        // ── Phase 6: rounding & Euclidean modulo ─────────────────────────────
+        { "trunc", "trunc (3.7 m)", "3 m" },
+        { "fract", "fract (3.7 m)", "0.7 m" },
+        { "mod", "(mod (-1 m) (300 cm)) => m", "2.0 m" },
+
+        // ── Phase 6: extended descriptive & bivariate statistics ─────────────
+        { "percentile", $"percentile 50 {V}", "2 m" },
+        { "quantile", $"quantile 0.5 {V}", "2 m" },
+        { "iqr", $"iqr {V}", "1 m" },
+        { "cov", "cov ([1,2,3] m) ([2,4,6] s)", "2 m*s" },
+        { "corr", "corr ([1,2,3] m) ([2,4,6] s)", "1" },
+        { "cumsum", $"cumsum {V}", "[3, 4, 6] m" },
+        { "diff", $"diff {V}", "[-2, 1] m" },
+        { "weightedMean", "weightedMean ([1,3] kg) ([1,3] m)", "2.5 m" },
     };
 
     /// <summary>Default-mode cases where the built-in must reject unit-bearing input.</summary>
@@ -181,6 +205,39 @@ public sealed class BuiltinUnitPolicyTests
         // Boolean aggregation: the element type is wrong before units matter.
         { "any", $"any {V}", ErrorKind.Type },
         { "all", $"all {V}", ErrorKind.Type },
+
+        // ── Phase 6: dimensionless-only functions ────────────────────────────
+        { "polar", "polar 5 (1 m)", ErrorKind.UnitMismatch },
+        { "sinh", "sinh (1 m)", ErrorKind.UnitMismatch },
+        { "cosh", "cosh (1 m)", ErrorKind.UnitMismatch },
+        { "tanh", "tanh (1 m)", ErrorKind.UnitMismatch },
+        { "asinh", "asinh (1 m)", ErrorKind.UnitMismatch },
+        { "acosh", "acosh (2 m)", ErrorKind.UnitMismatch },
+        { "atanh", "atanh (0.5 m)", ErrorKind.UnitMismatch },
+        { "log2", "log2 (8 m)", ErrorKind.UnitMismatch },
+        { "logb", "logb (2 m) 8", ErrorKind.UnitMismatch },
+        { "logb", "logb 2 (8 m)", ErrorKind.UnitMismatch },
+        { "mod", "mod (7 m) (3 s)", ErrorKind.UnitMismatch },
+        { "gamma", "gamma (5 m)", ErrorKind.UnitMismatch },
+        { "lgamma", "lgamma (5 m)", ErrorKind.UnitMismatch },
+        { "erf", "erf (1 m)", ErrorKind.UnitMismatch },
+        { "erfc", "erfc (1 m)", ErrorKind.UnitMismatch },
+        { "beta", "beta (2 m) 3", ErrorKind.UnitMismatch },
+        { "bitAnd", "bitAnd (5 m) 3", ErrorKind.UnitMismatch },
+        { "bitOr", "bitOr (5 m) 3", ErrorKind.UnitMismatch },
+        { "bitXor", "bitXor (5 m) 3", ErrorKind.UnitMismatch },
+        { "bitNot", "bitNot (5 m)", ErrorKind.UnitMismatch },
+        { "shl", "shl (1 m) 2", ErrorKind.UnitMismatch },
+        { "shr", "shr (4 m) 1", ErrorKind.UnitMismatch },
+        { "popcount", "popcount (5 m)", ErrorKind.UnitMismatch },
+        { "percentile", $"percentile (50 m) {V}", ErrorKind.UnitMismatch },
+        { "quantile", $"quantile (0.5 m) {V}", ErrorKind.UnitMismatch },
+        { "normPdf", "normPdf (0 m) 0 1", ErrorKind.UnitMismatch },
+        { "normCdf", "normCdf (0 m) 0 1", ErrorKind.UnitMismatch },
+        { "normInv", "normInv (0.5 m) 0 1", ErrorKind.UnitMismatch },
+        { "binomPmf", "binomPmf (3 m) 10 0.5", ErrorKind.UnitMismatch },
+        { "poissonPmf", "poissonPmf (3 m) 2", ErrorKind.UnitMismatch },
+        { "tCdf", "tCdf (1 m) 5", ErrorKind.UnitMismatch },
     };
 
     /// <summary>Spec §12 "Strict Mode": transcendental functions need dimensionless input.</summary>
