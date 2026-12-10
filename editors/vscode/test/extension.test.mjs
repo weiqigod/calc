@@ -45,6 +45,8 @@ test('all extension JSON files parse cleanly and declare expected contributions'
 
   assert.equal(pkg.contributes.languages[0].id, 'calc');
   assert.deepEqual(pkg.contributes.languages[0].extensions, ['.calc']);
+  assert.ok(pkg.contributes.commands.some((c) => c.command === 'calc.openPreview'));
+  assert.ok(pkg.contributes.menus['editor/title'].some((m) => m.command === 'calc.openPreview'));
   assert.equal(langCfg.comments.lineComment, '#');
   assert.equal(grammar.scopeName, 'source.calc');
   assert.equal(mdInj.scopeName, 'markdown.calc.codeblock');
@@ -82,7 +84,7 @@ test('TextMate grammar regexes match key calc constructs from showcase scripts',
   assert.ok(complexRe.test('5i'));
 
   const builtinsRe = new RegExp(repo.builtins.match);
-  for (const fn of ['sqrt', 'linspace', 'nansum', 'solve', 'map', 'sortBy', 'toFahrenheit']) {
+  for (const fn of ['sqrt', 'linspace', 'nansum', 'solve', 'map', 'sortBy', 'toFahrenheit', 'plot', 'plotXY', 'hist', 'plotMulti', 'semilogx', 'loglog', 'bode', 'saveSvg']) {
     assert.ok(builtinsRe.test(fn), `Expected builtin regex to match ${fn}`);
   }
 });
@@ -171,6 +173,27 @@ test('LspClient speaks JSON-RPC 2.0 to real calc --lsp binary end-to-end', async
     });
     assert.equal(actions.length, 1);
     assert.ok(actions[0].title.includes('sqrt'));
+
+    // Verify calc/preview JSON-RPC returns scalars, matrices, and inline SVG plots
+    const previewUri = 'file:///tmp/vscode_lsp_preview.calc';
+    client.notify('textDocument/didOpen', {
+      textDocument: {
+        uri: previewUri,
+        languageId: 'calc',
+        version: 1,
+        text: 'let M = [1, 2; 3, 4]\nplot (x -> sin x) 0 tau\n',
+      },
+    });
+
+    const preview = await client.request('calc/preview', {
+      textDocument: { uri: previewUri },
+    });
+    assert.equal(preview.uri, previewUri);
+    assert.equal(preview.items.length, 2);
+    assert.equal(preview.items[0].kind, 'matrix');
+    assert.equal(preview.items[0].matrixRows.length, 2);
+    assert.equal(preview.items[1].kind, 'plot');
+    assert.ok(preview.items[1].svg.includes('<svg'));
   } finally {
     await client.stop();
   }

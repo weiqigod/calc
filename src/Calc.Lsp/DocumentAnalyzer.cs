@@ -62,6 +62,10 @@ public static class DocumentAnalyzer
             ["rk4"] = ("rk4 f t0 y0 t1 steps", "Fixed-step 4th-order Runge–Kutta ODE solver returning final state `y(t1)` for scalar or coupled vector `y0`."),
             ["rk4Trace"] = ("rk4Trace f t0 y0 t1 steps", "Fixed-step RK4 ODE solver returning trajectory record `{ t, y }` with `steps + 1` points."),
             ["ode"] = ("ode f t0 y0 t1", "Adaptive Dormand–Prince RK45 solver for scalar or coupled vector ODEs `y' = f(t, y)`, returning `{ t, y }`."),
+            ["plot"] = ("plot f a b", "Samples `f(x)` linearly across `[a, b]` and returns a Braille/SVG plot; preserves physical units."),
+            ["semilogx"] = ("semilogx f a b", "Samples `f(x)` logarithmically on X across `[a, b]` (`a > 0`); preserves physical units."),
+            ["loglog"] = ("loglog f a b", "Samples positive `f(x)` on log-log axes across `[a, b]` (`a > 0`); preserves physical units."),
+            ["bode"] = ("bode H fMin fMax", "Evaluates complex/real transfer function `H(f)` across `[fMin, fMax]` and produces a 2-panel Bode plot (Magnitude dB + unwrapped Phase deg)."),
         };
 
     private static readonly string[] Keywords =
@@ -105,6 +109,7 @@ public static class DocumentAnalyzer
         var diagnostics = ImmutableArray.CreateBuilder<DiagnosticItem>();
         var symbols = ImmutableArray.CreateBuilder<SymbolInfo>();
         var inlayHints = ImmutableArray.CreateBuilder<InlayHintItem>();
+        var previewItems = ImmutableArray.CreateBuilder<PreviewItem>();
 
         var userVariables = new Dictionary<string, UserBindingRecord>(StringComparer.Ordinal);
         var userFunctions = new Dictionary<string, UserFunctionRecord>(StringComparer.Ordinal);
@@ -247,7 +252,7 @@ public static class DocumentAnalyzer
                         diagnostics.Add(new DiagnosticItem(warnRange, DiagnosticSeverity.Warning, "warning", warning.Message));
                     }
 
-                    // Record evaluated values for hover and inlay hints.
+                    // Record evaluated values for hover, inlay hints, and live preview.
                     if (stmt is LetBinding letBinding && env.TryLookup(letBinding.Name, out var boundVal) && boundVal is not null)
                     {
                         if (userVariables.TryGetValue(letBinding.Name, out var rec))
@@ -255,14 +260,20 @@ public static class DocumentAnalyzer
                             userVariables[letBinding.Name] = rec with { Value = boundVal };
                         }
 
+                        previewItems.Add(BuildPreviewItem(
+                            chunk.StartLine - 1, chunk.Text.Trim(), letBinding.Name, boundVal, settings));
+
                         if (options.InlineResults)
                         {
                             var formatted = FormatInlineValue(boundVal, settings);
                             var endLine = FindStatementEndLine(chunk, lines);
+                            var tooltip = boundVal is PlotValue pv
+                                ? $"{letBinding.Name} = <plot: {pv.Summary}>"
+                                : $"{letBinding.Name} = {ValueFormatter.Format(boundVal, settings.Precision, settings.Notation, settings.IntegerBase)}";
                             inlayHints.Add(new InlayHintItem(
                                 new LspPosition(endLine, lines[endLine].Length),
                                 $"  # => {formatted}",
-                                $"{letBinding.Name} = {ValueFormatter.Format(boundVal, settings.Precision, settings.Notation, settings.IntegerBase)}"));
+                                tooltip));
                         }
                     }
                     else if (stmt is LoadStatement)
@@ -279,15 +290,21 @@ public static class DocumentAnalyzer
                     }
                     else if (stmt is not FunctionDefinition and not UnitDefinition && values.Length > 0)
                     {
+                        var val = values[^1];
+                        previewItems.Add(BuildPreviewItem(
+                            chunk.StartLine - 1, chunk.Text.Trim(), null, val, settings));
+
                         if (options.InlineResults)
                         {
-                            var val = values[^1];
                             var formatted = FormatInlineValue(val, settings);
                             var endLine = FindStatementEndLine(chunk, lines);
+                            var tooltip = val is PlotValue pv
+                                ? $"<plot: {pv.Summary}>"
+                                : ValueFormatter.Format(val, settings.Precision, settings.Notation, settings.IntegerBase);
                             inlayHints.Add(new InlayHintItem(
                                 new LspPosition(endLine, lines[endLine].Length),
                                 $"  # => {formatted}",
-                                ValueFormatter.Format(val, settings.Precision, settings.Notation, settings.IntegerBase)));
+                                tooltip));
                         }
                     }
                 }
@@ -307,6 +324,12 @@ public static class DocumentAnalyzer
                     else
                     {
                         diagnostics.Add(ToDiagnostic(located, lines));
+                        previewItems.Add(new PreviewItem(
+                            chunk.StartLine - 1,
+                            chunk.Text.Trim(),
+                            null,
+                            "error",
+                            ErrorFormatter.Format(located)));
                     }
                 }
                 catch (OperationCanceledException)
@@ -327,6 +350,7 @@ public static class DocumentAnalyzer
             diagnostics.ToImmutable(),
             symbols.ToImmutable(),
             inlayHints.ToImmutable(),
+            previewItems.ToImmutable(),
             occurrences.ToImmutableArray(),
             units,
             settings,
@@ -1064,10 +1088,64 @@ public static class DocumentAnalyzer
 
     private static string FormatInlineValue(CalcValue value, CalcSettings settings)
     {
+        if (value is PlotValue pv)
+        {
+            var summary = $"<plot: {pv.Summary}>";
+            return summary.Length <= 64 ? summary : summary[..63] + "…";
+        }
+
         var formatted = ValueFormatter.Format(value, settings.Precision, settings.Notation, settings.IntegerBase);
         var singleLine = formatted.Replace("\r\n", " ").Replace('\n', ' ');
         const int maxLen = 64;
         return singleLine.Length <= maxLen ? singleLine : singleLine[..(maxLen - 1)] + "…";
+    }
+
+    private static PreviewItem BuildPreviewItem(
+        int line, string expression, string? bindingName, CalcValue value, CalcSettings settings)
+    {
+        var kind = value switch
+        {
+            IntegerValue or ScalarValue or NaNValue => "scalar",
+            ComplexValue => "complex",
+            VectorValue => "vector",
+            MatrixValue => "matrix",
+            RecordValue => "record",
+            PlotValue => "plot",
+            StringValue => "string",
+            BooleanValue => "boolean",
+            FunctionValue => "function",
+            _ => "scalar",
+        };
+
+        var unit = value.Unit?.DisplayName;
+        if (value is PlotValue pv)
+        {
+            return new PreviewItem(
+                line, expression, bindingName, kind, pv.Summary, unit, null, pv.RenderSvg());
+        }
+
+        ImmutableArray<ImmutableArray<string>>? matrixRows = null;
+        if (value is MatrixValue m && m.Rows <= 50 && m.Cols <= 50)
+        {
+            var rowsBuilder = ImmutableArray.CreateBuilder<ImmutableArray<string>>(m.Rows);
+            for (var r = 0; r < m.Rows; r++)
+            {
+                var rowBuilder = ImmutableArray.CreateBuilder<string>(m.Cols);
+                for (var c = 0; c < m.Cols; c++)
+                {
+                    var cell = m.At(r, c);
+                    var cellText = ValueFormatter.Format(cell, settings.Precision, settings.Notation, settings.IntegerBase);
+                    rowBuilder.Add(cellText);
+                }
+
+                rowsBuilder.Add(rowBuilder.MoveToImmutable());
+            }
+
+            matrixRows = rowsBuilder.MoveToImmutable();
+        }
+
+        var text = ValueFormatter.Format(value, settings.Precision, settings.Notation, settings.IntegerBase);
+        return new PreviewItem(line, expression, bindingName, kind, text, unit, matrixRows, null);
     }
 
     private static int FindStatementEndLine(StatementChunk chunk, string[] lines)
@@ -1293,6 +1371,7 @@ public sealed class AnalyzedDocument
         ImmutableArray<DiagnosticItem> diagnostics,
         ImmutableArray<SymbolInfo> symbols,
         ImmutableArray<InlayHintItem> inlayHints,
+        ImmutableArray<PreviewItem> previewItems,
         ImmutableArray<TokenOccurrence> occurrences,
         UnitRegistry units,
         CalcSettings settings,
@@ -1305,6 +1384,7 @@ public sealed class AnalyzedDocument
         Diagnostics = diagnostics;
         Symbols = symbols;
         InlayHints = inlayHints;
+        PreviewItems = previewItems;
         _occurrences = occurrences;
         _units = units;
         _settings = settings;
@@ -1324,6 +1404,9 @@ public sealed class AnalyzedDocument
 
     /// <summary>Inline evaluation result hints.</summary>
     public ImmutableArray<InlayHintItem> InlayHints { get; }
+
+    /// <summary>Evaluated statement entries rendered by the VS Code live preview panel.</summary>
+    public ImmutableArray<PreviewItem> PreviewItems { get; }
 
     /// <summary>
     /// Encodes <see cref="SemanticTokens"/> into the flat LSP delta-encoded integer array

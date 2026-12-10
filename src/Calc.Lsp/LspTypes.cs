@@ -170,6 +170,25 @@ public sealed record CodeActionItem(
     string NewText,
     DiagnosticItem Diagnostic);
 
+/// <summary>A single evaluated statement item returned by the <c>calc/preview</c> LSP request.</summary>
+/// <param name="Line">Zero-based source line where the statement starts.</param>
+/// <param name="Expression">Trimmed source expression text.</param>
+/// <param name="BindingName">Optional <c>let</c> binding name when the statement binds a variable.</param>
+/// <param name="Kind">Value classification (<c>scalar</c>, <c>complex</c>, <c>vector</c>, <c>matrix</c>, <c>record</c>, <c>plot</c>, <c>string</c>, <c>boolean</c>, <c>function</c>, or <c>error</c>).</param>
+/// <param name="Text">Human-readable summary or formatted value.</param>
+/// <param name="Unit">Optional unit display name.</param>
+/// <param name="MatrixRows">Formatted rows/cells when <paramref name="Kind"/> is <c>matrix</c> (capped at 50×50).</param>
+/// <param name="Svg">Standalone responsive SVG markup when <paramref name="Kind"/> is <c>plot</c>.</param>
+public sealed record PreviewItem(
+    int Line,
+    string Expression,
+    string? BindingName,
+    string Kind,
+    string Text,
+    string? Unit = null,
+    ImmutableArray<ImmutableArray<string>>? MatrixRows = null,
+    string? Svg = null);
+
 /// <summary>How the LSP handles <c>load "path"</c> statements during background evaluation.</summary>
 public enum LoadEvaluationMode
 {

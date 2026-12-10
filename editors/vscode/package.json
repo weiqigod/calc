@@ -93,6 +93,11 @@
     ],
     "commands": [
       {
+        "command": "calc.openPreview",
+        "title": "Calc: Open Live Preview",
+        "icon": "$(open-preview)"
+      },
+      {
         "command": "calc.runFile",
         "title": "Calc: Run Active File in Terminal",
         "icon": "$(play)"
@@ -109,6 +114,11 @@
     ],
     "menus": {
       "editor/title": [
+        {
+          "when": "editorLangId == calc",
+          "command": "calc.openPreview",
+          "group": "navigation@0"
+        },
         {
           "when": "editorLangId == calc",
           "command": "calc.runFile",

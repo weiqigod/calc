@@ -1,5 +1,8 @@
 'use strict';
 
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const vscode = require('vscode');
 const { LspClient } = require('./lspClient');
 
@@ -27,6 +30,8 @@ let client = null;
 let outputChannel = null;
 let diagnosticCollection = null;
 let inlayHintsEmitter = null;
+let previewPanel = null;
+let previewUri = null;
 let missingBinaryWarned = false;
 const changeTimers = new Map();
 
@@ -115,6 +120,9 @@ async function startServer() {
         });
         diagnosticCollection.set(uri, list);
         inlayHintsEmitter.fire();
+        if (previewPanel && previewUri === params.uri) {
+          refreshPreview(params.uri);
+        }
       }
     },
     onLog: (line) => outputChannel.appendLine(line),
@@ -245,6 +253,319 @@ function runInTerminal(watch) {
   }
 }
 
+function getPreviewHtml(nonce) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calc Preview</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+      font-size: var(--vscode-font-size, 13px);
+      color: var(--vscode-editor-foreground);
+      background: var(--vscode-editor-background);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--vscode-panel-border);
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+    }
+    header h1 {
+      font-size: 15px;
+      margin: 0;
+      font-weight: 600;
+    }
+    .doc-label {
+      font-size: 12px;
+      opacity: 0.75;
+      font-family: var(--vscode-editor-font-family, monospace);
+    }
+    .empty {
+      opacity: 0.7;
+      font-style: italic;
+      padding: 24px 0;
+    }
+    .card {
+      border: 1px solid var(--vscode-panel-border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      background: var(--vscode-sideBar-background, transparent);
+    }
+    .card.error {
+      border-color: var(--vscode-inputValidation-errorBorder, #f14c4c);
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .expr-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--vscode-textLink-foreground, #3794ff);
+      cursor: pointer;
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 12px;
+      text-align: left;
+      word-break: break-word;
+    }
+    .expr-btn:hover {
+      text-decoration: underline;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 10px;
+      border: 1px solid var(--vscode-panel-border);
+      opacity: 0.85;
+      white-space: nowrap;
+    }
+    .value {
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 13px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .error-text {
+      color: var(--vscode-errorForeground, #f48771);
+      font-family: var(--vscode-editor-font-family, monospace);
+      white-space: pre-wrap;
+    }
+    table.matrix {
+      border-collapse: collapse;
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 12px;
+      margin-top: 4px;
+    }
+    table.matrix td {
+      border: 1px solid var(--vscode-panel-border);
+      padding: 3px 8px;
+      text-align: right;
+    }
+    .plot-wrap svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 4px;
+    }
+    .plot-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 8px;
+    }
+    .save-btn {
+      background: var(--vscode-button-background, #0e639c);
+      color: var(--vscode-button-foreground, #ffffff);
+      border: none;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .save-btn:hover {
+      background: var(--vscode-button-hoverBackground, #1177bb);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Calc Live Preview</h1>
+    <span class="doc-label" id="docLabel"></span>
+  </header>
+  <main id="root"><div class="empty">Waiting for evaluation results…</div></main>
+  <script nonce="${nonce}">
+    const vscode = acquireVsCodeApi();
+    const root = document.getElementById('root');
+    const docLabel = document.getElementById('docLabel');
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderItems(items, title) {
+      docLabel.textContent = title || '';
+      if (!Array.isArray(items) || items.length === 0) {
+        root.innerHTML = '<div class="empty">No evaluated expressions yet.</div>';
+        return;
+      }
+
+      const fragments = items.map((item, idx) => {
+        const lineNum = Number(item.line || 0);
+        const label = 'L' + (lineNum + 1) + ': ' + (item.expression || '');
+        const badgeText = item.unit ? item.kind + ' · ' + item.unit : item.kind;
+        let bodyHtml = '';
+
+        if (item.kind === 'plot' && item.svg) {
+          bodyHtml =
+            '<div class="plot-wrap">' + item.svg + '</div>' +
+            '<div class="plot-actions"><button class="save-btn" data-save-idx="' + idx + '">Save SVG</button></div>';
+        } else if (item.kind === 'matrix' && Array.isArray(item.matrixRows)) {
+          const rowsHtml = item.matrixRows
+            .map((row) => '<tr>' + row.map((cell) => '<td>' + escapeHtml(cell) + '</td>').join('') + '</tr>')
+            .join('');
+          bodyHtml = '<table class="matrix"><tbody>' + rowsHtml + '</tbody></table>';
+        } else if (item.kind === 'error') {
+          bodyHtml = '<div class="error-text">' + escapeHtml(item.text || '') + '</div>';
+        } else {
+          const prefix = item.bindingName ? escapeHtml(item.bindingName) + ' = ' : '';
+          bodyHtml = '<div class="value">' + prefix + escapeHtml(item.text || '') + '</div>';
+        }
+
+        const cardCls = item.kind === 'error' ? 'card error' : 'card';
+        return (
+          '<section class="' + cardCls + '">' +
+            '<div class="card-head">' +
+              '<button class="expr-btn" data-reveal-line="' + lineNum + '">' + escapeHtml(label) + '</button>' +
+              '<span class="badge">' + escapeHtml(badgeText) + '</span>' +
+            '</div>' +
+            bodyHtml +
+          '</section>'
+        );
+      });
+
+      root.innerHTML = fragments.join('');
+
+      root.querySelectorAll('[data-reveal-line]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          vscode.postMessage({ type: 'revealLine', line: Number(btn.getAttribute('data-reveal-line')) });
+        });
+      });
+
+      root.querySelectorAll('[data-save-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = items[Number(btn.getAttribute('data-save-idx'))];
+          if (item && item.svg) {
+            const base = (item.bindingName || 'plot').replace(/[^A-Za-z0-9_-]/g, '_');
+            vscode.postMessage({ type: 'saveSvg', svg: item.svg, defaultName: base + '.svg' });
+          }
+        });
+      });
+    }
+
+    window.addEventListener('message', (event) => {
+      const msg = event.data;
+      if (msg && msg.type === 'update') {
+        renderItems(msg.items, msg.title);
+      }
+    });
+  </script>
+</body>
+</html>`;
+}
+
+async function refreshPreview(uriStr) {
+  if (!previewPanel || !uriStr) {
+    return;
+  }
+  previewUri = uriStr;
+  if (!client || !client.isRunning) {
+    return;
+  }
+  try {
+    const res = await client.request('calc/preview', {
+      textDocument: { uri: uriStr },
+    });
+    const parsedUri = vscode.Uri.parse(uriStr);
+    const title = path.basename(parsedUri.fsPath || uriStr);
+    previewPanel.title = `Calc Preview: ${title}`;
+    previewPanel.webview.postMessage({
+      type: 'update',
+      title,
+      items: res && Array.isArray(res.items) ? res.items : [],
+    });
+  } catch (err) {
+    outputChannel.appendLine(`Failed to refresh Calc Preview: ${err.message}`);
+  }
+}
+
+async function openPreview() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'calc') {
+    vscode.window.showWarningMessage('Open a .calc file to view the Calc Live Preview.');
+    return;
+  }
+
+  const uriStr = editor.document.uri.toString();
+  if (!previewPanel) {
+    const nonce = crypto.randomBytes(16).toString('hex');
+    previewPanel = vscode.window.createWebviewPanel(
+      'calcPreview',
+      'Calc Preview',
+      vscode.ViewColumn.Beside,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+      },
+    );
+    previewPanel.webview.html = getPreviewHtml(nonce);
+    previewPanel.onDidDispose(() => {
+      previewPanel = null;
+      previewUri = null;
+    });
+    previewPanel.webview.onDidReceiveMessage(async (msg) => {
+      if (!msg) {
+        return;
+      }
+      if (msg.type === 'revealLine' && previewUri) {
+        try {
+          const targetUri = vscode.Uri.parse(previewUri);
+          const doc = await vscode.workspace.openTextDocument(targetUri);
+          const shown = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One, false);
+          const line = Math.max(0, Math.min(Number(msg.line || 0), Math.max(0, doc.lineCount - 1)));
+          const pos = new vscode.Position(line, 0);
+          shown.selection = new vscode.Selection(pos, pos);
+          shown.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+        } catch (err) {
+          outputChannel.appendLine(`Failed to reveal line: ${err.message}`);
+        }
+      } else if (msg.type === 'saveSvg' && typeof msg.svg === 'string') {
+        try {
+          const baseDir = previewUri ? path.dirname(vscode.Uri.parse(previewUri).fsPath) : undefined;
+          const defaultUri = baseDir
+            ? vscode.Uri.file(path.join(baseDir, msg.defaultName || 'plot.svg'))
+            : undefined;
+          const saveUri = await vscode.window.showSaveDialog({
+            defaultUri,
+            filters: { 'SVG Image': ['svg'] },
+            saveLabel: 'Save SVG',
+          });
+          if (saveUri) {
+            fs.writeFileSync(saveUri.fsPath, msg.svg, 'utf8');
+            vscode.window.showInformationMessage(`Saved SVG plot to ${path.basename(saveUri.fsPath)}.`);
+          }
+        } catch (err) {
+          vscode.window.showErrorMessage(`Failed to save SVG: ${err.message}`);
+        }
+      }
+    });
+  } else {
+    previewPanel.reveal(vscode.ViewColumn.Beside, true);
+  }
+
+  sendDidOpen(editor.document);
+  await refreshPreview(uriStr);
+}
+
 /**
  * @param {vscode.ExtensionContext} context
  */
@@ -281,6 +602,11 @@ function activate(context) {
     vscode.workspace.onDidCloseTextDocument((doc) => {
       if (doc.languageId === 'calc') {
         sendDidClose(doc);
+      }
+    }),
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      if (previewPanel && editor && editor.document.languageId === 'calc') {
+        refreshPreview(editor.document.uri.toString());
       }
     }),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
@@ -501,6 +827,7 @@ function activate(context) {
       { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] },
     ),
 
+    vscode.commands.registerCommand('calc.openPreview', () => openPreview()),
     vscode.commands.registerCommand('calc.runFile', () => runInTerminal(false)),
     vscode.commands.registerCommand('calc.watchFile', () => runInTerminal(true)),
     vscode.commands.registerCommand('calc.restartServer', () => startServer()),
@@ -510,6 +837,11 @@ function activate(context) {
 }
 
 function deactivate() {
+  if (previewPanel) {
+    previewPanel.dispose();
+    previewPanel = null;
+    previewUri = null;
+  }
   return stopServer();
 }
 

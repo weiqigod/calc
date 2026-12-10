@@ -179,6 +179,14 @@ public sealed class LspServer
 
                     break;
 
+                case "calc/preview":
+                    if (hasId && hasParams)
+                    {
+                        HandleCalcPreview(idElem, paramsElem);
+                    }
+
+                    break;
+
                 default:
                     if (hasId)
                     {
@@ -650,6 +658,83 @@ public sealed class LspServer
             }
 
             w.WriteEndArray();
+        });
+    }
+
+    private void HandleCalcPreview(JsonElement id, JsonElement p)
+    {
+        if (!TryGetDocument(p, out var doc))
+        {
+            var requestedUri = p.ValueKind == JsonValueKind.Object
+                && p.TryGetProperty("textDocument", out var td)
+                && td.TryGetProperty("uri", out var uriProp)
+                && uriProp.ValueKind == JsonValueKind.String
+                ? uriProp.GetString() ?? string.Empty
+                : string.Empty;
+
+            WriteResult(id, w =>
+            {
+                w.WriteStartObject();
+                w.WriteString("uri", requestedUri);
+                w.WritePropertyName("items");
+                w.WriteStartArray();
+                w.WriteEndArray();
+                w.WriteEndObject();
+            });
+            return;
+        }
+
+        WriteResult(id, w =>
+        {
+            w.WriteStartObject();
+            w.WriteString("uri", doc.Uri);
+            w.WritePropertyName("items");
+            w.WriteStartArray();
+            foreach (var item in doc.Analyzed.PreviewItems)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("line", item.Line);
+                w.WriteString("expression", item.Expression);
+                if (item.BindingName is not null)
+                {
+                    w.WriteString("bindingName", item.BindingName);
+                }
+
+                w.WriteString("kind", item.Kind);
+                w.WriteString("text", item.Text);
+                if (item.Unit is not null)
+                {
+                    w.WriteString("unit", item.Unit);
+                }
+
+                if (item.MatrixRows is { } rows)
+                {
+                    w.WritePropertyName("matrixRows");
+                    w.WriteStartArray();
+                    foreach (var row in rows)
+                    {
+                        w.WriteStartArray();
+                        foreach (var cell in row)
+                        {
+                            w.WriteStringValue(cell);
+                        }
+
+                        w.WriteEndArray();
+                    }
+
+                    w.WriteEndArray();
+                }
+
+                if (item.Svg is not null)
+                {
+                    w.WriteString("svg", item.Svg);
+                }
+
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
         });
     }
 
