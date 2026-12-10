@@ -858,6 +858,7 @@ public sealed class Lexer
         ('&', '&') => TokenKind.AmpAmp,
         ('|', '|') => TokenKind.PipePipe,
         ('|', '>') => TokenKind.PipeForward, // forward pipeline operator (Phase 9)
+        ('+', '-') => TokenKind.PlusMinus,   // Gaussian uncertainty operator (Phase 11)
         ('.', '.') => TokenKind.DotDot,      // range operator (spec §7); a lone '.' is not a token
         ('.', '*') => TokenKind.DotStar,     // elementwise multiply (spec §5)
         ('.', '/') => TokenKind.DotSlash,    // elementwise divide (spec §5)
@@ -889,6 +890,7 @@ public sealed class Lexer
         '<' => TokenKind.Less,
         '>' => TokenKind.Greater,
         '!' => TokenKind.Bang,   // prefix logical-not (P1-008); '!=' is handled in TwoCharKind
+        '\u00B1' => TokenKind.PlusMinus, // Unicode ± Gaussian uncertainty operator (Phase 11)
         _ => null,
     };
 }

@@ -5454,4 +5454,74 @@ public class CliTests
         Assert.Contains("polynomials", help.Stdout);
         Assert.Contains("signal", help.Stdout);
     }
+
+    [Fact]
+    public void Cli_Phase11_AutodiffAndUncertaintyShowcase_EndToEnd()
+    {
+        const string script = """
+            autodiff (x -> x^3 + 2*x^2 - 5*x + 1) 3
+            autodiff (t -> 0.5 * 9.8 m/s^2 * t^2) (3 s)
+            adGrad (v -> v[0]^2 * v[1] + sin (v[2])) [2, 3, 0]
+            adJacobian (v -> [v[0]^2 * v[1], 5 * v[0] + sin (v[1])]) [2, 0]
+            10 +- 0.1 m
+            10 m +- 5 cm
+            10 ± 0.1
+            10 + -0.1
+            toK ((20 +- 0.5) degC)
+            toFahrenheit ((20 +- 0.5) degC)
+            nominal (10 +- 0.1 m)
+            uncertainty (10 +- 0.1 m)
+            relErr (10 +- 0.1 m)
+            """;
+
+        var result = RunCli("-e", script);
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.Stdout.Replace("\r\n", "\n").Trim().Split('\n');
+        Assert.Equal(13, lines.Length);
+        Assert.Equal("{ value: 31, deriv: 34 }", lines[0]);
+        Assert.Equal("{ value: 44.1 m, deriv: 29.4 m/s }", lines[1]);
+        Assert.Equal("[12, 4, 1]", lines[2]);
+        Assert.Equal("[0, 4; 5, 1]", lines[3]);
+        Assert.Equal("10 ± 0.1 m", lines[4]);
+        Assert.Equal("10 ± 0.05 m", lines[5]);
+        Assert.Equal("10 ± 0.1", lines[6]);
+        Assert.Equal("9.9", lines[7]);
+        Assert.Equal("293.15 ± 0.5 K", lines[8]);
+        Assert.Equal("68 ± 0.9 degF", lines[9]);
+        Assert.Equal("10 m", lines[10]);
+        Assert.Equal("0.1 m", lines[11]);
+        Assert.Equal("0.01", lines[12]);
+
+        // Precision + unit conversion via CLI
+        var velocity = RunCli("--precision", "4", "-e", "(10 +- 0.1) m / (2 +- 0.05) s");
+        Assert.Equal(0, velocity.ExitCode);
+        Assert.Equal("5 ± 0.1346 m/s", velocity.Stdout.Trim());
+
+        var velocityKmh = RunCli("--precision", "4", "-e", "((10 +- 0.1) m / (2 +- 0.05) s) => km/h");
+        Assert.Equal(0, velocityKmh.ExitCode);
+        Assert.Equal("18 ± 0.4847 km/h", velocityKmh.Stdout.Trim());
+
+        // JSON output format for UncertainValue with unit
+        var json = RunCli("--format", "json", "-e", "(10 +- 0.1) m");
+        Assert.Equal(0, json.ExitCode);
+        Assert.Contains("\"value\":{\"value\":10,\"error\":0.1}", json.Stdout);
+        Assert.Contains("\"unit\":\"m\"", json.Stdout);
+
+        // Float64 + angle-mode parity via CLI
+        var degAd = RunCli("--float64", "--angle", "deg", "-e", "(autodiff sin 0).deriv");
+        Assert.Equal(0, degAd.ExitCode);
+        var degSlope = double.Parse(degAd.Stdout.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(Math.PI / 180d, degSlope, 10);
+
+        // Help lists uncertainty category
+        var help = RunCli("--help");
+        Assert.Equal(0, help.ExitCode);
+        Assert.Contains("uncertainty", help.Stdout);
+        Assert.Contains("relErr", help.Stdout);
+
+        // Sad-path exit code 3 (domain error on negative uncertainty)
+        var bad = RunCli("-e", "10 +- (-0.1)");
+        Assert.Equal(3, bad.ExitCode);
+        Assert.Contains("Error[domain]", bad.Stderr);
+    }
 }

@@ -22,6 +22,7 @@ public static class HigherOrderFunctions
             "deriv", "deriv2", "grad", "integrate",
             "root", "minimize", "fsolve",
             "rk4", "rk4Trace", "ode",
+            "autodiff", "adGrad", "adJacobian",
         };
 
     private static readonly IReadOnlyDictionary<string, BuiltinFunctions.BuiltinInfo> Info =
@@ -57,6 +58,12 @@ public static class HigherOrderFunctions
                 new(["f", "t0", "y0", "t1", "steps"], 5), "calculus"),
             ["ode"] = new("4", "Adaptive Dormand-Prince RK45 solver for scalar or coupled vector ODEs y' = f(t, y) on [t0, t1]; returns { t, y }.",
                 new(["f", "t0", "y0", "t1"], 4), "calculus"),
+            ["autodiff"] = new("2", "Forward-mode automatic differentiation of f at x; returns { value, deriv } to full decimal precision with units (U/V).",
+                new(["f", "x"], 2), "calculus"),
+            ["adGrad"] = new("2", "Exact forward-mode gradient vector ∇f(v0) of a scalar function at vector v0 with units (U/V).",
+                new(["f", "v0"], 2), "calculus"),
+            ["adJacobian"] = new("2", "Exact forward-mode Jacobian matrix J[i, j] = ∂f_i/∂v_j of vector function f at vector v0 with units (U/V).",
+                new(["f", "v0"], 2), "calculus"),
         };
 
     /// <summary>Whether <paramref name="name"/> is a higher-order built-in.</summary>

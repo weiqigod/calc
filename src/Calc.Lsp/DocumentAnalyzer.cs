@@ -62,6 +62,9 @@ public static class DocumentAnalyzer
             ["rk4"] = ("rk4 f t0 y0 t1 steps", "Fixed-step 4th-order Runge–Kutta ODE solver returning final state `y(t1)` for scalar or coupled vector `y0`."),
             ["rk4Trace"] = ("rk4Trace f t0 y0 t1 steps", "Fixed-step RK4 ODE solver returning trajectory record `{ t, y }` with `steps + 1` points."),
             ["ode"] = ("ode f t0 y0 t1", "Adaptive Dormand–Prince RK45 solver for scalar or coupled vector ODEs `y' = f(t, y)`, returning `{ t, y }`."),
+            ["autodiff"] = ("autodiff fn x", "Forward-mode automatic differentiation of scalar function `fn` at `x`, returning `{ value, deriv }` to full decimal precision with units."),
+            ["adGrad"] = ("adGrad fn v0", "Exact forward-mode gradient vector of scalar function `fn(v)` at vector `v0` (with unit `unit(fn)/unit(v0)`)."),
+            ["adJacobian"] = ("adJacobian fn v0", "Exact forward-mode Jacobian matrix of vector function `fn(v)` at vector `v0` (`J[i, j] = d(fn_i)/d(v_j)`)."),
         };
 
     private static readonly string[] Keywords =
@@ -495,7 +498,7 @@ public static class DocumentAnalyzer
                     or TokenKind.AmpAmp or TokenKind.PipePipe or TokenKind.Bang
                     or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash
                     or TokenKind.Caret or TokenKind.Percent or TokenKind.DotDot
-                    or TokenKind.PipeForward or TokenKind.Dot
+                    or TokenKind.PipeForward or TokenKind.Dot or TokenKind.PlusMinus
                     or TokenKind.DotStar or TokenKind.DotSlash or TokenKind.DotCaret
                     or TokenKind.DotPlus or TokenKind.DotMinus => SemanticTokenKind.Operator,
                 TokenKind.Underscore => SemanticTokenKind.Parameter,

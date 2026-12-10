@@ -953,12 +953,20 @@ public sealed class Evaluator
                 .Select(e => e switch
                 {
                     NaNValue => e,
+                    DualValue => ScaleValue(e, factor),
+                    UncertainValue => ScaleValue(e, factor),
                     ScalarValue { Binary64Value: { } d } s =>
                         CreateFloat64(d * (double)factor, s.IsFloat, node.TargetUnit.Span),
                     _ => MakeDimensionlessElement(ToDecimal(e) * factor),
                 })
                 .ToImmutableArray();
             return vec with { Elements = converted, Unit = target };
+        }
+
+        if (value is DualValue or UncertainValue)
+        {
+            var factor = source.Scale / target.Scale;
+            return ScaleValue(value, factor) with { Unit = target };
         }
 
         if (value is ScalarValue { Binary64Value: { } binary } scalar)
@@ -1256,6 +1264,9 @@ public sealed class Evaluator
             "map" => EvalMap(leadingArgs[0], trailingValue, span, env),
             "filter" => EvalFilter(leadingArgs[0], trailingValue, span, env),
             "sortBy" => EvalSortBy(leadingArgs[0], trailingValue, span, env),
+            "autodiff" => EvalAutodiff(leadingArgs[0], trailingValue, span, env),
+            "adGrad" => EvalAdGrad(leadingArgs[0], trailingValue, span, env),
+            "adJacobian" => EvalAdJacobian(leadingArgs[0], trailingValue, span, env),
             _ => throw new InvalidOperationException($"'{name}' is not a higher-order built-in"),
         };
     }
@@ -1403,6 +1414,9 @@ public sealed class Evaluator
             "map" => EvalMapValue(fn1, args[1], span),
             "filter" => EvalFilterValue(fn1, args[1], span),
             "sortBy" => EvalSortByValue(fn1, args[1], span),
+            "autodiff" => EvalAutodiffValue(fn1, args[1], span),
+            "adGrad" => EvalAdGradValue(fn1, args[1], span),
+            "adJacobian" => EvalAdJacobianValue(fn1, args[1], span),
             _ => throw new InvalidOperationException($"'{name}' is not a higher-order built-in"),
         };
     }
@@ -1628,6 +1642,9 @@ public sealed class Evaluator
             "map" => EvalMap(fnArg, collection, span, env),
             "filter" => EvalFilter(fnArg, collection, span, env),
             "sortBy" => EvalSortBy(fnArg, collection, span, env),
+            "autodiff" => EvalAutodiff(fnArg, collection, span, env),
+            "adGrad" => EvalAdGrad(fnArg, collection, span, env),
+            "adJacobian" => EvalAdJacobian(fnArg, collection, span, env),
             _ => throw new InvalidOperationException($"'{name}' is not a higher-order built-in"),
         };
     }
@@ -2087,6 +2104,298 @@ public sealed class Evaluator
 
         return NormalizeMappedVectorUnits(builder.MoveToImmutable(), span);
     }
+
+    // -------------------------------------------------------------------------
+    // Phase 11 (P11-001): Forward-mode Automatic Differentiation (`autodiff`,
+    // `adGrad`, `adJacobian`) powered by DualValue tangents.
+    // -------------------------------------------------------------------------
+
+    private CalcValue EvalAutodiff(Expr fnArg, CalcValue point, SourceSpan span, Environment env) =>
+        RunAutodiff(arg => ApplyCallable(fnArg, arg, span, env), point, span);
+
+    private CalcValue EvalAutodiffValue(Types.FunctionValue fn, CalcValue point, SourceSpan span) =>
+        RunAutodiff(arg => InvokeCallback1Guarded(fn, arg, span), point, span);
+
+    private CalcValue EvalAdGrad(Expr fnArg, CalcValue point, SourceSpan span, Environment env) =>
+        RunAdGrad(arg => ApplyCallable(fnArg, arg, span, env), point, span);
+
+    private CalcValue EvalAdGradValue(Types.FunctionValue fn, CalcValue point, SourceSpan span) =>
+        RunAdGrad(arg => InvokeCallback1Guarded(fn, arg, span), point, span);
+
+    private CalcValue EvalAdJacobian(Expr fnArg, CalcValue point, SourceSpan span, Environment env) =>
+        RunAdJacobian(arg => ApplyCallable(fnArg, arg, span, env), point, span);
+
+    private CalcValue EvalAdJacobianValue(Types.FunctionValue fn, CalcValue point, SourceSpan span) =>
+        RunAdJacobian(arg => InvokeCallback1Guarded(fn, arg, span), point, span);
+
+    private CalcValue InvokeCallback1Guarded(Types.FunctionValue fn, CalcValue arg, SourceSpan span)
+    {
+        EnterCall(span);
+        try
+        {
+            return ApplyCallback1Value(fn, arg, span);
+        }
+        finally
+        {
+            ExitCall();
+        }
+    }
+
+    private RecordValue RunAutodiff(Func<CalcValue, CalcValue> invoke, CalcValue point, SourceSpan span)
+    {
+        if (point is DualValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                span,
+                "nested autodiff is not supported; dual numbers carry a single tangent");
+        }
+
+        if (point is not (IntegerValue or ScalarValue))
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                span,
+                $"autodiff requires a real scalar point, got a {TypeName.Of(point)}",
+                hint: "pass a real number (with optional unit), e.g. autodiff (x -> x^2) 3");
+        }
+
+        var useFloat64 = _useFloat64 || HasBinary64(point);
+        var seeded = SeedDual(point, useFloat64, span);
+        var result = invoke(seeded);
+
+        var (valOut, derivOut) = ExtractAutodiffPair(result, point.Unit, useFloat64, span);
+        return new RecordValue(
+            ImmutableArray.Create<(string Key, CalcValue Value)>(
+                ("value", valOut),
+                ("deriv", derivOut)));
+    }
+
+    private VectorValue RunAdGrad(Func<CalcValue, CalcValue> invoke, CalcValue point, SourceSpan span)
+    {
+        var vec = RequireRealPointVector(point, "adGrad", span);
+        var n = vec.Length;
+        var useFloat64 = _useFloat64 || HasBinary64(vec);
+        var partials = ImmutableArray.CreateBuilder<CalcValue>(n);
+
+        for (var j = 0; j < n; j++)
+        {
+            _cancellation.ThrowIfCancellationRequested();
+            var seededVec = SeedVectorAt(vec, j, useFloat64, span);
+            var res = invoke(seededVec);
+            var (_, deriv) = ExtractAutodiffPair(res, vec.Unit, useFloat64, span, "adGrad");
+            partials.Add(deriv);
+        }
+
+        return NormalizeMappedVectorUnits(partials.MoveToImmutable(), span);
+    }
+
+    private MatrixValue RunAdJacobian(Func<CalcValue, CalcValue> invoke, CalcValue point, SourceSpan span)
+    {
+        var vec = RequireRealPointVector(point, "adJacobian", span);
+        var n = vec.Length;
+        var useFloat64 = _useFloat64 || HasBinary64(vec);
+
+        var cols = new ImmutableArray<CalcValue>[n];
+        var m = -1;
+
+        for (var j = 0; j < n; j++)
+        {
+            _cancellation.ThrowIfCancellationRequested();
+            var seededVec = SeedVectorAt(vec, j, useFloat64, span);
+            var res = invoke(seededVec);
+
+            if (res is not VectorValue outVec)
+            {
+                throw new CalcError(
+                    ErrorKind.Type,
+                    span,
+                    $"adJacobian requires a vector-valued function, got a {TypeName.Of(res)}",
+                    hint: "use adGrad for scalar-valued functions of a vector");
+            }
+
+            if (outVec.Length == 0)
+            {
+                throw new CalcError(
+                    ErrorKind.Domain,
+                    span,
+                    "adJacobian requires a non-empty output vector");
+            }
+
+            if (m < 0)
+            {
+                m = outVec.Length;
+            }
+            else if (outVec.Length != m)
+            {
+                throw new CalcError(
+                    ErrorKind.DimensionMismatch,
+                    span,
+                    $"adJacobian output vector length changed from {m} to {outVec.Length} across passes");
+            }
+
+            var colBuilder = ImmutableArray.CreateBuilder<CalcValue>(m);
+            for (var i = 0; i < m; i++)
+            {
+                var elem = ReattachElementUnit(outVec, outVec.ElementAt(i));
+                var (_, deriv) = ExtractAutodiffPair(elem, vec.Unit, useFloat64, span, "adJacobian");
+                colBuilder.Add(deriv);
+            }
+
+            cols[j] = colBuilder.MoveToImmutable();
+        }
+
+        // Transpose column passes into row-major m x n matrix cells.
+        var cells = ImmutableArray.CreateBuilder<CalcValue>(m * n);
+        for (var i = 0; i < m; i++)
+        {
+            for (var j = 0; j < n; j++)
+            {
+                cells.Add(cols[j][i]);
+            }
+        }
+
+        return NormalizeMatrixUnits(cells.MoveToImmutable(), m, n, span);
+    }
+
+    private static VectorValue RequireRealPointVector(CalcValue point, string fnName, SourceSpan span)
+    {
+        if (point is not VectorValue vec)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                span,
+                $"{fnName} requires a vector point, got a {TypeName.Of(point)}",
+                hint: $"pass a numeric vector, e.g. {fnName} (v -> ...) [1, 2]");
+        }
+
+        if (vec.Length == 0)
+        {
+            throw new CalcError(
+                ErrorKind.Domain,
+                span,
+                $"{fnName} requires a non-empty point vector");
+        }
+
+        for (var i = 0; i < vec.Length; i++)
+        {
+            var elem = vec.ElementAt(i);
+            if (elem is not (IntegerValue or ScalarValue))
+            {
+                throw new CalcError(
+                    ErrorKind.Type,
+                    span,
+                    $"{fnName} requires a vector of real numbers; element {i} is a {TypeName.Of(elem)}");
+            }
+        }
+
+        return vec;
+    }
+
+    private static DualValue SeedDual(CalcValue scalar, bool useFloat64, SourceSpan span)
+    {
+        if (useFloat64 || HasBinary64(scalar))
+        {
+            var v = ToFloat64Operand(scalar, span);
+            return DualMath.CreateFloat64Dual(v, 1d, span) with { Unit = scalar.Unit };
+        }
+
+        return new DualValue(ToDecimal(scalar), 1m) { Unit = scalar.Unit };
+    }
+
+    private static VectorValue SeedVectorAt(VectorValue vec, int index, bool useFloat64, SourceSpan span)
+    {
+        var elements = ImmutableArray.CreateBuilder<CalcValue>(vec.Length);
+        for (var k = 0; k < vec.Length; k++)
+        {
+            var elem = vec.ElementAt(k);
+            if (k == index)
+            {
+                elements.Add(SeedDual(elem with { Unit = null }, useFloat64, span));
+            }
+            else if (useFloat64 && elem is not ScalarValue { Binary64Value: not null })
+            {
+                elements.Add(CreateFloat64(ToFloat64Operand(elem, span), isFloat: false, span));
+            }
+            else
+            {
+                elements.Add(elem);
+            }
+        }
+
+        return new VectorValue(elements.MoveToImmutable()) { Unit = vec.Unit };
+    }
+
+    private (CalcValue Value, CalcValue Deriv) ExtractAutodiffPair(
+        CalcValue result,
+        UnitDimension? inputUnit,
+        bool useFloat64,
+        SourceSpan span,
+        string fnName = "autodiff")
+    {
+        var (derivUnit, derivFixup) = Units.UnitArithmetic.CombineMultiplicative(
+            result.Unit, inputUnit, sign: -1, span, _units);
+
+        if (result is NaNValue)
+        {
+            return (result, new NaNValue { Unit = derivUnit });
+        }
+
+        if (result is DualValue dual)
+        {
+            var isFloat64 = useFloat64 || dual.Binary64Value is not null;
+            if (isFloat64)
+            {
+                var (bv, bd) = DualMath.AsFloat64Dual(dual);
+                var valOut = CreateFloat64(bv, isFloat: false, span) with { Unit = result.Unit };
+                var derivOut = CreateFloat64(bd * (double)derivFixup, isFloat: false, span) with { Unit = derivUnit };
+                return (valOut, derivOut);
+            }
+
+            try
+            {
+                var valOut = MakeDimensionlessElement(dual.Value) with { Unit = result.Unit };
+                var derivOut = MakeDimensionlessElement(dual.Deriv * derivFixup) with { Unit = derivUnit };
+                return (valOut, derivOut);
+            }
+            catch (OverflowException)
+            {
+                throw new CalcError(ErrorKind.Overflow, span, "derivative exceeds representable range");
+            }
+        }
+
+        if (result is IntegerValue or ScalarValue)
+        {
+            var isFloat64 = useFloat64 || HasBinary64(result);
+            var zeroDeriv = (isFloat64
+                ? (CalcValue)CreateFloat64(0d, isFloat: false, span)
+                : new IntegerValue(0)) with
+            {
+                Unit = derivUnit,
+            };
+            return (result, zeroDeriv);
+        }
+
+        throw new CalcError(
+            ErrorKind.Type,
+            span,
+            $"{fnName} requires a real scalar output, got a {TypeName.Of(result)}",
+            hint: "differentiated functions must return real numbers (or a real vector for adJacobian)");
+    }
+
+    private static CalcValue UnwrapDualPrimal(DualValue dual) =>
+        dual.Binary64Value is { } bv
+            ? new ScalarValue(dual.Value, IsFloat: false, bv) { Unit = dual.Unit }
+            : new ScalarValue(dual.Value, IsFloat: false) { Unit = dual.Unit };
+
+    private static CalcValue UnwrapUncertainNominal(CalcValue value) => value switch
+    {
+        UncertainValue { Binary64Value: { } bv } u =>
+            new ScalarValue(u.Value, u.IsFloat, bv) { Unit = u.Unit },
+        UncertainValue u =>
+            new ScalarValue(u.Value, u.IsFloat) { Unit = u.Unit },
+        _ => value,
+    };
 
     // Apply a 2-argument callable to two element values in a child environment.
     // Mirror of ApplyCallable for the binary callables used by reduce and zipWith.
@@ -2584,6 +2893,12 @@ public sealed class Evaluator
             ScalarValue { Binary64Value: { } d } s =>
                 (CalcValue)new ScalarValue(-s.Value, s.IsFloat, -d),
             ScalarValue s => (CalcValue)new ScalarValue(-s.Value, s.IsFloat),
+            DualValue { Binary64Value: { } bv, Binary64Deriv: { } bd } d =>
+                new DualValue(-d.Value, -d.Deriv, -bv, -bd),
+            DualValue d => new DualValue(-d.Value, -d.Deriv),
+            UncertainValue { Binary64Value: { } bv, Binary64Error: { } be } u =>
+                new UncertainValue(-u.Value, u.Error, u.IsFloat, -bv, be),
+            UncertainValue u => new UncertainValue(-u.Value, u.Error, u.IsFloat),
             ComplexValue { Binary64Real: { } real, Binary64Imaginary: { } imaginary } c =>
                 CreateFloat64Complex(-real, -imaginary, operatorSpan),
             ComplexValue c => new ComplexValue(-c.Real, -c.Imaginary),
@@ -2615,6 +2930,35 @@ public sealed class Evaluator
     // ScalarValue when the result is non-integer, otherwise preserves IntegerValue.
     private static CalcValue ScaleValue(CalcValue value, decimal factor)
     {
+        if (value is DualValue dual)
+        {
+            if (dual is { Binary64Value: { } bv, Binary64Deriv: { } bd })
+            {
+                return DualMath.CreateFloat64Dual(
+                    bv * (double)factor,
+                    bd * (double)factor,
+                    SourceSpan.None);
+            }
+
+            return new DualValue(dual.Value * factor, dual.Deriv * factor);
+        }
+
+        if (value is UncertainValue uncertain)
+        {
+            if (uncertain is { Binary64Value: { } bv, Binary64Error: { } be })
+            {
+                return DualMath.CreateFloat64Uncertain(
+                    bv * (double)factor,
+                    be * Math.Abs((double)factor),
+                    SourceSpan.None);
+            }
+
+            return new UncertainValue(
+                uncertain.Value * factor,
+                uncertain.Error * Math.Abs(factor),
+                uncertain.IsFloat);
+        }
+
         if (value is ScalarValue { Binary64Value: { } binary } scalar)
         {
             return CreateFloat64(
@@ -2641,6 +2985,37 @@ public sealed class Evaluator
         if (offset == 0m)
         {
             return ScaleValue(value, factor);
+        }
+
+        if (value is DualValue dual)
+        {
+            // NEVER add temperature offset to the derivative!
+            if (dual is { Binary64Value: { } bv, Binary64Deriv: { } bd })
+            {
+                return DualMath.CreateFloat64Dual(
+                    bv * (double)factor + (double)offset,
+                    bd * (double)factor,
+                    SourceSpan.None);
+            }
+
+            return new DualValue(dual.Value * factor + offset, dual.Deriv * factor);
+        }
+
+        if (value is UncertainValue uncertain)
+        {
+            // NEVER add temperature offset to the uncertainty!
+            if (uncertain is { Binary64Value: { } bv, Binary64Error: { } be })
+            {
+                return DualMath.CreateFloat64Uncertain(
+                    bv * (double)factor + (double)offset,
+                    be * Math.Abs((double)factor),
+                    SourceSpan.None);
+            }
+
+            return new UncertainValue(
+                uncertain.Value * factor + offset,
+                uncertain.Error * Math.Abs(factor),
+                uncertain.IsFloat);
         }
 
         if (value is ScalarValue { Binary64Value: { } binary } scalar)
@@ -2753,6 +3128,12 @@ public sealed class Evaluator
 
         var left = Evaluate(node.Left, env);
         var right = Evaluate(node.Right, env);
+
+        // Phase 11 (P11-002): `val +- err` / `val ± err` Gaussian uncertainty constructor.
+        if (node.Op == BinaryOperator.PlusMinus)
+        {
+            return DualMath.MakeUncertain(left, right, node.OperatorSpan, _useFloat64);
+        }
 
         // Relational operators yield a boolean and short-circuit the arithmetic
         // paths below. Equality (==/!=) compares numbers by value and booleans by
@@ -2877,6 +3258,17 @@ public sealed class Evaluator
         if (left is NaNValue || right is NaNValue)
         {
             return new NaNValue { Unit = CombineNaNUnit(left, right, node.Op, node.OperatorSpan) };
+        }
+
+        // Phase 11 (P11-001 / P11-002): forward-mode dual numbers & Gaussian uncertainty propagation.
+        if (left is DualValue || right is DualValue)
+        {
+            return DualMath.ApplyDualBinary(left, right, node.Op, node.OperatorSpan, _useFloat64, _units);
+        }
+
+        if (left is UncertainValue || right is UncertainValue)
+        {
+            return DualMath.ApplyUncertainBinary(left, right, node.Op, node.OperatorSpan, _useFloat64, _units);
         }
 
         // Complex arithmetic and promotion: if either operand is complex, run the
@@ -3378,6 +3770,16 @@ public sealed class Evaluator
             return new NaNValue { Unit = left.Unit ?? right.Unit };
         }
 
+        if (left is DualValue || right is DualValue)
+        {
+            return DualMath.ApplyDualElementBinary(left, right, op, operatorSpan, useFloat64);
+        }
+
+        if (left is UncertainValue || right is UncertainValue)
+        {
+            return DualMath.ApplyUncertainElementBinary(left, right, op, operatorSpan, useFloat64);
+        }
+
         if (useFloat64 || HasBinary64(left) || HasBinary64(right))
         {
             return ApplyFloat64Element(left, right, op, operatorSpan);
@@ -3682,8 +4084,9 @@ public sealed class Evaluator
             a.Unit, b.Unit, sign: +1, operatorSpan, _units);
         var elems = ImmutableArray.CreateBuilder<CalcValue>(a.Rows * b.Cols);
         var useFloat64MatMul = _useFloat64 || HasBinary64(a) || HasBinary64(b);
-        var hasComplexMatMul = a.Elements.Any(e => e is ComplexValue) || b.Elements.Any(e => e is ComplexValue);
-        if (useFloat64MatMul && !hasComplexMatMul)
+        var hasSpecialMatMul = a.Elements.Any(e => e is ComplexValue or DualValue or UncertainValue)
+            || b.Elements.Any(e => e is ComplexValue or DualValue or UncertainValue);
+        if (useFloat64MatMul && !hasSpecialMatMul)
         {
             for (var i = 0; i < a.Rows; i++)
             {
@@ -4200,6 +4603,16 @@ public sealed class Evaluator
         }
 
         var plainOp = ToPlainOp(op);
+        if (left is DualValue || right is DualValue)
+        {
+            return DualMath.ApplyDualElementBinary(left, right, plainOp, operatorSpan, useFloat64);
+        }
+
+        if (left is UncertainValue || right is UncertainValue)
+        {
+            return DualMath.ApplyUncertainElementBinary(left, right, plainOp, operatorSpan, useFloat64);
+        }
+
         if (left is ComplexValue || right is ComplexValue)
         {
             if (useFloat64 || HasBinary64(left) || HasBinary64(right))
@@ -4717,12 +5130,15 @@ public sealed class Evaluator
         BinaryOperator.DotPow => ".^",
         BinaryOperator.DotAdd => ".+",
         BinaryOperator.DotSub => ".-",
+        BinaryOperator.PlusMinus => "+-",
         _ => op.ToString(),
     };
 
     private static bool HasBinary64(CalcValue value) => value switch
     {
         ScalarValue { Binary64Value: not null } => true,
+        DualValue { Binary64Value: not null } => true,
+        UncertainValue { Binary64Value: not null } => true,
         ComplexValue { Binary64Real: not null } => true,
         VectorValue { IsPackedFloat64: true } => true,
         VectorValue v when !v.IsPackedNumeric => v.Elements.Any(HasBinary64),
@@ -4929,6 +5345,18 @@ public sealed class Evaluator
             return new BooleanValue(op == BinaryOperator.Ne);
         }
 
+        // Phase 11 (P11-001): dual numbers compare by their primal value so piecewise
+        // conditionals (`if x > 0 then ...`) flow smoothly through autodiff.
+        if (left is DualValue ld)
+        {
+            left = UnwrapDualPrimal(ld);
+        }
+
+        if (right is DualValue rd)
+        {
+            right = UnwrapDualPrimal(rd);
+        }
+
         if (left is VectorValue or MatrixValue || right is VectorValue or MatrixValue)
         {
             throw new CalcError(
@@ -5023,6 +5451,32 @@ public sealed class Evaluator
                 return new BooleanValue(op == BinaryOperator.Eq ? equal : !equal);
             }
 
+            // Phase 11 (P11-002): uncertain equality compares BOTH nominal value and error
+            // (after reconciling compatible units; plain scalars carry error 0).
+            if (left is UncertainValue || right is UncertainValue)
+            {
+                var rightScale = ReconcileEqualityUnitScale(left, right, operatorSpan);
+                bool equalUnc;
+                if (_useFloat64 || HasBinary64(left) || HasBinary64(right))
+                {
+                    var (lv, le) = DualMath.AsFloat64Uncertain(left);
+                    var (rv, re) = DualMath.AsFloat64Uncertain(right);
+                    var (fl, fr) = ReconcileFloat64ForComparison(
+                        UnwrapUncertainNominal(left), UnwrapUncertainNominal(right), op, operatorSpan);
+                    equalUnc = fl == fr && le == re * Math.Abs((double)rightScale);
+                }
+                else
+                {
+                    var (_, le) = DualMath.AsDecimalUncertain(left);
+                    var (_, re) = DualMath.AsDecimalUncertain(right);
+                    var (dl, dr) = ReconcileForComparison(
+                        UnwrapUncertainNominal(left), UnwrapUncertainNominal(right), op, operatorSpan);
+                    equalUnc = dl == dr && le == re * Math.Abs(rightScale);
+                }
+
+                return new BooleanValue(op == BinaryOperator.Eq ? equalUnc : !equalUnc);
+            }
+
             bool numericEqual;
             if (_useFloat64 || HasBinary64(left) || HasBinary64(right))
             {
@@ -5041,6 +5495,16 @@ public sealed class Evaluator
         // Ordering operators are unit-aware. A boolean operand here is the
         // chained-comparison type error (spec §1474): `(1 < 2) < 3` reaches this
         // with a boolean left operand.
+        if (left is UncertainValue luUnc)
+        {
+            left = UnwrapUncertainNominal(luUnc);
+        }
+
+        if (right is UncertainValue ruUnc)
+        {
+            right = UnwrapUncertainNominal(ruUnc);
+        }
+
         if (_useFloat64 || HasBinary64(left) || HasBinary64(right))
         {
             var (floatLeft, floatRight) = ReconcileFloat64ForComparison(
@@ -5475,7 +5939,11 @@ public sealed class Evaluator
                 continue;
             }
 
-            if (element is ScalarValue { Binary64Value: { } binary } scalar)
+            if (element is DualValue or UncertainValue)
+            {
+                normalized.Add(ScaleValue(element, eu.Scale / shared.Scale));
+            }
+            else if (element is ScalarValue { Binary64Value: { } binary } scalar)
             {
                 normalized.Add(CreateFloat64(
                     binary * (double)(eu.Scale / shared.Scale),
