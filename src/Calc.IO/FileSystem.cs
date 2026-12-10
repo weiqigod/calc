@@ -21,6 +21,9 @@ public sealed class FileSystem : IFileSystem
     public string ReadAllText(string fullPath) => File.ReadAllText(fullPath);
 
     /// <inheritdoc />
+    public Stream OpenRead(string fullPath) => File.OpenRead(fullPath);
+
+    /// <inheritdoc />
     public void WriteAllText(string fullPath, string content) =>
         File.WriteAllText(fullPath, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 

@@ -15,6 +15,9 @@ public interface IFileSystem
     /// <summary>Reads and returns all text from <paramref name="fullPath"/>.</summary>
     string ReadAllText(string fullPath);
 
+    /// <summary>Opens a read-only UTF-8 byte stream for <paramref name="fullPath"/>.</summary>
+    Stream OpenRead(string fullPath);
+
     /// <summary>Writes UTF-8 text <paramref name="content"/> to <paramref name="fullPath"/>.</summary>
     void WriteAllText(string fullPath, string content);
 
