@@ -1,0 +1,66 @@
+#!calc lang=1.0
+# Chapter 8: Advanced Linear Algebra, Complex Nodal Analysis, Polynomials & FFT
+
+# Matrix utilities: trace, diag, outer, submatrix
+let M = [4, 2, 1; 2, 5, 3; 1, 3, 6]
+trace M
+diag M
+diag [1, 2, 3]
+outer [1, 2] [3, 4, 5]
+submatrix M 0 2 1 3
+
+# Decompositions: Householder QR, Cholesky (SPD), Least-Squares (QR)
+let qr_res = qr M
+round (norm (qr_res.q * qr_res.r .- M)) 10
+let L_chol = chol M
+round (norm (L_chol * transpose L_chol .- M)) 10
+
+let A_over = [1, 1; 1, 2; 1, 3; 1, 4]
+let b_over = [2.1, 3.9, 6.2, 8.0]
+let x_ls = lstsq A_over b_over
+map (v -> round v 4) x_ls
+
+# SVD, Moore-Penrose pseudoinverse, numerical rank, and 2-norm condition number
+let svd_res = svd M
+round (norm (svd_res.u * diag svd_res.s * svd_res.vt .- M)) 10
+round (norm (M * pinv M .- identity 3)) 10
+rank [1, 2, 3; 2, 4, 6; 0, 1, 1]
+round (cond M) 4
+
+# Eigenvalues & eigenvectors (real symmetric and rotation matrix with complex pair)
+let eig_res = eig [2, 1; 1, 2]
+map (v -> round v 6) eig_res.values
+eigvals [0, -1; 1, 0]
+
+# Multi-node AC circuit nodal analysis (Y * V = I) with complex admittance matrix
+let Y = [0.2 - 0.1i, -0.1 + 0.05i; -0.1 + 0.05i, 0.25 - 0.15i]
+let I_src = [1 + 0i, 0 + 0.5i]
+let V_nodes = solve Y I_src
+round (abs (V_nodes[0])) 4
+round ((arg (V_nodes[0]) rad) => deg) 2
+conjTranspose [1 + 2i, 3 - 1i; 0 + 4i, 2 + 0i]
+polar 10 (60 deg)
+
+# Polynomial curve fitting, evaluation, differentiation & root finding
+let xs = [0, 1, 2, 3, 4]
+let ys = [1, 4, 9, 16, 25]
+let coeffs = polyfit xs ys 2
+map (c -> round c 6) coeffs
+round (polyval coeffs 5) 6
+map (c -> round c 6) (polyder coeffs)
+let roots = polyroots [1, 0, -5, 0, 4]
+map (r -> round (re r) 6) roots |> sort
+
+# Multi-tone signal synthesis + Hann window + FFT + fftfreq peaking in Hz
+let N = 64
+let fs = 64 Hz
+let dt = 1 / fs
+let t_sig = [0..N - 1] * dt
+let sig = map (t -> 1.0 * sin(2 * pi * (8 Hz) * t) + 0.5 * sin(2 * pi * (20 Hz) * t)) t_sig
+let win = hann N
+let spec = fft (sig .* win)
+let freqs = fftfreq N dt
+let mags = map abs spec
+# Exact peak at bin 8 corresponds to 8 Hz
+freqs[8]
+round (mags[8] / mags[20]) 2
