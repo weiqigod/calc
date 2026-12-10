@@ -156,6 +156,8 @@ public static partial class BuiltinFunctions
             ["binomPmf"] = Ternary("binomPmf", (k, n, p, s) => BinomPmf(k, n, p, s)),
             ["poissonPmf"] = Binary("poissonPmf", (k, lam, s) => PoissonPmf(k, lam, s)),
             ["tCdf"] = Binary("tCdf", (x, df, s) => TCdf(x, df, s)),
+            // P7-002: sampled trapezoidal quadrature
+            ["trapz"] = Binary("trapz", (xs, ys, s) => Trapz(xs, ys, s)),
             // P9-004: deterministic PRNG & Monte Carlo (intercepted by Evaluator with session PrngState)
             ["randSeed"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("randSeed", args, span, ref rng, useFloat64: false); },
             ["rand"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("rand", args, span, ref rng, useFloat64: false); },
@@ -462,6 +464,9 @@ public static partial class BuiltinFunctions
                 new(["k", "lambda"], 2), "probability"),
             ["tCdf"] = new("2", "Student's t cumulative distribution function at x with df > 0 degrees of freedom.",
                 new(["x", "df"], 2), "probability"),
+            // P7-002: sampled trapezoidal quadrature
+            ["trapz"] = new("2", "Composite trapezoidal integral of sampled vectors xs and ys (equal length >= 2). Multiplies units (ys.Unit * xs.Unit).",
+                new(["xs", "ys"], 2), "calculus"),
             // P9-004: deterministic PRNG & Monte Carlo
             ["randSeed"] = new("1", "Seed the session's deterministic Xoshiro256** PRNG with an integer seed and return the seed.",
                 new(["seed"], 1), "probability"),
@@ -587,7 +592,7 @@ public static partial class BuiltinFunctions
     [
         "elementary", "trig", "hyperbolic", "exp/log", "rounding", "interpolation", "integer",
         "bitwise", "combinatorics", "complex", "special", "temperature", "linear algebra",
-        "polynomials", "signal", "construction", "collections", "statistics", "probability",
+        "calculus", "polynomials", "signal", "construction", "collections", "statistics", "probability",
     ];
 
     /// <summary>
@@ -992,6 +997,11 @@ public static partial class BuiltinFunctions
                     if (args.Length != 2)
                         throw ArityError("tCdf", expected: "2 arguments", got: args.Length, calleeSpan);
                     return TCdf(args[0], args[1], calleeSpan, useFloat64: true);
+                // P7-002: sampled trapezoidal quadrature
+                case "trapz":
+                    if (args.Length != 2)
+                        throw ArityError("trapz", expected: "2 arguments", got: args.Length, calleeSpan);
+                    return Trapz(args[0], args[1], calleeSpan, useFloat64: true);
             }
         }
 
@@ -3063,6 +3073,9 @@ public static partial class BuiltinFunctions
     /// <summary>Private registry for resolving temperature unit metadata (offsets + scales).
     /// Same pattern as <see cref="Evaluation.Evaluator"/> — embedded resource, no I/O.</summary>
     private static readonly UnitRegistry Registry = new();
+
+    private static CalcValue Trapz(CalcValue xs, CalcValue ys, SourceSpan span, bool useFloat64 = false) =>
+        Numerics.NumericalCalculus.Trapz(xs, ys, Registry, useFloat64, span);
 
     private static CalcValue ToKelvin(CalcValue arg, SourceSpan span) =>
         ConvertTemperature(arg, "K", "toK", span);

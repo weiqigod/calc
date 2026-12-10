@@ -353,4 +353,31 @@ public sealed class DocumentAnalyzerTests
         Assert.Empty(doc.Diagnostics);
         Assert.Contains(doc.SemanticTokens, t => t.Kind == SemanticTokenKind.Operator);
     }
+
+    [Fact]
+    public void Analyze_Phase7CalculusAndOdeFunctions_ProvideHoverAndCompletions()
+    {
+        const string source = """
+            deriv (t -> 0.5 * 9.8 m/s^2 * t^2) (3 s)
+            integrate (x -> 100 N/m * x) (0 m) (0.5 m)
+            let sol = ode (t y -> -y) 0 1 2
+            trapz [0, 1, 2] [0, 2, 4]
+            """;
+        var doc = DocumentAnalyzer.Analyze(source);
+        Assert.Empty(doc.Diagnostics);
+
+        var derivHover = doc.GetHover(new LspPosition(0, 2));
+        Assert.NotNull(derivHover);
+        Assert.Contains("deriv f x", derivHover.Markdown);
+
+        var odeHover = doc.GetHover(new LspPosition(2, 11));
+        Assert.NotNull(odeHover);
+        Assert.Contains("Dormand", odeHover.Markdown);
+
+        var completions = doc.GetCompletions(new LspPosition(0, 0));
+        Assert.Contains(completions, c => c.Label == "deriv");
+        Assert.Contains(completions, c => c.Label == "integrate");
+        Assert.Contains(completions, c => c.Label == "ode");
+        Assert.Contains(completions, c => c.Label == "trapz");
+    }
 }

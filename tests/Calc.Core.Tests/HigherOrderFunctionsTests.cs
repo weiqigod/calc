@@ -11,12 +11,28 @@ public class HigherOrderFunctionsTests
     [InlineData("reduce")]
     [InlineData("zipWith")]
     [InlineData("sortBy")]
-    public void IsHigherOrder_KnownNames_ReturnsTrue(string name) =>
+    [InlineData("deriv")]
+    [InlineData("deriv2")]
+    [InlineData("grad")]
+    [InlineData("integrate")]
+    [InlineData("root")]
+    [InlineData("minimize")]
+    [InlineData("fsolve")]
+    [InlineData("rk4")]
+    [InlineData("rk4Trace")]
+    [InlineData("ode")]
+    public void IsHigherOrder_KnownNames_ReturnsTrueAndHasMetadata(string name)
+    {
         Assert.True(HigherOrderFunctions.IsHigherOrder(name));
+        Assert.True(HigherOrderFunctions.TryGetInfo(name, out var info));
+        Assert.False(string.IsNullOrWhiteSpace(info.Description));
+        Assert.StartsWith(name + "(", HigherOrderFunctions.RenderSignature(name));
+    }
 
     [Theory]
     [InlineData("sqrt")]
     [InlineData("Map")]
+    [InlineData("trapz")]
     public void IsHigherOrder_UnknownName_ReturnsFalse(string name) =>
         Assert.False(HigherOrderFunctions.IsHigherOrder(name));
 
@@ -24,10 +40,16 @@ public class HigherOrderFunctionsTests
     public void Names_ContainsAllHigherOrderBuiltins()
     {
         var names = HigherOrderFunctions.Names.ToHashSet();
-        Assert.Contains("map", names);
-        Assert.Contains("filter", names);
-        Assert.Contains("reduce", names);
-        Assert.Contains("zipWith", names);
-        Assert.Contains("sortBy", names);
+        string[] expected =
+        [
+            "map", "filter", "reduce", "zipWith", "sortBy",
+            "deriv", "deriv2", "grad", "integrate",
+            "root", "minimize", "fsolve",
+            "rk4", "rk4Trace", "ode",
+        ];
+        foreach (var name in expected)
+        {
+            Assert.Contains(name, names);
+        }
     }
 }
