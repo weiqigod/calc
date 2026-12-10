@@ -1219,8 +1219,8 @@ public class BuiltinFunctionPropertyTests
     [Theory]
     [InlineData("det [1, 2, 3]")]                     // vector, not matrix
     [InlineData("det 5")]
-    [InlineData("norm 5")]                             // scalar, not vector
-    [InlineData("norm [1, 2; 3, 4]")]                 // matrix, not vector
+    [InlineData("norm 5")]                             // scalar, not vector/matrix
+    [InlineData("norm true")]                         // boolean, not vector/matrix
     [InlineData("dot 5 [1, 2]")]
     public void LinearAlgebra_WrongType_RaisesType(string input) =>
         Assert.Equal(ErrorKind.Type, Interpreter.TryRun(input).Error!.Kind);
