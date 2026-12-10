@@ -292,4 +292,65 @@ public sealed class DocumentAnalyzerTests
         Assert.Empty(doc.InlayHints);
         Assert.Empty(doc.Diagnostics);
     }
+
+    [Fact]
+    public void GetCompletions_MemberAccessOnPhys_ReturnsCodataConstants()
+    {
+        var doc = DocumentAnalyzer.Analyze("phys.");
+        var items = doc.GetCompletions(new LspPosition(0, 5));
+
+        Assert.Contains(items, i => i.Label == "c" && i.Detail.Contains("299792458"));
+        Assert.Contains(items, i => i.Label == "h");
+        Assert.Contains(items, i => i.Label == "kB");
+        Assert.Contains(items, i => i.Label == "sigma");
+    }
+
+    [Fact]
+    public void GetCompletions_MemberAccessOnRecordVariable_ReturnsRecordFields()
+    {
+        const string source = """
+            let rec = { alpha: 10 m, beta: 20 s }
+            rec.a
+            """;
+        var doc = DocumentAnalyzer.Analyze(source);
+        var items = doc.GetCompletions(new LspPosition(1, 5));
+
+        var single = Assert.Single(items);
+        Assert.Equal("alpha", single.Label);
+        Assert.Contains("10 m", single.Detail);
+    }
+
+    [Fact]
+    public void GetHover_PhysFieldAndRecordField_ShowValueUnitAndType()
+    {
+        const string source = """
+            let rec = { len: 5 m }
+            let speed = phys.c
+            rec.len
+            """;
+        var doc = DocumentAnalyzer.Analyze(source);
+
+        var physHover = doc.GetHover(new LspPosition(1, 17));
+        Assert.NotNull(physHover);
+        Assert.Contains("299792458 m/s", physHover.Markdown);
+        Assert.Contains("Dimension", physHover.Markdown);
+
+        var recHover = doc.GetHover(new LspPosition(2, 5));
+        Assert.NotNull(recHover);
+        Assert.Contains("5 m", recHover.Markdown);
+        Assert.Contains("integer", recHover.Markdown);
+    }
+
+    [Fact]
+    public void Analyze_PipelineAndRecordsAndClosures_EmitSemanticTokensAndNoDiagnostics()
+    {
+        const string source = """
+            let r = { x: 4, fn: (a -> a * 2) }
+            [1, 2, 3] |> map r.fn |> mean
+            """;
+        var doc = DocumentAnalyzer.Analyze(source);
+
+        Assert.Empty(doc.Diagnostics);
+        Assert.Contains(doc.SemanticTokens, t => t.Kind == SemanticTokenKind.Operator);
+    }
 }

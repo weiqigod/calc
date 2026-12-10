@@ -669,10 +669,10 @@ public class CliTests
     [Fact]
     public void Cli_FunctionArityError_WritesStderrExit3()
     {
-        var result = RunCli("-e", "let f x = x + 1; f");
+        var result = RunCli("-e", "let f x y = x + y; f 1");
         Assert.Equal(3, result.ExitCode);
         Assert.Contains("Error[arity]", result.Stderr);
-        Assert.Contains("requires 1 argument, got 0", result.Stderr);
+        Assert.Contains("requires 2 arguments, got 1", result.Stderr);
         Assert.Equal(string.Empty, result.Stdout.Trim());
     }
 
@@ -1900,33 +1900,33 @@ public class CliTests
         Assert.Contains("user-defined", result.Stdout);
     }
 
-    // ─── P3-008: arrow lambdas and underscore shorthand ───────────────────────
+    // ─── P3-008 / P9-003: first-class arrow lambdas and closures ─────────────
 
     [Fact]
-    public void Cli_StandaloneLambda_WritesLambdaNotValueExit3()
+    public void Cli_StandaloneLambda_PrintsLambdaRepresentationExit0()
     {
         var r = RunCli("-e", "(x -> x * 2)");
-        Assert.Equal(3, r.ExitCode);
-        Assert.Contains("Error[lambda-not-value]", r.Stderr);
-        Assert.Equal(string.Empty, r.Stdout.Trim());
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal("<lambda(x)>", r.Stdout.Trim());
+        Assert.Equal(string.Empty, r.Stderr);
     }
 
     [Fact]
-    public void Cli_LetBoundLambda_WritesLambdaNotValueExit3()
+    public void Cli_LetBoundLambda_CallsClosureExit0()
     {
-        var r = RunCli("-e", "let f = (x -> x * 2)");
-        Assert.Equal(3, r.ExitCode);
-        Assert.Contains("Error[lambda-not-value]", r.Stderr);
-        Assert.Equal(string.Empty, r.Stdout.Trim());
+        var r = RunCli("-e", "let f = (x -> x * 2); f 21");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal("42", r.Stdout.Trim());
+        Assert.Equal(string.Empty, r.Stderr);
     }
 
     [Fact]
-    public void Cli_FunctionReturningLambda_WritesLambdaNotValueExit3()
+    public void Cli_FunctionReturningLambda_AppliesReturnedClosureExit0()
     {
-        var r = RunCli("-e", "let make_adder n = (x -> x + n)");
-        Assert.Equal(3, r.ExitCode);
-        Assert.Contains("Error[lambda-not-value]", r.Stderr);
-        Assert.Equal(string.Empty, r.Stdout.Trim());
+        var r = RunCli("-e", "let make_adder n = (x -> x + n); (make_adder 5) 3");
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal("8", r.Stdout.Trim());
+        Assert.Equal(string.Empty, r.Stderr);
     }
 
     // Locate a file in the testdata/ directory at the repo root.
@@ -5326,5 +5326,37 @@ public class CliTests
         Assert.Contains("special", help.Stdout);
         Assert.Contains("bitwise", help.Stdout);
         Assert.Contains("probability", help.Stdout);
+    }
+
+    [Fact]
+    public void Cli_Phase9_LanguageErgonomicsShowcase_EndToEnd()
+    {
+        const string script = """
+            let compose f g x = f (g x)
+            let double = (x -> x * 2)
+            let r = { a: 3, b: 4, fn: double }
+            [-2, -1, 0, 1, 2, 3] |> filter (_ > 0) |> map r.fn |> mean
+            compose sqrt abs (-16)
+            keys r
+            let s = randSeed 42
+            randUniform 100 (9.9 mm) (10.1 mm) |> mean
+            phys.h * phys.c / (phys.kB * 5778 K) => µm
+            """;
+
+        var result = RunCli("-e", script);
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.Stdout.Replace("\r\n", "\n").Trim().Split('\n');
+        Assert.Equal(5, lines.Length);
+        Assert.Equal("4.0", lines[0]);
+        Assert.Equal("4", lines[1]);
+        Assert.Equal("[a, b, fn]", lines[2]);
+        Assert.EndsWith(" mm", lines[3]);
+        Assert.EndsWith(" µm", lines[4]);
+        var um = double.Parse(lines[4][..^3], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(um, 2.489, 2.491);
+
+        var jsonResult = RunCli("--format", "json", "-e", "{ x: 1, y: 2 }");
+        Assert.Equal(0, jsonResult.ExitCode);
+        Assert.Contains("\"value\":{\"x\":1,\"y\":2}", jsonResult.Stdout);
     }
 }

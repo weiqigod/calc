@@ -62,13 +62,13 @@ public class JsonValueFormatterTests
         => Assert.Equal("\"say \\\"hi\\\"\"", JsonValueFormatter.FormatValue(new StringValue("say \"hi\"")));
 
     [Fact]
-    public void FormatValue_FunctionValue_Throws()
+    public void FormatValue_FunctionValue_EmitsDescriptiveJsonString()
     {
         var body = new Calc.Core.Ast.FunctionBody(
             ImmutableArray<Calc.Core.Ast.Expr>.Empty,
             new Calc.Core.Ast.Identifier("x"));
         var fv = new FunctionValue("f", ["x"], body, Evaluation.Environment.Empty);
-        Assert.Throws<InvalidOperationException>(() => JsonValueFormatter.FormatValue(fv));
+        Assert.Equal("\"<function f(x)>\"", JsonValueFormatter.FormatValue(fv));
     }
 
     // ── Step 2: ReprOf + MachineValue — high-precision dual emission (RED until Step 3) ──

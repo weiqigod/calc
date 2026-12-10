@@ -485,6 +485,7 @@ public static class DocumentAnalyzer
                     or TokenKind.AmpAmp or TokenKind.PipePipe or TokenKind.Bang
                     or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash
                     or TokenKind.Caret or TokenKind.Percent or TokenKind.DotDot
+                    or TokenKind.PipeForward or TokenKind.Dot
                     or TokenKind.DotStar or TokenKind.DotSlash or TokenKind.DotCaret
                     or TokenKind.DotPlus or TokenKind.DotMinus => SemanticTokenKind.Operator,
                 TokenKind.Underscore => SemanticTokenKind.Parameter,
@@ -760,6 +761,45 @@ public static class DocumentAnalyzer
                 }
 
                 break;
+
+            case PipelineExpr pipe:
+                WalkExpr(pipe.Left, ctx, localParams);
+                WalkExpr(pipe.Right, ctx, localParams);
+                break;
+
+            case RecordLiteral rec:
+                foreach (var (_, valExpr, keySpan) in rec.Fields)
+                {
+                    if (keySpan.Line > 0)
+                    {
+                        var keyRange = ToRange(keySpan, ctx.LineOffset);
+                        SetToken(ctx.TokenMap, keyRange, SemanticTokenKind.Variable, SemanticTokenModifiers.Declaration);
+                    }
+
+                    WalkExpr(valExpr, ctx, localParams);
+                }
+
+                break;
+
+            case FieldAccess fa:
+                {
+                    WalkExpr(fa.Target, ctx, localParams);
+                    var fieldRange = ToRange(fa.FieldSpan, ctx.LineOffset);
+                    var accessPath = TryBuildFieldAccessPath(fa);
+                    var isPhys = accessPath is not null
+                        && accessPath.StartsWith("phys.", StringComparison.Ordinal)
+                        && !ctx.UserVariables.ContainsKey("phys");
+                    var modifiers = isPhys
+                        ? SemanticTokenModifiers.Readonly | SemanticTokenModifiers.DefaultLibrary
+                        : SemanticTokenModifiers.None;
+                    SetToken(ctx.TokenMap, fieldRange, SemanticTokenKind.Variable, modifiers);
+                    if (accessPath is not null)
+                    {
+                        ctx.Occurrences.Add(new TokenOccurrence(fieldRange, accessPath, OccurrenceKind.Field));
+                    }
+
+                    break;
+                }
 
             case ArrowLambda lambda:
                 {
@@ -1150,6 +1190,26 @@ public static class DocumentAnalyzer
     internal static bool TryGetHigherOrderDoc(string name, out (string Signature, string Description) doc) =>
         HigherOrderDocs.TryGetValue(name, out doc);
 
+    private static string? TryBuildFieldAccessPath(FieldAccess fa)
+    {
+        var segments = new List<string> { fa.FieldName };
+        var current = fa.Target;
+        while (current is FieldAccess nested)
+        {
+            segments.Add(nested.FieldName);
+            current = nested.Target;
+        }
+
+        if (current is not Identifier root)
+        {
+            return null;
+        }
+
+        segments.Add(root.Name);
+        segments.Reverse();
+        return string.Join('.', segments);
+    }
+
     private readonly record struct StatementChunk(string Text, int StartLine, int EndLine);
 
     private sealed class WalkContext(
@@ -1185,6 +1245,7 @@ internal enum OccurrenceKind
     Constant,
     Unit,
     Parameter,
+    Field,
 }
 
 internal readonly record struct TokenOccurrence(
@@ -1298,6 +1359,7 @@ public sealed class AnalyzedDocument
                 OccurrenceKind.Variable => BuildVariableHover(occ.Name, occ.Range),
                 OccurrenceKind.BuiltinFunction => BuildBuiltinHover(occ.Name, occ.Range),
                 OccurrenceKind.Constant => BuildConstantHover(occ.Name, occ.Range),
+                OccurrenceKind.Field => BuildFieldHover(occ.Name, occ.Range),
                 OccurrenceKind.Parameter => new HoverInfo($"```calc\n(parameter) {occ.Name}\n```", occ.Range),
                 _ => null,
             };
@@ -1369,6 +1431,44 @@ public sealed class AnalyzedDocument
                 .Where(d => d.Name.StartsWith(prefix, StringComparison.Ordinal))
                 .Select(d => new CompletionEntry(d.Name, CompletionKind.Keyword, d.Detail, d.Docs))
                 .ToList();
+        }
+
+        // 1.5. Record member-access completions (`phys.`, `phys.k`, `rec.f`).
+        if (tokenStart > 0 && beforeCaret[tokenStart - 1] == '.')
+        {
+            var dotPos = tokenStart - 1;
+            var pathStart = dotPos;
+            while (pathStart > 0 && (char.IsLetterOrDigit(beforeCaret[pathStart - 1])
+                                     || beforeCaret[pathStart - 1] is '_' or '.'))
+            {
+                pathStart--;
+            }
+
+            var targetPath = beforeCaret[pathStart..dotPos];
+            if (TryResolveRecordPath(targetPath) is { } targetRecord)
+            {
+                var isPhys = targetPath == "phys" && !_userVariables.ContainsKey("phys");
+                var kind = isPhys ? CompletionKind.Constant : CompletionKind.Variable;
+                var fieldItems = new List<CompletionEntry>();
+                foreach (var (key, val) in targetRecord.Fields)
+                {
+                    if (prefix.Length > 0 && !key.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var formattedVal = ValueFormatter.Format(val, _settings.Precision, _settings.Notation, _settings.IntegerBase);
+                    var docText = $"Type: `{TypeName.Of(val)}`";
+                    if (ExtractUnit(val) is { } u)
+                    {
+                        docText += $" · Dimension: `{DocumentAnalyzer.FormatDimension(u)}`";
+                    }
+
+                    fieldItems.Add(new CompletionEntry(key, kind, formattedVal, docText));
+                }
+
+                return fieldItems;
+            }
         }
 
         // 2. Unit position (after a numeric literal, `=>`, `withUnit`, or `unit NAME = ...`).
@@ -1569,6 +1669,56 @@ public sealed class AnalyzedDocument
 
         var formatted = ValueFormatter.Format(val, _settings.Precision);
         return new HoverInfo($"```calc\n{name} = {formatted}\n```\n\nBuilt-in mathematical constant.", range);
+    }
+
+    private HoverInfo? BuildFieldHover(string dottedPath, LspRange range)
+    {
+        var value = TryResolveValuePath(dottedPath);
+        if (value is null)
+        {
+            return null;
+        }
+
+        var formatted = ValueFormatter.Format(value, _settings.Precision, _settings.Notation, _settings.IntegerBase);
+        var sb = new StringBuilder();
+        sb.Append("```calc\n").Append(dottedPath).Append(" = ").Append(formatted).Append("\n```\n\n");
+        sb.Append("Type: `").Append(TypeName.Of(value)).Append('`');
+
+        if (ExtractUnit(value) is { } unit)
+        {
+            sb.Append(" · Dimension: `").Append(DocumentAnalyzer.FormatDimension(unit)).Append('`');
+        }
+
+        return new HoverInfo(sb.ToString(), range);
+    }
+
+    private RecordValue? TryResolveRecordPath(string dottedPath) =>
+        TryResolveValuePath(dottedPath) as RecordValue;
+
+    private CalcValue? TryResolveValuePath(string dottedPath)
+    {
+        if (string.IsNullOrEmpty(dottedPath))
+        {
+            return null;
+        }
+
+        var parts = dottedPath.Split('.');
+        CalcValue? current = null;
+        if (_userVariables.TryGetValue(parts[0], out var userVar))
+        {
+            current = userVar.Value;
+        }
+        else
+        {
+            current = Constants.Lookup(parts[0]);
+        }
+
+        for (var i = 1; i < parts.Length && current is RecordValue rec; i++)
+        {
+            current = rec.TryGetField(parts[i], out var next) ? next : null;
+        }
+
+        return current;
     }
 
     private HoverInfo? BuildUnitHover(string name, LspRange range)

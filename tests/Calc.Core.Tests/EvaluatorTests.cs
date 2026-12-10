@@ -589,11 +589,12 @@ public class EvaluatorTests
     }
 
     [Fact]
-    public void EvaluateProgram_BareFunctionReference_ThrowsArity()
+    public void EvaluateProgram_BareFunctionReference_ReturnsFirstClassFunctionValue()
     {
-        var error = Assert.Throws<CalcError>(() => EvaluateAll("let f x = x + 1; f"));
-        Assert.Equal(ErrorKind.Arity, error.Kind);
-        Assert.Contains("requires 1 argument, got 0", error.Message);
+        var values = EvaluateAll("let f x = x + 1; f");
+        var fn = Assert.IsType<FunctionValue>(Assert.Single(values));
+        Assert.Equal("f", fn.Name);
+        Assert.Equal("<function f(x)>", ValueFormatter.Format(fn));
     }
 
     [Fact]
@@ -2056,33 +2057,36 @@ public class EvaluatorTests
         return Interpreter.Run($"{left} + {right}") == Interpreter.Run($"{right} + {left}");
     }
 
-    // P3-008: Lambda evaluation and inline-only guard tests
-
-    [Fact] // behavior 1
-    public void Evaluate_StandaloneArrowLambda_RaisesLambdaNotValue() =>
-        Assert.Equal(ErrorKind.LambdaNotValue,
-            Assert.Throws<CalcError>(() => Evaluate("(x -> x * 2)")).Kind);
+    // Phase 9 (P9-003): first-class lambdas and closures (replaces v1.0 inline-only guards)
 
     [Fact]
-    public void Evaluate_StandaloneUnderscoreLambda_RaisesLambdaNotValue() =>
-        Assert.Equal(ErrorKind.LambdaNotValue,
-            Assert.Throws<CalcError>(() => Evaluate("(_ * 2)")).Kind);
-
-    [Fact] // behavior 2
-    public void Evaluate_LetBindingToLambda_RaisesLambdaNotValue()
+    public void Evaluate_StandaloneArrowLambda_ReturnsLambdaFunctionValue()
     {
-        var e = Assert.Throws<CalcError>(() => EvaluateAll("let f = (x -> x * 2)"));
-        Assert.Equal(ErrorKind.LambdaNotValue, e.Kind);
-        Assert.Contains("cannot be assigned", e.Message);
-        Assert.Contains("let f x", e.Hint!);
+        var fn = Assert.IsType<FunctionValue>(Evaluate("(x -> x * 2)"));
+        Assert.Equal(FunctionKind.Lambda, fn.Kind);
+        Assert.Equal("<lambda(x)>", ValueFormatter.Format(fn));
     }
 
-    [Fact] // behavior 3
-    public void Evaluate_FunctionReturningLambda_RaisesLambdaNotValue()
+    [Fact]
+    public void Evaluate_StandaloneUnderscoreLambda_ReturnsLambdaFunctionValue()
     {
-        var e = Assert.Throws<CalcError>(() => EvaluateAll("let make_adder n = (x -> x + n)"));
-        Assert.Equal(ErrorKind.LambdaNotValue, e.Kind);
-        Assert.Contains("returned from functions", e.Message);
+        var fn = Assert.IsType<FunctionValue>(Evaluate("(_ * 2)"));
+        Assert.Equal(FunctionKind.Lambda, fn.Kind);
+        Assert.Equal("<lambda(_)>", ValueFormatter.Format(fn));
+    }
+
+    [Fact]
+    public void Evaluate_LetBindingToLambda_CreatesCallableClosure()
+    {
+        var result = EvaluateLast("let f = (x -> x * 2); f 21");
+        Assert.Equal(42L, Assert.IsType<IntegerValue>(result).Value);
+    }
+
+    [Fact]
+    public void Evaluate_FunctionReturningLambda_CreatesCapturingClosure()
+    {
+        var result = EvaluateLast("let make_adder n = (x -> x + n); (make_adder 5) 3");
+        Assert.Equal(8L, Assert.IsType<IntegerValue>(result).Value);
     }
 
     // P3-010: higher-order map/filter

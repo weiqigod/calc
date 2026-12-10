@@ -55,6 +55,10 @@ public sealed class Evaluator
     /// Reset to false at the start of each EvaluateProgramWithWarnings call.</summary>
     private bool _stackWarned;
 
+    /// <summary>Active deterministic PRNG state for the current evaluation, synchronized
+    /// from/to <see cref="Environment.RngState"/> so <c>:undo</c> and error rollbacks are automatic.</summary>
+    private PrngState _rngState = PrngState.Default;
+
     // Shared unit registry: the parser registers user-defined units into the SAME
     // instance during parsing, so the evaluator's dimension assembly resolves them.
     // The parameterless constructor creates a fresh registry (built-ins only);
@@ -258,6 +262,7 @@ public sealed class Evaluator
         _seenPerfWarnings.Clear();
         _callDepth = 0;
         _stackWarned = false;
+        _rngState = env.RngState;
         var results = ImmutableArray.CreateBuilder<CalcValue>(program.Statements.Length);
         foreach (var statement in program.Statements)
         {
@@ -318,6 +323,7 @@ public sealed class Evaluator
         _callDepth = 0;
         _stackWarned = false;
         var env = Environment.Empty;
+        _rngState = env.RngState;
         foreach (var statement in program.Statements)
         {
             string? bindingName = null;
@@ -347,7 +353,7 @@ public sealed class Evaluator
                 var guardedName = GuardName(binding.Name, binding.Span);
                 WarnIfShadowsBuiltin(guardedName);
                 var value = Evaluate(binding.Value, env);
-                env = env.Bind(guardedName, value);
+                env = env.WithRngState(_rngState).Bind(guardedName, value);
                 bindingName = guardedName;
                 bindingValue = value;
                 yield return (statement, bindingValue, bindingName);
@@ -363,7 +369,7 @@ public sealed class Evaluator
 
             // Bare expression: evaluate, update ans, yield.
             var result = Evaluate(statement, env);
-            env = env.Bind(AnsName, result);
+            env = env.WithRngState(_rngState).Bind(AnsName, result);
             yield return (statement, result, null);
         }
     }
@@ -389,6 +395,7 @@ public sealed class Evaluator
         _seenPerfWarnings.Clear();
         _callDepth = 0;
         _stackWarned = false;
+        _rngState = env.RngState;
         var items = ImmutableArray.CreateBuilder<(Ast.Expr, CalcValue?, string?)>();
         foreach (var statement in program.Statements)
         {
@@ -419,7 +426,7 @@ public sealed class Evaluator
                 var guardedName = GuardName(binding.Name, binding.Span);
                 WarnIfShadowsBuiltin(guardedName);
                 var value = Evaluate(binding.Value, env);
-                env = env.Bind(guardedName, value);
+                env = env.WithRngState(_rngState).Bind(guardedName, value);
                 bindingName = guardedName;
                 bindingValue = value;
                 items.Add((statement, bindingValue, bindingName));
@@ -435,7 +442,7 @@ public sealed class Evaluator
 
             // Bare expression: evaluate, update ans, add.
             var result = Evaluate(statement, env);
-            env = env.Bind(AnsName, result);
+            env = env.WithRngState(_rngState).Bind(AnsName, result);
             items.Add((statement, result, null));
         }
 
@@ -485,7 +492,7 @@ public sealed class Evaluator
             var guardedName = GuardName(binding.Name, binding.Span);
             WarnIfShadowsBuiltin(guardedName);
             var value = Evaluate(binding.Value, env);
-            env = env.Bind(guardedName, value);
+            env = env.WithRngState(_rngState).Bind(guardedName, value);
             return null;
         }
 
@@ -500,7 +507,7 @@ public sealed class Evaluator
         // A bare expression both yields a value AND becomes the new `ans`, sourced
         // from the environment via normal identifier lookup on subsequent statements.
         var result = Evaluate(statement, env);
-        env = env.Bind(AnsName, result);
+        env = env.WithRngState(_rngState).Bind(AnsName, result);
         return result;
     }
 
@@ -546,8 +553,9 @@ public sealed class Evaluator
                     importResult.NestedResolver,
                     _mergeAction);
                 var (_, nestedEnvironment, nestedWarnings) =
-                    nestedEvaluator.EvaluateProgramWithWarnings(program, env);
+                    nestedEvaluator.EvaluateProgramWithWarnings(program, env.WithRngState(_rngState));
                 env = nestedEnvironment;
+                _rngState = nestedEnvironment.RngState;
                 _warnings.AddRange(nestedWarnings);
             }
             catch (CalcError error)
@@ -628,14 +636,10 @@ public sealed class Evaluator
             RangeLiteral range => EvalRange(range, env),
             Comprehension comp => EvalComprehension(comp, env),
             Indexing idx => EvalIndexing(idx, env),
-            // An ArrowLambda reaching Evaluate is a user error: lambdas are inline-only and must
-            // only appear as arguments to higher-order functions (P3-010). Evaluating one
-            // standalone, or returning one from a function, raises LambdaNotValue (exit 3).
-            ArrowLambda lambda => throw new CalcError(
-                ErrorKind.LambdaNotValue,
-                lambda.Span,
-                "lambdas are only valid as arguments to higher-order functions",
-                hint: "use a lambda inline, e.g. map (x -> x * 2) [1, 2, 3]"),
+            PipelineExpr pipe => EvaluatePipeline(pipe, env),
+            RecordLiteral rec => EvalRecord(rec, env),
+            FieldAccess fa => EvalFieldAccess(fa, env),
+            ArrowLambda lambda => Types.FunctionValue.CreateLambda(lambda.Params, lambda.Body, env),
 
             // A UnitExpr reaching Evaluate directly is a programmer bug: it is an internal
             // AST node that must only appear as UnitAttachment.Unit or UnitConversion.TargetUnit
@@ -676,11 +680,11 @@ public sealed class Evaluator
             return value with { Unit = null };
         }
 
-        if (value is BooleanValue or StringValue or FunctionValue
+        if (value is BooleanValue or StringValue or FunctionValue or RecordValue
             || (value is VectorValue vec && !vec.IsPackedNumeric && vec.Elements.Any(
-                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue))
+                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue or RecordValue))
             || (value is MatrixValue mat && mat.Elements.Any(
-                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue)))
+                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue or RecordValue)))
         {
             throw new CalcError(
                 ErrorKind.Type,
@@ -728,7 +732,7 @@ public sealed class Evaluator
                 hint: "withUnit stamps a unit onto a dimensionless value; this value already has one");
         }
 
-        if (value is BooleanValue or StringValue or ComplexValue or NaNValue)
+        if (value is BooleanValue or StringValue or ComplexValue or NaNValue or RecordValue or FunctionValue)
         {
             throw new CalcError(
                 ErrorKind.Type,
@@ -809,6 +813,15 @@ public sealed class Evaluator
                 node.TargetUnit.Span,
                 "the left side of '=>' must be a number, not NaN",
                 hint: "NaN has no unit and cannot be converted");
+        }
+
+        if (value is RecordValue or FunctionValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.TargetUnit.Span,
+                $"the left side of '=>' must be a number, not a {TypeName.Of(value)}",
+                hint: "unit conversion is defined for numeric values only");
         }
 
         var target = BuildUnitDimension(node.TargetUnit);
@@ -1078,21 +1091,12 @@ public sealed class Evaluator
             hint: "use a real-valued constant expression for the coefficient"),
     };
 
-    // Resolve a bare name: a user binding wins, then a built-in constant, else
-    // undefined. A bare FunctionValue reference is a zero-argument application and
-    // raises arity. (Builtins are not values here — they are only callable via
-    // FunctionApplication — so a bare `sqrt` is undefined, matching the spec where
-    // functions are applied, not first-class in this slice.)
+    // Resolve a bare name: a user binding wins, then a built-in constant, then a
+    // first-class higher-order or built-in function reference, else undefined.
     private static CalcValue ResolveName(Identifier id, Environment env)
     {
         if (env.TryLookup(id.Name, out var bound) && bound is not null)
         {
-            // A bare function name is a zero-argument application.
-            if (bound is Types.FunctionValue fn)
-            {
-                throw ArityError(fn, argumentCount: 0, id.Span);
-            }
-
             return bound;
         }
 
@@ -1101,8 +1105,278 @@ public sealed class Evaluator
             return constant;
         }
 
+        if (HigherOrderFunctions.IsHigherOrder(id.Name))
+        {
+            return Types.FunctionValue.CreateHigherOrder(id.Name);
+        }
+
+        if (BuiltinFunctions.IsBuiltin(id.Name))
+        {
+            return Types.FunctionValue.CreateBuiltin(id.Name);
+        }
+
         // Build a did-you-mean suggestion over user bindings, constants, and builtins.
         throw BuildUndefinedError(id.Name, id.Span, env);
+    }
+
+    private CalcValue EvaluatePipeline(PipelineExpr pipe, Environment env)
+    {
+        // Evaluate left-to-right: compute the piped value first, then feed it as the
+        // final argument to the RHS callable or partial application.
+        var pipedValue = Evaluate(pipe.Left, env);
+        EnterCall(pipe.OperatorSpan);
+        try
+        {
+            var (head, leadingArgs) = pipe.Right is FunctionApplication rightApp
+                ? Flatten(rightApp)
+                : (pipe.Right, ImmutableArray<Expr>.Empty);
+
+            if (head is Identifier callee)
+            {
+                if (env.TryLookup(callee.Name, out var bound))
+                {
+                    if (bound is Types.FunctionValue fn)
+                    {
+                        var evaluatedArgs = EvaluateArgsWithTrailing(leadingArgs, pipedValue, env);
+                        return ApplyFunctionValue(fn, evaluatedArgs, pipe.OperatorSpan);
+                    }
+
+                    throw new CalcError(
+                        ErrorKind.Type, pipe.OperatorSpan,
+                        $"'{callee.Name}' is a value, not a function and cannot be applied",
+                        hint: "only functions (user-defined or built-in) can be applied to arguments");
+                }
+
+                if (HigherOrderFunctions.IsHigherOrder(callee.Name))
+                {
+                    return EvaluateHigherOrderWithTrailing(callee.Name, leadingArgs, pipedValue, pipe.OperatorSpan, env);
+                }
+
+                if (BuiltinFunctions.IsBuiltin(callee.Name))
+                {
+                    var evaluatedArgs = EvaluateArgsWithTrailing(leadingArgs, pipedValue, env);
+                    return InvokeBuiltin(callee.Name, evaluatedArgs, pipe.OperatorSpan);
+                }
+
+                if (Constants.Lookup(callee.Name) is not null)
+                {
+                    throw new CalcError(
+                        ErrorKind.Type, pipe.OperatorSpan,
+                        $"'{callee.Name}' is a value, not a function and cannot be applied",
+                        hint: "only functions (user-defined or built-in) can be applied to arguments");
+                }
+
+                throw BuildUnknownFunctionError(callee.Name, pipe.OperatorSpan, env);
+            }
+
+            var targetValue = Evaluate(head, env);
+            if (targetValue is Types.FunctionValue targetFn)
+            {
+                var evaluatedArgs = EvaluateArgsWithTrailing(leadingArgs, pipedValue, env);
+                return ApplyFunctionValue(targetFn, evaluatedArgs, pipe.OperatorSpan);
+            }
+
+            throw new CalcError(
+                ErrorKind.Type, pipe.OperatorSpan,
+                "the right-hand side of '|>' must be a function and cannot be applied",
+                hint: "pipe into a function, built-in, or lambda, e.g. x |> sqrt or xs |> map (_ * 2)");
+        }
+        finally
+        {
+            ExitCall();
+        }
+    }
+
+    private ImmutableArray<CalcValue> EvaluateArgsWithTrailing(
+        ImmutableArray<Expr> leadingArgs, CalcValue trailingValue, Environment env)
+    {
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(leadingArgs.Length + 1);
+        foreach (var argExpr in leadingArgs)
+        {
+            builder.Add(Evaluate(argExpr, env));
+        }
+
+        builder.Add(trailingValue);
+        return builder.MoveToImmutable();
+    }
+
+    private CalcValue EvaluateHigherOrderWithTrailing(
+        string name, ImmutableArray<Expr> leadingArgs, CalcValue trailingValue, SourceSpan span, Environment env)
+    {
+        var totalArgs = leadingArgs.Length + 1;
+        if (name is "reduce" or "zipWith")
+        {
+            if (totalArgs != 3)
+            {
+                throw new CalcError(
+                    ErrorKind.Arity, span,
+                    $"'{name}' requires 3 arguments (a function and two operands), got {totalArgs}",
+                    hint: ErrorHints.Arity);
+            }
+
+            return name switch
+            {
+                "reduce" => EvalReduce(leadingArgs[0], Evaluate(leadingArgs[1], env), trailingValue, span, env),
+                "zipWith" => EvalZipWith(leadingArgs[0], Evaluate(leadingArgs[1], env), trailingValue, span, env),
+                _ => throw new InvalidOperationException($"'{name}' is not a ternary higher-order built-in"),
+            };
+        }
+
+        if (totalArgs != 2)
+        {
+            throw new CalcError(
+                ErrorKind.Arity, span,
+                $"'{name}' requires 2 arguments (a function and a collection), got {totalArgs}",
+                hint: ErrorHints.Arity);
+        }
+
+        return name switch
+        {
+            "map" => EvalMap(leadingArgs[0], trailingValue, span, env),
+            "filter" => EvalFilter(leadingArgs[0], trailingValue, span, env),
+            "sortBy" => EvalSortBy(leadingArgs[0], trailingValue, span, env),
+            _ => throw new InvalidOperationException($"'{name}' is not a higher-order built-in"),
+        };
+    }
+
+    private CalcValue InvokeBuiltin(string name, ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        var builtinResult = RandomFunctions.IsRandomBuiltin(name)
+            ? RandomFunctions.Apply(name, args, span, ref _rngState, _useFloat64)
+            : BuiltinFunctions.Apply(
+                name,
+                args,
+                span,
+                _angleMode,
+                _complex,
+                _strict,
+                _useFloat64);
+        WarnIfLargeCollection(builtinResult);
+        return builtinResult;
+    }
+
+    private CalcValue ApplyFunctionValue(
+        Types.FunctionValue fn, ImmutableArray<CalcValue> argValues, SourceSpan calleeSpan)
+    {
+        switch (fn.Kind)
+        {
+            case FunctionKind.Builtin:
+                return InvokeBuiltin(fn.Name, argValues, calleeSpan);
+
+            case FunctionKind.HigherOrder:
+                return ApplyHigherOrderValues(fn.Name, argValues, calleeSpan);
+
+            default:
+                {
+                    var expected = fn.Parameters.Length;
+                    if (argValues.Length < expected)
+                    {
+                        throw ArityError(fn, argValues.Length, calleeSpan);
+                    }
+
+                    var body = fn.Body
+                        ?? throw new InvalidOperationException("user/lambda FunctionValue without Body");
+                    var scope = fn.Closure;
+                    for (var i = 0; i < expected; i++)
+                    {
+                        scope = scope.Bind(fn.Parameters[i], argValues[i]);
+                    }
+
+                    CalcValue result;
+                    try
+                    {
+                        foreach (var statement in body.Statements)
+                        {
+                            scope = EvaluateBodyStatement(statement, scope);
+                        }
+
+                        result = Evaluate(body.Return, scope);
+                    }
+                    catch (CalcError error)
+                    {
+                        var frameName = fn.Kind == FunctionKind.Lambda ? "<lambda>" : fn.Name;
+                        throw error.WithCallSite(new CallFrame(frameName, calleeSpan.Line));
+                    }
+
+                    if (argValues.Length == expected)
+                    {
+                        return result;
+                    }
+
+                    // Multi-stage application: a function returning a closure consumes the
+                    // remaining arguments (`make_adder 5 3` ≡ `(make_adder 5) 3`). If the
+                    // return value is not a function, report over-application as ArityError.
+                    if (result is Types.FunctionValue nextFn)
+                    {
+                        EnterCall(calleeSpan);
+                        try
+                        {
+                            var remaining = argValues.RemoveRange(0, expected);
+                            return ApplyFunctionValue(nextFn, remaining, calleeSpan);
+                        }
+                        finally
+                        {
+                            ExitCall();
+                        }
+                    }
+
+                    throw ArityError(fn, argValues.Length, calleeSpan);
+                }
+        }
+    }
+
+    private CalcValue ApplyHigherOrderValues(
+        string name, ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (name is "reduce" or "zipWith")
+        {
+            if (args.Length != 3)
+            {
+                throw new CalcError(
+                    ErrorKind.Arity, span,
+                    $"'{name}' requires 3 arguments (a function and two operands), got {args.Length}",
+                    hint: ErrorHints.Arity);
+            }
+
+            if (args[0] is not Types.FunctionValue fn2)
+            {
+                throw new CalcError(
+                    ErrorKind.Type, span,
+                    "the first argument to reduce/zipWith must be a 2-argument function or lambda",
+                    hint: "pass a lambda (x y -> ...) or a named 2-parameter function");
+            }
+
+            return name switch
+            {
+                "reduce" => EvalReduceValue(fn2, args[1], args[2], span),
+                "zipWith" => EvalZipWithValue(fn2, args[1], args[2], span),
+                _ => throw new InvalidOperationException($"'{name}' is not a ternary higher-order built-in"),
+            };
+        }
+
+        if (args.Length != 2)
+        {
+            throw new CalcError(
+                ErrorKind.Arity, span,
+                $"'{name}' requires 2 arguments (a function and a collection), got {args.Length}",
+                hint: ErrorHints.Arity);
+        }
+
+        if (args[0] is not Types.FunctionValue fn1)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                "the first argument to map/filter/sortBy must be a function or lambda",
+                hint: "pass a lambda (x -> ...), an underscore form (_ * 2), or a named function");
+        }
+
+        return name switch
+        {
+            "map" => EvalMapValue(fn1, args[1], span),
+            "filter" => EvalFilterValue(fn1, args[1], span),
+            "sortBy" => EvalSortByValue(fn1, args[1], span),
+            _ => throw new InvalidOperationException($"'{name}' is not a higher-order built-in"),
+        };
     }
 
     private CalcValue EvaluateApplication(FunctionApplication app, Environment env)
@@ -1113,62 +1387,62 @@ public sealed class Evaluator
             // Flatten App(App(f, a), b) → head=f, args=[a, b].
             var (head, args) = Flatten(app);
 
-            if (head is not Identifier callee)
+            if (head is Identifier callee)
             {
-                throw new CalcError(
-                    ErrorKind.Type, app.CalleeSpan,
-                    "this value is not a function and cannot be applied");
-            }
-
-            // A user-defined function takes priority over (shadows) a builtin of the
-            // same name, consistent with let-bindings shadowing constants elsewhere.
-            if (env.TryLookup(callee.Name, out var bound) && bound is Types.FunctionValue fn)
-            {
-                return ApplyUserFunction(fn, args, app.CalleeSpan, env);
-            }
-
-            // Higher-order built-ins (map/filter/reduce/zipWith/sortBy) receive their FUNCTION
-            // argument as a raw AST node — a lambda is not a value (spec §8a, engineering §5.4).
-            // A user FunctionValue of the same name shadows them (handled above), matching
-            // builtin shadowing semantics.
-            if (HigherOrderFunctions.IsHigherOrder(callee.Name))
-            {
-                return EvaluateHigherOrder(callee.Name, args, app.CalleeSpan, env);
-            }
-
-            if (BuiltinFunctions.IsBuiltin(callee.Name))
-            {
-                // Built-in arity is owned by the registry (a builtin may accept a fixed
-                // count or a small set, e.g. round takes 1 or 2). Evaluate every argument
-                // in the caller's environment and let the registry validate the count.
-                var builder = ImmutableArray.CreateBuilder<CalcValue>(args.Length);
-                foreach (var argExpr in args)
+                // A user-defined binding takes priority over (shadows) a builtin of the
+                // same name, consistent with let-bindings shadowing constants elsewhere.
+                if (env.TryLookup(callee.Name, out var bound))
                 {
-                    builder.Add(Evaluate(argExpr, env));
+                    if (bound is Types.FunctionValue fn)
+                    {
+                        if (fn.Kind is FunctionKind.User or FunctionKind.Lambda && args.Length < fn.Parameters.Length)
+                        {
+                            throw ArityError(fn, args.Length, app.CalleeSpan);
+                        }
+
+                        var evalArgs = EvaluateArgs(args, env);
+                        return ApplyFunctionValue(fn, evalArgs, app.CalleeSpan);
+                    }
+
+                    throw new CalcError(
+                        ErrorKind.Type, app.CalleeSpan,
+                        $"'{callee.Name}' is a value, not a function and cannot be applied",
+                        hint: "only functions (user-defined or built-in) can be applied to arguments");
                 }
 
-                var builtinResult = BuiltinFunctions.Apply(
-                    callee.Name,
-                    builder.MoveToImmutable(),
-                    app.CalleeSpan,
-                    _angleMode,
-                    _complex,
-                    _strict,
-                    _useFloat64);
-                WarnIfLargeCollection(builtinResult);
-                return builtinResult;
+                // Fast path for unshadowed higher-order built-ins (map/filter/reduce/zipWith/sortBy).
+                if (HigherOrderFunctions.IsHigherOrder(callee.Name))
+                {
+                    return EvaluateHigherOrder(callee.Name, args, app.CalleeSpan, env);
+                }
+
+                if (BuiltinFunctions.IsBuiltin(callee.Name))
+                {
+                    return InvokeBuiltin(callee.Name, EvaluateArgs(args, env), app.CalleeSpan);
+                }
+
+                if (Constants.Lookup(callee.Name) is not null)
+                {
+                    throw new CalcError(
+                        ErrorKind.Type, app.CalleeSpan,
+                        $"'{callee.Name}' is a value, not a function and cannot be applied",
+                        hint: "only functions (user-defined or built-in) can be applied to arguments");
+                }
+
+                throw BuildUnknownFunctionError(callee.Name, app.CalleeSpan, env);
             }
 
-            // Bound non-function value used as a function → type error.
-            if (bound is not null || Constants.Lookup(callee.Name) is not null)
+            // General first-class callable head: `(make_adder 5) 3`, `(x -> x * 2) 5`,
+            // `r.fn 3`, `fns[0] 3`, etc.
+            var headValue = Evaluate(head, env);
+            if (headValue is Types.FunctionValue firstClassFn)
             {
-                throw new CalcError(
-                    ErrorKind.Type, app.CalleeSpan,
-                    $"'{callee.Name}' is a value, not a function and cannot be applied",
-                    hint: "only functions (user-defined or built-in) can be applied to arguments");
+                return ApplyFunctionValue(firstClassFn, EvaluateArgs(args, env), app.CalleeSpan);
             }
 
-            throw BuildUnknownFunctionError(callee.Name, app.CalleeSpan, env);
+            throw new CalcError(
+                ErrorKind.Type, app.CalleeSpan,
+                "this value is not a function and cannot be applied");
         }
         finally
         {
@@ -1176,9 +1450,30 @@ public sealed class Evaluator
         }
     }
 
+    private ImmutableArray<CalcValue> EvaluateArgs(ImmutableArray<Expr> args, Environment env)
+    {
+        if (args.Length == 1)
+        {
+            return [Evaluate(args[0], env)];
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(args.Length);
+        foreach (var argExpr in args)
+        {
+            builder.Add(Evaluate(argExpr, env));
+        }
+
+        return builder.MoveToImmutable();
+    }
+
     // Flatten a left-nested application chain into its head and ordered arguments.
     private static (Expr Head, ImmutableArray<Expr> Args) Flatten(FunctionApplication app)
     {
+        if (app.Callee is not FunctionApplication)
+        {
+            return (app.Callee, [app.Argument]);
+        }
+
         var args = new List<Expr>();
         Expr node = app;
         while (node is FunctionApplication a)
@@ -1217,47 +1512,6 @@ public sealed class Evaluator
     }
 
     private void ExitCall() => _callDepth--;
-
-    // Apply a user function: arity-check, then evaluate the body in the closure
-    // environment extended with the parameters bound to evaluated arguments and
-    // the body statements bound in order. The caller's env is untouched (immutable
-    // Bind), so locals and nested functions never leak.
-    private CalcValue ApplyUserFunction(
-        Types.FunctionValue fn, ImmutableArray<Expr> args, SourceSpan calleeSpan, Environment callerEnv)
-    {
-        if (args.Length != fn.Parameters.Length)
-        {
-            throw ArityError(fn, args.Length, calleeSpan);
-        }
-
-        // Arguments are evaluated in the CALLER's environment (call-by-value). An
-        // error here belongs to the caller, so it is NOT wrapped with a call frame.
-        // The enclosing EvaluateApplication TrackCall frame already counts this call
-        // before argument evaluation, including argument-position nesting.
-        var scope = fn.Closure;
-        for (var i = 0; i < fn.Parameters.Length; i++)
-        {
-            var value = Evaluate(args[i], callerEnv);
-            scope = scope.Bind(fn.Parameters[i], value);
-        }
-
-        // Body statements and the return expression evaluate in the growing body
-        // scope, discarded afterwards. An error raised here is stamped with this
-        // frame unless an inner frame already claimed it (spec §13).
-        try
-        {
-            foreach (var statement in fn.Body.Statements)
-            {
-                scope = EvaluateBodyStatement(statement, scope);
-            }
-
-            return Evaluate(fn.Body.Return, scope);
-        }
-        catch (CalcError error)
-        {
-            throw error.WithCallSite(new CallFrame(fn.Name, calleeSpan.Line));
-        }
-    }
 
     // Evaluate one body statement, returning the extended scope. A local 'let' binds
     // a value; a nested 'let f …' binds a FunctionValue whose closure is the current
@@ -1545,58 +1799,245 @@ public sealed class Evaluator
                 return Evaluate(lambda.Body, env.Bind(lambda.Params[0], element));
 
             case Identifier id when env.TryLookup(id.Name, out var bound) && bound is Types.FunctionValue calledFn:
-                if (calledFn.Parameters.Length != 1)
-                {
-                    throw new CalcError(
-                        ErrorKind.Arity, span,
-                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 1-argument function is required here",
-                        hint: ErrorHints.Arity);
-                }
-
-                // Mirror ApplyUserFunction exactly (closure scope, body statements,
-                // call-frame wrapping) without synthesising a literal Expr.
-                var scope = calledFn.Closure.Bind(calledFn.Parameters[0], element);
-                try
-                {
-                    foreach (var statement in calledFn.Body.Statements)
-                    {
-                        scope = EvaluateBodyStatement(statement, scope);
-                    }
-
-                    return Evaluate(calledFn.Body.Return, scope);
-                }
-                catch (CalcError error)
-                {
-                    throw error.WithCallSite(new CallFrame(calledFn.Name, span.Line));
-                }
+                return ApplyCallback1Value(calledFn, element, span);
 
             case Identifier id when
                 !env.TryLookup(id.Name, out _)
                 && BuiltinFunctions.IsBuiltin(id.Name):
-                return BuiltinFunctions.Apply(
-                    id.Name,
-                    ImmutableArray.Create(element),
-                    span,
-                    _angleMode,
-                    _complex,
-                    _strict,
-                    _useFloat64);
+                return InvokeBuiltin(id.Name, ImmutableArray.Create(element), span);
 
             // Unknown identifier (not in scope): this is an Undefined name, not a Type
             // error. Reuse the shared did-you-mean machinery so `map mapp [..]` suggests
-            // `map`. Must precede the default arm.
-            case Identifier id when !env.TryLookup(id.Name, out _):
+            // `map`. Must precede the general expression evaluation fallback.
+            case Identifier id when !env.TryLookup(id.Name, out _) && Constants.Lookup(id.Name) is null:
                 throw BuildUndefinedError(id.Name, span, env);
 
             default:
-                // Reached when the argument is a non-identifier, non-lambda expression,
-                // OR an identifier bound to a NON-function value (e.g. `let x = 5; map x [..]`).
-                // All are Type errors here.
+                {
+                    var evaluated = Evaluate(fnArg, env);
+                    if (evaluated is Types.FunctionValue dynamicFn)
+                    {
+                        return ApplyCallback1Value(dynamicFn, element, span);
+                    }
+
+                    throw new CalcError(
+                        ErrorKind.Type, span,
+                        "the first argument to map/filter/sortBy must be a function or lambda",
+                        hint: "pass a lambda (x -> ...), an underscore form (_ * 2), or a named function");
+                }
+        }
+    }
+
+    private CalcValue ApplyCallback1Value(Types.FunctionValue calledFn, CalcValue element, SourceSpan span)
+    {
+        if (calledFn.Kind is FunctionKind.User or FunctionKind.Lambda && calledFn.Parameters.Length != 1)
+        {
+            var label = calledFn.Kind == FunctionKind.Lambda ? "this lambda" : $"'{calledFn.Name}'";
+            throw new CalcError(
+                ErrorKind.Arity, span,
+                $"{label} requires {calledFn.Parameters.Length} arguments, but a 1-argument function is required here",
+                hint: ErrorHints.Arity);
+        }
+
+        return ApplyFunctionValue(calledFn, ImmutableArray.Create(element), span);
+    }
+
+    private CalcValue EvalMapValue(Types.FunctionValue fn, CalcValue collection, SourceSpan span)
+    {
+        switch (collection)
+        {
+            case VectorValue v:
+                {
+                    var builder = ImmutableArray.CreateBuilder<CalcValue>(v.Elements.Length);
+                    foreach (var element in v.Elements)
+                    {
+                        EnterCall(span);
+                        try
+                        {
+                            builder.Add(ApplyCallback1Value(fn, ReattachElementUnit(v, element), span));
+                        }
+                        finally
+                        {
+                            ExitCall();
+                        }
+                    }
+
+                    return NormalizeMappedVectorUnits(builder.MoveToImmutable(), span);
+                }
+
+            case MatrixValue m:
+                {
+                    var builder = ImmutableArray.CreateBuilder<CalcValue>(m.Elements.Length);
+                    foreach (var element in m.Elements)
+                    {
+                        var input = m.Unit is { } unit ? element with { Unit = unit } : element;
+                        EnterCall(span);
+                        try
+                        {
+                            builder.Add(ApplyCallback1Value(fn, input, span));
+                        }
+                        finally
+                        {
+                            ExitCall();
+                        }
+                    }
+
+                    return NormalizeMatrixUnits(builder.MoveToImmutable(), m.Rows, m.Cols, span);
+                }
+
+            default:
                 throw new CalcError(
                     ErrorKind.Type, span,
-                    "the first argument to map/filter/sortBy must be a function or lambda",
-                    hint: "pass a lambda (x -> ...), an underscore form (_ * 2), or a named function");
+                    $"map requires a vector or matrix, not a {TypeName.Of(collection)}",
+                    hint: "map applies a function to each element, e.g. map (_ * 2) [1, 2, 3]");
         }
+    }
+
+    private CalcValue EvalFilterValue(Types.FunctionValue fn, CalcValue collection, SourceSpan span)
+    {
+        if (collection is not VectorValue v)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"filter requires a vector, not a {TypeName.Of(collection)}",
+                hint: "filter keeps the vector elements a predicate accepts, e.g. filter (_ > 0) [-1, 0, 1]");
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>();
+        foreach (var element in v.Elements)
+        {
+            CalcValue verdict;
+            EnterCall(span);
+            try
+            {
+                verdict = ApplyCallback1Value(fn, ReattachElementUnit(v, element), span);
+            }
+            finally
+            {
+                ExitCall();
+            }
+
+            if (verdict is not BooleanValue boolean)
+            {
+                throw new CalcError(
+                    ErrorKind.Type, span,
+                    $"filter's predicate must return a boolean, not a {TypeName.Of(verdict)}",
+                    hint: "use a comparison, e.g. filter (_ > 0) [-1, 0, 1]");
+            }
+
+            if (boolean.Value)
+            {
+                builder.Add(element);
+            }
+        }
+
+        return v with { Elements = builder.ToImmutable() };
+    }
+
+    private CalcValue EvalSortByValue(Types.FunctionValue fn, CalcValue collection, SourceSpan span)
+    {
+        if (collection is not VectorValue v)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"sortBy requires a vector, not a {TypeName.Of(collection)}",
+                hint: "sortBy orders a vector by a computed key, e.g. sortBy (_ * -1) [3, 1, 4]");
+        }
+
+        var keyed = new (CalcValue Element, CalcValue Key)[v.Elements.Length];
+        for (var i = 0; i < v.Elements.Length; i++)
+        {
+            EnterCall(span);
+            try
+            {
+                keyed[i] = (v.Elements[i], ApplyCallback1Value(fn, ReattachElementUnit(v, v.Elements[i]), span));
+            }
+            finally
+            {
+                ExitCall();
+            }
+        }
+
+        var sorted = keyed
+            .OrderBy(pair => pair.Key, new SortKeyComparer(this, span))
+            .Select(pair => pair.Element)
+            .ToImmutableArray();
+
+        return v with { Elements = sorted };
+    }
+
+    private CalcValue EvalReduceValue(Types.FunctionValue fn, CalcValue init, CalcValue collection, SourceSpan span)
+    {
+        if (collection is not VectorValue v)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"reduce requires a vector, not a {TypeName.Of(collection)}",
+                hint: "reduce folds a 2-argument function over a vector, e.g. reduce (x y -> x + y) 0 [1, 2, 3]");
+        }
+
+        var acc = init;
+        foreach (var element in v.Elements)
+        {
+            EnterCall(span);
+            try
+            {
+                acc = ApplyCallback2Value(fn, acc, ReattachElementUnit(v, element), span);
+            }
+            finally
+            {
+                ExitCall();
+            }
+        }
+
+        return acc;
+    }
+
+    private CalcValue EvalZipWithValue(Types.FunctionValue fn, CalcValue first, CalcValue second, SourceSpan span)
+    {
+        if (first is not VectorValue a)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"zipWith requires two vectors; the first argument is a {TypeName.Of(first)}",
+                hint: "zipWith combines two vectors element-by-element, e.g. zipWith (x y -> x + y) [1, 2] [3, 4]");
+        }
+
+        if (second is not VectorValue b)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"zipWith requires two vectors; the second argument is a {TypeName.Of(second)}",
+                hint: "zipWith combines two vectors element-by-element, e.g. zipWith (x y -> x + y) [1, 2] [3, 4]");
+        }
+
+        if (a.Elements.Length != b.Elements.Length)
+        {
+            throw new CalcError(
+                ErrorKind.DimensionMismatch, span,
+                $"zipWith requires equal-length vectors, but got lengths {a.Elements.Length} and {b.Elements.Length}",
+                hint: "both vectors must have the same number of elements");
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(a.Elements.Length);
+        for (var i = 0; i < a.Elements.Length; i++)
+        {
+            EnterCall(span);
+            try
+            {
+                builder.Add(ApplyCallback2Value(
+                    fn,
+                    ReattachElementUnit(a, a.Elements[i]),
+                    ReattachElementUnit(b, b.Elements[i]),
+                    span));
+            }
+            finally
+            {
+                ExitCall();
+            }
+        }
+
+        return NormalizeMappedVectorUnits(builder.MoveToImmutable(), span);
     }
 
     // Apply a 2-argument callable to two element values in a child environment.
@@ -1633,57 +2074,48 @@ public sealed class Evaluator
                 return Evaluate(lambda.Body, lambdaScope);
 
             case Identifier id when env.TryLookup(id.Name, out var bound) && bound is Types.FunctionValue calledFn:
-                if (calledFn.Parameters.Length != 2)
-                {
-                    throw new CalcError(
-                        ErrorKind.Arity, span,
-                        $"'{calledFn.Name}' requires {calledFn.Parameters.Length} arguments, but a 2-argument function is required here",
-                        hint: ErrorHints.Arity);
-                }
-
-                // Mirror ApplyCallable exactly (closure scope, body statements,
-                // call-frame wrapping) with two bindings instead of one.
-                var scope = calledFn.Closure
-                    .Bind(calledFn.Parameters[0], first)
-                    .Bind(calledFn.Parameters[1], second);
-                try
-                {
-                    foreach (var statement in calledFn.Body.Statements)
-                    {
-                        scope = EvaluateBodyStatement(statement, scope);
-                    }
-
-                    return Evaluate(calledFn.Body.Return, scope);
-                }
-                catch (CalcError error)
-                {
-                    throw error.WithCallSite(new CallFrame(calledFn.Name, span.Line));
-                }
+                return ApplyCallback2Value(calledFn, first, second, span);
 
             case Identifier id when
                 !env.TryLookup(id.Name, out _)
                 && BuiltinFunctions.IsBuiltin(id.Name):
-                return BuiltinFunctions.Apply(
-                    id.Name,
-                    ImmutableArray.Create(first, second),
-                    span,
-                    _angleMode,
-                    _complex,
-                    _strict,
-                    _useFloat64);
+                return InvokeBuiltin(id.Name, ImmutableArray.Create(first, second), span);
 
             // Unknown identifier (not in scope): Undefined, not Type.
             // Reuse the shared did-you-mean machinery so `reduce nope 0 [..]` suggests
             // a close match. Must precede the default arm.
-            case Identifier id when !env.TryLookup(id.Name, out _):
+            case Identifier id when !env.TryLookup(id.Name, out _) && Constants.Lookup(id.Name) is null:
                 throw BuildUndefinedError(id.Name, span, env);
 
             default:
-                throw new CalcError(
-                    ErrorKind.Type, span,
-                    "the first argument to reduce/zipWith must be a 2-argument function or lambda",
-                    hint: "pass a lambda (x y -> ...) or a named 2-parameter function");
+                {
+                    var evaluated = Evaluate(fnArg, env);
+                    if (evaluated is Types.FunctionValue dynamicFn)
+                    {
+                        return ApplyCallback2Value(dynamicFn, first, second, span);
+                    }
+
+                    throw new CalcError(
+                        ErrorKind.Type, span,
+                        "the first argument to reduce/zipWith must be a 2-argument function or lambda",
+                        hint: "pass a lambda (x y -> ...) or a named 2-parameter function");
+                }
         }
+    }
+
+    private CalcValue ApplyCallback2Value(
+        Types.FunctionValue calledFn, CalcValue first, CalcValue second, SourceSpan span)
+    {
+        if (calledFn.Kind is FunctionKind.User or FunctionKind.Lambda && calledFn.Parameters.Length != 2)
+        {
+            var label = calledFn.Kind == FunctionKind.Lambda ? "this lambda" : $"'{calledFn.Name}'";
+            throw new CalcError(
+                ErrorKind.Arity, span,
+                $"{label} requires {calledFn.Parameters.Length} arguments, but a 2-argument function is required here",
+                hint: ErrorHints.Arity);
+        }
+
+        return ApplyFunctionValue(calledFn, ImmutableArray.Create(first, second), span);
     }
 
     // Defensive backstop: validates name against the full reserved set via the shared
@@ -1834,6 +2266,11 @@ public sealed class Evaluator
                 operatorSpan,
                 "cannot negate a string",
                 hint: "negation applies to numbers, not strings"),
+            RecordValue or FunctionValue => throw new CalcError(
+                ErrorKind.Type,
+                operatorSpan,
+                $"cannot negate a {TypeName.Of(operand)}",
+                hint: "negation applies to numbers only"),
             _ => throw new InvalidOperationException($"non-numeric operand {operand.GetType().Name}"),
         };
 
@@ -2085,6 +2522,16 @@ public sealed class Evaluator
             ToDecimalOperand(right, node.OperatorSpan);
         }
 
+        if (left is RecordValue or FunctionValue)
+        {
+            ToDecimalOperand(left, node.OperatorSpan);
+        }
+
+        if (right is RecordValue or FunctionValue)
+        {
+            ToDecimalOperand(right, node.OperatorSpan);
+        }
+
         // NaN dominates arithmetic: any arithmetic operator with a NaN operand yields
         // NaN, regardless of the other operand. This runs BEFORE the division and modulo
         // zero-guards so `NaN / 0` → NaN (IEEE: an operand that is already not-a-number
@@ -2110,7 +2557,7 @@ public sealed class Evaluator
         // the same UnitArithmetic helpers as the real paths (spec §6).
         if (left is ComplexValue || right is ComplexValue)
         {
-            var complexResult = _useFloat64
+            var complexResult = (_useFloat64 || HasBinary64(left) || HasBinary64(right))
                 ? ComplexArithmeticFloat64(
                     ToFloat64Complex(left, node.OperatorSpan),
                     ToFloat64Complex(right, node.OperatorSpan),
@@ -2125,9 +2572,10 @@ public sealed class Evaluator
             return CombineComplexUnit(left, right, node.Op, node.OperatorSpan, complexResult);
         }
 
-        // The alternate engine shares all dispatch, type, unit, and error checks above,
-        // then performs only the real scalar arithmetic in IEEE-754 binary64.
-        if (_useFloat64)
+        // The alternate engine (or any operand carrying a Binary64Value, e.g. sub-decimal
+        // CODATA constants like phys.h) shares all dispatch, type, unit, and error checks
+        // above, then performs real scalar arithmetic in IEEE-754 binary64.
+        if (_useFloat64 || HasBinary64(left) || HasBinary64(right))
         {
             return EvaluateFloat64Binary(left, right, node.Op, node.OperatorSpan);
         }
@@ -2598,7 +3046,7 @@ public sealed class Evaluator
             return new NaNValue { Unit = left.Unit ?? right.Unit };
         }
 
-        if (useFloat64)
+        if (useFloat64 || HasBinary64(left) || HasBinary64(right))
         {
             return ApplyFloat64Element(left, right, op, operatorSpan);
         }
@@ -2901,7 +3349,7 @@ public sealed class Evaluator
         var (resultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
             a.Unit, b.Unit, sign: +1, operatorSpan, _units);
         var elems = ImmutableArray.CreateBuilder<CalcValue>(a.Rows * b.Cols);
-        if (_useFloat64)
+        if (_useFloat64 || HasBinary64(a) || HasBinary64(b))
         {
             for (var i = 0; i < a.Rows; i++)
             {
@@ -3418,7 +3866,7 @@ public sealed class Evaluator
         }
 
         var plainOp = ToPlainOp(op);
-        if (useFloat64
+        if ((useFloat64 || HasBinary64(left) || HasBinary64(right))
             && (plainOp != BinaryOperator.Pow
                 || ToFloat64Operand(left, operatorSpan) >= 0d
                 || ToFloat64Operand(right, operatorSpan)
@@ -3926,6 +4374,16 @@ public sealed class Evaluator
         _ => op.ToString(),
     };
 
+    private static bool HasBinary64(CalcValue value) => value switch
+    {
+        ScalarValue { Binary64Value: not null } => true,
+        ComplexValue { Binary64Real: not null } => true,
+        VectorValue { IsPackedFloat64: true } => true,
+        VectorValue v when !v.IsPackedNumeric => v.Elements.Any(HasBinary64),
+        MatrixValue m => m.Elements.Any(HasBinary64),
+        _ => false,
+    };
+
     private static decimal ToDecimal(CalcValue value) => value switch
     {
         IntegerValue i => i.Value,
@@ -4075,6 +4533,11 @@ public sealed class Evaluator
             operatorSpan,
             "arithmetic operands must be numbers, not strings",
             hint: "strings are display-only; they support == and != only"),
+        RecordValue or FunctionValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            $"arithmetic operands must be numbers, not {TypeName.Of(value)}s",
+            hint: "arithmetic operators apply to numeric values only"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
@@ -4095,6 +4558,11 @@ public sealed class Evaluator
             operatorSpan,
             "arithmetic operands must be numbers, not strings",
             hint: "strings are display-only; they support == and != only"),
+        RecordValue or FunctionValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            $"arithmetic operands must be numbers, not {TypeName.Of(value)}s",
+            hint: "arithmetic operators apply to numeric values only"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
@@ -4124,9 +4592,32 @@ public sealed class Evaluator
                 hint: "compare collection elements explicitly or aggregate them first");
         }
 
-        // Equality is the only relation defined over booleans and strings.
+        // Equality is the only relation defined over booleans, strings, and records.
         if (op is BinaryOperator.Eq or BinaryOperator.Ne)
         {
+            if (left is RecordValue || right is RecordValue)
+            {
+                if (left is RecordValue lr && right is RecordValue rr)
+                {
+                    var equalRec = AreRecordsEqual(lr, rr, operatorSpan);
+                    return new BooleanValue(op == BinaryOperator.Eq ? equalRec : !equalRec);
+                }
+
+                throw new CalcError(
+                    ErrorKind.Type,
+                    operatorSpan,
+                    "cannot compare a record to a non-record value",
+                    hint: "== and != require both operands to be records");
+            }
+
+            if (left is FunctionValue || right is FunctionValue)
+            {
+                throw new CalcError(
+                    ErrorKind.Type,
+                    operatorSpan,
+                    "functions do not support comparison",
+                    hint: "compare function outputs rather than function values");
+            }
             // String equality: two strings compare by ordinal content. A string
             // vs non-string operand is a type error (no cross-type equality).
             if (left is StringValue || right is StringValue)
@@ -4168,7 +4659,7 @@ public sealed class Evaluator
             {
                 var rightScale = ReconcileEqualityUnitScale(left, right, operatorSpan);
                 bool equal;
-                if (_useFloat64)
+                if (_useFloat64 || HasBinary64(left) || HasBinary64(right))
                 {
                     var lc = Float64Components(ToFloat64Complex(left, operatorSpan));
                     var rc = Float64Components(ToFloat64Complex(right, operatorSpan));
@@ -4187,7 +4678,7 @@ public sealed class Evaluator
             }
 
             bool numericEqual;
-            if (_useFloat64)
+            if (_useFloat64 || HasBinary64(left) || HasBinary64(right))
             {
                 var (floatLeft, floatRight) = ReconcileFloat64ForComparison(
                     left, right, op, operatorSpan);
@@ -4204,7 +4695,7 @@ public sealed class Evaluator
         // Ordering operators are unit-aware. A boolean operand here is the
         // chained-comparison type error (spec §1474): `(1 < 2) < 3` reaches this
         // with a boolean left operand.
-        if (_useFloat64)
+        if (_useFloat64 || HasBinary64(left) || HasBinary64(right))
         {
             var (floatLeft, floatRight) = ReconcileFloat64ForComparison(
                 left, right, op, operatorSpan);
@@ -4405,11 +4896,144 @@ public sealed class Evaluator
             operatorSpan,
             "strings have no ordering",
             hint: "strings support == and != only"),
+        RecordValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "records have no ordering",
+            hint: "records support == and != only"),
+        FunctionValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "functions have no ordering",
+            hint: "compare function outputs rather than function values"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 
     // Build a VectorValue by evaluating each element of a VectorLiteral, then normalise
     // element units to the first element's unit (spec §"Vector Display").
+    private CalcValue EvalRecord(RecordLiteral node, Environment env)
+    {
+        if (node.Fields.IsEmpty)
+        {
+            return RecordValue.Empty;
+        }
+
+        var builder = ImmutableArray.CreateBuilder<(string Key, CalcValue Value)>(node.Fields.Length);
+        foreach (var (key, valueExpr, _) in node.Fields)
+        {
+            builder.Add((key, Evaluate(valueExpr, env)));
+        }
+
+        return new RecordValue(builder.MoveToImmutable());
+    }
+
+    private CalcValue EvalFieldAccess(FieldAccess node, Environment env)
+    {
+        var target = Evaluate(node.Target, env);
+        if (target is not RecordValue record)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                node.FieldSpan,
+                $"cannot access field '{node.FieldName}' on a {TypeName.Of(target)}",
+                hint: "field access ('.') is only defined on records");
+        }
+
+        if (record.TryGetField(node.FieldName, out var fieldValue))
+        {
+            return fieldValue;
+        }
+
+        var suggestion = StringDistance.Suggest(node.FieldName, record.FieldNames);
+        var message = suggestion is null
+            ? $"record has no field '{node.FieldName}'"
+            : $"record has no field '{node.FieldName}'; did you mean '{suggestion}'?";
+        throw new CalcError(ErrorKind.Undefined, node.FieldSpan, message, suggestion: suggestion);
+    }
+
+    private bool AreRecordsEqual(RecordValue left, RecordValue right, SourceSpan operatorSpan)
+    {
+        if (left.Fields.Length != right.Fields.Length)
+        {
+            return false;
+        }
+
+        foreach (var (key, leftVal) in left.Fields)
+        {
+            if (!right.TryGetField(key, out var rightVal))
+            {
+                return false;
+            }
+
+            if (!AreRecordFieldValuesEqual(leftVal, rightVal, operatorSpan))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool AreRecordFieldValuesEqual(CalcValue left, CalcValue right, SourceSpan operatorSpan)
+    {
+        if (left is VectorValue lv && right is VectorValue rv)
+        {
+            if (lv.Length != rv.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < lv.Length; i++)
+            {
+                if (!AreRecordFieldValuesEqual(
+                    ReattachElementUnit(lv, lv.ElementAt(i)),
+                    ReattachElementUnit(rv, rv.ElementAt(i)),
+                    operatorSpan))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        if (left is MatrixValue lm && right is MatrixValue rm)
+        {
+            if (lm.Rows != rm.Rows || lm.Cols != rm.Cols)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < lm.Elements.Length; i++)
+            {
+                var le = lm.Unit is { } lu ? lm.Elements[i] with { Unit = lu } : lm.Elements[i];
+                var re = rm.Unit is { } ru ? rm.Elements[i] with { Unit = ru } : rm.Elements[i];
+                if (!AreRecordFieldValuesEqual(le, re, operatorSpan))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        if (left.GetType() != right.GetType()
+            && !(left is IntegerValue or ScalarValue && right is IntegerValue or ScalarValue)
+            && !(left is ComplexValue or IntegerValue or ScalarValue && right is ComplexValue or IntegerValue or ScalarValue))
+        {
+            return false;
+        }
+
+        try
+        {
+            return ((BooleanValue)EvaluateRelational(BinaryOperator.Eq, left, right, operatorSpan)).Value;
+        }
+        catch (CalcError err) when (err.Kind is ErrorKind.Type or ErrorKind.UnitMismatch)
+        {
+            return false;
+        }
+    }
+
     private CalcValue EvalVector(VectorLiteral node, Environment env)
     {
         var builder = ImmutableArray.CreateBuilder<CalcValue>(node.Elements.Length);

@@ -220,7 +220,7 @@
       ]
     },
     "numbers-with-units": {
-      "match": "(\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\s+((?:hectare|deltaC|deltaF|fl_oz|month|tonne|acre|degC|degF|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|F|H|J|K|L|N|V|W|g|h|m|s|(?:da|T|G|M|k|h|d|c|m|µ|n|p)(?:hectare|fl_oz|month|tonne|acre|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|F|H|J|K|L|N|V|W|g|h|m|s))(?:\\^\\-?\\d+)?(?:\\s*[*/]\\s*(?:hectare|deltaC|deltaF|fl_oz|month|tonne|acre|degC|degF|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|F|H|J|K|L|N|V|W|g|h|m|s|(?:da|T|G|M|k|h|d|c|m|µ|n|p)(?:hectare|fl_oz|month|tonne|acre|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|F|H|J|K|L|N|V|W|g|h|m|s))(?:\\^\\-?\\d+)?)*)(?![A-Za-z0-9_µ])",
+      "match": "(\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\s+((?:hectare|deltaC|deltaF|fl_oz|month|tonne|acre|degC|degF|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|Hz|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|C|F|H|J|K|L|N|V|W|g|h|m|s|(?:da|T|G|M|k|h|d|c|m|µ|n|p)(?:hectare|fl_oz|month|tonne|acre|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|Hz|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|C|F|H|J|K|L|N|V|W|g|h|m|s))(?:\\^\\-?\\d+)?(?:\\s*[*/]\\s*(?:hectare|deltaC|deltaF|fl_oz|month|tonne|acre|degC|degF|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|Hz|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|C|F|H|J|K|L|N|V|W|g|h|m|s|(?:da|T|G|M|k|h|d|c|m|µ|n|p)(?:hectare|fl_oz|month|tonne|acre|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|Hz|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|C|F|H|J|K|L|N|V|W|g|h|m|s))(?:\\^\\-?\\d+)?)*)(?![A-Za-z0-9_µ])",
       "captures": {
         "1": {
           "patterns": [
@@ -288,14 +288,18 @@
     },
     "constants": {
       "name": "constant.language.math.calc",
-      "match": "\\b(?:phi|tau|pi|e)\\b"
+      "match": "\\b(?:phys|phi|tau|pi|e)\\b"
     },
     "builtins": {
       "name": "support.function.builtin.calc",
-      "match": "\\b(?:toFahrenheit|weightedMean|percentile|poissonPmf|factorial|nanmedian|toCelsius|transpose|binomPmf|contains|identity|linspace|nanstdev|popcount|quantile|variance|flatten|nanmean|normCdf|normInv|normPdf|reverse|zipWith|bitAnd|bitNot|bitXor|cumsum|filter|length|lgamma|median|nansum|reduce|sortBy|unique|acosh|asinh|atan2|atanh|bitOr|clamp|count|cross|first|floor|fract|gamma|hypot|log10|polar|round|shape|solve|stdev|trunc|zeros|acos|asin|atan|beta|cbrt|ceil|conj|corr|cosh|diff|drop|erfc|last|lerp|log2|logb|mean|norm|ones|sign|sinh|sort|sqrt|tCdf|take|tanh|abs|all|any|arg|cos|cov|det|dot|erf|exp|gcd|inv|iqr|lcm|log|map|max|min|mod|nCr|nPr|rem|shl|shr|sin|sum|tan|toK|zip|im|ln|re)\\b"
+      "match": "\\b(?:toFahrenheit|weightedMean|randUniform|percentile|poissonPmf|factorial|nanmedian|toCelsius|transpose|binomPmf|contains|identity|linspace|nanstdev|popcount|quantile|randNorm|randSeed|variance|flatten|nanmean|normCdf|normInv|normPdf|reverse|zipWith|bitAnd|bitNot|bitXor|cumsum|filter|length|lgamma|median|nansum|reduce|sortBy|unique|acosh|asinh|atan2|atanh|bitOr|clamp|count|cross|first|floor|fract|gamma|hypot|log10|polar|round|shape|solve|stdev|trunc|zeros|acos|asin|atan|beta|cbrt|ceil|conj|corr|cosh|diff|drop|erfc|keys|last|lerp|log2|logb|mean|norm|ones|rand|sign|sinh|sort|sqrt|tCdf|take|tanh|abs|all|any|arg|cos|cov|det|dot|erf|exp|gcd|inv|iqr|lcm|log|map|max|min|mod|nCr|nPr|rem|shl|shr|sin|sum|tan|toK|zip|im|ln|re)\\b"
     },
     "operators": {
       "patterns": [
+        {
+          "name": "keyword.operator.pipeline.calc",
+          "match": "\\|>"
+        },
         {
           "name": "keyword.operator.conversion.calc",
           "match": "=>"
@@ -311,6 +315,10 @@
         {
           "name": "keyword.operator.elementwise.calc",
           "match": "\\.[+\\-*/^]"
+        },
+        {
+          "name": "punctuation.accessor.calc",
+          "match": "\\."
         },
         {
           "name": "keyword.operator.comparison.calc",
@@ -339,6 +347,14 @@
         {
           "name": "punctuation.separator.comma.calc",
           "match": ","
+        },
+        {
+          "name": "punctuation.separator.colon.calc",
+          "match": ":"
+        },
+        {
+          "name": "punctuation.section.braces.calc",
+          "match": "[{}]"
         },
         {
           "name": "punctuation.section.brackets.calc",

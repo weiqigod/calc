@@ -14,7 +14,7 @@ namespace Calc.Core.Parsing;
 internal static class BindingPower
 {
     /// <summary><c>+</c> and <c>-</c> (left-associative).</summary>
-    public static readonly (int L, int R) Additive = (16, 17);
+    public static readonly (int L, int R) Additive = (18, 19);
 
     /// <summary>
     /// <c>&lt; &lt;= &gt; &gt;=</c> (left-associative, spec §5 level 7). Looser than
@@ -23,7 +23,7 @@ internal static class BindingPower
     /// <c>1 &lt; 2 &lt; 3</c> parse as <c>(1 &lt; 2) &lt; 3</c> — the chaining type
     /// error documented in spec §1474.
     /// </summary>
-    public static readonly (int L, int R) Comparison = (14, 15);
+    public static readonly (int L, int R) Comparison = (16, 17);
 
     /// <summary>
     /// <c>== !=</c> (left-associative, spec §5 level 7 equality tier). Tighter than
@@ -31,7 +31,7 @@ internal static class BindingPower
     /// a logical expression directly: <c>1 &lt; 2 &amp;&amp; 2 &lt; 3</c> parses as
     /// <c>(1 &lt; 2) &amp;&amp; (2 &lt; 3)</c>.
     /// </summary>
-    public static readonly (int L, int R) Equality = (12, 13);
+    public static readonly (int L, int R) Equality = (14, 15);
 
     /// <summary>
     /// <c>&amp;&amp;</c> (logical-and, left-associative, spec §5 level 8). Looser than
@@ -39,20 +39,29 @@ internal static class BindingPower
     /// <c>(1 &lt; 2) &amp;&amp; (2 &lt; 3)</c>; tighter than <c>||</c> so
     /// <c>a || b &amp;&amp; c</c> parses as <c>a || (b &amp;&amp; c)</c>.
     /// </summary>
-    public static readonly (int L, int R) And = (10, 11);
+    public static readonly (int L, int R) And = (12, 13);
 
     /// <summary>
-    /// <c>||</c> (logical-or, left-associative, spec §5 level 9). Loosest binary
-    /// operator in this slice — looser than <c>&amp;&amp;</c>, tighter than
-    /// <c>if/then/else</c>.
+    /// <c>||</c> (logical-or, left-associative, spec §5 level 9). Looser than
+    /// <c>&amp;&amp;</c>, tighter than <c>|&gt;</c> and <c>if/then/else</c>.
     /// </summary>
-    public static readonly (int L, int R) Or = (8, 9);
+    public static readonly (int L, int R) Or = (10, 11);
+
+    /// <summary>
+    /// <c>|&gt;</c> (forward pipeline, left-associative, Phase 9). Sits just above
+    /// <see cref="Conditional"/> and <see cref="Conversion"/> so
+    /// <c>x |&gt; f =&gt; km</c> parses as <c>(x |&gt; f) =&gt; km</c>,
+    /// <c>if c then a |&gt; f else b |&gt; g</c> parses pipelines inside each branch,
+    /// and <c>1 + 2 |&gt; f</c> feeds <c>1 + 2</c> into <c>f</c>.
+    /// </summary>
+    public static readonly (int L, int R) Pipeline = (8, 9);
 
     /// <summary>
     /// <c>=&gt;</c> (unit conversion, left-associative, spec §5 level 11). The
-    /// loosest binary operator — looser than every arithmetic/logical operator and
-    /// looser than <c>if/then/else</c> (recursion floor <see cref="Conditional"/> = 6),
-    /// so <c>if c then a else b =&gt; km</c> parses as <c>(if c then a else b) =&gt; km</c>.
+    /// loosest binary operator — looser than every arithmetic/logical operator,
+    /// looser than <c>|&gt;</c>, and looser than <c>if/then/else</c>
+    /// (recursion floor <see cref="Conditional"/> = 6), so
+    /// <c>if c then a else b =&gt; km</c> parses as <c>(if c then a else b) =&gt; km</c>.
     /// Left-associative (<c>R = L + 1</c>). The right operand is NOT parsed as a value
     /// at <c>R</c>; it is read as a <see cref="Ast.UnitExpr"/> by the parser.
     /// </summary>
@@ -68,7 +77,7 @@ internal static class BindingPower
     public static readonly (int L, int R) Range = (2, 3);
 
     /// <summary><c>* / %</c> (left-associative, binds tighter than additive).</summary>
-    public static readonly (int L, int R) Multiplicative = (18, 19);
+    public static readonly (int L, int R) Multiplicative = (20, 21);
 
     /// <summary>
     /// Prefix unary <c>-</c>. A single binding power used as the recursion floor for
@@ -76,43 +85,43 @@ internal static class BindingPower
     /// power, so a trailing <c>^</c> binds before negation (<c>-2^2</c> is
     /// <c>-(2^2)</c>, spec §5).
     /// </summary>
-    public const int UnaryPrefix = 21;
+    public const int UnaryPrefix = 23;
 
     /// <summary>
     /// <c>^</c> (power, right-associative, binds tightest of the arithmetic
     /// operators). Right-associativity is encoded as <c>R &lt; L</c>: recursing on
-    /// <c>R = 21</c> lets a following <c>^</c> (<c>L = 22 ≥ 21</c>) bind, so
+    /// <c>R = 23</c> lets a following <c>^</c> (<c>L = 24 ≥ 23</c>) bind, so
     /// <c>2 ^ 3 ^ 2</c> parses as <c>2 ^ (3 ^ 2)</c>.
     /// </summary>
-    public static readonly (int L, int R) Power = (22, 21);
+    public static readonly (int L, int R) Power = (24, 23);
 
     /// <summary>
     /// Postfix indexing <c>v[i]</c> (spec §5 level 2). Binds looser than function
-    /// application (30) and tighter than unit attachment (24).
+    /// application (32) and tighter than unit attachment (26).
     /// Left-associative so <c>v[0][1]</c> nests as <c>(v[0])[1]</c>.
     /// </summary>
-    public const int Indexing = 26;
+    public const int Indexing = 28;
 
     /// <summary>
     /// Postfix unit attachment (<c>5 m</c>), spec §5 precedence level 3. Binds tighter
-    /// than power (L=22) so <c>2 m^2</c> attaches the unit <c>m^2</c>, and looser than
-    /// function application (30) so <c>f 5 m</c> is <c>(f 5) m</c>. Realised as a
+    /// than power (L=24) so <c>2 m^2</c> attaches the unit <c>m^2</c>, and looser than
+    /// function application (32) so <c>f 5 m</c> is <c>(f 5) m</c>. Realised as a
     /// postfix operator in the <see cref="Parser.ParseExpr"/> precedence loop (P2-003):
-    /// when arguments are parsed at the Application floor (30), <c>24 &lt; 30</c>
+    /// when arguments are parsed at the Application floor (32), <c>26 &lt; 32</c>
     /// suppresses the postfix, so a trailing unit attaches to the whole call expression
     /// in the outer loop rather than to the last argument.
     /// </summary>
-    public const int UnitAttachment = 24;
+    public const int UnitAttachment = 26;
 
     /// <summary>
     /// Function application (left-associative, tightest precedence). Passed as the
     /// <c>minBp</c> floor to <see cref="Parser"/> when parsing each argument in the
-    /// prefix-tail loop. Because Application (30) exceeds every infix operator's
-    /// left binding power (the highest is <see cref="Power"/> at L=22), the argument
+    /// prefix-tail loop. Because Application (32) exceeds every infix operator's
+    /// left binding power (the highest is <see cref="Power"/> at L=24), the argument
     /// sub-expression never swallows a trailing infix: <c>sqrt 49 * 2</c> parses as
     /// <c>(sqrt 49) * 2</c>.
     /// </summary>
-    public const int Application = 30;
+    public const int Application = 32;
 
     /// <summary>
     /// The recursion floor for the three sub-expressions of an <c>if/then/else</c>

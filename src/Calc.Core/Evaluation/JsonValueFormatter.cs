@@ -36,16 +36,12 @@ public static class JsonValueFormatter
         {
             VectorValue v => FormatVector(v, precision, mode),
             MatrixValue m => FormatMatrix(m, precision, mode),
+            RecordValue r => FormatRecord(r, precision, mode),
             Types.ComplexValue c => FormatComplex(c, precision, mode),
             NaNValue => "\"NaN\"",
             StringValue s => JsonString(s.Value),
             BooleanValue b => b.Value ? "true" : "false",
-            // FunctionValue is not JSON-serialisable: a bare function reference must
-            // raise an arity error before reaching the formatter. This arm exists as a
-            // defensive guard so a leak is a loud programmer bug, not a silent fall-through.
-            Types.FunctionValue => throw new InvalidOperationException(
-                "a FunctionValue is not JSON-serialisable; a bare function reference must "
-                + "raise an arity error before reaching the formatter"),
+            Types.FunctionValue fn => JsonString(ValueFormatter.FormatMagnitude(fn, precision, mode)),
             // Integer / scalar (and unit-bearing scalar): bare magnitude is a valid JSON number.
             _ => ValueFormatter.FormatMagnitude(value, precision, mode),
         };
@@ -68,7 +64,7 @@ public static class JsonValueFormatter
     /// <param name="value">The value to inspect.</param>
     public static string? ReprOf(CalcValue value)
     {
-        if (value is not ScalarValue { IsFloat: true } s)
+        if (value is not ScalarValue { IsFloat: true, Binary64Value: null } s)
         {
             return null;
         }
@@ -229,6 +225,30 @@ public static class JsonValueFormatter
         }
 
         sb.Append(']');
+        return sb.ToString();
+    }
+
+    private static string FormatRecord(RecordValue r, int precision, NotationMode mode)
+    {
+        if (r.Fields.IsEmpty)
+        {
+            return "{}";
+        }
+
+        var sb = new StringBuilder();
+        sb.Append('{');
+        for (var i = 0; i < r.Fields.Length; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(',');
+            }
+
+            var (key, val) = r.Fields[i];
+            sb.Append(JsonString(key)).Append(':').Append(FormatValue(val, precision, mode));
+        }
+
+        sb.Append('}');
         return sb.ToString();
     }
 }

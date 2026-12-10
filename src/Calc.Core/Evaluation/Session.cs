@@ -347,6 +347,39 @@ public sealed class Session
             .ToList();
 
     /// <summary>
+    /// Resolves a dotted target path (e.g. <c>"phys"</c>, <c>"res"</c>, or <c>"r.inner"</c>)
+    /// to the field names of its <see cref="RecordValue"/>, or an empty sequence if the path
+    /// does not resolve to a record. Used by REPL tab completion.
+    /// </summary>
+    /// <param name="targetPath">The dotted variable or constant path before the trailing dot.</param>
+    /// <returns>The record's field names in insertion order, or empty.</returns>
+    public IEnumerable<string> GetRecordFieldNames(string targetPath)
+    {
+        if (string.IsNullOrEmpty(targetPath))
+        {
+            return [];
+        }
+
+        var parts = targetPath.Split('.');
+        CalcValue? current;
+        if (_environment.TryLookup(parts[0], out var bound))
+        {
+            current = bound;
+        }
+        else
+        {
+            current = Functions.Constants.Lookup(parts[0]);
+        }
+
+        for (var i = 1; i < parts.Length && current is RecordValue rec; i++)
+        {
+            current = rec.TryGetField(parts[i], out var next) ? next : null;
+        }
+
+        return current is RecordValue finalRec ? finalRec.FieldNames : [];
+    }
+
+    /// <summary>
     /// Evaluates a multi-statement source in order, committing each statement on success
     /// and stopping at the first failure. A partial load leaves the session at the last
     /// successfully committed statement. Used by the script loader to implement the
@@ -943,6 +976,8 @@ public sealed record BindingSummary(string Name, string Summary)
     /// <summary>Builds a summary for a name/value pair.</summary>
     public static BindingSummary From(string name, CalcValue value) => value switch
     {
+        FunctionValue { Kind: FunctionKind.Builtin or FunctionKind.HigherOrder } fn =>
+            new BindingSummary(name, $"<builtin {fn.Name}>"),
         FunctionValue fn => new BindingSummary(
             name,
             $"function ({fn.Parameters.Length} {(fn.Parameters.Length == 1 ? "param" : "params")})"),

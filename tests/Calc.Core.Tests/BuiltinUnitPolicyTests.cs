@@ -156,6 +156,9 @@ public sealed class BuiltinUnitPolicyTests
         { "cumsum", $"cumsum {V}", "[3, 4, 6] m" },
         { "diff", $"diff {V}", "[-2, 1] m" },
         { "weightedMean", "weightedMean ([1,3] kg) ([1,3] m)", "2.5 m" },
+        // ── Phase 9: records & PRNG ──────────────────────────────────────────
+        { "keys", "keys { a: 1 m, b: 2 s }", "[a, b]" },
+        { "randUniform", "(randUniform 1 (5 m) (500 cm)) => m", "[5] m" },
     };
 
     /// <summary>Default-mode cases where the built-in must reject unit-bearing input.</summary>
@@ -238,6 +241,11 @@ public sealed class BuiltinUnitPolicyTests
         { "binomPmf", "binomPmf (3 m) 10 0.5", ErrorKind.UnitMismatch },
         { "poissonPmf", "poissonPmf (3 m) 2", ErrorKind.UnitMismatch },
         { "tCdf", "tCdf (1 m) 5", ErrorKind.UnitMismatch },
+        { "keys", "keys (5 m)", ErrorKind.Type },
+        { "randSeed", "randSeed (42 m)", ErrorKind.UnitMismatch },
+        { "rand", "rand (5 m)", ErrorKind.UnitMismatch },
+        { "randUniform", "randUniform 5 (1 m) (2 s)", ErrorKind.UnitMismatch },
+        { "randNorm", "randNorm 5 (1 m) (1 s)", ErrorKind.UnitMismatch },
     };
 
     /// <summary>Spec §12 "Strict Mode": transcendental functions need dimensionless input.</summary>

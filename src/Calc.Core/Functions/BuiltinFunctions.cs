@@ -72,6 +72,8 @@ public static partial class BuiltinFunctions
             ["drop"] = Binary("drop", Drop),
             // P3-013: collection ops (spec §7)
             ["sort"] = Unary("sort", Sort),
+            // P9-002: record utilities
+            ["keys"] = Unary("keys", Keys),
             ["unique"] = Unary("unique", Unique),
             ["zip"] = Binary("zip", Zip),
             ["flatten"] = Unary("flatten", Flatten),
@@ -153,6 +155,11 @@ public static partial class BuiltinFunctions
             ["binomPmf"] = Ternary("binomPmf", (k, n, p, s) => BinomPmf(k, n, p, s)),
             ["poissonPmf"] = Binary("poissonPmf", (k, lam, s) => PoissonPmf(k, lam, s)),
             ["tCdf"] = Binary("tCdf", (x, df, s) => TCdf(x, df, s)),
+            // P9-004: deterministic PRNG & Monte Carlo (intercepted by Evaluator with session PrngState)
+            ["randSeed"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("randSeed", args, span, ref rng, useFloat64: false); },
+            ["rand"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("rand", args, span, ref rng, useFloat64: false); },
+            ["randUniform"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("randUniform", args, span, ref rng, useFloat64: false); },
+            ["randNorm"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("randNorm", args, span, ref rng, useFloat64: false); },
         };
 
     /// <summary>
@@ -272,6 +279,8 @@ public static partial class BuiltinFunctions
                 new(["v"], 1), "collections"),
             ["contains"] = new("2", "contains v x — whether vector v contains the element x.",
                 new(["v", "x"], 2), "collections"),
+            ["keys"] = new("1", "Vector of field names of a record in insertion order.",
+                new(["r"], 1), "collections"),
             // P3-006: linear algebra
             ["det"] = new("1", "Determinant of a square matrix (float-promoted).",
                 new(["M"], 1), "linear algebra"),
@@ -415,6 +424,15 @@ public static partial class BuiltinFunctions
                 new(["k", "lambda"], 2), "probability"),
             ["tCdf"] = new("2", "Student's t cumulative distribution function at x with df > 0 degrees of freedom.",
                 new(["x", "df"], 2), "probability"),
+            // P9-004: deterministic PRNG & Monte Carlo
+            ["randSeed"] = new("1", "Seed the session's deterministic Xoshiro256** PRNG with an integer seed and return the seed.",
+                new(["seed"], 1), "probability"),
+            ["rand"] = new("1", "Generate a vector of n uniform random samples in [0, 1) from the session PRNG.",
+                new(["n"], 1), "probability"),
+            ["randUniform"] = new("3", "Generate n uniform random samples in [a, b). Supports compatible units on a and b.",
+                new(["n", "a", "b"], 3), "probability"),
+            ["randNorm"] = new("3", "Generate n normal (Gaussian) random samples via Box-Muller with mean mu and standard deviation sigma > 0. Supports compatible units.",
+                new(["n", "mu", "sigma"], 3), "probability"),
         };
 
     /// <summary>
@@ -528,10 +546,10 @@ public static partial class BuiltinFunctions
         SourceSpan calleeSpan, AngleMode angle = AngleMode.Radians,
         bool complex = true, bool strict = false, bool useFloat64 = false)
     {
-        // P5-017: the alternate engine is a language-wide numeric engine, not only an
-        // operator implementation. Dispatch the migrated built-ins before any decimal
-        // coercion so ScalarValue.Value can never override Binary64Value.
-        if (useFloat64)
+        // P5-017 / P9-005: route through the binary64 engine when --float64 is active OR
+        // any argument carries a Binary64Value (e.g. sub-decimal CODATA constants like phys.h)
+        // so ScalarValue.Value can never shadow or underflow Binary64Value.
+        if (useFloat64 || HasBinary64Argument(args))
         {
             switch (name)
             {
@@ -818,6 +836,29 @@ public static partial class BuiltinFunctions
     // P5-017: authoritative binary64 built-in kernels
     // -------------------------------------------------------------------------
 
+    private static bool HasBinary64Argument(ImmutableArray<CalcValue> args)
+    {
+        foreach (var arg in args)
+        {
+            if (HasBinary64Value(arg))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasBinary64Value(CalcValue value) => value switch
+    {
+        ScalarValue { Binary64Value: not null } => true,
+        ComplexValue { Binary64Real: not null } => true,
+        VectorValue { IsPackedFloat64: true } => true,
+        VectorValue v when !v.IsPackedNumeric => v.Elements.Any(HasBinary64Value),
+        MatrixValue m => m.Elements.Any(HasBinary64Value),
+        _ => false,
+    };
+
     private static CalcValue Float64Sqrt(
         CalcValue arg, SourceSpan span, bool complex, bool strict)
     {
@@ -871,7 +912,8 @@ public static partial class BuiltinFunctions
     {
         if (arg is IntegerValue integer)
         {
-            return AbsInteger(integer, span);
+            var absInt = AbsInteger(integer, span);
+            return arg.Unit is { } intUnit ? absInt with { Unit = intUnit } : absInt;
         }
 
         if (arg is Types.ComplexValue complex)
@@ -3199,6 +3241,26 @@ public static partial class BuiltinFunctions
             $"length requires a vector or matrix, not {TypeWithIndefiniteArticle(arg)}",
             hint: "length is defined for collections, e.g. length [1, 2, 3]"),
     };
+
+    /// <summary>keys r: returns a vector of string field names in insertion order.</summary>
+    private static CalcValue Keys(CalcValue arg, SourceSpan span)
+    {
+        if (arg is not RecordValue record)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"keys requires a record, not {TypeWithIndefiniteArticle(arg)}",
+                hint: "pass a record value, e.g. keys { a: 1, b: 2 }");
+        }
+
+        var builder = ImmutableArray.CreateBuilder<CalcValue>(record.Fields.Length);
+        foreach (var (key, _) in record.Fields)
+        {
+            builder.Add(new StringValue(key));
+        }
+
+        return new VectorValue(builder.MoveToImmutable());
+    }
 
     // -------------------------------------------------------------------------
     // P3-012: collection ops — first, last, reverse, take, drop (spec §7)

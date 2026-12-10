@@ -190,4 +190,19 @@ public enum TokenKind
 
     /// <summary>The <c>.-</c> elementwise subtract operator (spec §5).</summary>
     DotMinus,
+
+    /// <summary>The <c>|&gt;</c> forward pipeline operator (Phase 9).</summary>
+    PipeForward,
+
+    /// <summary>The opening brace <c>{</c> (record literal).</summary>
+    LBrace,
+
+    /// <summary>The closing brace <c>}</c> (record literal).</summary>
+    RBrace,
+
+    /// <summary>The field separator <c>:</c> in record literals.</summary>
+    Colon,
+
+    /// <summary>The member access operator <c>.</c> (record field access).</summary>
+    Dot,
 }

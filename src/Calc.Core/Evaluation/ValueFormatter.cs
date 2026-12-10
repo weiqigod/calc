@@ -85,12 +85,8 @@ public static class ValueFormatter
             Types.ComplexValue c => FormatComplex(c, precision, mode),
             VectorValue v => FormatVector(v, precision, mode),
             MatrixValue m => FormatMatrix(m, precision, mode),
-            // FunctionValue is not printable: a bare function reference must raise an
-            // arity error before reaching the formatter. This arm exists as a defensive
-            // guard so a leak is an obvious programmer bug rather than a silent fall-through.
-            Types.FunctionValue => throw new InvalidOperationException(
-                "a FunctionValue is not printable; a bare function reference must raise "
-                + "an arity error before reaching the formatter"),
+            RecordValue r => FormatRecord(r, precision, mode, integerBase),
+            Types.FunctionValue fn => FormatFunction(fn),
             _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
         };
 
@@ -262,6 +258,38 @@ public static class ValueFormatter
 
         return "[" + string.Join("; ", rows) + "]";
     }
+
+    private static string FormatRecord(RecordValue r, int precision,
+        NotationMode mode = NotationMode.Auto, int integerBase = 10)
+    {
+        if (r.Fields.IsEmpty)
+        {
+            return "{}";
+        }
+
+        var sb = new StringBuilder();
+        sb.Append("{ ");
+        for (var i = 0; i < r.Fields.Length; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(", ");
+            }
+
+            var (key, val) = r.Fields[i];
+            sb.Append(key).Append(": ").Append(Format(val, precision, mode, integerBase));
+        }
+
+        sb.Append(" }");
+        return sb.ToString();
+    }
+
+    private static string FormatFunction(Types.FunctionValue fn) => fn.Kind switch
+    {
+        FunctionKind.Lambda => $"<lambda({string.Join(", ", fn.Parameters)})>",
+        FunctionKind.Builtin or FunctionKind.HigherOrder => $"<builtin {fn.Name}>",
+        _ => $"<function {fn.Name}({string.Join(", ", fn.Parameters)})>",
+    };
 
     // Render a complex value as `a+bi` / `a-bi`. A zero imaginary part collapses
     // to the real part alone (spec §12: `3+0i` prints `3`). Each component is
