@@ -1,0 +1,358 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Calc",
+  "scopeName": "source.calc",
+  "fileTypes": [
+    "calc"
+  ],
+  "firstLineMatch": "^#!calc\\b",
+  "patterns": [
+    {
+      "include": "#pragma"
+    },
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#directives"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#unit-forms"
+    },
+    {
+      "include": "#numbers-with-units"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#punctuation"
+    },
+    {
+      "include": "#placeholder"
+    }
+  ],
+  "repository": {
+    "pragma": {
+      "name": "meta.preprocessor.pragma.calc",
+      "match": "^(#!calc)\\b(.*)$",
+      "captures": {
+        "1": {
+          "name": "keyword.control.directive.pragma.calc"
+        },
+        "2": {
+          "name": "string.unquoted.pragma.calc"
+        }
+      }
+    },
+    "comments": {
+      "name": "comment.line.number-sign.calc",
+      "match": "#.*$"
+    },
+    "directives": {
+      "name": "meta.directive.calc",
+      "match": "^(\\s*)(:(?:precision|angle|base))\\b(.*)$",
+      "captures": {
+        "2": {
+          "name": "keyword.control.directive.calc"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "constant.language.directive-arg.calc",
+              "match": "\\b(?:rad|deg|grad)\\b"
+            },
+            {
+              "include": "#numbers"
+            }
+          ]
+        }
+      }
+    },
+    "strings": {
+      "name": "string.quoted.double.calc",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.calc",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "name": "meta.definition.unit.calc",
+          "match": "^(\\s*)(unit)\\s+([A-Za-zµ][A-Za-z0-9_µ]*)\\s*(=)",
+          "captures": {
+            "2": {
+              "name": "keyword.declaration.unit.calc"
+            },
+            "3": {
+              "name": "entity.name.type.unit.calc"
+            },
+            "4": {
+              "name": "keyword.operator.assignment.calc"
+            }
+          }
+        },
+        {
+          "name": "meta.definition.function.calc",
+          "match": "^(\\s*)(let)\\s+([A-Za-z_][A-Za-z0-9_]*)((?:\\s+[A-Za-z_][A-Za-z0-9_]*)+)\\s*(=)",
+          "captures": {
+            "2": {
+              "name": "keyword.declaration.let.calc"
+            },
+            "3": {
+              "name": "entity.name.function.calc"
+            },
+            "4": {
+              "patterns": [
+                {
+                  "name": "variable.parameter.calc",
+                  "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+                }
+              ]
+            },
+            "5": {
+              "name": "keyword.operator.assignment.calc"
+            }
+          }
+        },
+        {
+          "name": "meta.definition.variable.calc",
+          "match": "^(\\s*)(let)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(=)",
+          "captures": {
+            "2": {
+              "name": "keyword.declaration.let.calc"
+            },
+            "3": {
+              "name": "variable.other.binding.calc"
+            },
+            "4": {
+              "name": "keyword.operator.assignment.calc"
+            }
+          }
+        },
+        {
+          "name": "meta.import.load.calc",
+          "match": "^(\\s*)(load)\\b",
+          "captures": {
+            "2": {
+              "name": "keyword.control.import.calc"
+            }
+          }
+        }
+      ]
+    },
+    "unit-forms": {
+      "patterns": [
+        {
+          "name": "meta.unit-conversion.calc",
+          "match": "(=>)\\s*([A-Za-zµ][A-Za-z0-9_µ]*(?:\\^\\-?\\d+)?(?:\\s*[*/]\\s*[A-Za-zµ][A-Za-z0-9_µ]*(?:\\^\\-?\\d+)?)*)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.conversion.calc"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#unit-expression"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "meta.with-unit.calc",
+          "match": "\\b(withUnit)\\s+([A-Za-zµ][A-Za-z0-9_µ]*(?:\\^\\-?\\d+)?(?:\\s*[*/]\\s*[A-Za-zµ][A-Za-z0-9_µ]*(?:\\^\\-?\\d+)?)*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.with-unit.calc"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#unit-expression"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "unit-expression": {
+      "patterns": [
+        {
+          "name": "keyword.operator.unit.calc",
+          "match": "[*/^]"
+        },
+        {
+          "name": "constant.numeric.integer.exponent.calc",
+          "match": "-?\\d+"
+        },
+        {
+          "name": "support.type.unit.calc",
+          "match": "[A-Za-zµ][A-Za-z0-9_µ]*"
+        }
+      ]
+    },
+    "numbers-with-units": {
+      "match": "(\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\s+((?:hectare|deltaC|deltaF|fl_oz|month|tonne|acre|degC|degF|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|F|H|J|K|L|N|V|W|g|h|m|s|(?:da|T|G|M|k|h|d|c|m|µ|n|p)(?:hectare|fl_oz|month|tonne|acre|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|F|H|J|K|L|N|V|W|g|h|m|s))(?:\\^\\-?\\d+)?(?:\\s*[*/]\\s*(?:hectare|deltaC|deltaF|fl_oz|month|tonne|acre|degC|degF|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|F|H|J|K|L|N|V|W|g|h|m|s|(?:da|T|G|M|k|h|d|c|m|µ|n|p)(?:hectare|fl_oz|month|tonne|acre|grad|inch|kcal|knot|mile|week|yard|year|Ohm|atm|bar|cal|cup|day|deg|gal|kPa|kWh|kgf|lbf|min|mol|mph|psi|rad|ton|GB|KB|MB|MW|Pa|TB|Wh|cm|ft|hp|kJ|kW|kg|km|lb|mL|mg|mm|ms|oz|pt|qt|A|B|F|H|J|K|L|N|V|W|g|h|m|s))(?:\\^\\-?\\d+)?)*)(?![A-Za-z0-9_µ])",
+      "captures": {
+        "1": {
+          "patterns": [
+            {
+              "include": "#numbers"
+            }
+          ]
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#unit-expression"
+            }
+          ]
+        }
+      }
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.complex.calc",
+          "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[+-]\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?i\\b|\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?i\\b"
+        },
+        {
+          "name": "constant.numeric.hex.calc",
+          "match": "\\b0[xX][0-9a-fA-F_]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.calc",
+          "match": "\\b0[bB][01_]+\\b"
+        },
+        {
+          "name": "constant.numeric.octal.calc",
+          "match": "\\b0[oO][0-7_]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.calc",
+          "match": "\\b\\d+\\.\\d+(?:[eE][+-]?\\d+)?\\b|\\b\\d+[eE][+-]?\\d+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.calc",
+          "match": "\\b\\d+\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.calc",
+          "match": "\\b(?:if|then|else|for|in)\\b"
+        },
+        {
+          "name": "keyword.declaration.let.calc",
+          "match": "\\blet\\b"
+        },
+        {
+          "name": "constant.language.boolean.calc",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.nan.calc",
+          "match": "\\bNaN\\b"
+        }
+      ]
+    },
+    "constants": {
+      "name": "constant.language.math.calc",
+      "match": "\\b(?:phi|tau|pi|e)\\b"
+    },
+    "builtins": {
+      "name": "support.function.builtin.calc",
+      "match": "\\b(?:toFahrenheit|factorial|nanmedian|toCelsius|transpose|contains|identity|linspace|nanstdev|variance|flatten|nanmean|reverse|zipWith|filter|length|median|nansum|reduce|sortBy|unique|atan2|clamp|count|cross|first|floor|hypot|log10|round|shape|solve|stdev|zeros|acos|asin|atan|cbrt|ceil|drop|last|lerp|mean|norm|ones|sign|sort|sqrt|take|abs|all|any|cos|det|dot|exp|gcd|inv|lcm|log|map|max|min|nCr|nPr|rem|sin|sum|tan|toK|zip|ln)\\b"
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.conversion.calc",
+          "match": "=>"
+        },
+        {
+          "name": "storage.type.function.arrow.calc",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.range.calc",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.elementwise.calc",
+          "match": "\\.[+\\-*/^]"
+        },
+        {
+          "name": "keyword.operator.comparison.calc",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.calc",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.arithmetic.calc",
+          "match": "[+\\-*/^%]"
+        },
+        {
+          "name": "keyword.operator.assignment.calc",
+          "match": "="
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.separator.statement.calc",
+          "match": ";"
+        },
+        {
+          "name": "punctuation.separator.comma.calc",
+          "match": ","
+        },
+        {
+          "name": "punctuation.section.brackets.calc",
+          "match": "[\\[\\]]"
+        },
+        {
+          "name": "punctuation.section.parens.calc",
+          "match": "[()]"
+        }
+      ]
+    },
+    "placeholder": {
+      "name": "variable.language.placeholder.calc",
+      "match": "(?<![A-Za-z0-9_])_(?![A-Za-z0-9_])"
+    }
+  }
+}

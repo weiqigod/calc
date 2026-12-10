@@ -1,0 +1,161 @@
+{
+  "name": "calc-language",
+  "displayName": "Calc",
+  "description": "Syntax highlighting, live inline evaluation, unit-aware diagnostics, hover, completions, and navigation for the calc CLI calculator language.",
+  "version": "1.0.0",
+  "publisher": "calc",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Linters"
+  ],
+  "keywords": [
+    "calc",
+    "calculator",
+    "units",
+    "math",
+    "physics",
+    "linear-algebra",
+    "lsp"
+  ],
+  "activationEvents": [
+    "onLanguage:calc"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "calc",
+        "aliases": [
+          "Calc",
+          "calc"
+        ],
+        "extensions": [
+          ".calc"
+        ],
+        "firstLine": "^#!calc\\b",
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "calc",
+        "scopeName": "source.calc",
+        "path": "./syntaxes/calc.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.calc.codeblock",
+        "path": "./syntaxes/calc.markdown.injection.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.calc": "calc"
+        }
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "calc",
+        "scopes": {
+          "type": [
+            "support.type.unit.calc",
+            "entity.name.type"
+          ],
+          "type.declaration": [
+            "entity.name.type.unit.calc",
+            "entity.name.type"
+          ],
+          "type.defaultLibrary": [
+            "support.type.unit.calc",
+            "support.type"
+          ],
+          "function.defaultLibrary": [
+            "support.function.builtin.calc",
+            "support.function"
+          ],
+          "variable.readonly.defaultLibrary": [
+            "constant.language.math.calc",
+            "constant.language"
+          ]
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "calc",
+        "path": "./snippets/calc.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "calc.runFile",
+        "title": "Calc: Run Active File in Terminal",
+        "icon": "$(play)"
+      },
+      {
+        "command": "calc.watchFile",
+        "title": "Calc: Watch Active File in REPL",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "calc.restartServer",
+        "title": "Calc: Restart Language Server"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "when": "editorLangId == calc",
+          "command": "calc.runFile",
+          "group": "navigation@1"
+        },
+        {
+          "when": "editorLangId == calc",
+          "command": "calc.watchFile",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Calc",
+      "properties": {
+        "calc.executablePath": {
+          "type": "string",
+          "default": "calc",
+          "description": "Path to the calc executable (must support `--lsp`). Defaults to `calc` on PATH."
+        },
+        "calc.lsp.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the Calc Language Server (`calc --lsp`) for semantic highlighting, diagnostics, hover, completions, and live inline results."
+        },
+        "calc.lsp.inlineResults": {
+          "type": "boolean",
+          "default": true,
+          "description": "Display live evaluated results as inline `# => value` inlay hints at the end of expressions and bindings."
+        },
+        "calc.lsp.evalTimeoutMs": {
+          "type": "number",
+          "default": 150,
+          "minimum": 10,
+          "maximum": 10000,
+          "description": "Per-statement timeout (milliseconds) for live background LSP evaluation."
+        },
+        "calc.lsp.evaluateLoads": {
+          "type": "string",
+          "enum": [
+            "cached",
+            "off"
+          ],
+          "default": "cached",
+          "description": "Whether background LSP evaluation executes `load \"...\"` statements (`cached` caches files by mtime/size; `off` skips disk loads)."
+        }
+      }
+    }
+  }
+}
