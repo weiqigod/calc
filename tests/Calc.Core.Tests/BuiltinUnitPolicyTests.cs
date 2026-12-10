@@ -292,6 +292,12 @@ public sealed class BuiltinUnitPolicyTests
         { "fftfreq", "fftfreq (4 m) (1 s)", ErrorKind.UnitMismatch },
         { "hann", "hann (5 m)", ErrorKind.UnitMismatch },
         { "hamming", "hamming (5 m)", ErrorKind.UnitMismatch },
+
+        // ── Phase 10: plotting & SVG export unit/type policies ───────────────
+        { "plotXY", "plotXY (1 m) [1, 2]", ErrorKind.Type },
+        { "hist", "hist ([1, 2, 3] m) (2 m)", ErrorKind.UnitMismatch },
+        { "plotMulti", "plotMulti [0, 1] [[1, 2] m, [3, 4] s]", ErrorKind.UnitMismatch },
+        { "saveSvg", "saveSvg (1 m) (plotXY [0, 1] [0, 1])", ErrorKind.Type },
     };
 
     /// <summary>Spec §12 "Strict Mode": transcendental functions need dimensionless input.</summary>

@@ -15,6 +15,9 @@ public interface IFileSystem
     /// <summary>Reads and returns all text from <paramref name="fullPath"/>.</summary>
     string ReadAllText(string fullPath);
 
+    /// <summary>Writes UTF-8 text <paramref name="content"/> to <paramref name="fullPath"/>.</summary>
+    void WriteAllText(string fullPath, string content);
+
     /// <summary>Returns the file size in bytes for <paramref name="fullPath"/>.</summary>
     long GetFileSize(string fullPath);
 

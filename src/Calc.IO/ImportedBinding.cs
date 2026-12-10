@@ -24,6 +24,7 @@ public sealed record ImportedBinding(string Name, CalcValue Value)
         VectorValue v => $"vector, {v.Length} values",
         MatrixValue m => $"matrix, {m.Rows}×{m.Cols}",
         RecordValue r => $"record, {r.Fields.Length} fields",
+        PlotValue => "plot",
         ComplexValue => "complex",
         BooleanValue => "boolean",
         // A scalar/integer with a declared unit renders its full value+unit

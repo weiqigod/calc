@@ -9,6 +9,7 @@ using Calc.Core.Functions;
 using Calc.Core.Lexing;
 using Calc.Core.Numerics;
 using Calc.Core.Parsing;
+using Calc.Core.Plotting;
 using Calc.Core.Types;
 using Calc.Core.Units;
 
@@ -110,6 +111,11 @@ public sealed class Evaluator
     // value hierarchy stay shared; only real arithmetic and rendering use binary64.
     private readonly bool _useFloat64;
 
+    // Optional SVG file writer callback wired by Calc.IO / Calc.Cli / Calc.Repl via
+    // Session.SetSvgWriter so `saveSvg path plot` can persist files without violating
+    // Calc.Core's zero-I/O boundary.
+    private readonly Action<string, string>? _svgWriter;
+
     /// <summary>Creates an evaluator with its own fresh unit registry (built-ins only).</summary>
     public Evaluator() : this(new UnitRegistry()) { }
 
@@ -162,7 +168,8 @@ public sealed class Evaluator
         bool complex = true,
         bool strict = false,
         bool unitsEnabled = true,
-        bool useFloat64 = false)
+        bool useFloat64 = false,
+        Action<string, string>? svgWriter = null)
     {
         _units = units;
         _importResolver = importResolver;
@@ -173,6 +180,7 @@ public sealed class Evaluator
         _strict = strict;
         _unitsEnabled = unitsEnabled;
         _useFloat64 = useFloat64;
+        _svgWriter = svgWriter;
     }
 
     /// <summary>
@@ -187,7 +195,16 @@ public sealed class Evaluator
     internal Evaluator WithImportResolver(
         Func<string, ImportResult> resolver,
         Func<Environment, string, ImmutableArray<(string Name, CalcValue Value)>, Environment> mergeAction) =>
-        new(_units, resolver, mergeAction, _cancellation, _angleMode, _complex, _strict, _unitsEnabled, _useFloat64);
+        new(_units, resolver, mergeAction, _cancellation, _angleMode, _complex, _strict, _unitsEnabled, _useFloat64, _svgWriter);
+
+    /// <summary>
+    /// Returns a copy of this evaluator with the given SVG writer callback wired in,
+    /// preserving all other evaluator state.
+    /// </summary>
+    /// <param name="writer">Callback receiving <c>(path, svgContent)</c>, or <see langword="null"/>.</param>
+    /// <returns>A new evaluator with the SVG writer configured.</returns>
+    internal Evaluator WithSvgWriter(Action<string, string>? writer) =>
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, _complex, _strict, _unitsEnabled, _useFloat64, writer);
 
     /// <summary>
     /// Returns a copy of this evaluator bound to <paramref name="cancellation"/>,
@@ -196,7 +213,7 @@ public sealed class Evaluator
     /// <param name="cancellation">The cancellation token to bind.</param>
     /// <returns>A new evaluator with the token configured.</returns>
     internal Evaluator WithCancellation(CancellationToken cancellation) =>
-        new(_units, _importResolver, _mergeAction, cancellation, _angleMode, _complex, _strict, _unitsEnabled, _useFloat64);
+        new(_units, _importResolver, _mergeAction, cancellation, _angleMode, _complex, _strict, _unitsEnabled, _useFloat64, _svgWriter);
 
     /// <summary>
     /// Returns a copy of this evaluator with the given angle mode, preserving all other fields.
@@ -205,7 +222,7 @@ public sealed class Evaluator
     /// <param name="mode">The angle mode to apply to trig functions.</param>
     /// <returns>A new evaluator with the angle mode configured.</returns>
     internal Evaluator WithAngleMode(AngleMode mode) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, mode, _complex, _strict, _unitsEnabled, _useFloat64);
+        new(_units, _importResolver, _mergeAction, _cancellation, mode, _complex, _strict, _unitsEnabled, _useFloat64, _svgWriter);
 
     /// <summary>
     /// Returns a copy of this evaluator with the given complex-promotion and strict-mode
@@ -225,7 +242,7 @@ public sealed class Evaluator
     /// </param>
     /// <returns>A new evaluator with the complex and strict toggles configured.</returns>
     internal Evaluator WithComplexStrict(bool complex, bool strict) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, complex, strict, _unitsEnabled, _useFloat64);
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, complex, strict, _unitsEnabled, _useFloat64, _svgWriter);
 
     /// <summary>
     /// Returns a copy with unit evaluation enabled or disabled while preserving all
@@ -234,7 +251,7 @@ public sealed class Evaluator
     /// <param name="enabled">Whether attachments and conversions carry unit metadata.</param>
     /// <returns>A new evaluator with the unit-system toggle configured.</returns>
     internal Evaluator WithUnitsEnabled(bool enabled) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, _complex, _strict, enabled, _useFloat64);
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, _complex, _strict, enabled, _useFloat64, _svgWriter);
 
     /// <summary>
     /// Returns a copy using the selected real-number engine while preserving all
@@ -243,7 +260,7 @@ public sealed class Evaluator
     /// <param name="enabled">Whether to use IEEE-754 binary64 arithmetic.</param>
     /// <returns>A new evaluator with the numeric engine configured.</returns>
     internal Evaluator WithFloat64(bool enabled) =>
-        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, _complex, _strict, _unitsEnabled, enabled);
+        new(_units, _importResolver, _mergeAction, _cancellation, _angleMode, _complex, _strict, _unitsEnabled, enabled, _svgWriter);
 
     /// <summary>
     /// Evaluates every statement in <paramref name="program"/> starting from
@@ -681,11 +698,11 @@ public sealed class Evaluator
             return value with { Unit = null };
         }
 
-        if (value is BooleanValue or StringValue or FunctionValue or RecordValue
+        if (value is BooleanValue or StringValue or FunctionValue or RecordValue or PlotValue
             || (value is VectorValue vec && !vec.IsPackedNumeric && vec.Elements.Any(
-                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue or RecordValue))
+                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue or RecordValue or PlotValue))
             || (value is MatrixValue mat && mat.Elements.Any(
-                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue or RecordValue)))
+                e => e is BooleanValue or StringValue or VectorValue or MatrixValue or FunctionValue or RecordValue or PlotValue)))
         {
             throw new CalcError(
                 ErrorKind.Type,
@@ -733,7 +750,7 @@ public sealed class Evaluator
                 hint: "withUnit stamps a unit onto a dimensionless value; this value already has one");
         }
 
-        if (value is BooleanValue or StringValue or ComplexValue or NaNValue or RecordValue or FunctionValue)
+        if (value is BooleanValue or StringValue or ComplexValue or NaNValue or RecordValue or FunctionValue or PlotValue)
         {
             throw new CalcError(
                 ErrorKind.Type,
@@ -816,7 +833,7 @@ public sealed class Evaluator
                 hint: "NaN has no unit and cannot be converted");
         }
 
-        if (value is RecordValue or FunctionValue)
+        if (value is RecordValue or FunctionValue or PlotValue)
         {
             throw new CalcError(
                 ErrorKind.Type,
@@ -1262,6 +1279,11 @@ public sealed class Evaluator
 
     private CalcValue InvokeBuiltin(string name, ImmutableArray<CalcValue> args, SourceSpan span)
     {
+        if (name == "saveSvg")
+        {
+            return InvokeSaveSvg(args, span);
+        }
+
         var builtinResult = RandomFunctions.IsRandomBuiltin(name)
             ? RandomFunctions.Apply(name, args, span, ref _rngState, _useFloat64)
             : BuiltinFunctions.Apply(
@@ -1276,6 +1298,57 @@ public sealed class Evaluator
                 _units);
         WarnIfLargeCollection(builtinResult);
         return builtinResult;
+    }
+
+    private CalcValue InvokeSaveSvg(ImmutableArray<CalcValue> args, SourceSpan span)
+    {
+        if (args.Length != 2)
+        {
+            throw new CalcError(
+                ErrorKind.Arity, span,
+                $"'saveSvg' requires 2 arguments (path, plot), got {args.Length}",
+                hint: ErrorHints.Arity);
+        }
+
+        if (args[0] is not StringValue pathVal)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"saveSvg path must be a string, got {NumericsHelpers.DescribeType(args[0])}");
+        }
+
+        if (string.IsNullOrWhiteSpace(pathVal.Value))
+        {
+            throw new CalcError(ErrorKind.Domain, span, "saveSvg path cannot be empty");
+        }
+
+        if (args[1] is not PlotValue plotVal)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"saveSvg second argument must be a plot, got {NumericsHelpers.DescribeType(args[1])}");
+        }
+
+        if (_svgWriter is null)
+        {
+            throw new CalcError(
+                ErrorKind.Runtime, span,
+                "saveSvg is not available in this environment (SVG file writer is not configured)");
+        }
+
+        try
+        {
+            _svgWriter(pathVal.Value, plotVal.RenderSvg());
+        }
+        catch (CalcError err) when (err.Span.Line == 0)
+        {
+            throw new CalcError(err.Kind, span, err.Message, err.Hint, err.Suggestion)
+            {
+                CallSite = err.CallSite,
+            };
+        }
+
+        return pathVal;
     }
 
     private CalcValue ApplyFunctionValue(
@@ -2173,15 +2246,16 @@ public sealed class Evaluator
     private static bool IsPhase7HigherOrder(string name) => name is
         "deriv" or "deriv2" or "grad" or "integrate" or
         "root" or "minimize" or "fsolve" or
-        "rk4" or "rk4Trace" or "ode";
+        "rk4" or "rk4Trace" or "ode" or
+        "plot" or "semilogx" or "loglog" or "bode";
 
     private static int Phase7ExpectedArity(string name) => name switch
     {
         "deriv" or "deriv2" or "grad" or "fsolve" => 2,
-        "integrate" or "root" or "minimize" => 3,
+        "integrate" or "root" or "minimize" or "plot" or "semilogx" or "loglog" or "bode" => 3,
         "ode" => 4,
         "rk4" or "rk4Trace" => 5,
-        _ => throw new InvalidOperationException($"'{name}' is not a Phase 7 higher-order function"),
+        _ => throw new InvalidOperationException($"'{name}' is not a Phase 7/10 higher-order function"),
     };
 
     private CalcValue EvaluatePhase7HigherOrder(
@@ -2250,7 +2324,11 @@ public sealed class Evaluator
             "root" => RootFinding.Root(fn, restArgs[0], restArgs[1], _useFloat64, span, _cancellation),
             "minimize" => RootFinding.Minimize(fn, restArgs[0], restArgs[1], _useFloat64, span, _cancellation),
             "fsolve" => RootFinding.Fsolve(fn, restArgs[0], _useFloat64, span, _cancellation),
-            _ => throw new InvalidOperationException($"'{name}' is not a unary-callback Phase 7 function"),
+            "plot" => PlotFunctions.Plot(fn, restArgs[0], restArgs[1], _useFloat64, span, _cancellation),
+            "semilogx" => PlotFunctions.SemilogX(fn, restArgs[0], restArgs[1], _useFloat64, span, _cancellation),
+            "loglog" => PlotFunctions.LogLog(fn, restArgs[0], restArgs[1], _useFloat64, span, _cancellation),
+            "bode" => PlotFunctions.Bode(fn, restArgs[0], restArgs[1], _useFloat64, span, _cancellation),
+            _ => throw new InvalidOperationException($"'{name}' is not a unary-callback Phase 7/10 function"),
         };
 
     private CalcValue DispatchPhase7Binary(
@@ -2598,7 +2676,7 @@ public sealed class Evaluator
                 operatorSpan,
                 "cannot negate a string",
                 hint: "negation applies to numbers, not strings"),
-            RecordValue or FunctionValue => throw new CalcError(
+            RecordValue or FunctionValue or PlotValue => throw new CalcError(
                 ErrorKind.Type,
                 operatorSpan,
                 $"cannot negate a {TypeName.Of(operand)}",
@@ -2854,12 +2932,12 @@ public sealed class Evaluator
             ToDecimalOperand(right, node.OperatorSpan);
         }
 
-        if (left is RecordValue or FunctionValue)
+        if (left is RecordValue or FunctionValue or PlotValue)
         {
             ToDecimalOperand(left, node.OperatorSpan);
         }
 
-        if (right is RecordValue or FunctionValue)
+        if (right is RecordValue or FunctionValue or PlotValue)
         {
             ToDecimalOperand(right, node.OperatorSpan);
         }
@@ -4879,7 +4957,7 @@ public sealed class Evaluator
             operatorSpan,
             "arithmetic operands must be numbers, not strings",
             hint: "strings are display-only; they support == and != only"),
-        RecordValue or FunctionValue => throw new CalcError(
+        RecordValue or FunctionValue or PlotValue => throw new CalcError(
             ErrorKind.Type,
             operatorSpan,
             $"arithmetic operands must be numbers, not {TypeName.Of(value)}s",
@@ -4904,7 +4982,7 @@ public sealed class Evaluator
             operatorSpan,
             "arithmetic operands must be numbers, not strings",
             hint: "strings are display-only; they support == and != only"),
-        RecordValue or FunctionValue => throw new CalcError(
+        RecordValue or FunctionValue or PlotValue => throw new CalcError(
             ErrorKind.Type,
             operatorSpan,
             $"arithmetic operands must be numbers, not {TypeName.Of(value)}s",
@@ -4954,6 +5032,21 @@ public sealed class Evaluator
                     operatorSpan,
                     "cannot compare a record to a non-record value",
                     hint: "== and != require both operands to be records");
+            }
+
+            if (left is PlotValue || right is PlotValue)
+            {
+                if (left is PlotValue lp && right is PlotValue rp)
+                {
+                    var equalPlot = lp.Equals(rp);
+                    return new BooleanValue(op == BinaryOperator.Eq ? equalPlot : !equalPlot);
+                }
+
+                throw new CalcError(
+                    ErrorKind.Type,
+                    operatorSpan,
+                    "cannot compare a plot to a non-plot value",
+                    hint: "== and != require both operands to be plots");
             }
 
             if (left is FunctionValue || right is FunctionValue)
@@ -5252,6 +5345,11 @@ public sealed class Evaluator
             operatorSpan,
             "functions have no ordering",
             hint: "compare function outputs rather than function values"),
+        PlotValue => throw new CalcError(
+            ErrorKind.Type,
+            operatorSpan,
+            "plots have no ordering",
+            hint: "plots support == and != only"),
         _ => throw new InvalidOperationException($"non-numeric value {value.GetType().Name}"),
     };
 

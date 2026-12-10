@@ -47,6 +47,15 @@ static int Execute(string[] args)
 {
     try
     {
+        try
+        {
+            Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (IOException)
+        {
+            // Non-UTF8 / closed console handle fallback: ignore safely.
+        }
+
         // Guard: no-args dispatch first (avoids args[0] IndexOutOfRange below).
         if (args.Length == 0)
         {
@@ -177,9 +186,13 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
                 {
                     format = OutputFormat.Text;
                 }
+                else if (fmtArg == "csv")
+                {
+                    format = OutputFormat.Csv;
+                }
                 else
                 {
-                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json", Array.Empty<CalcWarning>());
+                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json, csv", Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -441,7 +454,7 @@ static int ExitCodeFor(ErrorKind kind) => kind switch
 {
     ErrorKind.Parse or ErrorKind.Unsupported => 2,
     ErrorKind.FileNotFound or ErrorKind.UnsupportedFormat
-        or ErrorKind.CsvParse or ErrorKind.JsonParse or ErrorKind.CircularLoad => 4,
+        or ErrorKind.CsvParse or ErrorKind.JsonParse or ErrorKind.CircularLoad or ErrorKind.Io => 4,
     ErrorKind.Timeout => 5,
     _ => 3,
 };
@@ -545,9 +558,11 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
     CancellationToken cancellation, ref bool sigintRequested)
 {
     var loader = new ScriptLoader();       // real filesystem
+    var plotExporter = new PlotExporter();
     var session = new Session();
     session.ApplySettings(req.Settings);   // seed --angle/--base/--complex into the session; --precision flows via req.Precision to RunSessionText (spec §3, §12)
-    var accumulated = new StringBuilder(); // JSON mode: accumulates .calc file texts
+    session.SetSvgWriter((svgPath, svgContent) => plotExporter.SaveSvg(svgPath, svgContent));
+    var accumulated = new StringBuilder(); // JSON/CSV mode: accumulates .calc file texts
     var batchExit = 0;                     // --continue: remembers the first non-zero exit
 
     foreach (var path in req.Files)
@@ -611,11 +626,12 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             // so `calc -f analysis.calc` can contain `load "readings.csv"` without error.
             var scriptDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
             loader.WireImportResolver(session, scriptDir, Path.GetFullPath(path));
+            session.SetSvgWriter((svgPath, svgContent) => plotExporter.SaveSvg(svgPath, svgContent, scriptDir));
 
             // P5-011: emit file-size advisory before evaluating the script text.
             EmitWarnings(ScriptLoader.PerfWarningFor(Path.GetFullPath(path), text), req.LogLevel);
 
-            if (req.Format != OutputFormat.Json)
+            if (req.Format == OutputFormat.Text)
             {
                 // Text mode: evaluate + print each .calc file as it runs in the shared session.
                 var exit = req.Continue
@@ -626,9 +642,9 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             }
             else
             {
-                // JSON mode: accumulate .calc text for the single-envelope pass at the end.
+                // JSON/CSV mode: accumulate .calc text for the single structured pass at the end.
                 // The resolver is already wired on the session and persists for the accumulated
-                // JSON evaluation at the end.
+                // structured evaluation at the end.
                 if (accumulated.Length > 0) accumulated.Append('\n');
                 accumulated.Append(text);
             }
@@ -682,6 +698,19 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
         return req.Continue
             ? RunSessionJsonContinue(session, jsonProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation)
             : RunSessionJson(session, jsonProgram, req.ShowExpr, output, cancellation);
+    }
+
+    if (req.Format == OutputFormat.Csv)
+    {
+        var csvProgram = CombineForJson(accumulated, trailing);
+        return req.Continue
+            ? RunSessionCsvContinue(session, csvProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation, req.LogLevel)
+            : RunSessionCsv(session, csvProgram, req.ShowExpr, output, cancellation, req.LogLevel);
+    }
+
+    if (req.Files.Count > 0)
+    {
+        session.SetSvgWriter((svgPath, svgContent) => plotExporter.SaveSvg(svgPath, svgContent));
     }
 
     if (trailing is null) return req.Continue ? batchExit : 0; // bare -f data file(s)
@@ -791,6 +820,46 @@ static int RunSessionJsonContinue(Session session, string source, int precision,
 {
     var jr = session.EvaluateJsonContinue(source, precision, showExpr, notation, cancellation);
     output.WriteLine(JsonOutputFormatter.Format(jr));
+    return jr.SafeErrors.IsDefaultOrEmpty ? 0 : ExitCodeFor(jr.SafeErrors[0].Kind);
+}
+
+static int RunSessionCsv(Session session, string source, bool showExpr,
+    TextWriter output, CancellationToken cancellation = default, LogLevel logLevel = LogLevel.Info)
+{
+    var jr = session.EvaluateJsonScript(source, showExpr, cancellation);
+    EmitWarnings(jr.SafeWarnings, logLevel);
+    if (jr.Error is { } err)
+    {
+        Console.Error.WriteLine(ErrorFormatter.Format(err, source));
+        return ExitCodeFor(err.Kind);
+    }
+
+    var csv = CsvOutputFormatter.Format(jr);
+    if (csv.Length > 0)
+    {
+        output.WriteLine(csv);
+    }
+
+    return 0;
+}
+
+static int RunSessionCsvContinue(Session session, string source, int precision, bool showExpr,
+    NotationMode notation, TextWriter output, CancellationToken cancellation = default,
+    LogLevel logLevel = LogLevel.Info)
+{
+    var jr = session.EvaluateJsonContinue(source, precision, showExpr, notation, cancellation);
+    EmitWarnings(jr.SafeWarnings, logLevel);
+    var csv = CsvOutputFormatter.Format(jr);
+    if (csv.Length > 0)
+    {
+        output.WriteLine(csv);
+    }
+
+    foreach (var err in jr.SafeErrors)
+    {
+        Console.Error.WriteLine(ErrorFormatter.Format(err, source));
+    }
+
     return jr.SafeErrors.IsDefaultOrEmpty ? 0 : ExitCodeFor(jr.SafeErrors[0].Kind);
 }
 
@@ -921,9 +990,9 @@ static string HelpText()
       -f FILE                 Load a .calc script or .csv/.tsv/.json data file; repeat to
                               chain files in one shared scope (data files add named columns/
                               bindings; -e and piped stdin run last in that scope)
-      -o FILE                 Write results to FILE instead of stdout (text or JSON per
-                              --format); warnings and errors still go to stderr
-      --format text|json      Output format: 'text' (default) or 'json' (spec §10)
+      -o FILE                 Write results to FILE instead of stdout (text, JSON, or CSV
+                              per --format); warnings and errors still go to stderr
+      --format text|json|csv  Output format: 'text' (default), 'json', or 'csv' (spec §10)
       --notation MODE         Number notation: 'auto' (default), 'scientific', or
                               'engineering' (exponents in multiples of 3) (spec §10)
       --precision N           Significant digits for decimal output (default: 12)
@@ -1155,7 +1224,7 @@ static string RenderUnitsSection()
 // ─── Option types (must follow all top-level code in a top-level-statements file) ──
 
 /// <summary>The requested output format for evaluation results.</summary>
-enum OutputFormat { Text, Json }
+enum OutputFormat { Text, Json, Csv }
 
 /// <summary>Diagnostic verbosity (spec §3, default <see cref="Info"/>).
 /// Parsed and validated in P5-006; no log output is emitted on the happy path.

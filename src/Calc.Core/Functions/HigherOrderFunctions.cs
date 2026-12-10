@@ -22,6 +22,7 @@ public static class HigherOrderFunctions
             "deriv", "deriv2", "grad", "integrate",
             "root", "minimize", "fsolve",
             "rk4", "rk4Trace", "ode",
+            "plot", "semilogx", "loglog", "bode",
         };
 
     private static readonly IReadOnlyDictionary<string, BuiltinFunctions.BuiltinInfo> Info =
@@ -57,6 +58,14 @@ public static class HigherOrderFunctions
                 new(["f", "t0", "y0", "t1", "steps"], 5), "calculus"),
             ["ode"] = new("4", "Adaptive Dormand-Prince RK45 solver for scalar or coupled vector ODEs y' = f(t, y) on [t0, t1]; returns { t, y }.",
                 new(["f", "t0", "y0", "t1"], 4), "calculus"),
+            ["plot"] = new("3", "Samples f(x) linearly across [a, b] and renders a high-resolution Unicode Braille / SVG plot. Preserves axis units.",
+                new(["f", "a", "b"], 3), "plotting"),
+            ["semilogx"] = new("3", "Samples f(x) logarithmically on X across [a, b] (a > 0) and renders a semilog-X plot. Preserves axis units.",
+                new(["f", "a", "b"], 3), "plotting"),
+            ["loglog"] = new("3", "Samples positive f(x) logarithmically on both X and Y across [a, b] (a > 0). Preserves axis units.",
+                new(["f", "a", "b"], 3), "plotting"),
+            ["bode"] = new("3", "Evaluates transfer function H(f) across [fMin, fMax] and renders a 2-panel Bode plot (Magnitude dB + unwrapped Phase deg).",
+                new(["H", "fMin", "fMax"], 3), "plotting"),
         };
 
     /// <summary>Whether <paramref name="name"/> is a higher-order built-in.</summary>

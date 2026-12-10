@@ -123,4 +123,10 @@ public enum ErrorKind
     /// maps it to exit code 3 (runtime error).
     /// </summary>
     RecursionLimit,
+
+    /// <summary>
+    /// An I/O error while reading or writing a file (e.g. <c>saveSvg</c> or <c>:plot-save</c>).
+    /// Renders as <c>io</c>; the CLI maps it to exit code 4.
+    /// </summary>
+    Io,
 }

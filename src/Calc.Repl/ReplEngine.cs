@@ -93,6 +93,8 @@ public sealed class ReplEngine
     {
         var session = new Session();
         session.ApplySettings(_initialSettings);   // seed config-derived defaults (P5-009)
+        var plotExporter = new PlotExporter(_fileSystem);
+        session.SetSvgWriter((path, svg) => plotExporter.SaveSvg(path, svg));
 
         RunInitScript(session);                     // P5-010: run $XDG_CONFIG_HOME/calc/init.calc
 
@@ -137,7 +139,7 @@ public sealed class ReplEngine
             {
                 scripts.RunWithLock(() =>
                 {
-                    commandOutcome = ReplCommands.Dispatch(raw, session, scripts);
+                    commandOutcome = ReplCommands.Dispatch(raw, session, scripts, _fileSystem);
                 });
                 if (commandOutcome!.Output.Length > 0) _output.WriteLine(commandOutcome.Output);
                 if (commandOutcome.Error.Length > 0) _error.WriteLine(commandOutcome.Error);

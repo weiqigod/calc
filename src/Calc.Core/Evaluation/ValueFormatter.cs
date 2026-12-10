@@ -86,6 +86,7 @@ public static class ValueFormatter
             VectorValue v => FormatVector(v, precision, mode),
             MatrixValue m => FormatMatrix(m, precision, mode),
             RecordValue r => FormatRecord(r, precision, mode, integerBase),
+            PlotValue p => p.RenderBraille(),
             Types.FunctionValue fn => FormatFunction(fn),
             _ => throw new InvalidOperationException($"unhandled value {value.GetType().Name}"),
         };

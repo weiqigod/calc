@@ -71,6 +71,20 @@ public sealed class Session
     public Session() => _evaluator = new Evaluator(_units);
 
     /// <summary>
+    /// The most recent <see cref="PlotValue"/> produced by a statement in this session,
+    /// or <see langword="null"/> if no plot has been evaluated yet. Backs <c>:plot-save</c>.
+    /// </summary>
+    public PlotValue? LastPlot { get; private set; }
+
+    /// <summary>
+    /// Registers an SVG writer callback so <c>saveSvg path plot</c> can persist SVG files
+    /// through <c>Calc.IO</c> without introducing any I/O into <c>Calc.Core</c>.
+    /// </summary>
+    /// <param name="writer">Callback receiving <c>(path, svgContent)</c>, or <see langword="null"/> to disable.</param>
+    public void SetSvgWriter(Action<string, string>? writer) =>
+        _evaluator = _evaluator.WithSvgWriter(writer);
+
+    /// <summary>
     /// Registers an import resolver so that <c>load "PATH"</c> statements in source
     /// can call into <c>Calc.IO</c> without violating the Core I/O boundary.
     /// The resolver receives the path string from the load statement and returns an
@@ -198,14 +212,23 @@ public sealed class Session
                 .WithFloat64(Settings.UseFloat64);
             var resultItems = evaluator.EvaluateProgramItems(program, before, out var next);
             var outputs = ImmutableArray.CreateBuilder<string>();
+            PlotValue? lastPlot = LastPlot;
             foreach (var (node, value, bindingName) in resultItems)
             {
+                if (value is PlotValue plotVal)
+                {
+                    lastPlot = plotVal;
+                }
+
                 if (bindingName is not null)
                 {
                     if (showExpr && value is not null and not FunctionValue)
                     {
-                        outputs.Add($"{bindingName} = {ValueFormatter.Format(
-                            value, precision, notation, Settings.IntegerBase)}");
+                        var formattedBinding = ValueFormatter.Format(
+                            value, precision, notation, Settings.IntegerBase);
+                        outputs.Add(formattedBinding.Contains('\n')
+                            ? $"{bindingName} =\n{formattedBinding}"
+                            : $"{bindingName} = {formattedBinding}");
                     }
 
                     continue;
@@ -219,7 +242,9 @@ public sealed class Session
                 var formatted = ValueFormatter.Format(
                     value, precision, notation, Settings.IntegerBase);
                 outputs.Add(showExpr
-                    ? $"{SourceSlice(source, node.Span)} = {formatted}"
+                    ? (formatted.Contains('\n')
+                        ? $"{SourceSlice(source, node.Span)} =\n{formatted}"
+                        : $"{SourceSlice(source, node.Span)} = {formatted}")
                     : formatted);
             }
 
@@ -232,6 +257,7 @@ public sealed class Session
             }
 
             _environment = next; // commit only on success
+            LastPlot = lastPlot;
             return new SessionResult(
                 string.Join('\n', outputs),
                 null,
@@ -802,9 +828,15 @@ public sealed class Session
 
             var resultItems = evaluator.EvaluateProgramItems(program, before, out var next);
             var items = ImmutableArray.CreateBuilder<JsonResultItem>();
+            PlotValue? lastPlot = LastPlot;
 
             foreach (var (node, value, bindingName) in resultItems)
             {
+                if (value is PlotValue plotVal)
+                {
+                    lastPlot = plotVal;
+                }
+
                 if (bindingName is not null)
                 {
                     // A let binding or function definition. FunctionValue bindings have no
@@ -828,6 +860,7 @@ public sealed class Session
             }
 
             _environment = next; // commit only on success
+            LastPlot = lastPlot;
             return new JsonRunResult(items.ToImmutable(), null, precision, angleLabel,
                 evaluator.Warnings, Notation: notation);
         }
@@ -981,8 +1014,16 @@ public sealed record BindingSummary(string Name, string Summary)
         FunctionValue fn => new BindingSummary(
             name,
             $"function ({fn.Parameters.Length} {(fn.Parameters.Length == 1 ? "param" : "params")})"),
-        _ => new BindingSummary(name, ValueFormatter.Format(value)),
+        PlotValue p => new BindingSummary(name, $"<plot: {p.Summary}>"),
+        _ => new BindingSummary(name, SanitizeSingleLine(ValueFormatter.Format(value))),
     };
+
+    private static string SanitizeSingleLine(string text) =>
+        text.IndexOfAny(['\r', '\n']) < 0
+            ? text
+            : text.Replace("\r\n", "\\n", StringComparison.Ordinal)
+                  .Replace("\n", "\\n", StringComparison.Ordinal)
+                  .Replace("\r", "\\r", StringComparison.Ordinal);
 }
 
 /// <summary>

@@ -684,6 +684,7 @@ internal static class NumericsHelpers
         VectorValue => "a vector",
         MatrixValue => "a matrix",
         RecordValue => "a record",
+        PlotValue => "a plot",
         FunctionValue => "a function",
         NaNValue => "NaN",
         _ => value.GetType().Name,
