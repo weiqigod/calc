@@ -37,6 +37,7 @@ public static class JsonValueFormatter
             VectorValue v => FormatVector(v, precision, mode),
             MatrixValue m => FormatMatrix(m, precision, mode),
             RecordValue r => FormatRecord(r, precision, mode),
+            PlotValue p => FormatPlot(p),
             Types.ComplexValue c => FormatComplex(c, precision, mode),
             UncertainValue u => FormatUncertain(u, precision, mode),
             DualValue d => FormatDual(d, precision, mode),
@@ -279,6 +280,22 @@ public static class JsonValueFormatter
         }
 
         sb.Append('}');
+        return sb.ToString();
+    }
+
+    private static string FormatPlot(PlotValue p)
+    {
+        var titleJson = p.Title is { } title ? JsonString(title) : "null";
+        var sb = new StringBuilder();
+        sb.Append("{\"kind\":\"plot\",\"title\":")
+          .Append(titleJson)
+          .Append(",\"seriesCount\":")
+          .Append(p.SeriesCount.ToString(CultureInfo.InvariantCulture))
+          .Append(",\"braille\":")
+          .Append(JsonString(p.RenderBraille()))
+          .Append(",\"svg\":")
+          .Append(JsonString(p.RenderSvg()))
+          .Append('}');
         return sb.ToString();
     }
 }

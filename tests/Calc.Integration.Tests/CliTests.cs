@@ -7,6 +7,60 @@ namespace Calc.Integration.Tests;
 public class CliTests
 {
     [Fact]
+    public void Cli_PlotAndBode_RenderUnicodeBrailleInTerminalOutput()
+    {
+        var plotRes = RunCli("-e", "plot (x -> sin x) 0 tau");
+        Assert.Equal(0, plotRes.ExitCode);
+        Assert.Contains(plotRes.Stdout, c => c >= '\u2800' && c <= '\u28FF');
+
+        var bodeRes = RunCli("-e", "let H f = 1 / (1 + 1i * (f / (1000 Hz))); bode H (10 Hz) (100 kHz)");
+        Assert.Equal(0, bodeRes.ExitCode);
+        Assert.Contains("Magnitude", bodeRes.Stdout);
+        Assert.Contains("Phase", bodeRes.Stdout);
+        Assert.Contains("dB", bodeRes.Stdout);
+        Assert.Contains("deg", bodeRes.Stdout);
+    }
+
+    [Fact]
+    public void Cli_SaveSvg_WritesValidStandaloneSvgFile()
+    {
+        var svgPath = Path.Combine(Path.GetTempPath(), $"calc-p10-{Guid.NewGuid():N}.svg");
+        try
+        {
+            var res = RunCli("-e", $"saveSvg \"{svgPath.Replace("\\", "\\\\")}\" (plot (x -> cos x) 0 tau)");
+            Assert.Equal(0, res.ExitCode);
+            Assert.Equal(svgPath, res.Stdout.Trim());
+            Assert.True(File.Exists(svgPath));
+
+            var svg = File.ReadAllText(svgPath);
+            Assert.Contains("<svg", svg);
+            Assert.Contains("<polyline", svg);
+        }
+        finally
+        {
+            if (File.Exists(svgPath)) File.Delete(svgPath);
+        }
+    }
+
+    [Fact]
+    public void Cli_FormatCsv_EmitsMatrixVectorRecordAndScalarCsv()
+    {
+        var matRes = RunCli("--format", "csv", "-e", "[1, 2; 3, 4]");
+        Assert.Equal(0, matRes.ExitCode);
+        Assert.Equal("1,2\n3,4", matRes.Stdout.Replace("\r\n", "\n").Trim());
+
+        var odeRes = RunCli("--format", "csv", "-e", "rk4Trace (t y -> -y) 0 1 1 2");
+        Assert.Equal(0, odeRes.ExitCode);
+        var lines = odeRes.Stdout.Replace("\r\n", "\n").Trim().Split('\n');
+        Assert.Equal("t,y", lines[0]);
+        Assert.Equal(4, lines.Length);
+
+        var scalarRes = RunCli("--format", "csv", "-e", "2 + 2; 5 m");
+        Assert.Equal(0, scalarRes.ExitCode);
+        Assert.Equal("expr,value,unit\n2 + 2,4,\n5 m,5,m", scalarRes.Stdout.Replace("\r\n", "\n").Trim());
+    }
+
+    [Fact]
     public void Cli_LspMode_SpeaksJsonRpcAndReturnsLiveInlayHints()
     {
         static string Frame(string json) =>

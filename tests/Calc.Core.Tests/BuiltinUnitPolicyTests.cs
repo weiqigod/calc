@@ -300,6 +300,12 @@ public sealed class BuiltinUnitPolicyTests
         { "hann", "hann (5 m)", ErrorKind.UnitMismatch },
         { "hamming", "hamming (5 m)", ErrorKind.UnitMismatch },
 
+        // ── Phase 10: plotting & SVG export unit/type policies ───────────────
+        { "plotXY", "plotXY (1 m) [1, 2]", ErrorKind.Type },
+        { "hist", "hist ([1, 2, 3] m) (2 m)", ErrorKind.UnitMismatch },
+        { "plotMulti", "plotMulti [0, 1] [[1, 2] m, [3, 4] s]", ErrorKind.UnitMismatch },
+        { "saveSvg", "saveSvg (1 m) (plotXY [0, 1] [0, 1])", ErrorKind.Type },
+
         // ── Phase 11: uncertainty unit rejections ────────────────────────────
         { "pm", "pm (10 m) (0.1 s)", ErrorKind.UnitMismatch },
         { "pm", "pm (10 m) 0.1", ErrorKind.UnitMismatch },

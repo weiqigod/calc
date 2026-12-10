@@ -26,6 +26,7 @@ public static class TypeName
         VectorValue => "vector",
         MatrixValue => "matrix",
         RecordValue => "record",
+        PlotValue => "plot",
         FunctionValue { Kind: FunctionKind.Builtin or FunctionKind.HigherOrder } => "function (builtin)",
         FunctionValue fn =>
             $"function ({fn.Parameters.Length} {(fn.Parameters.Length == 1 ? "param" : "params")})",

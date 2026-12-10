@@ -3,6 +3,7 @@ using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Numerics;
+using Calc.Core.Plotting;
 using Calc.Core.Types;
 using Calc.Core.Units;
 
@@ -200,6 +201,11 @@ public static partial class BuiltinFunctions
             ["convolve"] = Binary("convolve", (a, b, s) => SignalProcessing.Convolve(a, b, s, registry: Registry)),
             ["hann"] = Unary("hann", (n, s) => SignalProcessing.Hann(n, s)),
             ["hamming"] = Unary("hamming", (n, s) => SignalProcessing.Hamming(n, s)),
+            // P10: plotting & SVG export (saveSvg is intercepted by Evaluator with session SVG writer)
+            ["plotXY"] = Binary("plotXY", PlotFunctions.PlotXY),
+            ["hist"] = Binary("hist", PlotFunctions.Hist),
+            ["plotMulti"] = Binary("plotMulti", PlotFunctions.PlotMulti),
+            ["saveSvg"] = Binary("saveSvg", SaveSvgFallback),
             // P11-002: Gaussian uncertainty propagation
             ["pm"] = Binary("pm", (v, e, s) => DualMath.MakeUncertain(v, e, s, useFloat64: false)),
             ["nominal"] = Unary("nominal", (v, s) => NominalValue(v, s, useFloat64: false)),
@@ -544,6 +550,15 @@ public static partial class BuiltinFunctions
                 new(["n"], 1), "signal"),
             ["hamming"] = new("1", "Symmetric Hamming window of length n >= 0.",
                 new(["n"], 1), "signal"),
+            // P10: plotting
+            ["plotXY"] = new("2", "Plots equal-length sampled vectors xs and ys (preserving axis units) as a terminal Braille / SVG plot.",
+                new(["xs", "ys"], 2, "plot"), "plotting"),
+            ["hist"] = new("2", "Builds a histogram of vector v into bins (1..200) buckets, preserving the unit of v.",
+                new(["v", "bins"], 2, "plot"), "plotting"),
+            ["plotMulti"] = new("2", "Overlays multiple Y series against shared X vector xs; accepts [y1, y2, ...] or { label: y, ... }.",
+                new(["xs", "ys"], 2, "plot"), "plotting"),
+            ["saveSvg"] = new("2", "Exports a plot value to a standalone SVG file at path and returns path.",
+                new(["path", "plot"], 2, "path"), "plotting"),
             // P11-002: Gaussian uncertainty propagation
             ["pm"] = new("2", "Constructs a measurement value +- error with independent Gaussian uncertainty (equivalent to val +- err).",
                 new(["val", "err"], 2), "uncertainty"),
@@ -606,7 +621,7 @@ public static partial class BuiltinFunctions
     [
         "elementary", "trig", "hyperbolic", "exp/log", "rounding", "interpolation", "integer",
         "bitwise", "combinatorics", "complex", "special", "temperature", "linear algebra",
-        "calculus", "polynomials", "signal", "construction", "collections", "statistics", "probability", "uncertainty",
+        "calculus", "polynomials", "signal", "plotting", "construction", "collections", "statistics", "probability", "uncertainty",
     ];
 
     /// <summary>
@@ -633,6 +648,32 @@ public static partial class BuiltinFunctions
             }
         }
         return result;
+    }
+
+    private static CalcValue SaveSvgFallback(CalcValue pathArg, CalcValue plotArg, SourceSpan span)
+    {
+        if (pathArg is not StringValue pathVal)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"saveSvg path must be a string, got {NumericsHelpers.DescribeType(pathArg)}");
+        }
+
+        if (string.IsNullOrWhiteSpace(pathVal.Value))
+        {
+            throw new CalcError(ErrorKind.Domain, span, "saveSvg path cannot be empty");
+        }
+
+        if (plotArg is not PlotValue)
+        {
+            throw new CalcError(
+                ErrorKind.Type, span,
+                $"saveSvg second argument must be a plot, got {NumericsHelpers.DescribeType(plotArg)}");
+        }
+
+        throw new CalcError(
+            ErrorKind.Runtime, span,
+            "saveSvg is not available in this environment (SVG file writer is not configured)");
     }
 
     /// <summary>

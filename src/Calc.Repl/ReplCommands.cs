@@ -2,6 +2,7 @@ using System.Text;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Functions;
+using Calc.IO;
 using System.Globalization;
 
 namespace Calc.Repl;
@@ -18,7 +19,7 @@ public static class ReplCommands
     [
         ":quit", ":help", ":vars", ":units", ":clear", ":undo", ":type", ":info",
         ":precision", ":angle", ":base", ":load", ":reload", ":watch", ":unwatch", ":reset",
-        ":complex", ":strict",
+        ":complex", ":strict", ":plot-save",
     ];
 
     /// <summary>Whether the input line is a meta-command (starts with <c>:</c>).</summary>
@@ -32,8 +33,10 @@ public static class ReplCommands
     /// <param name="line">The raw command line (leading/trailing whitespace tolerated).</param>
     /// <param name="session">The session whose state the command may inspect or mutate.</param>
     /// <param name="scripts">The stateful handler for script-related commands.</param>
+    /// <param name="fileSystem">Optional filesystem used by <c>:plot-save</c> (defaults to <see cref="FileSystem.Default"/>).</param>
     /// <returns>The outcome: text for stdout, text for stderr, and the loop action.</returns>
-    public static CommandOutcome Dispatch(string line, Session session, ScriptCommands? scripts = null)
+    public static CommandOutcome Dispatch(string line, Session session, ScriptCommands? scripts = null,
+        IFileSystem? fileSystem = null)
     {
         var trimmed = line.Trim();
 
@@ -58,6 +61,7 @@ public static class ReplCommands
             // P5-007: complex-mode and strict-mode toggles.
             ":complex" => SetComplex(arg, session),
             ":strict" => SetStrict(arg, session),
+            ":plot-save" => PlotSave(arg, session, fileSystem ?? FileSystem.Default),
             ":load" when scripts is not null => scripts.Load(arg, session),
             ":reload" when scripts is not null => scripts.Reload(session),
             ":watch" when scripts is not null => scripts.Watch(arg, session),
@@ -65,6 +69,36 @@ public static class ReplCommands
             ":reset" when scripts is not null => scripts.Reset(session),
             _ => CommandOutcome.Fail($"Error[unknown-command] '{trimmed}' is not a REPL command; try :help"),
         };
+    }
+
+    private static CommandOutcome PlotSave(string arg, Session session, IFileSystem fileSystem)
+    {
+        var path = arg.Trim();
+        if (path.Length >= 2 && path[0] == '"' && path[^1] == '"')
+        {
+            path = path[1..^1].Trim();
+        }
+
+        if (path.Length == 0)
+        {
+            return CommandOutcome.Fail("Error[usage] :plot-save requires a file path, e.g. :plot-save plot.svg");
+        }
+
+        if (session.LastPlot is not { } plot)
+        {
+            return CommandOutcome.Fail("Error[runtime] no plot to save; evaluate a plot expression first");
+        }
+
+        try
+        {
+            var exporter = new PlotExporter(fileSystem);
+            exporter.SaveSvg(path, plot.RenderSvg());
+            return CommandOutcome.Ok($"saved SVG plot to {path}");
+        }
+        catch (CalcError err)
+        {
+            return CommandOutcome.Fail(ErrorFormatter.Format(err));
+        }
     }
 
     private static CommandOutcome SetAngle(string arg, Session session) =>
@@ -237,6 +271,7 @@ public static class ReplCommands
           :watch FILE      load FILE and re-run it automatically on each save
           :unwatch         stop watching the current file
           :reset           clear all bindings and re-run the loaded/watched file
+          :plot-save FILE  export the most recent plot in this session as standalone SVG
           :precision <n>   set significant digits (e.g. :precision 4)
           :angle <mode>    set angle mode: rad | deg | grad
           :base <radix>    set integer display base: 2 | 8 | 10 | 16

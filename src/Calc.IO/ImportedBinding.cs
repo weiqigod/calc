@@ -24,6 +24,7 @@ public sealed record ImportedBinding(string Name, CalcValue Value)
         VectorValue v => $"vector, {v.Length} values",
         MatrixValue m => $"matrix, {m.Rows}×{m.Cols}",
         RecordValue r => $"record, {r.Fields.Length} fields",
+        PlotValue => "plot",
         ComplexValue => "complex",
         UncertainValue { Unit: not null } => ValueFormatter.Format(Value),
         UncertainValue => "uncertain",

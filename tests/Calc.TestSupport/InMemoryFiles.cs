@@ -46,6 +46,14 @@ public sealed class InMemoryFiles : IFileSystem
             : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
 
     /// <inheritdoc />
+    public void WriteAllText(string fullPath, string content)
+    {
+        var canonical = Canonical(fullPath);
+        _files[canonical] = content;
+        _reportedSizes.Remove(canonical);
+    }
+
+    /// <inheritdoc />
     public long GetFileSize(string fullPath) =>
         _reportedSizes.TryGetValue(fullPath, out var reported)
             ? reported

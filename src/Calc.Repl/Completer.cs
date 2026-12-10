@@ -79,10 +79,10 @@ public sealed class Completer
             return BuildResult(candidates, tokenStart, tokenLength, prefix);
         }
 
-        // Context 2: Path position — first token is ':load' or ':watch' and caret is
+        // Context 2: Path position — first token is ':load', ':watch', or ':plot-save' and caret is
         // in the argument region (after a space following the command).
         var firstToken = GetFirstToken(textBeforeCaret);
-        if ((firstToken == ":load" || firstToken == ":watch") && prefix != firstToken)
+        if ((firstToken is ":load" or ":watch" or ":plot-save") && prefix != firstToken)
         {
             return CompletePath(prefix, tokenStart, tokenLength);
         }
