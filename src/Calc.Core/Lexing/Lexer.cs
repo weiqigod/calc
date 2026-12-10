@@ -282,11 +282,11 @@ public sealed class Lexer
             // '\n' sits inside an open '('/'[' . A stray closing bracket clamps at 0
             // rather than going negative — the resulting parse error for the stray
             // bracket itself is surfaced downstream by the parser, not swallowed here.
-            if (singleKind.Value is TokenKind.LParen or TokenKind.LBracket)
+            if (singleKind.Value is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
             {
                 bracketDepth++;
             }
-            else if (singleKind.Value is TokenKind.RParen or TokenKind.RBracket)
+            else if (singleKind.Value is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace)
             {
                 bracketDepth = Math.Max(0, bracketDepth - 1);
             }
@@ -857,6 +857,7 @@ public sealed class Lexer
         ('>', '=') => TokenKind.GreaterEqual,
         ('&', '&') => TokenKind.AmpAmp,
         ('|', '|') => TokenKind.PipePipe,
+        ('|', '>') => TokenKind.PipeForward, // forward pipeline operator (Phase 9)
         ('.', '.') => TokenKind.DotDot,      // range operator (spec §7); a lone '.' is not a token
         ('.', '*') => TokenKind.DotStar,     // elementwise multiply (spec §5)
         ('.', '/') => TokenKind.DotSlash,    // elementwise divide (spec §5)
@@ -878,6 +879,10 @@ public sealed class Lexer
         ')' => TokenKind.RParen,
         '[' => TokenKind.LBracket,
         ']' => TokenKind.RBracket,
+        '{' => TokenKind.LBrace,
+        '}' => TokenKind.RBrace,
+        ':' => TokenKind.Colon,
+        '.' => TokenKind.Dot,
         ',' => TokenKind.Comma,
         ';' => TokenKind.Semicolon,
         '=' => TokenKind.Equals,

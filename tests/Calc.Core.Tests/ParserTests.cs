@@ -1069,16 +1069,24 @@ public class ParserTests
     public void Parse_WhitespaceAroundArrow_StillLambda() =>
         Assert.IsType<Calc.Core.Ast.ArrowLambda>(Parse("( x -> y )"));
 
-    // P3-008: Step 7 — parse-time inline-only guard tests
+    // Phase 9 (P9-003): first-class lambdas are valid in let bindings and function returns
     [Fact]
-    public void ParseStatement_LetValueLambda_ThrowsLambdaNotValue() =>
-        Assert.Equal(ErrorKind.LambdaNotValue,
-            Assert.Throws<CalcError>(() => ParseProgram("let f = (x -> x * 2)")).Kind);
+    public void ParseStatement_LetValueLambda_ParsesAsLetBindingWithArrowLambda()
+    {
+        var program = ParseProgram("let f = (x -> x * 2)");
+        var binding = Assert.IsType<LetBinding>(program.Statements[0]);
+        Assert.Equal("f", binding.Name);
+        Assert.IsType<ArrowLambda>(binding.Value);
+    }
 
     [Fact]
-    public void ParseStatement_FunctionReturnLambda_ThrowsLambdaNotValue() =>
-        Assert.Equal(ErrorKind.LambdaNotValue,
-            Assert.Throws<CalcError>(() => ParseProgram("let make_adder n = (x -> x + n)")).Kind);
+    public void ParseStatement_FunctionReturnLambda_ParsesAsFunctionReturningArrowLambda()
+    {
+        var program = ParseProgram("let make_adder n = (x -> x + n)");
+        var fn = Assert.IsType<FunctionDefinition>(program.Statements[0]);
+        Assert.Equal("make_adder", fn.Name);
+        Assert.IsType<ArrowLambda>(fn.Body.Return);
+    }
 
     // P3-008: Step 8 regression tests — `_` in let-name/param positions stays ReservedWord
     [Fact]

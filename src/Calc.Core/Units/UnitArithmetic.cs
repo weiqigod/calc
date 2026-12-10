@@ -104,7 +104,8 @@ public static class UnitArithmetic
             var r = right!.Value;
             if (sign < 0)
             {
-                // null / unit → 1/unit (invert the dimension); display as "1/<unit>".
+                // null / unit → 1/unit (invert the dimension); prefer a canonical derived-unit
+                // name (e.g. 1/s → Hz) when registered, else "1/<unit>".
                 var invertedName = r.DisplayName ?? UnitNaming.DimensionSummary(r);
                 var inverted = r with
                 {
@@ -118,9 +119,12 @@ public static class UnitArithmetic
                     Angle = -r.Angle,
                     Data = -r.Data,
                     Scale = 1m / r.Scale,
-                    DisplayName = UnitNaming.Divide("1", invertedName)
+                    Offset = 0m,
+                    DisplayName = null
                 };
-                return (inverted, 1m);
+                var normalizedName = registry?.NormalizeDisplayName(inverted)
+                    ?? UnitNaming.Divide("1", invertedName);
+                return (inverted with { DisplayName = normalizedName }, 1m);
             }
 
             return (r, 1m);

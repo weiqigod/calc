@@ -100,7 +100,7 @@ public sealed class Parser
         var depth = 0;
         foreach (var token in tokens)
         {
-            if (token.Kind is TokenKind.LParen or TokenKind.LBracket)
+            if (token.Kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace)
             {
                 depth++;
                 if (depth > MaxSyntaxNesting)
@@ -112,7 +112,7 @@ public sealed class Parser
                         hint: "split the expression into intermediate let bindings");
                 }
             }
-            else if (token.Kind is TokenKind.RParen or TokenKind.RBracket)
+            else if (token.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace)
             {
                 depth = Math.Max(0, depth - 1);
             }
@@ -161,7 +161,15 @@ public sealed class Parser
         {
             case LetBinding lb:
                 _boundNames.Add(lb.Name);
-                _callableNames.Remove(lb.Name);
+                if (IsLikelyCallable(lb.Value))
+                {
+                    _callableNames.Add(lb.Name);
+                }
+                else
+                {
+                    _callableNames.Remove(lb.Name);
+                }
+
                 break;
             case FunctionDefinition fd:
                 _boundNames.Add(fd.Name);
@@ -169,6 +177,15 @@ public sealed class Parser
                 break;
         }
     }
+
+    private bool IsLikelyCallable(Expr expr) => expr switch
+    {
+        ArrowLambda => true,
+        Identifier id => BuiltinFunctions.IsBuiltin(id.Name)
+            || HigherOrderFunctions.IsHigherOrder(id.Name)
+            || _callableNames.Contains(id.Name),
+        _ => false,
+    };
 
     // Enters a nested lexical scope that additionally binds `names` (function
     // parameters, lambda parameters). Returns the outer set so the caller can restore
@@ -464,23 +481,10 @@ public sealed class Parser
 
         Expect(TokenKind.Equals, "expected '=' in let binding");
 
-        // No parameters: an ordinary value binding (existing path).
+        // No parameters: an ordinary value binding (may bind a first-class lambda/function).
         if (parameters.Count == 0)
         {
             var value = ParseExpr(0);
-
-            // Parse-time inline-only guard for `let name = (lambda)`. A lambda used as a
-            // value binding is never invocable; use `let name param = body` instead.
-            // Raises LambdaNotValue (≠ Parse → exit 3) with a binding-name-specific hint.
-            if (value is ArrowLambda)
-            {
-                throw new CalcError(
-                    ErrorKind.LambdaNotValue,
-                    value.Span,
-                    "lambdas cannot be assigned to names",
-                    hint: $"use 'let {nameToken.Lexeme} x = ...' to define a function instead");
-            }
-
             return new LetBinding(nameToken.Lexeme, value)
             {
                 Span = SpanOf(letToken.Span, value),
@@ -546,22 +550,6 @@ public sealed class Parser
         return index < _tokens.Count && _tokens[index].Kind == TokenKind.Indent;
     }
 
-    // Raises LambdaNotValue when the return expression of a function body is a lambda.
-    // A function cannot return a lambda — lambdas are inline-only arguments to higher-order
-    // functions (spec §8a, §12). Using LambdaNotValue (≠ Parse) means the CLI exits 3,
-    // consistent with the UnitInFunctionBody precedent. Called after parsing the return expr.
-    private static void RejectLambdaInReturn(Expr returnExpr)
-    {
-        if (returnExpr is ArrowLambda)
-        {
-            throw new CalcError(
-                ErrorKind.LambdaNotValue,
-                returnExpr.Span,
-                "lambdas cannot be returned from functions",
-                hint: "lambdas are inline-only; pass them directly to map/filter, etc.");
-        }
-    }
-
     // Raises UnitInFunctionBody when a `unit` soft keyword appears at statement
     // position inside a function body. Called at body-statement boundaries.
     private void RejectUnitInBody()
@@ -597,10 +585,6 @@ public sealed class Parser
         RejectUnitInBody();
 
         var returnExpr = ParseExpr(0);
-
-        // Reject a lambda in the return position: lambdas are inline-only (spec §12).
-        RejectLambdaInReturn(returnExpr);
-
         return new FunctionBody(statements.ToImmutable(), returnExpr);
     }
 
@@ -641,9 +625,6 @@ public sealed class Parser
         RejectUnitInBody();
 
         var returnExpr = ParseExpr(0);
-
-        // Reject a lambda in the return position: lambdas are inline-only (spec §12).
-        RejectLambdaInReturn(returnExpr);
 
         // Skip blank lines between the return expression and the closing DEDENT
         // (behavior 3: trailing blank lines inside a block do not close the block).
@@ -694,11 +675,18 @@ public sealed class Parser
     {
         var left = ParseApplication();
 
-        // Postfix indexing (spec §5 level 2): v[i]. Left-associative so v[0][1] nests.
-        // Binding power 26 is greater than unit attachment (24) and less than application (30),
+        // Postfix indexing (spec §5 level 2): v[i], and chained postfix field access
+        // after indexing (v[0].x). Left-associative so v[0][1] and v[0].x[1].y nest.
+        // Binding power 28 is greater than unit attachment (26) and less than application (32),
         // so indexing binds tighter than unit attachment: (v[0]) m — not v[(0 m)].
-        while (BindingPower.Indexing >= minBp && Current.Kind == TokenKind.LBracket)
+        while (BindingPower.Indexing >= minBp && Current.Kind is TokenKind.LBracket or TokenKind.Dot)
         {
+            if (Current.Kind == TokenKind.Dot)
+            {
+                left = ParseFieldAccessStep(left);
+                continue;
+            }
+
             Advance(); // consume '['
             var indexExpr = ParseExpr(0);
 
@@ -722,6 +710,16 @@ public sealed class Parser
             };
         }
 
+        // First-class function application on indexed/field expressions: `fns[0] 5`, `v[0].fn 5`.
+        // Runs after postfix indexing/field-access so `f v[0]` still parses as `(f v)[0]` and
+        // `v[0] m` still attaches the unit `m` (CanStartArgument excludes unbound units).
+        if (BindingPower.Application >= minBp
+            && left is Indexing or FieldAccess
+            && CanStartArgument(left, allowNegativeArg: false))
+        {
+            left = ParseApplicationTail(left, startsWithParen: false);
+        }
+
         // Postfix unit attachment (spec §5 level 3): only fires when
         //   (a) the binding-power floor allows it (24 >= minBp), AND
         //   (b) the next token is an Identifier.
@@ -739,6 +737,16 @@ public sealed class Parser
 
         while (true)
         {
+            // Forward pipeline '|>': left-associative, feeds left into right as its final arg.
+            if (Current.Kind == TokenKind.PipeForward && BindingPower.Pipeline.L >= minBp)
+            {
+                var operatorSpan = Current.Span;
+                Advance(); // consume '|>'
+                var right = ParseExpr(BindingPower.Pipeline.R);
+                left = new PipelineExpr(left, right, operatorSpan) { Span = SpanOf(left, right) };
+                continue;
+            }
+
             // Conversion '=>': infix at Conversion.L, but its right operand is a UNIT
             // expression, not a value expression. Handled separately because PeekInfix
             // only models value-producing binary operators.
@@ -783,23 +791,27 @@ public sealed class Parser
     // mistaken for application: the `-` infix operator is left for the infix loop.
     private Expr ParseApplication()
     {
+        var startsWithParen = Current.Kind == TokenKind.LParen;
         var callee = ParsePrefix();
-        var calleeSpan = callee.Span;
+        return ParseApplicationTail(callee, startsWithParen);
+    }
 
-        // Identifiers and already-accumulated FunctionApplication nodes are callable:
-        // `f 2 3` accumulates App(f,2) then App(App(f,2),3).  Numbers, booleans, etc.
-        // cannot be applied, so we never enter the argument loop for them — this
-        // preserves `10 - 2 - 3` as subtraction rather than `App(10, Negate(2))`.
-        while ((callee is Identifier or FunctionApplication) && CanStartArgument(callee))
+    private Expr ParseApplicationTail(Expr callee, bool startsWithParen)
+    {
+        var calleeSpan = callee.Span;
+        var lastArgWasJuxtaposition = false;
+
+        // First-class callable expressions: identifiers, accumulated applications,
+        // lambdas, record field accesses, indexed expressions, and parenthesized
+        // conditionals/pipelines. Literals, arithmetic/unary ops, vectors, records,
+        // and unit attachments are not directly applicable — preserving `10 - 2` and
+        // `(3+4i) Ohm`.
+        while (CanBeCallee(callee, startsWithParen)
+               && CanStartArgument(
+                   callee,
+                   allowNegativeArg: (!startsWithParen && callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
+                       || lastArgWasJuxtaposition))
         {
-            // P1-030: a '(' immediately following an applicable callee that contains a
-            // top-level comma is a parenthesized argument list — sugar for curried
-            // application: f(a, b, c) ≡ f a b c ≡ App(App(App(f,a),b),c). This is checked
-            // BEFORE the ordinary single-argument path so the comma gets a chance to mean
-            // something; a comma-free '(' (grouped expression, or either lambda form,
-            // neither of which can contain a top-level comma) falls through unchanged to
-            // the existing ParseArgument()/ParsePrefix() single-argument path below,
-            // preserving g(4), sqrt(49), (x -> ...), and (_ * 2) byte-for-byte.
             if (Current.Kind == TokenKind.LParen && ParenHasTopLevelComma())
             {
                 foreach (var arg in ParseCallArguments())
@@ -810,6 +822,7 @@ public sealed class Parser
                     };
                 }
 
+                lastArgWasJuxtaposition = false;
                 continue;
             }
 
@@ -818,10 +831,18 @@ public sealed class Parser
             {
                 Span = SpanOf(callee, argument),
             };
+            lastArgWasJuxtaposition = true;
         }
 
         return callee;
     }
+
+    private static bool CanBeCallee(Expr expr, bool startsWithParen) => expr switch
+    {
+        Identifier or FunctionApplication or ArrowLambda or FieldAccess or Indexing => true,
+        IfExpr or PipelineExpr => startsWithParen,
+        _ => false,
+    };
 
     // Returns true when the parens beginning at the current unconsumed '(' contain a
     // comma at bracket depth 1 (directly inside this '(') before the matching ')'.
@@ -838,8 +859,8 @@ public sealed class Parser
         for (var i = _pos; i < _tokens.Count; i++)
         {
             var k = _tokens[i].Kind;
-            if (k is TokenKind.LParen or TokenKind.LBracket) depth++;
-            else if (k == TokenKind.RBracket) depth--;
+            if (k is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace) depth++;
+            else if (k is TokenKind.RBracket or TokenKind.RBrace) depth--;
             else if (k == TokenKind.RParen) { depth--; if (depth == 0) return false; }
             else if (k == TokenKind.Comma && depth == 1) return true;
             else if (k == TokenKind.Eof) return false;
@@ -907,20 +928,18 @@ public sealed class Parser
     // bound) and exits, leaving `m` for the ParseExpr postfix to attach to the
     // accumulated application. A bare unit identifier (`f m`, `m` unbound) is still not
     // a valid argument form; use `f (1 m)` to pass a unit-bearing value.
-    private bool CanStartArgument(Expr callee) => Current.Kind switch
+    private bool CanStartArgument(Expr callee, bool allowNegativeArg) => Current.Kind switch
     {
-        TokenKind.Minus =>
-            (callee is Identifier id && BuiltinFunctions.IsBuiltin(id.Name))
-            || callee is FunctionApplication,
+        TokenKind.Minus => allowNegativeArg,
         // A bracket literal is an argument when the callee is a known builtin
-        // identifier (e.g. `transpose [1,2;3,4]`, `shape [1,2,3]`) OR when we are
-        // mid-chain in a higher-order call whose head is map/filter (`map (λ) [v]` —
-        // the vector is arg 2) OR mid-chain in a multi-arg builtin call whose head
-        // is any known builtin (e.g. `dot [v1] [v2]`, `solve A [b]` — each additional
-        // bracket literal is another argument, not postfix indexing).
-        // For an ordinary non-builtin callee the '[' stays a postfix index.
+        // identifier (e.g. `transpose [1,2;3,4]`, `shape [1,2,3]`), an inline lambda
+        // (`(v -> sum v) [1,2,3]`), a whitespace-separated field/index callee
+        // (`r.fn [1,2,3]`), OR mid-chain in a higher-order/builtin/callable call.
+        // Adjacent `v[0]` / `r.q[0, 1]` stays postfix indexing.
         TokenKind.LBracket =>
             (callee is Identifier bracketCallee && CanTakeBracketArgument(bracketCallee))
+            || callee is ArrowLambda
+            || (callee is FieldAccess or Indexing && HasWhitespaceBeforeCurrent(callee))
             || HeadIsHigherOrder(callee)
             || HeadIsBuiltin(callee)
             || HeadIsCallableOrUndefined(callee),
@@ -935,7 +954,7 @@ public sealed class Parser
         TokenKind.If when _inComprehensionSource => false,
         _ => Current.Kind is
             TokenKind.Integer or TokenKind.Float or TokenKind.Complex or
-            TokenKind.LParen or
+            TokenKind.LParen or TokenKind.LBrace or
             TokenKind.True or TokenKind.False or TokenKind.If or TokenKind.NaN or
             TokenKind.String,
     };
@@ -997,9 +1016,8 @@ public sealed class Parser
             node = app.Callee;
         }
 
-        return node is Identifier id
-            && HasWhitespaceBeforeCurrent(callee)
-            && (_callableNames.Contains(id.Name) || !_boundNames.Contains(id.Name));
+        return HasWhitespaceBeforeCurrent(callee)
+            && (node is not Identifier id || _callableNames.Contains(id.Name) || !_boundNames.Contains(id.Name));
     }
 
     // Juxtaposition application is whitespace-separated (`f [1,2]`); postfix indexing
@@ -1010,6 +1028,67 @@ public sealed class Parser
         && Current.Span.Column > callee.Span.Column + callee.Span.Length;
 
     private Expr ParsePrefix()
+    {
+        var token = Current;
+        switch (token.Kind)
+        {
+            case TokenKind.Minus:
+                var minusSpan = token.Span;
+                Advance(); // consume the '-'
+                var operand = ParseExpr(BindingPower.UnaryPrefix);
+                return new UnaryOp(UnaryOperator.Negate, operand, minusSpan)
+                {
+                    Span = SpanOf(minusSpan, operand),
+                };
+
+            case TokenKind.Bang:
+                var bangSpan = token.Span;
+                Advance(); // consume the '!'
+                var notOperand = ParseExpr(BindingPower.UnaryPrefix);
+                return new UnaryOp(UnaryOperator.Not, notOperand, bangSpan)
+                {
+                    Span = SpanOf(bangSpan, notOperand),
+                };
+
+            case TokenKind.If:
+                return ParseIf();
+
+            default:
+                {
+                    var primary = ParsePrimary();
+                    while (Current.Kind == TokenKind.Dot)
+                    {
+                        primary = ParseFieldAccessStep(primary);
+                    }
+
+                    return primary;
+                }
+        }
+    }
+
+    private FieldAccess ParseFieldAccessStep(Expr target)
+    {
+        Advance(); // consume '.'
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            throw new CalcError(
+                ErrorKind.Parse,
+                Current.Span,
+                "expected a field name after '.'");
+        }
+
+        var fieldToken = Advance();
+        return new FieldAccess(target, fieldToken.Lexeme, fieldToken.Span)
+        {
+            Span = new SourceSpan(
+                target.Span.Line,
+                target.Span.Column,
+                fieldToken.Span.Column + fieldToken.Span.Length - target.Span.Column,
+                target.Span.FileName),
+        };
+    }
+
+    private Expr ParsePrimary()
     {
         var token = Current;
         switch (token.Kind)
@@ -1067,26 +1146,11 @@ public sealed class Parser
                     _ => throw new InvalidOperationException("float token without a numeric value"),
                 };
 
-            case TokenKind.Minus:
-                var minusSpan = token.Span;
-                Advance(); // consume the '-'
-                var operand = ParseExpr(BindingPower.UnaryPrefix);
-                return new UnaryOp(UnaryOperator.Negate, operand, minusSpan)
-                {
-                    Span = SpanOf(minusSpan, operand),
-                };
-
-            case TokenKind.Bang:
-                var bangSpan = token.Span;
-                Advance(); // consume the '!'
-                var notOperand = ParseExpr(BindingPower.UnaryPrefix);
-                return new UnaryOp(UnaryOperator.Not, notOperand, bangSpan)
-                {
-                    Span = SpanOf(bangSpan, notOperand),
-                };
-
             case TokenKind.LBracket:
                 return ParseVectorLiteral();
+
+            case TokenKind.LBrace:
+                return ParseRecordLiteral();
 
             case TokenKind.LParen:
                 {
@@ -1146,9 +1210,6 @@ public sealed class Parser
                 Advance();
                 return new StringLiteral(token.Lexeme) { Span = token.Span };
 
-            case TokenKind.If:
-                return ParseIf();
-
             case TokenKind.Complex:
                 Advance();
                 return token.Value switch
@@ -1177,6 +1238,66 @@ public sealed class Parser
                     : $"unexpected token '{token.Lexeme}'";
                 throw new CalcError(ErrorKind.Parse, token.Span, message);
         }
+    }
+
+    // record = '{' [ IDENT ':' expr { ',' IDENT ':' expr } [ ',' ] ] '}'
+    private Expr ParseRecordLiteral()
+    {
+        var openToken = Advance(); // consume '{'
+        if (Current.Kind == TokenKind.RBrace)
+        {
+            var closeEmpty = Advance();
+            return new RecordLiteral(ImmutableArray<(string Key, Expr Value, SourceSpan KeySpan)>.Empty)
+            {
+                Span = BracketSpan(openToken, closeEmpty),
+            };
+        }
+
+        var fields = ImmutableArray.CreateBuilder<(string Key, Expr Value, SourceSpan KeySpan)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
+            if (Current.Kind != TokenKind.Identifier)
+            {
+                throw new CalcError(
+                    ErrorKind.Parse,
+                    Current.Span,
+                    "expected a field name in record literal");
+            }
+
+            var keyToken = Advance();
+            if (!seen.Add(keyToken.Lexeme))
+            {
+                throw new CalcError(
+                    ErrorKind.Parse,
+                    keyToken.Span,
+                    $"duplicate field '{keyToken.Lexeme}' in record literal");
+            }
+
+            Expect(TokenKind.Colon, $"expected ':' after field name '{keyToken.Lexeme}' in record literal");
+            var valExpr = ParseExpr(0);
+            fields.Add((keyToken.Lexeme, valExpr, keyToken.Span));
+
+            if (Current.Kind == TokenKind.Comma)
+            {
+                Advance(); // consume ','
+                if (Current.Kind == TokenKind.RBrace)
+                {
+                    break; // optional trailing comma
+                }
+
+                continue;
+            }
+
+            break;
+        }
+
+        var closeToken = Current;
+        Expect(TokenKind.RBrace, "expected '}' to close record literal");
+        return new RecordLiteral(fields.ToImmutable())
+        {
+            Span = BracketSpan(openToken, closeToken),
+        };
     }
 
     // ifexpr = 'if' expr 'then' expr 'else' expr   (both branches mandatory, spec §9).
@@ -1446,8 +1567,8 @@ public sealed class Parser
         for (var i = _pos; i < _tokens.Count; i++)
         {
             var k = _tokens[i].Kind;
-            if (k is TokenKind.LParen or TokenKind.LBracket) depth++;
-            else if (k == TokenKind.RBracket) depth--;
+            if (k is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace) depth++;
+            else if (k is TokenKind.RBracket or TokenKind.RBrace) depth--;
             else if (k == TokenKind.RParen) { if (depth == 0) return false; depth--; }
             else if (k == TokenKind.Underscore && depth == 0) return true;
             else if (k == TokenKind.Eof) return false;

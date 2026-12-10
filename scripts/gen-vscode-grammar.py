@@ -301,6 +301,10 @@ def build_grammar() -> dict:
             "operators": {
                 "patterns": [
                     {
+                        "name": "keyword.operator.pipeline.calc",
+                        "match": r"\|>",
+                    },
+                    {
                         "name": "keyword.operator.conversion.calc",
                         "match": r"=>",
                     },
@@ -315,6 +319,10 @@ def build_grammar() -> dict:
                     {
                         "name": "keyword.operator.elementwise.calc",
                         "match": r"\.[+\-*/^]",
+                    },
+                    {
+                        "name": "punctuation.accessor.calc",
+                        "match": r"\.",
                     },
                     {
                         "name": "keyword.operator.comparison.calc",
@@ -343,6 +351,14 @@ def build_grammar() -> dict:
                     {
                         "name": "punctuation.separator.comma.calc",
                         "match": r",",
+                    },
+                    {
+                        "name": "punctuation.separator.colon.calc",
+                        "match": r":",
+                    },
+                    {
+                        "name": "punctuation.section.braces.calc",
+                        "match": r"[{}]",
                     },
                     {
                         "name": "punctuation.section.brackets.calc",

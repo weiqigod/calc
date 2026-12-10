@@ -16,18 +16,33 @@ public sealed record Environment
     private readonly ImmutableDictionary<string, CalcValue> _bindings;
     private readonly ImmutableArray<string> _bindingOrder;
 
-    /// <summary>An environment with no bindings.</summary>
+    /// <summary>An environment with no bindings and the default deterministic PRNG state.</summary>
     public static readonly Environment Empty = new(
         ImmutableDictionary<string, CalcValue>.Empty,
-        ImmutableArray<string>.Empty);
+        ImmutableArray<string>.Empty,
+        PrngState.Default);
+
+    /// <summary>The immutable deterministic PRNG state carried by this environment snapshot.</summary>
+    public PrngState RngState { get; }
 
     private Environment(
         ImmutableDictionary<string, CalcValue> bindings,
-        ImmutableArray<string> bindingOrder)
+        ImmutableArray<string> bindingOrder,
+        PrngState rngState)
     {
         _bindings = bindings;
         _bindingOrder = bindingOrder;
+        RngState = rngState;
     }
+
+    /// <summary>
+    /// Returns a new environment with <see cref="RngState"/> updated to <paramref name="state"/>,
+    /// or this same instance if the state is unchanged.
+    /// </summary>
+    /// <param name="state">The new PRNG state.</param>
+    /// <returns>An environment carrying <paramref name="state"/>.</returns>
+    public Environment WithRngState(PrngState state) =>
+        state == RngState ? this : new(_bindings, _bindingOrder, state);
 
     /// <summary>
     /// Returns a new environment with <paramref name="name"/> bound to
@@ -41,7 +56,7 @@ public sealed record Environment
         var nextOrder = _bindings.ContainsKey(name)
             ? _bindingOrder.Remove(name).Add(name)
             : _bindingOrder.Add(name);
-        return new(_bindings.SetItem(name, value), nextOrder);
+        return new(_bindings.SetItem(name, value), nextOrder, RngState);
     }
 
     /// <summary>
@@ -54,7 +69,7 @@ public sealed record Environment
     /// <returns>A new environment without the binding for <paramref name="name"/>.</returns>
     public Environment Unbind(string name) =>
         _bindings.ContainsKey(name)
-            ? new(_bindings.Remove(name), _bindingOrder.Remove(name))
+            ? new(_bindings.Remove(name), _bindingOrder.Remove(name), RngState)
             : this;
 
     /// <summary>The names currently bound in this environment (for did-you-mean).</summary>

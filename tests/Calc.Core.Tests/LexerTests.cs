@@ -820,11 +820,14 @@ public class LexerTests
     }
 
     [Fact]
-    public void Tokenize_LoneDot_IsParseError()
+    public void Tokenize_LoneDot_ProducesDotToken()
     {
-        // A lone "." is not a valid token and must raise CalcError with ErrorKind.Parse
-        var error = Assert.Throws<CalcError>(() => new Lexer(".").Tokenize());
-        Assert.Equal(ErrorKind.Parse, error.Kind);
+        // Phase 9: '.' is the record member-access token (two-char '..' and '.*' still take priority).
+        var tokens = new Lexer(".").Tokenize();
+        Assert.Equal(2, tokens.Count);
+        Assert.Equal(TokenKind.Dot, tokens[0].Kind);
+        Assert.Equal(".", tokens[0].Lexeme);
+        Assert.Equal(TokenKind.Eof, tokens[1].Kind);
     }
 
     // P3-007: dotted elementwise operators (.* ./ .^ .+ .-)

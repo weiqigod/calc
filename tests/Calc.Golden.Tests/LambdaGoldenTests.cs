@@ -1,10 +1,7 @@
-// P3-008: Golden tests for lambda-not-value spec examples (spec §8a).
-// The #=> golden mechanism is success-only; these hand-written tests lock the
-// documented error forms using TryRun + ErrorFormatter, identical to the CLI pipeline.
+// Phase 9 (P9-003): First-class lambdas and closures (replaces v1.0 inline-only lambda errors).
 // No .tsv change is made here, keeping gen-golden.py --check green.
 
 using Calc.Core;
-using Calc.Core.Errors;
 using Xunit;
 
 namespace Calc.Golden.Tests;
@@ -12,14 +9,13 @@ namespace Calc.Golden.Tests;
 public class LambdaGoldenTests
 {
     [Theory]
-    [InlineData("let f = (x -> x * 2)", "lambda-not-value", "cannot be assigned")]
-    [InlineData("let make_adder n = (x -> x + n)", "lambda-not-value", "returned from functions")]
-    public void SpecLambdaExample_RaisesDocumentedError(
-        string input, string expectedKind, string messageFragment)
+    [InlineData("let f = (x -> x * 2); f 5", "10")]
+    [InlineData("let make_adder n = (x -> x + n); (make_adder 5) 3", "8")]
+    [InlineData("let make_adder n = (x -> x + n); make_adder 5 3", "8")]
+    public void FirstClassLambdaExample_EvaluatesCleanly(string input, string expected)
     {
         var result = Interpreter.TryRun(input);
-        Assert.NotNull(result.Error);
-        Assert.Equal(expectedKind, ErrorFormatter.KindToken(result.Error!.Kind));
-        Assert.Contains(messageFragment, result.Error!.Message);
+        Assert.Null(result.Error);
+        Assert.Equal(expected, result.Output);
     }
 }

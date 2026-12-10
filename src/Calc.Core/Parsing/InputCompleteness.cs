@@ -47,8 +47,8 @@ public static class InputCompleteness
         var depth = 0;
         foreach (var t in tokens)
         {
-            if (t.Kind is TokenKind.LParen or TokenKind.LBracket) depth++;
-            else if (t.Kind is TokenKind.RParen or TokenKind.RBracket) depth--;
+            if (t.Kind is TokenKind.LParen or TokenKind.LBracket or TokenKind.LBrace) depth++;
+            else if (t.Kind is TokenKind.RParen or TokenKind.RBracket or TokenKind.RBrace) depth--;
         }
 
         if (depth > 0) return Completeness.ContinueExpression;
@@ -191,6 +191,8 @@ public static class InputCompleteness
         TokenKind.BangEqual => true,
         TokenKind.AmpAmp => true,
         TokenKind.PipePipe => true,
+        TokenKind.PipeForward => true,
+        TokenKind.Dot => true,
         TokenKind.DotDot => true,  // range operator; trailing '..' signals more input needed
         _ => false,
     };

@@ -225,6 +225,7 @@ public sealed class LspServer
             w.WriteStringValue(":");
             w.WriteStringValue("/");
             w.WriteStringValue("*");
+            w.WriteStringValue(".");
             w.WriteEndArray();
             w.WriteEndObject();
 

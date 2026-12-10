@@ -87,6 +87,23 @@ public sealed class Completer
             return CompletePath(prefix, tokenStart, tokenLength);
         }
 
+        // Context 2.5: Record member-access position (`phys.`, `phys.h`, `res.q`).
+        var lastDot = prefix.LastIndexOf('.');
+        if (lastDot > 0)
+        {
+            var targetPath = prefix[..lastDot];
+            var fieldPrefix = prefix[(lastDot + 1)..];
+            var fields = _session.GetRecordFieldNames(targetPath)
+                .Where(f => fieldPrefix.Length == 0 || f.StartsWith(fieldPrefix, StringComparison.Ordinal))
+                .OrderBy(f => f, StringComparer.Ordinal)
+                .Select(f => $"{targetPath}.{f}")
+                .ToImmutableArray();
+            if (!fields.IsEmpty)
+            {
+                return BuildResult(fields, tokenStart, tokenLength, prefix);
+            }
+        }
+
         // Context 3: Unit position — the character(s) immediately before the active
         // token (after trimming a single space) are a numeric literal, the '=>'
         // conversion operator, or the keyword 'withUnit'.

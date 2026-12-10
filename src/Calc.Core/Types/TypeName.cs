@@ -23,6 +23,8 @@ public static class TypeName
         NaNValue => "NaN",
         VectorValue => "vector",
         MatrixValue => "matrix",
+        RecordValue => "record",
+        FunctionValue { Kind: FunctionKind.Builtin or FunctionKind.HigherOrder } => "function (builtin)",
         FunctionValue fn =>
             $"function ({fn.Parameters.Length} {(fn.Parameters.Length == 1 ? "param" : "params")})",
         _ => throw new InvalidOperationException($"unhandled CalcValue variant '{value.GetType().Name}'"),

@@ -242,4 +242,38 @@ public class CompleterTests
             return r.Candidates.All(c => c.StartsWith(prefix, StringComparison.Ordinal));
         });
     }
+
+    // ---------- Member-access completion (Phase 9) ----------
+
+    [Fact]
+    public void Complete_PhysDot_OffersCodataConstants()
+    {
+        var r = Make().Complete("phys.", 5);
+        Assert.Contains("phys.c", r.Candidates);
+        Assert.Contains("phys.h", r.Candidates);
+        Assert.Contains("phys.kB", r.Candidates);
+    }
+
+    [Fact]
+    public void Complete_PhysDotPrefix_FiltersMatchingField()
+    {
+        var r = Make().Complete("phys.hb", 7);
+        Assert.Single(r.Candidates);
+        Assert.Equal("phys.hbar", r.Insert);
+    }
+
+    [Fact]
+    public void Complete_RecordVariableDot_OffersRecordFields()
+    {
+        var session = new Session();
+        Assert.Null(session.Evaluate("let res = { q: 1, r: 2, rank: 3 }").Error);
+        var completer = new Completer(session, new InMemoryFiles());
+
+        var all = completer.Complete("res.", 4);
+        Assert.Equal(new[] { "res.q", "res.r", "res.rank" }, all.Candidates.ToArray());
+
+        var filtered = completer.Complete("res.ra", 6);
+        Assert.Single(filtered.Candidates);
+        Assert.Equal("res.rank", filtered.Insert);
+    }
 }
