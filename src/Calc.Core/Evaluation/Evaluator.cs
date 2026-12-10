@@ -1271,7 +1271,9 @@ public sealed class Evaluator
                 _angleMode,
                 _complex,
                 _strict,
-                _useFloat64);
+                _useFloat64,
+                _cancellation,
+                _units);
         WarnIfLargeCollection(builtinResult);
         return builtinResult;
     }
@@ -3679,7 +3681,9 @@ public sealed class Evaluator
         var (resultUnit, magnitudeFixup) = Units.UnitArithmetic.CombineMultiplicative(
             a.Unit, b.Unit, sign: +1, operatorSpan, _units);
         var elems = ImmutableArray.CreateBuilder<CalcValue>(a.Rows * b.Cols);
-        if (_useFloat64 || HasBinary64(a) || HasBinary64(b))
+        var useFloat64MatMul = _useFloat64 || HasBinary64(a) || HasBinary64(b);
+        var hasComplexMatMul = a.Elements.Any(e => e is ComplexValue) || b.Elements.Any(e => e is ComplexValue);
+        if (useFloat64MatMul && !hasComplexMatMul)
         {
             for (var i = 0; i < a.Rows; i++)
             {
@@ -3714,8 +3718,8 @@ public sealed class Evaluator
                 CalcValue acc = new IntegerValue(0);
                 for (var k = 0; k < a.Cols; k++)
                 {
-                    var prod = ApplyElementBinary(a.At(i, k), b.At(k, j), BinaryOperator.Mul, operatorSpan);
-                    acc = ApplyElementBinary(acc, prod, BinaryOperator.Add, operatorSpan);
+                    var prod = ApplyElementBinary(a.At(i, k), b.At(k, j), BinaryOperator.Mul, operatorSpan, useFloat64: useFloat64MatMul);
+                    acc = ApplyElementBinary(acc, prod, BinaryOperator.Add, operatorSpan, useFloat64: useFloat64MatMul);
                 }
 
                 elems.Add(acc);
@@ -4196,6 +4200,18 @@ public sealed class Evaluator
         }
 
         var plainOp = ToPlainOp(op);
+        if (left is ComplexValue || right is ComplexValue)
+        {
+            if (useFloat64 || HasBinary64(left) || HasBinary64(right))
+            {
+                var leftComplex = ToFloat64Complex(left, operatorSpan);
+                var rightComplex = ToFloat64Complex(right, operatorSpan);
+                return ComplexArithmeticFloat64(leftComplex, rightComplex, plainOp, operatorSpan);
+            }
+
+            return ComplexArithmetic(ToComplex(left, operatorSpan), ToComplex(right, operatorSpan), plainOp, operatorSpan);
+        }
+
         if ((useFloat64 || HasBinary64(left) || HasBinary64(right))
             && (plainOp != BinaryOperator.Pow
                 || ToFloat64Operand(left, operatorSpan) >= 0d

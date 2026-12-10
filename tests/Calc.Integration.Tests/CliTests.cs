@@ -5413,4 +5413,45 @@ public class CliTests
         Assert.Contains("calculus", help.Stdout);
         Assert.Contains("trapz", help.Stdout);
     }
+
+    [Fact]
+    public void Cli_Phase8_LinearAlgebraPolynomialsAndFftShowcase_EndToEnd()
+    {
+        const string script = """
+            trace ([1, 2; 3, 4] m)
+            rank [1, 2; 2, 4; 3, 6]
+            cond [10, 0; 0, 2]
+            (svd [3, 2, 2; 2, 3, -2]).s
+            det [1+1i, 2; 3i, 4-1i]
+            polyval [2, -3, 5] 4
+            polyfit [0, 1, 2, 3] [1, 3, 5, 7] 1
+            fftfreq 8 (0.001 s)
+            hann 5
+            """;
+
+        var result = RunCli("-e", script);
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.Stdout.Replace("\r\n", "\n").Trim().Split('\n');
+        Assert.Equal(9, lines.Length);
+        Assert.Equal("5 m", lines[0]);
+        Assert.Equal("1", lines[1]);
+        Assert.Equal("5", lines[2]);
+        Assert.Equal("[5, 3]", lines[3]);
+        Assert.Equal("5-3i", lines[4]);
+        Assert.Equal("25", lines[5]);
+        Assert.Equal("[2, 1]", lines[6]);
+        Assert.Equal("[0, 125, 250, 375, -500, -375, -250, -125] Hz", lines[7]);
+        Assert.Equal("[0, 0.5, 1, 0.5, 0]", lines[8]);
+
+        // Float64 parity via CLI
+        var f64 = RunCli("--float64", "-e", "let r = qr [3, 0; 0, 4]; trace r.r");
+        Assert.Equal(0, f64.ExitCode);
+        Assert.Equal("7", f64.Stdout.Trim());
+
+        // Help lists new categories
+        var help = RunCli("--help");
+        Assert.Equal(0, help.ExitCode);
+        Assert.Contains("polynomials", help.Stdout);
+        Assert.Contains("signal", help.Stdout);
+    }
 }

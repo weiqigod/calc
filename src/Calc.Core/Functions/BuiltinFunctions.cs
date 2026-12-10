@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
+using Calc.Core.Numerics;
 using Calc.Core.Types;
 using Calc.Core.Units;
 
@@ -162,6 +163,43 @@ public static partial class BuiltinFunctions
             ["rand"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("rand", args, span, ref rng, useFloat64: false); },
             ["randUniform"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("randUniform", args, span, ref rng, useFloat64: false); },
             ["randNorm"] = (args, span) => { var rng = PrngState.Default; return RandomFunctions.Apply("randNorm", args, span, ref rng, useFloat64: false); },
+            // P8-001: matrix utilities & slicing
+            ["trace"] = Unary("trace", (v, s) => MatrixUtilities.Trace(v, s)),
+            ["diag"] = Unary("diag", MatrixUtilities.Diag),
+            ["outer"] = Binary("outer", (a, b, s) => MatrixUtilities.Outer(a, b, s, registry: Registry)),
+            ["hstack"] = Binary("hstack", MatrixUtilities.Hstack),
+            ["vstack"] = Binary("vstack", MatrixUtilities.Vstack),
+            ["submatrix"] = (args, span) => args.Length == 5
+                ? MatrixUtilities.Submatrix(args[0], args[1], args[2], args[3], args[4], span)
+                : throw ArityError("submatrix", expected: "5 arguments", got: args.Length, span),
+            // P8-002: QR, Cholesky & least squares
+            ["qr"] = Unary("qr", (v, s) => MatrixDecompositions.Qr(v, s)),
+            ["chol"] = Unary("chol", (v, s) => MatrixDecompositions.Chol(v, s, registry: Registry)),
+            ["lstsq"] = Binary("lstsq", (a, b, s) => MatrixDecompositions.Lstsq(a, b, s, registry: Registry)),
+            // P8-003: eigenvalues & eigenvectors
+            ["eigvals"] = Unary("eigvals", (v, s) => EigenAndSvd.Eigvals(v, s)),
+            ["eig"] = Unary("eig", (v, s) => EigenAndSvd.Eig(v, s)),
+            // P8-004: singular value decomposition & diagnostics
+            ["svd"] = Unary("svd", (v, s) => EigenAndSvd.Svd(v, s)),
+            ["pinv"] = Unary("pinv", (v, s) => EigenAndSvd.Pinv(v, s)),
+            ["rank"] = Unary("rank", (v, s) => EigenAndSvd.Rank(v, s)),
+            ["cond"] = Unary("cond", (v, s) => EigenAndSvd.Cond(v, s)),
+            // P8-005: complex matrix algebra
+            ["conjTranspose"] = Unary("conjTranspose", (v, s) => ComplexLinearAlgebra.ConjTranspose(v, s)),
+            ["ctranspose"] = Unary("ctranspose", (v, s) => ComplexLinearAlgebra.ConjTranspose(v, s)),
+            // P8-006: polynomials & curve fitting
+            ["polyval"] = Binary("polyval", (c, x, s) => Polynomials.Polyval(c, x, s)),
+            ["polyder"] = Unary("polyder", (c, s) => Polynomials.Polyder(c, s)),
+            ["polyint"] = Unary("polyint", (c, s) => Polynomials.Polyint(c, s)),
+            ["polyroots"] = Unary("polyroots", (c, s) => Polynomials.Polyroots(c, s)),
+            ["polyfit"] = Ternary("polyfit", (xs, ys, deg, s) => Polynomials.Polyfit(xs, ys, deg, s)),
+            // P8-007: FFT & spectral signal processing
+            ["fft"] = Unary("fft", (v, s) => SignalProcessing.Fft(v, s)),
+            ["ifft"] = Unary("ifft", (v, s) => SignalProcessing.Ifft(v, s)),
+            ["fftfreq"] = Binary("fftfreq", (n, dt, s) => SignalProcessing.Fftfreq(n, dt, s, registry: Registry)),
+            ["convolve"] = Binary("convolve", (a, b, s) => SignalProcessing.Convolve(a, b, s, registry: Registry)),
+            ["hann"] = Unary("hann", (n, s) => SignalProcessing.Hann(n, s)),
+            ["hamming"] = Unary("hamming", (n, s) => SignalProcessing.Hamming(n, s)),
         };
 
     /// <summary>
@@ -283,18 +321,18 @@ public static partial class BuiltinFunctions
                 new(["v", "x"], 2), "collections"),
             ["keys"] = new("1", "Vector of field names of a record in insertion order.",
                 new(["r"], 1), "collections"),
-            // P3-006: linear algebra
-            ["det"] = new("1", "Determinant of a square matrix (float-promoted).",
+            // P3-006 / P8-001 / P8-005: linear algebra
+            ["det"] = new("1", "Determinant of a square real or complex matrix (float-promoted).",
                 new(["M"], 1), "linear algebra"),
-            ["inv"] = new("1", "Inverse of a non-singular square matrix.",
+            ["inv"] = new("1", "Inverse of a non-singular square real or complex matrix.",
                 new(["M"], 1), "linear algebra"),
-            ["norm"] = new("1", "Euclidean (L2) norm of a vector (float-promoted).",
-                new(["v"], 1), "linear algebra"),
+            ["norm"] = new("1", "Euclidean (L2) norm of a vector or Frobenius norm of a matrix (real or complex, float-promoted).",
+                new(["x"], 1), "linear algebra"),
             ["dot"] = new("2", "Dot product of two equal-length vectors.",
                 new(["v", "w"], 2), "linear algebra"),
             ["cross"] = new("2", "Cross product of two 3-vectors.",
                 new(["v", "w"], 2), "linear algebra"),
-            ["solve"] = new("2", "Solve the linear system A x = b by Gaussian elimination.",
+            ["solve"] = new("2", "Solve the real or complex linear system A x = b by Gaussian elimination.",
                 new(["A", "b"], 2), "linear algebra"),
             // P3-014: statistics
             ["sum"] = new("1", "Sum of a vector's elements (0 for an empty vector). Propagates NaN.",
@@ -438,6 +476,69 @@ public static partial class BuiltinFunctions
                 new(["n", "a", "b"], 3), "probability"),
             ["randNorm"] = new("3", "Generate n normal (Gaussian) random samples via Box-Muller with mean mu and standard deviation sigma > 0. Supports compatible units.",
                 new(["n", "mu", "sigma"], 3), "probability"),
+            // P8-001: matrix utilities & slicing
+            ["trace"] = new("1", "Sum of main diagonal entries of a square real or complex matrix. Preserves unit.",
+                new(["M"], 1), "linear algebra"),
+            ["diag"] = new("1", "Build an n×n diagonal matrix from a vector, or extract the main diagonal vector from a matrix. Preserves unit.",
+                new(["x"], 1), "linear algebra"),
+            ["outer"] = new("2", "Outer product M[i,j] = a[i] * b[j] of two vectors. Multiplies units.",
+                new(["a", "b"], 2), "linear algebra"),
+            ["hstack"] = new("2", "Horizontally concatenate two matrices with equal rows, a matrix and a column vector, or two vectors. Reconciles compatible units.",
+                new(["A", "B"], 2), "linear algebra"),
+            ["vstack"] = new("2", "Vertically concatenate two matrices with equal columns, a matrix and a row vector, or two equal-length vectors. Reconciles compatible units.",
+                new(["A", "B"], 2), "linear algebra"),
+            ["submatrix"] = new("5", "Extract 0-based slice [r0, r1) × [c0, c1) from matrix M (0 <= r0 < r1 <= Rows, 0 <= c0 < c1 <= Cols). Preserves unit.",
+                new(["M", "r0", "r1", "c0", "c1"], 5), "linear algebra"),
+            // P8-002: QR, Cholesky & least squares
+            ["qr"] = new("1", "Reduced Householder QR decomposition returning record { q, r } with q * r ≈ M (q dimensionless, r carries M's unit).",
+                new(["M"], 1, "{ q, r }"), "linear algebra"),
+            ["chol"] = new("1", "Lower-triangular Cholesky factor L with M = L * L^T for a symmetric positive-definite matrix. Roots unit by 2.",
+                new(["M"], 1), "linear algebra"),
+            ["lstsq"] = new("2", "Linear least-squares solution minimizing ||A x - b||_2 via Householder QR (SVD minimum-norm fallback for rank-deficient/underdetermined systems).",
+                new(["A", "b"], 2), "linear algebra"),
+            // P8-003: eigenvalues & eigenvectors
+            ["eigvals"] = new("1", "Eigenvalues of a square real matrix (symmetric Jacobi or Francis QR; returns real scalars and complex pairs). Preserves unit.",
+                new(["M"], 1), "linear algebra"),
+            ["eig"] = new("1", "Eigenvalues and unit-norm right eigenvectors of a square real matrix, returning record { values, vectors }.",
+                new(["M"], 1, "{ values, vectors }"), "linear algebra"),
+            // P8-004: SVD & diagnostics
+            ["svd"] = new("1", "Thin Singular Value Decomposition returning record { u, s, vt } with u * diag(s) * vt ≈ M (s preserves M's unit).",
+                new(["M"], 1, "{ u, s, vt }"), "linear algebra"),
+            ["pinv"] = new("1", "Moore–Penrose pseudoinverse M^+ via SVD. Carries inverse unit M^-1.",
+                new(["M"], 1), "linear algebra"),
+            ["rank"] = new("1", "Numerical rank of a matrix (count of singular values above tolerance). Dimensionless integer.",
+                new(["M"], 1), "linear algebra"),
+            ["cond"] = new("1", "2-norm condition number sigma_max / sigma_min of a full-rank matrix (raises singular-matrix when singular). Dimensionless.",
+                new(["M"], 1), "linear algebra"),
+            // P8-005: complex matrix algebra
+            ["conjTranspose"] = new("1", "Conjugate (Hermitian) transpose M^H of a real or complex matrix. Preserves unit.",
+                new(["M"], 1), "linear algebra"),
+            ["ctranspose"] = new("1", "Alias for conjTranspose: conjugate (Hermitian) transpose M^H of a real or complex matrix. Preserves unit.",
+                new(["M"], 1), "linear algebra"),
+            // P8-006: polynomials & curve fitting
+            ["polyval"] = new("2", "Evaluate polynomial c = [c_n, ..., c_1, c_0] (descending powers) at scalar, complex, or vector x via Horner's method.",
+                new(["c", "x"], 2), "polynomials"),
+            ["polyder"] = new("1", "Derivative polynomial of descending-power coefficients c = [c_n, ..., c_0].",
+                new(["c"], 1), "polynomials"),
+            ["polyint"] = new("1", "Antiderivative polynomial of descending-power coefficients c = [c_n, ..., c_0] with zero integration constant.",
+                new(["c"], 1), "polynomials"),
+            ["polyroots"] = new("1", "All real and complex roots of polynomial c = [c_n, ..., c_0] via Aberth–Ehrlich simultaneous iteration.",
+                new(["c"], 1), "polynomials"),
+            ["polyfit"] = new("3", "Least-squares degree-deg polynomial fit to (xs, ys) via scaled Vandermonde QR, returning descending-power coefficients.",
+                new(["xs", "ys", "deg"], 3), "polynomials"),
+            // P8-007: FFT & spectral signal processing
+            ["fft"] = new("1", "Forward Discrete Fourier Transform (O(N log N) radix-2 / Bluestein) of a real or complex vector of any length. Preserves unit.",
+                new(["v"], 1), "signal"),
+            ["ifft"] = new("1", "Inverse Discrete Fourier Transform (1/N normalized) so ifft (fft v) ≈ v. Preserves unit.",
+                new(["v"], 1), "signal"),
+            ["fftfreq"] = new("2", "DFT sample frequencies [0, 1, ..., -1] / (n * dt). Carries unit 1/dt (normalizes 1/s to Hz).",
+                new(["n", "dt"], 2), "signal"),
+            ["convolve"] = new("2", "Full linear convolution of two vectors (length len(a)+len(b)-1; FFT-accelerated for large inputs). Multiplies units.",
+                new(["a", "b"], 2), "signal"),
+            ["hann"] = new("1", "Symmetric Hann window of length n >= 0.",
+                new(["n"], 1), "signal"),
+            ["hamming"] = new("1", "Symmetric Hamming window of length n >= 0.",
+                new(["n"], 1), "signal"),
         };
 
     /// <summary>
@@ -491,7 +592,7 @@ public static partial class BuiltinFunctions
     [
         "elementary", "trig", "hyperbolic", "exp/log", "rounding", "interpolation", "integer",
         "bitwise", "combinatorics", "complex", "special", "temperature", "linear algebra",
-        "calculus", "construction", "collections", "statistics", "probability",
+        "calculus", "polynomials", "signal", "construction", "collections", "statistics", "probability",
     ];
 
     /// <summary>
@@ -545,16 +646,134 @@ public static partial class BuiltinFunctions
     /// Whether real-number built-ins consume and produce authoritative IEEE-754 binary64
     /// values instead of decimal values. See P5-017.
     /// </param>
+    /// <param name="cancellation">
+    /// Optional cancellation token honored by <c>O(n^3)</c> and <c>O(n log n)</c> numerical routines.
+    /// </param>
+    /// <param name="registry">
+    /// Optional unit registry used for derived-unit normalization (e.g. <c>1/s</c> → <c>Hz</c>).
+    /// Defaults to the built-in unit registry when <see langword="null"/>.
+    /// </param>
     /// <exception cref="InvalidOperationException">The name is not a builtin
     /// (callers must check <see cref="IsBuiltin"/> first).</exception>
     public static CalcValue Apply(string name, ImmutableArray<CalcValue> args,
         SourceSpan calleeSpan, AngleMode angle = AngleMode.Radians,
-        bool complex = true, bool strict = false, bool useFloat64 = false)
+        bool complex = true, bool strict = false, bool useFloat64 = false,
+        CancellationToken cancellation = default, UnitRegistry? registry = null)
     {
+        var effectiveFloat64 = useFloat64 || HasBinary64Argument(args);
+        var effectiveRegistry = registry ?? Registry;
+
+        // Phase 8 numerical built-ins & complex extensions: thread cancellation, registry,
+        // and effectiveFloat64 uniformly across both decimal and --float64 modes.
+        switch (name)
+        {
+            case "trace":
+                return UnarySafe("trace", args, calleeSpan,
+                    (v, s) => MatrixUtilities.Trace(v, s, effectiveFloat64));
+            case "diag":
+                return UnarySafe("diag", args, calleeSpan, MatrixUtilities.Diag);
+            case "outer":
+                if (args.Length != 2)
+                    throw ArityError("outer", expected: "2 arguments", got: args.Length, calleeSpan);
+                return MatrixUtilities.Outer(args[0], args[1], calleeSpan, effectiveFloat64, effectiveRegistry);
+            case "hstack":
+                if (args.Length != 2)
+                    throw ArityError("hstack", expected: "2 arguments", got: args.Length, calleeSpan);
+                return MatrixUtilities.Hstack(args[0], args[1], calleeSpan);
+            case "vstack":
+                if (args.Length != 2)
+                    throw ArityError("vstack", expected: "2 arguments", got: args.Length, calleeSpan);
+                return MatrixUtilities.Vstack(args[0], args[1], calleeSpan);
+            case "submatrix":
+                if (args.Length != 5)
+                    throw ArityError("submatrix", expected: "5 arguments", got: args.Length, calleeSpan);
+                return MatrixUtilities.Submatrix(args[0], args[1], args[2], args[3], args[4], calleeSpan);
+            case "norm":
+                return UnarySafe("norm", args, calleeSpan,
+                    (v, s) => MatrixUtilities.Norm(v, s, effectiveFloat64));
+            case "qr":
+                return UnarySafe("qr", args, calleeSpan,
+                    (v, s) => MatrixDecompositions.Qr(v, s, effectiveFloat64, cancellation));
+            case "chol":
+                return UnarySafe("chol", args, calleeSpan,
+                    (v, s) => MatrixDecompositions.Chol(v, s, effectiveFloat64, cancellation, effectiveRegistry));
+            case "lstsq":
+                if (args.Length != 2)
+                    throw ArityError("lstsq", expected: "2 arguments", got: args.Length, calleeSpan);
+                return MatrixDecompositions.Lstsq(args[0], args[1], calleeSpan, effectiveFloat64, cancellation, effectiveRegistry);
+            case "eigvals":
+                return UnarySafe("eigvals", args, calleeSpan,
+                    (v, s) => EigenAndSvd.Eigvals(v, s, effectiveFloat64, cancellation));
+            case "eig":
+                return UnarySafe("eig", args, calleeSpan,
+                    (v, s) => EigenAndSvd.Eig(v, s, effectiveFloat64, cancellation));
+            case "svd":
+                return UnarySafe("svd", args, calleeSpan,
+                    (v, s) => EigenAndSvd.Svd(v, s, effectiveFloat64, cancellation));
+            case "pinv":
+                return UnarySafe("pinv", args, calleeSpan,
+                    (v, s) => EigenAndSvd.Pinv(v, s, effectiveFloat64, cancellation));
+            case "rank":
+                return UnarySafe("rank", args, calleeSpan,
+                    (v, s) => EigenAndSvd.Rank(v, s, cancellation));
+            case "cond":
+                return UnarySafe("cond", args, calleeSpan,
+                    (v, s) => EigenAndSvd.Cond(v, s, effectiveFloat64, cancellation));
+            case "conjTranspose":
+            case "ctranspose":
+                return UnarySafe(name, args, calleeSpan,
+                    (v, s) => ComplexLinearAlgebra.ConjTranspose(v, s, effectiveFloat64));
+            case "det" when args.Length == 1 && args[0] is MatrixValue dm && NumericsHelpers.HasComplex(dm):
+                return ComplexLinearAlgebra.Det(dm, calleeSpan, effectiveFloat64, cancellation);
+            case "inv" when args.Length == 1 && args[0] is MatrixValue im && NumericsHelpers.HasComplex(im):
+                return ComplexLinearAlgebra.Inv(im, calleeSpan, effectiveFloat64, cancellation);
+            case "solve" when args.Length == 2
+                && ((args[0] is MatrixValue sm && NumericsHelpers.HasComplex(sm))
+                    || (args[1] is VectorValue sv && NumericsHelpers.HasComplex(sv))):
+                return ComplexLinearAlgebra.Solve(args[0], args[1], calleeSpan, effectiveFloat64, cancellation, effectiveRegistry);
+            case "polyval":
+                if (args.Length != 2)
+                    throw ArityError("polyval", expected: "2 arguments", got: args.Length, calleeSpan);
+                return Polynomials.Polyval(args[0], args[1], calleeSpan, effectiveFloat64);
+            case "polyder":
+                return UnarySafe("polyder", args, calleeSpan,
+                    (v, s) => Polynomials.Polyder(v, s, effectiveFloat64));
+            case "polyint":
+                return UnarySafe("polyint", args, calleeSpan,
+                    (v, s) => Polynomials.Polyint(v, s, effectiveFloat64));
+            case "polyroots":
+                return UnarySafe("polyroots", args, calleeSpan,
+                    (v, s) => Polynomials.Polyroots(v, s, effectiveFloat64, cancellation));
+            case "polyfit":
+                if (args.Length != 3)
+                    throw ArityError("polyfit", expected: "3 arguments", got: args.Length, calleeSpan);
+                return Polynomials.Polyfit(args[0], args[1], args[2], calleeSpan, effectiveFloat64, cancellation);
+            case "fft":
+                return UnarySafe("fft", args, calleeSpan,
+                    (v, s) => SignalProcessing.Fft(v, s, effectiveFloat64, cancellation));
+            case "ifft":
+                return UnarySafe("ifft", args, calleeSpan,
+                    (v, s) => SignalProcessing.Ifft(v, s, effectiveFloat64, cancellation));
+            case "fftfreq":
+                if (args.Length != 2)
+                    throw ArityError("fftfreq", expected: "2 arguments", got: args.Length, calleeSpan);
+                return SignalProcessing.Fftfreq(args[0], args[1], calleeSpan, effectiveFloat64, effectiveRegistry);
+            case "convolve":
+                if (args.Length != 2)
+                    throw ArityError("convolve", expected: "2 arguments", got: args.Length, calleeSpan);
+                return SignalProcessing.Convolve(args[0], args[1], calleeSpan, effectiveFloat64, cancellation, effectiveRegistry);
+            case "hann":
+                return UnarySafe("hann", args, calleeSpan,
+                    (v, s) => SignalProcessing.Hann(v, s, effectiveFloat64));
+            case "hamming":
+                return UnarySafe("hamming", args, calleeSpan,
+                    (v, s) => SignalProcessing.Hamming(v, s, effectiveFloat64));
+        }
+
         // P5-017 / P9-005: route through the binary64 engine when --float64 is active OR
         // any argument carries a Binary64Value (e.g. sub-decimal CODATA constants like phys.h)
         // so ScalarValue.Value can never shadow or underflow Binary64Value.
-        if (useFloat64 || HasBinary64Argument(args))
+        if (effectiveFloat64)
         {
             switch (name)
             {
@@ -1998,6 +2217,11 @@ public static partial class BuiltinFunctions
             ScalarValue scalar => new ScalarValue(
                 scalar.Value * factor,
                 scalar.IsFloat),
+            Types.ComplexValue { Binary64Real: { } re, Binary64Imaginary: { } im } =>
+                FromBinary64Complex(re * (double)factor, im * (double)factor, span),
+            Types.ComplexValue complex => new Types.ComplexValue(
+                complex.Real * factor,
+                complex.Imaginary * factor),
             VectorValue vector => vector with
             {
                 Elements = vector.Elements
