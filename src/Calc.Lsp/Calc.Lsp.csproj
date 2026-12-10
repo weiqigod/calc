@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Language Server Protocol (LSP 3.17) engine for calc.
+       Zero external NuGet dependencies and NativeAOT-compatible (uses System.Text.Json
+       JsonDocument/Utf8JsonWriter directly). Depends on Calc.IO (and transitively Calc.Core). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Calc.IO\Calc.IO.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>Calc.Lsp.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

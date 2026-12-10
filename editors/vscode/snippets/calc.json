@@ -1,0 +1,77 @@
+{
+  "Calc Script Header": {
+    "prefix": "#!calc",
+    "body": [
+      "#!calc lang=1.0",
+      "# ${1:Description}",
+      "",
+      "$0"
+    ],
+    "description": "Insert the calc 1.0 script version header"
+  },
+  "Let Value Binding": {
+    "prefix": "let",
+    "body": [
+      "let ${1:name} = ${2:value}"
+    ],
+    "description": "Define an immutable value binding"
+  },
+  "Let Function (Single Line)": {
+    "prefix": "letfn",
+    "body": [
+      "let ${1:name} ${2:x} = ${3:body}"
+    ],
+    "description": "Define a single-line function"
+  },
+  "Let Function (Multi-Line Block)": {
+    "prefix": "letblock",
+    "body": [
+      "let ${1:name} ${2:x} =",
+      "    let ${3:tmp} = ${4:expr}",
+      "    ${5:tmp}"
+    ],
+    "description": "Define a multi-line indented function"
+  },
+  "Custom Unit Definition": {
+    "prefix": "unit",
+    "body": [
+      "unit ${1:name} = ${2:1} ${3:m}"
+    ],
+    "description": "Define a custom physical unit"
+  },
+  "If Expression": {
+    "prefix": "if",
+    "body": [
+      "if ${1:cond} then ${2:a} else ${3:b}"
+    ],
+    "description": "Conditional expression"
+  },
+  "List Comprehension": {
+    "prefix": "comp",
+    "body": [
+      "[${1:x^2} for ${2:x} in ${3:1..10}]"
+    ],
+    "description": "List comprehension"
+  },
+  "Filtered List Comprehension": {
+    "prefix": "compif",
+    "body": [
+      "[${1:x} for ${2:x} in ${3:1..10} if ${4:x % 2 == 0}]"
+    ],
+    "description": "Filtered list comprehension"
+  },
+  "Load Data or Script": {
+    "prefix": "load",
+    "body": [
+      "load \"${1:data.csv}\""
+    ],
+    "description": "Load a .csv, .tsv, .json, or .calc file into scope"
+  },
+  "Attach Unit with withUnit": {
+    "prefix": "withUnit",
+    "body": [
+      "withUnit ${1:m/s} ${2:value}"
+    ],
+    "description": "Attach a unit to a dimensionless value without converting"
+  }
+}

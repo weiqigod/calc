@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Calc.Repl\Calc.Repl.csproj" />
+    <ProjectReference Include="..\Calc.Lsp\Calc.Lsp.csproj" />
   </ItemGroup>
 
 </Project>

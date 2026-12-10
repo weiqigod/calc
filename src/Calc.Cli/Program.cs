@@ -7,6 +7,7 @@ using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Functions;
 using Calc.IO;
+using Calc.Lsp;
 
 return ExecuteOnCliThread(args);
 
@@ -59,6 +60,11 @@ static int Execute(string[] args)
         if (args[0] is "--help" or "-h")
         {
             return PrintHelp();
+        }
+
+        if (args.Length == 1 && args[0] == "--lsp")
+        {
+            return new LspServer(Console.OpenStandardInput(), Console.OpenStandardOutput()).Run();
         }
 
         // Parse structured options; all other flags (including --repl in any position)
@@ -905,6 +911,7 @@ static string HelpText()
       calc -f FILE            Load a .calc/.csv/.tsv/.json file (repeatable; shared scope)
       calc -o FILE            Write results to FILE instead of stdout
       calc --repl             Start the interactive REPL (reads expressions until EOF)
+      calc --lsp              Start the Language Server Protocol (LSP) server over stdio
       calc                    Start the REPL at an interactive terminal
       echo "..." | calc       Evaluate piped stdin as a script (one shared scope)
       calc --help, -h         Show this help
@@ -950,6 +957,8 @@ static string HelpText()
       --timeout MS            Abort evaluation after MS milliseconds (default: no limit;
                               bounds non-interactive -e / -f / piped evaluation). On
                               expiry prints Error[timeout] and exits 5.
+      --lsp                   Run the LSP 3.17 language server over stdin/stdout (for
+                              VS Code and other LSP-capable editors)
 
     Examples:
       calc -e "2 + 3 * 4"            # prints 14

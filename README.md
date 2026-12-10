@@ -93,6 +93,19 @@ diagnostics across exit codes `0`/`2`/`3`/`4`/`5`):
 
 Individual runnable scripts and datasets live under [`sample/showcase/`](sample/showcase/).
 
+### VS Code extension & Language Server (`calc --lsp`)
+
+An offline, zero-dependency VS Code extension lives in [`editors/vscode/`](editors/vscode/) and pairs with `calc --lsp`:
+
+- **TextMate grammar** (synced with `Calc.Core` via `scripts/gen-vscode-grammar.py`) for `.calc` files and Markdown ` ```calc ` code blocks
+- **Semantic highlighting** (disambiguating physical units from shadowed variables and custom `unit` definitions), live `# => value` inline results, unit-aware diagnostics + Quick Fixes, hover with SI dimensions, context-aware unit completions, Go to Definition, and Outline
+
+```bash
+ln -s "$(pwd)/editors/vscode" "$HOME/.vscode/extensions/calc-language"
+```
+
+See [`editors/vscode/README.md`](editors/vscode/README.md) for settings and Neovim/Helix/Zed LSP usage.
+
 ## Usage
 
 ```
@@ -100,6 +113,7 @@ calc -e <expression>    Evaluate an expression and print the result
 calc -f FILE            Load a .calc/.csv/.tsv/.json file (repeatable; shared scope)
 calc -o FILE            Write results to FILE instead of stdout
 calc --repl             Start the interactive REPL
+calc --lsp              Start the Language Server Protocol (LSP) server over stdio
 calc                    Start the REPL at an interactive terminal
 echo "..." | calc       Evaluate piped stdin as a script
 calc --help, -h         Full help, including every flag and the unit catalog

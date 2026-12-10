@@ -7,6 +7,28 @@ namespace Calc.Integration.Tests;
 public class CliTests
 {
     [Fact]
+    public void Cli_LspMode_SpeaksJsonRpcAndReturnsLiveInlayHints()
+    {
+        static string Frame(string json) =>
+            $"Content-Length: {System.Text.Encoding.UTF8.GetByteCount(json)}\r\n\r\n{json}";
+
+        var stdin =
+            Frame("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}""") +
+            Frame("""{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/cli_lsp.calc","languageId":"calc","version":1,"text":"let v = 90 km/h\nv => m/s\n"}}}""") +
+            Frame("""{"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{"textDocument":{"uri":"file:///tmp/cli_lsp.calc"},"range":{"start":{"line":0,"character":0},"end":{"line":2,"character":0}}}}""") +
+            Frame("""{"jsonrpc":"2.0","id":3,"method":"shutdown","params":null}""") +
+            Frame("""{"jsonrpc":"2.0","method":"exit","params":null}""");
+
+        var result = RunCliWithStdin(stdin, "--lsp");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Content-Length:", result.Stdout);
+        Assert.Contains("calc-lsp", result.Stdout);
+        Assert.Contains("25.0 m/s", result.Stdout);
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+    }
+
+    [Fact]
     public void Cli_ShowExpr_TextBatch_LabelsBindingsAndExpressions()
     {
         var result = RunCli("--show-expr", "-e", "let x = 2; x + 2");
