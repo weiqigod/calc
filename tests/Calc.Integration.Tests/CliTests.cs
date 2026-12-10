@@ -5211,4 +5211,120 @@ public class CliTests
             }
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cli_Phase6_ComplexHyperbolicSpecialBitwiseStatsDistributions(bool useFloat64)
+    {
+        const string source = """
+            re ((3+4i) Ohm)
+            im ((3+4i) Ohm)
+            conj ((3+4i) Ohm)
+            polar (5 Ohm) (90 deg)
+            trunc (-3.7 m)
+            fract (3.5 m)
+            mod (-1) 5
+            log2 8
+            logb 5 25
+            gamma 5
+            erf 0
+            erfc 0
+            beta 1 1
+            bitAnd 0xFF 0x0F
+            bitOr 0xF0 0x0F
+            bitXor 0xFF 0x0F
+            shl 1 4
+            shr 16 2
+            popcount 0b10110
+            percentile 50 ([1, 2, 3, 4, 5] m)
+            iqr ([1, 2, 3, 4, 5] m)
+            cov ([1, 2, 3] m) ([2, 4, 6] s)
+            corr [1, 2, 3] [2, 4, 6]
+            cumsum ([1, 2, 3] m)
+            diff ([1, 4, 9] m)
+            weightedMean [1, 3] ([1, 3] m)
+            normCdf 0 0 1
+            normInv 0.5 0 1
+            binomPmf 3 10 0.5
+            tCdf 1 1
+            """;
+
+        var result = useFloat64
+            ? RunCli("--float64", "-e", source)
+            : RunCli("-e", source);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+        var lines = result.Stdout.Replace("\r\n", "\n").Trim().Split('\n');
+        var exactPrefix = new[]
+        {
+            "3 Ohm",
+            "4 Ohm",
+            "(3-4i) Ohm",
+            "(0+5i) Ohm",
+            "-3 m",
+            "0.5 m",
+            "4",
+            "3",
+            "2",
+            "24",
+            "0",
+            "1",
+            "1",
+            "15",
+            "255",
+            "240",
+            "16",
+            "4",
+            "3",
+            "3 m",
+            "2 m",
+            "2 m*s",
+            "1",
+            "[1, 3, 6] m",
+            "[3, 5] m",
+            "2.5 m",
+            "0.5",
+            "0",
+        };
+        Assert.Equal(exactPrefix.Length + 2, lines.Length);
+        Assert.Equal(exactPrefix, lines[..exactPrefix.Length]);
+        if (!useFloat64)
+        {
+            Assert.Equal("0.1171875", lines[^2]);
+            Assert.Equal("0.75", lines[^1]);
+        }
+        else
+        {
+            Assert.Equal(
+                0.1171875,
+                double.Parse(lines[^2], System.Globalization.CultureInfo.InvariantCulture),
+                12);
+            Assert.Equal(
+                0.75,
+                double.Parse(lines[^1], System.Globalization.CultureInfo.InvariantCulture),
+                12);
+        }
+    }
+
+    [Fact]
+    public void Cli_Phase6_AngleModeAndComplexOffFlags_ApplyToNewFunctions()
+    {
+        var degResult = RunCli("--angle", "deg", "-e", "arg (-5)\narg (0+1i)\npolar 5 90");
+        Assert.Equal(0, degResult.ExitCode);
+        Assert.Equal("180\n90\n0+5i", degResult.Stdout.Replace("\r\n", "\n").Trim());
+
+        var noComplex = RunCli("--complex", "off", "-e", "acosh 0");
+        Assert.Equal(3, noComplex.ExitCode);
+        Assert.Contains("Error[domain]", noComplex.Stderr);
+
+        var help = RunCli("--help");
+        Assert.Equal(0, help.ExitCode);
+        Assert.Contains("complex", help.Stdout);
+        Assert.Contains("hyperbolic", help.Stdout);
+        Assert.Contains("special", help.Stdout);
+        Assert.Contains("bitwise", help.Stdout);
+        Assert.Contains("probability", help.Stdout);
+    }
 }
