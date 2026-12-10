@@ -7,6 +7,7 @@ using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Functions;
 using Calc.Core.Lexing;
+using Calc.Core.Numerics;
 using Calc.Core.Parsing;
 using Calc.Core.Types;
 using Calc.Core.Units;
@@ -1204,6 +1205,26 @@ public sealed class Evaluator
         string name, ImmutableArray<Expr> leadingArgs, CalcValue trailingValue, SourceSpan span, Environment env)
     {
         var totalArgs = leadingArgs.Length + 1;
+        if (IsPhase7HigherOrder(name))
+        {
+            if (leadingArgs.IsEmpty)
+            {
+                throw new CalcError(
+                    ErrorKind.Arity, span,
+                    $"'{name}' requires {Phase7ExpectedArity(name)} arguments, got {totalArgs}",
+                    hint: ErrorHints.Arity);
+            }
+
+            var restBuilder = ImmutableArray.CreateBuilder<CalcValue>(totalArgs - 1);
+            for (var i = 1; i < leadingArgs.Length; i++)
+            {
+                restBuilder.Add(Evaluate(leadingArgs[i], env));
+            }
+
+            restBuilder.Add(trailingValue);
+            return EvaluatePhase7HigherOrder(name, leadingArgs[0], restBuilder.MoveToImmutable(), span, env);
+        }
+
         if (name is "reduce" or "zipWith")
         {
             if (totalArgs != 3)
@@ -1328,6 +1349,11 @@ public sealed class Evaluator
     private CalcValue ApplyHigherOrderValues(
         string name, ImmutableArray<CalcValue> args, SourceSpan span)
     {
+        if (IsPhase7HigherOrder(name))
+        {
+            return ApplyPhase7HigherOrderValues(name, args, span);
+        }
+
         if (name is "reduce" or "zipWith")
         {
             if (args.Length != 3)
@@ -1543,6 +1569,26 @@ public sealed class Evaluator
     private CalcValue EvaluateHigherOrder(
         string name, ImmutableArray<Expr> args, SourceSpan span, Environment env)
     {
+        if (IsPhase7HigherOrder(name))
+        {
+            var expected = Phase7ExpectedArity(name);
+            if (args.Length != expected)
+            {
+                throw new CalcError(
+                    ErrorKind.Arity, span,
+                    $"'{name}' requires {expected} arguments, got {args.Length}",
+                    hint: ErrorHints.Arity);
+            }
+
+            var restBuilder = ImmutableArray.CreateBuilder<CalcValue>(args.Length - 1);
+            for (var i = 1; i < args.Length; i++)
+            {
+                restBuilder.Add(Evaluate(args[i], env));
+            }
+
+            return EvaluatePhase7HigherOrder(name, args[0], restBuilder.MoveToImmutable(), span, env);
+        }
+
         // reduce/zipWith are ternary: (function, X, Y). Handle them before the binary
         // path so their arity guard and argument evaluation differ from map/filter/sortBy.
         if (name is "reduce" or "zipWith")
@@ -2116,6 +2162,290 @@ public sealed class Evaluator
         }
 
         return ApplyFunctionValue(calledFn, ImmutableArray.Create(first, second), span);
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 7: Numerical calculus, root-finding, optimization, and ODE dispatch
+    // -------------------------------------------------------------------------
+
+    private static bool IsPhase7HigherOrder(string name) => name is
+        "deriv" or "deriv2" or "grad" or "integrate" or
+        "root" or "minimize" or "fsolve" or
+        "rk4" or "rk4Trace" or "ode";
+
+    private static int Phase7ExpectedArity(string name) => name switch
+    {
+        "deriv" or "deriv2" or "grad" or "fsolve" => 2,
+        "integrate" or "root" or "minimize" => 3,
+        "ode" => 4,
+        "rk4" or "rk4Trace" => 5,
+        _ => throw new InvalidOperationException($"'{name}' is not a Phase 7 higher-order function"),
+    };
+
+    private CalcValue EvaluatePhase7HigherOrder(
+        string name,
+        Expr fnArg,
+        ImmutableArray<CalcValue> restArgs,
+        SourceSpan span,
+        Environment env)
+    {
+        var expected = Phase7ExpectedArity(name);
+        if (restArgs.Length + 1 != expected)
+        {
+            throw new CalcError(
+                ErrorKind.Arity,
+                span,
+                $"'{name}' requires {expected} arguments, got {restArgs.Length + 1}",
+                hint: ErrorHints.Arity);
+        }
+
+        if (name is "rk4" or "rk4Trace" or "ode")
+        {
+            var fn2 = BindBinaryCallable(fnArg, name, span, env);
+            return DispatchPhase7Binary(name, fn2, restArgs, span);
+        }
+
+        var fn1 = BindUnaryCallable(fnArg, name, span, env);
+        return DispatchPhase7Unary(name, fn1, restArgs, span);
+    }
+
+    private CalcValue ApplyPhase7HigherOrderValues(
+        string name,
+        ImmutableArray<CalcValue> args,
+        SourceSpan span)
+    {
+        var expected = Phase7ExpectedArity(name);
+        if (args.Length != expected)
+        {
+            throw new CalcError(
+                ErrorKind.Arity,
+                span,
+                $"'{name}' requires {expected} arguments, got {args.Length}",
+                hint: ErrorHints.Arity);
+        }
+
+        var rest = args.RemoveAt(0);
+        if (name is "rk4" or "rk4Trace" or "ode")
+        {
+            var fn2 = BindBinaryCallable(args[0], name, span);
+            return DispatchPhase7Binary(name, fn2, rest, span);
+        }
+
+        var fn1 = BindUnaryCallable(args[0], name, span);
+        return DispatchPhase7Unary(name, fn1, rest, span);
+    }
+
+    private CalcValue DispatchPhase7Unary(
+        string name,
+        Func<CalcValue, CalcValue> fn,
+        ImmutableArray<CalcValue> restArgs,
+        SourceSpan span) => name switch
+        {
+            "deriv" => NumericalCalculus.Deriv(fn, restArgs[0], _units, _useFloat64, span, _cancellation),
+            "deriv2" => NumericalCalculus.Deriv2(fn, restArgs[0], _units, _useFloat64, span, _cancellation),
+            "grad" => NumericalCalculus.Grad(fn, restArgs[0], _units, _useFloat64, span, _cancellation),
+            "integrate" => NumericalCalculus.Integrate(fn, restArgs[0], restArgs[1], _units, _useFloat64, span, _cancellation),
+            "root" => RootFinding.Root(fn, restArgs[0], restArgs[1], _useFloat64, span, _cancellation),
+            "minimize" => RootFinding.Minimize(fn, restArgs[0], restArgs[1], _useFloat64, span, _cancellation),
+            "fsolve" => RootFinding.Fsolve(fn, restArgs[0], _useFloat64, span, _cancellation),
+            _ => throw new InvalidOperationException($"'{name}' is not a unary-callback Phase 7 function"),
+        };
+
+    private CalcValue DispatchPhase7Binary(
+        string name,
+        Func<CalcValue, CalcValue, CalcValue> fn,
+        ImmutableArray<CalcValue> restArgs,
+        SourceSpan span) => name switch
+        {
+            "rk4" => OdeSolvers.Rk4(
+                fn, restArgs[0], restArgs[1], restArgs[2], restArgs[3],
+                _units, _useFloat64, span, _cancellation, w => _warnings.Add(w)),
+            "rk4Trace" => OdeSolvers.Rk4Trace(
+                fn, restArgs[0], restArgs[1], restArgs[2], restArgs[3],
+                _units, _useFloat64, span, _cancellation, w => _warnings.Add(w)),
+            "ode" => OdeSolvers.Ode(
+                fn, restArgs[0], restArgs[1], restArgs[2],
+                _units, _useFloat64, span, _cancellation),
+            _ => throw new InvalidOperationException($"'{name}' is not a binary-callback Phase 7 function"),
+        };
+
+    private Func<CalcValue, CalcValue> BindUnaryCallable(
+        Expr fnArg, string opName, SourceSpan span, Environment env)
+    {
+        switch (fnArg)
+        {
+            case ArrowLambda lambda:
+                if (lambda.Params.Length != 1)
+                {
+                    throw new CalcError(
+                        ErrorKind.Arity,
+                        span,
+                        $"this lambda takes {lambda.Params.Length} arguments, but '{opName}' requires a 1-argument function",
+                        hint: ErrorHints.Arity);
+                }
+
+                return arg =>
+                {
+                    EnterCall(span);
+                    try
+                    {
+                        return Evaluate(lambda.Body, env.Bind(lambda.Params[0], arg));
+                    }
+                    finally
+                    {
+                        ExitCall();
+                    }
+                };
+
+            case Identifier id when env.TryLookup(id.Name, out var bound) && bound is not null:
+                return BindUnaryCallable(bound, opName, span);
+
+            case Identifier id when BuiltinFunctions.IsBuiltin(id.Name):
+                return arg =>
+                {
+                    EnterCall(span);
+                    try
+                    {
+                        return InvokeBuiltin(id.Name, ImmutableArray.Create(arg), span);
+                    }
+                    finally
+                    {
+                        ExitCall();
+                    }
+                };
+
+            case Identifier id when Constants.Lookup(id.Name) is null && !HigherOrderFunctions.IsHigherOrder(id.Name):
+                throw BuildUndefinedError(id.Name, span, env);
+
+            default:
+                return BindUnaryCallable(Evaluate(fnArg, env), opName, span);
+        }
+    }
+
+    private Func<CalcValue, CalcValue> BindUnaryCallable(
+        CalcValue fnVal, string opName, SourceSpan span)
+    {
+        if (fnVal is not Types.FunctionValue calledFn)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                span,
+                $"the first argument to '{opName}' must be a 1-argument function or lambda",
+                hint: "pass a lambda (x -> ...), an underscore form, a named function, or a built-in");
+        }
+
+        if (calledFn.Kind is FunctionKind.User or FunctionKind.Lambda && calledFn.Parameters.Length != 1)
+        {
+            var label = calledFn.Kind == FunctionKind.Lambda ? "this lambda" : $"'{calledFn.Name}'";
+            throw new CalcError(
+                ErrorKind.Arity,
+                span,
+                $"{label} requires {calledFn.Parameters.Length} arguments, but '{opName}' requires a 1-argument function",
+                hint: ErrorHints.Arity);
+        }
+
+        return arg =>
+        {
+            EnterCall(span);
+            try
+            {
+                return ApplyCallback1Value(calledFn, arg, span);
+            }
+            finally
+            {
+                ExitCall();
+            }
+        };
+    }
+
+    private Func<CalcValue, CalcValue, CalcValue> BindBinaryCallable(
+        Expr fnArg, string opName, SourceSpan span, Environment env)
+    {
+        switch (fnArg)
+        {
+            case ArrowLambda lambda:
+                if (lambda.Params.Length != 2)
+                {
+                    throw new CalcError(
+                        ErrorKind.Arity,
+                        span,
+                        $"this lambda takes {lambda.Params.Length} arguments, but '{opName}' requires a 2-argument function (t, y)",
+                        hint: "use a two-parameter lambda, e.g. (t y -> -y)");
+                }
+
+                return (first, second) =>
+                {
+                    EnterCall(span);
+                    try
+                    {
+                        var scope = env.Bind(lambda.Params[0], first).Bind(lambda.Params[1], second);
+                        return Evaluate(lambda.Body, scope);
+                    }
+                    finally
+                    {
+                        ExitCall();
+                    }
+                };
+
+            case Identifier id when env.TryLookup(id.Name, out var bound) && bound is not null:
+                return BindBinaryCallable(bound, opName, span);
+
+            case Identifier id when BuiltinFunctions.IsBuiltin(id.Name):
+                return (first, second) =>
+                {
+                    EnterCall(span);
+                    try
+                    {
+                        return InvokeBuiltin(id.Name, ImmutableArray.Create(first, second), span);
+                    }
+                    finally
+                    {
+                        ExitCall();
+                    }
+                };
+
+            case Identifier id when Constants.Lookup(id.Name) is null && !HigherOrderFunctions.IsHigherOrder(id.Name):
+                throw BuildUndefinedError(id.Name, span, env);
+
+            default:
+                return BindBinaryCallable(Evaluate(fnArg, env), opName, span);
+        }
+    }
+
+    private Func<CalcValue, CalcValue, CalcValue> BindBinaryCallable(
+        CalcValue fnVal, string opName, SourceSpan span)
+    {
+        if (fnVal is not Types.FunctionValue calledFn)
+        {
+            throw new CalcError(
+                ErrorKind.Type,
+                span,
+                $"the first argument to '{opName}' must be a 2-argument function or lambda",
+                hint: "pass a two-parameter lambda (t y -> ...) or a named 2-parameter function");
+        }
+
+        if (calledFn.Kind is FunctionKind.User or FunctionKind.Lambda && calledFn.Parameters.Length != 2)
+        {
+            var label = calledFn.Kind == FunctionKind.Lambda ? "this lambda" : $"'{calledFn.Name}'";
+            throw new CalcError(
+                ErrorKind.Arity,
+                span,
+                $"{label} requires {calledFn.Parameters.Length} arguments, but '{opName}' requires a 2-argument function",
+                hint: ErrorHints.Arity);
+        }
+
+        return (first, second) =>
+        {
+            EnterCall(span);
+            try
+            {
+                return ApplyCallback2Value(calledFn, first, second, span);
+            }
+            finally
+            {
+                ExitCall();
+            }
+        };
     }
 
     // Defensive backstop: validates name against the full reserved set via the shared

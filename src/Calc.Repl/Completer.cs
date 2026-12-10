@@ -117,6 +117,7 @@ public sealed class Completer
         // and live session bindings.
         var identCandidates = FilterPrefix(prefix,
             BuiltinFunctions.Names
+                .Concat(HigherOrderFunctions.Names)
                 .Concat(Constants.Names)
                 .Concat(_session.BindingNames)
                 .OrderBy(n => n, StringComparer.Ordinal));

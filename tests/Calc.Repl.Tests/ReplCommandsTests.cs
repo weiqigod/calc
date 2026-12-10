@@ -412,4 +412,16 @@ public class ReplCommandsTests
         Assert.Contains(":complex", ReplCommands.CommandNames);
         Assert.Contains(":strict", ReplCommands.CommandNames);
     }
+
+    [Theory]
+    [InlineData("deriv", "deriv(f, x)")]
+    [InlineData("integrate", "integrate(f, a, b)")]
+    [InlineData("ode", "ode(f, t0, y0, t1)")]
+    [InlineData("trapz", "trapz(xs, ys)")]
+    public void Dispatch_Info_Phase7CalculusAndOdeFunctions_ShowsSignature(string name, string expectedSig)
+    {
+        var outcome = ReplCommands.Dispatch($":info {name}", new Session());
+        Assert.Equal(string.Empty, outcome.Error);
+        Assert.Contains(expectedSig, outcome.Output);
+    }
 }

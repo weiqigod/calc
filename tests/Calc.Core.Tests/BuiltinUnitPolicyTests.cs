@@ -113,6 +113,10 @@ public sealed class BuiltinUnitPolicyTests
         // A x = b with A in m and b in N gives x in N/m.
         { "solve", "solve ([2,1;5,3] m) ([4,7] N)", "[5, -6] N/m" },
 
+        // ── calculus ─────────────────────────────────────────────────────────
+        { "trapz", "trapz ([0, 1, 2] s) ([0, 5, 10] m/s)", "10 m" },
+        { "trapz", "trapz ([0, 2] m) ([0, 10] N)", "10 J" },
+
         // ── statistics ───────────────────────────────────────────────────────
         { "sum", $"sum {V}", "6 m" },
         { "mean", $"mean {V}", "2 m" },
