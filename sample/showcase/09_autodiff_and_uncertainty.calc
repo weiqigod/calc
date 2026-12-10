@@ -1,0 +1,66 @@
+#!calc lang=1.0
+# Chapter 9: Forward-Mode Autodiff, Uncertainty Propagation & CODATA 2022 Constants
+
+# Exact 28-digit forward-mode automatic differentiation (zero truncation error)
+let poly x = x^3 - 4 * x^2 + 2 * x + 7
+let ad_poly = autodiff poly 3
+ad_poly.value
+ad_poly.deriv
+
+# Trig & transcendental exact derivative: d/dx [sin(x) * exp(-0.5*x)]
+let damped x = sin(x) * exp(-0.5 * x)
+let ad_trig = autodiff damped 1
+round ad_trig.value 8
+round ad_trig.deriv 8
+
+# Piecewise if/then/else branch differentiation (ReLU-like response)
+let soft_clamp x = if x > 0 then x^2 + 3 * x else 0.5 * x
+(autodiff soft_clamp 2).deriv
+(autodiff soft_clamp -2).deriv
+
+# Unit-preserving autodiff (d[m]/d[s] -> m/s)
+let freefall t = 0.5 * phys.g0 * t^2
+let ad_fall = autodiff freefall (4 s)
+round ad_fall.value 4
+round ad_fall.deriv 4
+
+# Exact multivariable gradient (adGrad) & Jacobian matrix (adJacobian)
+let energy v = v[0]^2 * v[1] + sin(v[1])
+adGrad energy [3, 0]
+let polar_to_cart v = [v[0] * cos(v[1]), v[0] * sin(v[1])]
+adJacobian polar_to_cart [2, 0]
+
+# Automatic Gaussian uncertainty propagation (+- and Unicode ±)
+let dist = (10 +- 0.1) m
+let elapsed = (2 +- 0.05) s
+let speed = dist / elapsed
+speed
+speed => km/h
+nominal speed
+round (uncertainty speed) 4
+round (relErr speed) 4
+
+# Unicode ± operator and mixed-unit uncertainty reconciliation
+let rod = 10 m ± 5 cm
+rod
+round (uncertainty rod) 4
+
+# Temperature measurement uncertainty across absolute scales (K, degF)
+let temp_c = (20 ± 0.5) degC
+toK temp_c
+toFahrenheit temp_c
+
+# CODATA 2022 physical constants (exact SI dimensions via phys.*)
+# Solar photosphere thermal photon wavelength: h * c / (kB * 5778 K) -> nm
+let lambda_sun = phys.h * phys.c / (phys.kB * 5778 K)
+round (lambda_sun => nm) 1
+
+# Earth escape velocity: sqrt(2 * G * M_earth / R_earth) -> km/s
+let M_earth = 5.9722e24 kg
+let R_earth = 6371 km
+let v_esc = sqrt (2 * phys.G * M_earth / R_earth)
+round (v_esc => km/s) 3
+
+# Reduced Compton wavelength of the electron: hbar / (me * c) -> pm (picometers)
+let lambda_c = phys.hbar / (phys.me * phys.c)
+round (lambda_c => pm) 4

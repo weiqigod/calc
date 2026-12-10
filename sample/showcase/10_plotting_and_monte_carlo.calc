@@ -1,0 +1,37 @@
+#!calc lang=1.0
+# Chapter 10: Seeded Monte Carlo Simulation & Terminal Plotting (Braille / Bode)
+
+# Deterministic Xoshiro256** PRNG: Monte Carlo mechanical tolerance stack-up
+randSeed 42
+let n_trials = 1000
+let part_a = randNorm n_trials (25.0 mm) (0.05 mm)
+let part_b = randNorm n_trials (15.0 mm) (0.04 mm)
+let part_c = randNorm n_trials (10.0 mm) (0.03 mm)
+let assembly = part_a + part_b + part_c
+
+# Inspect distribution via |> pipelines (unit-preserving stats)
+round (assembly |> mean) 3
+round (assembly |> stdev) 4
+round (assembly |> percentile 95) 3
+round (assembly |> iqr) 4
+
+# Unicode Braille histogram of the tolerance stack-up [mm]
+hist assembly 15
+
+# High-resolution Braille function plot with physical units
+plot (t -> exp(-0.4 * (t / 1 s)) * cos(2 * pi * (t / 1 s))) (0 s) (4 s)
+
+# Multi-series overlay: analytical exponential decay vs fixed-step RK4 approximation
+let ts = linspace 0 3 25
+let exact_y = map (t -> exp(-0.8 * t)) ts
+let rk4_sol = rk4Trace (t y -> -0.8 * y) 0 1 3 24
+plotMulti ts { exact: exact_y, rk4: rk4_sol.y }
+
+# Semilog-X plot of a Gaussian bell over logarithmic frequency decades
+semilogx (f -> 1 / sqrt(1 + (f / 1000)^2)) 10 100000
+
+# Two-panel Bode plot (Magnitude dB + unwrapped Phase deg) for an RC low-pass filter (fc ≈ 159.15 Hz)
+let R_filt = 1 kOhm
+let C_filt = 1 µF
+let H_rc f = 1 / (1 + (0+1i) * 2 * pi * f * R_filt * C_filt)
+bode H_rc (10 Hz) (10000 Hz)

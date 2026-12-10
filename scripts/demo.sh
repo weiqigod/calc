@@ -13,6 +13,10 @@
 #   8. repl         Interactive REPL commands, multiline input, init.calc startup
 #   9. config       XDG config.toml loading, CLI override precedence, bad-config warning
 #  10. diagnostics  Rich errors, did-you-mean, --strict, warnings, exit codes 0/2/3/4/5
+#  11. calculus     Unit-preserving deriv/deriv2/integrate/trapz, root, minimize, fsolve, ode
+#  12. spectral     QR/Cholesky/SVD/pinv/eig, complex AC nodal analysis, polyfit/roots, FFT
+#  13. autodiff     28-digit forward-mode autodiff, +- / ± uncertainty, CODATA 2022 phys.*
+#  14. plotting     Seeded Monte Carlo, Braille plots & Bode, saveSvg export, --format csv
 #
 # Usage:
 #   ./scripts/demo.sh                    Run the full showcase
@@ -35,7 +39,7 @@ NO_BUILD=0
 CUSTOM_BINARY=""
 SELECTED_CHAPTERS=()
 
-ALL_CHAPTERS=(core formats units complex collections linalg data repl config diagnostics)
+ALL_CHAPTERS=(core formats units complex collections linalg data repl config diagnostics calculus spectral autodiff plotting)
 
 # Terminal colors (disabled automatically when stdout is not a TTY)
 if [ -t 1 ]; then
@@ -73,6 +77,10 @@ Chapters:
   repl         REPL commands (:load/:vars/:type/:info/:units/:undo/...), init.calc
   config       XDG config.toml loading, CLI override precedence, Warning[config]
   diagnostics  Errors, caret spans, did-you-mean, --strict, warnings, exit codes 0/2/3/4/5
+  calculus     Unit-preserving deriv/deriv2/integrate/trapz, root, minimize, fsolve, ode/rk4Trace
+  spectral     QR/Cholesky/SVD/pinv/eig, complex nodal solve, polyfit/polyroots, hann + fft/fftfreq
+  autodiff     Exact forward-mode autodiff/adGrad/adJacobian, ± uncertainty, CODATA 2022 phys.*
+  plotting     Seeded Monte Carlo, Unicode Braille plot/plotMulti/semilogx/bode, saveSvg, --format csv
 EOF
 }
 
@@ -607,6 +615,138 @@ chapter_diagnostics() {
 }
 
 # ---------------------------------------------------------------------------
+# Chapter 11: Numerical calculus, root finding, optimization & ODEs
+# ---------------------------------------------------------------------------
+chapter_calculus() {
+  chapter_banner "Numerical Calculus, Root Finding, Optimization & ODEs" \
+    "Unit-preserving deriv/deriv2/integrate/trapz, Brent root/minimize, fsolve, RK45 ode & rk4Trace"
+
+  step_label "Full calculus & ODE showcase script (07_calculus_and_odes.calc)"
+  run_calc --show-expr -f "$SHOWCASE_DIR/07_calculus_and_odes.calc"
+  assert_exit 0 "07_calculus_and_odes exit"
+  assert_err_empty "07_calculus_and_odes clean stderr"
+  assert_out_contains "round vel3 5 = 34.41995 m/s" "unit-preserving deriv"
+  assert_out_contains "round acc3 5 = 9.80665 m/s^2" "unit-preserving deriv2"
+  assert_out_contains "round (work => J) 4 = 20.0 J" "spring work integrate in Joules"
+  assert_out_contains "trapz ts vs = 22 m" "sampled trapz quadrature in meters"
+  assert_out_contains "round (f_res => Hz) 2 = 503.29 Hz" "Brent root RLC resonance"
+  assert_out_contains "round x_min 6 = 3.0" "Brent 1D minimization"
+  assert_out_contains "map (v -> round v 6) inter = [3.0, 4.0]" "2D nonlinear fsolve"
+  assert_out_contains "round (sho_end[0]) 6 = -1.0" "adaptive RK45 harmonic oscillator cos(pi)"
+  assert_out_contains "length trace_p.t = 81" "damped pendulum rk4Trace trajectory length"
+  assert_out_contains "round (min angles) 4 = -0.846" "damped pendulum |> pipeline min angle"
+}
+
+# ---------------------------------------------------------------------------
+# Chapter 12: Advanced linear algebra, complex nodal analysis, polynomials & FFT
+# ---------------------------------------------------------------------------
+chapter_spectral() {
+  chapter_banner "Advanced Linear Algebra, Complex Nodal Analysis, Polynomials & FFT" \
+    "QR/Cholesky/lstsq/SVD/pinv/eig, complex AC solve/conjTranspose/polar, polyfit/polyroots, FFT"
+
+  step_label "Full advanced linear algebra & FFT showcase script (08_linalg_and_fft.calc)"
+  run_calc --show-expr -f "$SHOWCASE_DIR/08_linalg_and_fft.calc"
+  assert_exit 0 "08_linalg_and_fft exit"
+  assert_err_empty "08_linalg_and_fft clean stderr"
+  assert_out_contains "trace M = 15" "matrix trace"
+  assert_out_contains "diag M = [4, 5, 6]" "matrix diag extraction"
+  assert_out_contains "outer [1, 2] [3, 4, 5] = [3, 4, 5; 6, 8, 10]" "vector outer product"
+  assert_out_contains "submatrix M 0 2 1 3 = [2, 1; 5, 3]" "matrix submatrix slice"
+  assert_out_contains "round (norm (qr_res.q * qr_res.r .- M)) 10 = 0" "Householder QR reconstruction"
+  assert_out_contains "round (norm (L_chol * transpose L_chol .- M)) 10 = 0" "Cholesky reconstruction"
+  assert_out_contains "map (v -> round v 4) x_ls = [0.05, 2.0]" "QR least squares lstsq"
+  assert_out_contains "round (norm (svd_res.u * diag svd_res.s * svd_res.vt .- M)) 10 = 0" "SVD reconstruction"
+  assert_out_contains "round (norm (M * pinv M .- identity 3)) 10 = 0" "Moore-Penrose pinv"
+  assert_out_contains "rank [1, 2, 3; 2, 4, 6; 0, 1, 1] = 2" "numerical rank"
+  assert_out_contains "round (cond M) 4 = 4.8656" "2-norm condition number"
+  assert_out_contains "map (v -> round v 6) eig_res.values = [3.0, 1.0]" "symmetric eig values"
+  assert_out_contains "eigvals [0, -1; 1, 0] = [0+1i, 0-1i]" "complex rotation eigvals"
+  assert_out_contains "round (abs (V_nodes[0])) 4 = 5.5486" "complex AC nodal voltage magnitude"
+  assert_out_contains "round ((arg (V_nodes[0]) rad) => deg) 2 = 38.59 deg" "complex nodal phase arg"
+  assert_out_contains "conjTranspose [1 + 2i, 3 - 1i; 0 + 4i, 2 + 0i] = [1-2i, 0-4i; 3+1i, 2]" "Hermitian conjTranspose"
+  assert_out_contains "map (c -> round c 6) coeffs = [1.0, 2.0, 1.0]" "polyfit quadratic coefficients"
+  assert_out_contains "round (polyval coeffs 5) 6 = 36.0" "polyval Horner evaluation"
+  assert_out_contains "map (r -> round (re r) 6) roots |> sort = [-2.0, -1.0, 1.0, 2.0]" "polyroots Aberth-Ehrlich"
+  assert_out_contains "freqs[8] = 8 Hz" "fftfreq exact 8 Hz bin unit"
+  assert_out_contains "round (mags[8] / mags[20]) 2 = 2.0" "Hann-windowed FFT amplitude ratio"
+}
+
+# ---------------------------------------------------------------------------
+# Chapter 13: Forward-mode autodiff, ± uncertainty & CODATA 2022 constants
+# ---------------------------------------------------------------------------
+chapter_autodiff() {
+  chapter_banner "Forward-Mode Autodiff, ± Uncertainty Propagation & CODATA 2022 phys.*" \
+    "28-digit dual-number autodiff/adGrad/adJacobian, Gaussian +- / ± propagation, SI phys.* constants"
+
+  step_label "Full autodiff, uncertainty & CODATA 2022 showcase script (09_autodiff_and_uncertainty.calc)"
+  run_calc --show-expr -f "$SHOWCASE_DIR/09_autodiff_and_uncertainty.calc"
+  assert_exit 0 "09_autodiff_and_uncertainty exit"
+  assert_err_empty "09_autodiff_and_uncertainty clean stderr"
+  assert_out_contains "ad_poly.value = 4" "autodiff polynomial value"
+  assert_out_contains "ad_poly.deriv = 5" "autodiff exact polynomial deriv"
+  assert_out_contains "(autodiff soft_clamp 2).deriv = 7" "autodiff piecewise branch > 0"
+  assert_out_contains "(autodiff soft_clamp -2).deriv = 0.5" "autodiff piecewise branch <= 0"
+  assert_out_contains "round ad_fall.deriv 4 = 39.2266 m/s" "unit-preserving autodiff m/s"
+  assert_out_contains "adGrad energy [3, 0] = [0, 10]" "exact adGrad"
+  assert_out_contains "adJacobian polar_to_cart [2, 0] = [1, 0; 0, 2]" "exact adJacobian"
+  assert_out_contains "speed = 5 ± 0.134629120178 m/s" "Gaussian uncertainty propagation"
+  assert_out_contains "speed => km/h = 18 ± 0.484664832642 km/h" "uncertain unit conversion"
+  assert_out_contains "rod = 10 ± 0.05 m" "Unicode ± mixed-unit reconciliation"
+  assert_out_contains "toK temp_c = 293.15 ± 0.5 K" "uncertain temperature toK"
+  assert_out_contains "toFahrenheit temp_c = 68 ± 0.9 degF" "uncertain temperature toFahrenheit"
+  assert_out_contains "round (lambda_sun => nm) 1 = 2490.1 nm" "CODATA 2022 blackbody wavelength"
+  assert_out_contains "round (v_esc => km/s) 3 = 11.186 km/s" "CODATA 2022 Earth escape velocity"
+  assert_out_contains "round (lambda_c => pm) 4 = 0.3862 pm" "CODATA 2022 reduced Compton wavelength"
+
+  step_label "Structured JSON output for uncertain measurement with unit"
+  run_calc --format json -e "(10 +- 0.1) m / (2 +- 0.05) s"
+  assert_exit 0 "json uncertain exit"
+  assert_out_contains '"value":{"value":5,"error":0.134629120178},"unit":"m/s"' "json uncertain payload"
+}
+
+# ---------------------------------------------------------------------------
+# Chapter 14: Seeded Monte Carlo, terminal Braille/Bode plots, saveSvg & --format csv
+# ---------------------------------------------------------------------------
+chapter_plotting() {
+  chapter_banner "Seeded Monte Carlo, Terminal Plotting (Braille/Bode), saveSvg & --format csv" \
+    "Deterministic Xoshiro256**, |> stats, hist/plot/plotMulti/semilogx/bode, SVG & CSV export"
+
+  step_label "Full Monte Carlo & terminal plotting showcase script (10_plotting_and_monte_carlo.calc)"
+  run_calc -f "$SHOWCASE_DIR/10_plotting_and_monte_carlo.calc"
+  assert_exit 0 "10_plotting_and_monte_carlo exit"
+  assert_err_empty "10_plotting_and_monte_carlo clean stderr"
+  assert_out_contains "50.0 mm" "Monte Carlo assembly mean"
+  assert_out_contains "0.0729 mm" "Monte Carlo assembly stdev"
+  assert_out_contains "50.121 mm" "Monte Carlo 95th percentile"
+  assert_out_contains "0.1034 mm" "Monte Carlo IQR"
+  assert_out_contains "[mm]" "Braille histogram unit label"
+  assert_out_contains "exact" "plotMulti exact series legend"
+  assert_out_contains "rk4" "plotMulti rk4 series legend"
+  assert_out_contains "Magnitude [dB]" "Bode plot magnitude panel"
+  assert_out_contains "Phase [deg]" "Bode plot phase panel"
+  assert_out_contains "[Hz]" "Bode plot Hz axis unit"
+
+  step_label "Export standalone SVG Bode plot via saveSvg"
+  local svg_target="$TMP_DIR/bode_rc.svg"
+  run_calc -e "saveSvg \"$svg_target\" (bode (f -> 1 / (1 + (0+1i) * 2 * pi * f * (1 kOhm) * (1 µF))) (10 Hz) (10000 Hz))"
+  assert_exit 0 "saveSvg exit"
+  if [ -s "$svg_target" ] && grep -Fq '<svg xmlns="http://www.w3.org/2000/svg"' "$svg_target" && grep -Fq 'Bode Plot' "$svg_target"; then
+    PASS_COUNT=$((PASS_COUNT + 1))
+    printf '    %s[wrote %s (%d bytes)]%s\n' "$C_DIM" "$svg_target" "$(wc -c < "$svg_target" | tr -d ' ')" "$C_RESET"
+  else
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+    printf '  %sFAIL [saveSvg]%s SVG file missing or malformed\n' "$C_RED" "$C_RESET" >&2
+  fi
+
+  step_label "Structured CSV export (--format csv) for tables and records"
+  run_calc --format csv -e "{ t: [0, 1, 2], v: [0, 9.8, 19.6] }"
+  assert_exit 0 "csv record export exit"
+  assert_out_contains "t,v" "csv header row"
+  assert_out_contains "1,9.8" "csv data row 1"
+  assert_out_contains "2,19.6" "csv data row 2"
+}
+
+# ---------------------------------------------------------------------------
 # Main dispatch
 # ---------------------------------------------------------------------------
 printf '%s%s=== calc Full-Capabilities Showcase & Dogfood Suite ===%s\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
@@ -624,6 +764,10 @@ for ch in "${SELECTED_CHAPTERS[@]}"; do
     repl)        chapter_repl ;;
     config)      chapter_config ;;
     diagnostics) chapter_diagnostics ;;
+    calculus)    chapter_calculus ;;
+    spectral)    chapter_spectral ;;
+    autodiff)    chapter_autodiff ;;
+    plotting)    chapter_plotting ;;
     *)
       echo "Error: unknown chapter '$ch'. Run './scripts/demo.sh --list' to see valid chapters." >&2
       exit 2

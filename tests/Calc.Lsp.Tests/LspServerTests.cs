@@ -183,7 +183,13 @@ public sealed class LspServerTests
         var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
         var showcaseDir = Path.Combine(repoRoot, "sample", "showcase");
         var scripts = Directory.GetFiles(showcaseDir, "*.calc").OrderBy(p => p, StringComparer.Ordinal).ToArray();
-        Assert.True(scripts.Length >= 6, $"Expected >= 6 showcase scripts in {showcaseDir}");
+        Assert.True(scripts.Length >= 10, $"Expected >= 10 showcase scripts in {showcaseDir}, found {scripts.Length}");
+
+        var fileNames = scripts.Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains("07_calculus_and_odes.calc", fileNames);
+        Assert.Contains("08_linalg_and_fft.calc", fileNames);
+        Assert.Contains("09_autodiff_and_uncertainty.calc", fileNames);
+        Assert.Contains("10_plotting_and_monte_carlo.calc", fileNames);
 
         var inputBuilder = new StringBuilder();
         inputBuilder.Append(Frame("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"""));
@@ -218,13 +224,12 @@ public sealed class LspServerTests
         Assert.Equal(scripts.Length, diagNotifs.Count);
         foreach (var notif in diagNotifs)
         {
-            var uri = notif.RootElement.GetProperty("params").GetProperty("uri").GetString();
+            var uri = notif.RootElement.GetProperty("params").GetProperty("uri").GetString() ?? string.Empty;
             var diags = notif.RootElement.GetProperty("params").GetProperty("diagnostics");
-            var errors = diags.EnumerateArray()
-                .Where(d => d.GetProperty("severity").GetInt32() == 1)
-                .Select(d => d.GetProperty("message").GetString())
+            var allDiags = diags.EnumerateArray()
+                .Select(d => $"[sev={d.GetProperty("severity").GetInt32()}] {d.GetProperty("message").GetString()}")
                 .ToList();
-            Assert.True(errors.Count == 0, $"Unexpected LSP errors in {uri}: {string.Join("; ", errors)}");
+            Assert.True(allDiags.Count == 0, $"Unexpected LSP diagnostics in {uri}: {string.Join("; ", allDiags)}");
         }
 
         foreach (var msg in messages)

@@ -1,0 +1,54 @@
+#!calc lang=1.0
+# Chapter 7: Numerical Calculus, Root Finding, Optimization & ODEs
+
+# Unit-preserving kinematics: position s(t) -> velocity v(t) [m/s] & acceleration a(t) [m/s^2]
+let g = 9.80665 m/s^2
+let pos t = 0.5 * g * t^2 + (5 m/s) * t
+let vel3 = deriv pos (3 s)
+let acc3 = deriv2 pos (3 s)
+round vel3 5
+round acc3 5
+
+# Spring work W = integral F(x) dx in Joules (N*m -> J)
+let k_spring = 250 N/m
+let work = integrate (x -> k_spring * x) (0 m) (0.4 m)
+round (work => J) 4
+
+# Sampled trapezoidal quadrature: integrating velocity telemetry over time -> distance [m]
+let ts = [0, 1, 2, 3, 4] s
+let vs = [0, 4, 8, 8, 4] m/s
+trapz ts vs
+
+# Root finding (Brent's method): RLC series resonance reactance X(f) = 2*pi*f*L - 1/(2*pi*f*C) = 0
+let L_ind = 10 mH
+let C_cap = 10 µF
+let reactance f = 2 * pi * f * L_ind - 1 / (2 * pi * f * C_cap)
+let f_res = root reactance (100 Hz) (1000 Hz)
+round (f_res => Hz) 2
+
+# 1D minimization (Brent's search): minimum of a quadratic potential well
+let potential x = (x - 3)^2 + 1.5
+let x_min = minimize potential 0 6
+round x_min 6
+round (potential x_min) 6
+
+# 2D nonlinear system solver (fsolve): circle x^2 + y^2 = 25 intersecting y = x + 1 in Q1
+let eqs v = [v[0]^2 + v[1]^2 - 25, v[1] - v[0] - 1]
+let inter = fsolve eqs [2, 3]
+map (v -> round v 6) inter
+
+# Coupled harmonic oscillator (y'' = -y, y(0) = 1, y'(0) = 0) with adaptive Dormand-Prince RK45
+let sho t y = [y[1], -y[0]]
+let sho_sol = ode sho 0 [1, 0] pi
+let sho_end = sho_sol.y |> last
+round (sho_end[0]) 6
+round (sho_end[1]) 6
+
+# Damped nonlinear pendulum (theta'' = -0.3*theta' - 9.81*sin(theta)) via rk4Trace + |> pipeline
+let pendulum t s = [s[1], -0.3 * s[1] - 9.81 * sin(s[0])]
+let trace_p = rk4Trace pendulum 0 [1.0, 0.0] 2.0 80
+length trace_p.t
+let angles = trace_p.y |> map (s -> s[0])
+round (first angles) 4
+round (last angles) 4
+round (min angles) 4
