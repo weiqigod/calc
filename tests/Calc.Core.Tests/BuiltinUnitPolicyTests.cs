@@ -189,6 +189,13 @@ public sealed class BuiltinUnitPolicyTests
         { "ifft", "ifft ([4, 0, 0, 0] V)", "[1, 1, 1, 1] V" },
         { "fftfreq", "fftfreq 4 (0.25 s)", "[0, 1, -2, -1] Hz" },
         { "convolve", "convolve ([1, 2] V) ([3, 4] A)", "[3, 10, 8] W" },
+
+        // ── Phase 11: uncertainty propagation ────────────────────────────────
+        { "pm", "pm (10 m) (5 cm)", "10 ± 0.05 m" },
+        { "pm", "pm 10 (0.1 m)", "10 ± 0.1 m" },
+        { "nominal", "nominal (10 +- 0.1 m)", "10 m" },
+        { "uncertainty", "uncertainty (10 +- 0.1 m)", "0.1 m" },
+        { "relErr", "relErr (10 +- 0.1 m)", "0.01" },
     };
 
     /// <summary>Default-mode cases where the built-in must reject unit-bearing input.</summary>
@@ -288,6 +295,10 @@ public sealed class BuiltinUnitPolicyTests
         { "fftfreq", "fftfreq (4 m) (1 s)", ErrorKind.UnitMismatch },
         { "hann", "hann (5 m)", ErrorKind.UnitMismatch },
         { "hamming", "hamming (5 m)", ErrorKind.UnitMismatch },
+
+        // ── Phase 11: uncertainty unit rejections ────────────────────────────
+        { "pm", "pm (10 m) (0.1 s)", ErrorKind.UnitMismatch },
+        { "pm", "pm (10 m) 0.1", ErrorKind.UnitMismatch },
     };
 
     /// <summary>Spec §12 "Strict Mode": transcendental functions need dimensionless input.</summary>

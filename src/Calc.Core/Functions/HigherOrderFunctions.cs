@@ -12,7 +12,11 @@ namespace Calc.Core.Functions;
 public static class HigherOrderFunctions
 {
     private static readonly IReadOnlySet<string> All =
-        new HashSet<string>(StringComparer.Ordinal) { "map", "filter", "reduce", "zipWith", "sortBy" };
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "map", "filter", "reduce", "zipWith", "sortBy",
+            "autodiff", "adGrad", "adJacobian",
+        };
 
     /// <summary>Whether <paramref name="name"/> is a higher-order built-in.</summary>
     public static bool IsHigherOrder(string name) => All.Contains(name);

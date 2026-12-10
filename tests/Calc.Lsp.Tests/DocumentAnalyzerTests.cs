@@ -353,4 +353,24 @@ public sealed class DocumentAnalyzerTests
         Assert.Empty(doc.Diagnostics);
         Assert.Contains(doc.SemanticTokens, t => t.Kind == SemanticTokenKind.Operator);
     }
+
+    [Fact]
+    public void Analyze_Phase11_AutodiffHoverAndPlusMinusOperators()
+    {
+        const string source = """
+            let d = autodiff (x -> x^2) 3
+            let v = (10 +- 0.1) m / (2 ± 0.05) s
+            """;
+        var doc = DocumentAnalyzer.Analyze(source);
+
+        Assert.Empty(doc.Diagnostics);
+        var hover = doc.GetHover(new LspPosition(0, 10));
+        Assert.NotNull(hover);
+        Assert.Contains("autodiff", hover.Markdown);
+        Assert.Contains("{ value, deriv }", hover.Markdown);
+
+        // Both `+-` and `±` emit operator semantic tokens on line 1.
+        Assert.Contains(doc.SemanticTokens, t => t.Line == 1 && t.Character == 12 && t.Length == 2 && t.Kind == SemanticTokenKind.Operator);
+        Assert.Contains(doc.SemanticTokens, t => t.Line == 1 && t.Character == 27 && t.Length == 1 && t.Kind == SemanticTokenKind.Operator);
+    }
 }

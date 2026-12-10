@@ -198,6 +198,11 @@ public static partial class BuiltinFunctions
             ["convolve"] = Binary("convolve", (a, b, s) => SignalProcessing.Convolve(a, b, s, registry: Registry)),
             ["hann"] = Unary("hann", (n, s) => SignalProcessing.Hann(n, s)),
             ["hamming"] = Unary("hamming", (n, s) => SignalProcessing.Hamming(n, s)),
+            // P11-002: Gaussian uncertainty propagation
+            ["pm"] = Binary("pm", (v, e, s) => DualMath.MakeUncertain(v, e, s, useFloat64: false)),
+            ["nominal"] = Unary("nominal", (v, s) => NominalValue(v, s, useFloat64: false)),
+            ["uncertainty"] = Unary("uncertainty", (v, s) => UncertaintyValue(v, s, useFloat64: false)),
+            ["relErr"] = Unary("relErr", (v, s) => RelativeErrorValue(v, s, useFloat64: false)),
         };
 
     /// <summary>
@@ -534,6 +539,15 @@ public static partial class BuiltinFunctions
                 new(["n"], 1), "signal"),
             ["hamming"] = new("1", "Symmetric Hamming window of length n >= 0.",
                 new(["n"], 1), "signal"),
+            // P11-002: Gaussian uncertainty propagation
+            ["pm"] = new("2", "Constructs a measurement value +- error with independent Gaussian uncertainty (equivalent to val +- err).",
+                new(["val", "err"], 2), "uncertainty"),
+            ["nominal"] = new("1", "Nominal (central) value of an uncertain quantity, or x itself for a plain scalar. Preserves unit.",
+                new(["x"], 1), "uncertainty"),
+            ["uncertainty"] = new("1", "Absolute uncertainty (standard error) of an uncertain quantity, or 0 for a plain scalar. Preserves unit.",
+                new(["x"], 1), "uncertainty"),
+            ["relErr"] = new("1", "Relative uncertainty |error / value| (dimensionless). Raises division-by-zero when nominal value is 0.",
+                new(["x"], 1), "uncertainty"),
         };
 
     /// <summary>
@@ -587,7 +601,7 @@ public static partial class BuiltinFunctions
     [
         "elementary", "trig", "hyperbolic", "exp/log", "rounding", "interpolation", "integer",
         "bitwise", "combinatorics", "complex", "special", "temperature", "linear algebra",
-        "polynomials", "signal", "construction", "collections", "statistics", "probability",
+        "polynomials", "signal", "construction", "collections", "statistics", "probability", "uncertainty",
     ];
 
     /// <summary>
@@ -657,6 +671,32 @@ public static partial class BuiltinFunctions
     {
         var effectiveFloat64 = useFloat64 || HasBinary64Argument(args);
         var effectiveRegistry = registry ?? Registry;
+
+        // P11-002: uncertainty construction & inspection built-ins (accept UncertainValue directly).
+        switch (name)
+        {
+            case "pm":
+                if (args.Length != 2)
+                    throw ArityError("pm", expected: "2 arguments", got: args.Length, calleeSpan);
+                return DualMath.MakeUncertain(args[0], args[1], calleeSpan, effectiveFloat64);
+            case "nominal":
+                return UnarySafe("nominal", args, calleeSpan,
+                    (v, s) => NominalValue(v, s, effectiveFloat64));
+            case "uncertainty":
+                return UnarySafe("uncertainty", args, calleeSpan,
+                    (v, s) => UncertaintyValue(v, s, effectiveFloat64));
+            case "relErr":
+                return UnarySafe("relErr", args, calleeSpan,
+                    (v, s) => RelativeErrorValue(v, s, effectiveFloat64));
+        }
+
+        // P11-001 / P11-002: dual-number & uncertainty propagation through differentiable built-ins.
+        if (DualMath.ContainsDualOrUncertain(args)
+            && DualMath.TryApplyBuiltin(
+                name, args, calleeSpan, angle, strict, effectiveFloat64, effectiveRegistry) is { } dualOrUncertainResult)
+        {
+            return dualOrUncertainResult;
+        }
 
         // Phase 8 numerical built-ins & complex extensions: thread cancellation, registry,
         // and effectiveFloat64 uniformly across both decimal and --float64 modes.
@@ -1052,6 +1092,129 @@ public static partial class BuiltinFunctions
     }
 
     // -------------------------------------------------------------------------
+    // P11-002: Uncertainty inspection built-ins (`nominal`, `uncertainty`, `relErr`)
+    // -------------------------------------------------------------------------
+
+    private static CalcValue NominalValue(CalcValue arg, SourceSpan span, bool useFloat64) => arg switch
+    {
+        NaNValue => arg,
+        UncertainValue { Binary64Value: { } bv } u =>
+            FromBinary64(bv, span, tightenIntegral: true) with { Unit = u.Unit },
+        UncertainValue u when useFloat64 =>
+            FromBinary64((double)u.Value, span, tightenIntegral: true) with { Unit = u.Unit },
+        UncertainValue u => TightenReal(u.Value) with { Unit = u.Unit },
+        IntegerValue or ScalarValue => arg,
+        _ => throw new CalcError(
+            ErrorKind.Type,
+            span,
+            $"'nominal' expects an uncertain or real scalar value, got a {TypeName.Of(arg)}",
+            hint: "pass an uncertain value (e.g. 10 +- 0.1) or a real number"),
+    };
+
+    private static CalcValue UncertaintyValue(CalcValue arg, SourceSpan span, bool useFloat64) => arg switch
+    {
+        NaNValue => arg,
+        UncertainValue { Binary64Error: { } be } u =>
+            FromBinary64(be, span, tightenIntegral: true) with { Unit = u.Unit },
+        UncertainValue u when useFloat64 =>
+            FromBinary64((double)u.Error, span, tightenIntegral: true) with { Unit = u.Unit },
+        UncertainValue u => TightenReal(u.Error) with { Unit = u.Unit },
+        IntegerValue or ScalarValue => (useFloat64 || HasBinary64Value(arg)
+            ? (CalcValue)FromBinary64(0d, span, tightenIntegral: true)
+            : new IntegerValue(0)) with
+        {
+            Unit = arg.Unit,
+        },
+        _ => throw new CalcError(
+            ErrorKind.Type,
+            span,
+            $"'uncertainty' expects an uncertain or real scalar value, got a {TypeName.Of(arg)}",
+            hint: "pass an uncertain value (e.g. 10 +- 0.1) or a real number"),
+    };
+
+    private static CalcValue RelativeErrorValue(CalcValue arg, SourceSpan span, bool useFloat64)
+    {
+        switch (arg)
+        {
+            case NaNValue:
+                return new NaNValue();
+
+            case UncertainValue u:
+                if (useFloat64 || u.Binary64Value is not null)
+                {
+                    var (v, e) = DualMath.AsFloat64Uncertain(u);
+                    if (v == 0d)
+                    {
+                        throw new CalcError(
+                            ErrorKind.DivisionByZero,
+                            span,
+                            "relative uncertainty is undefined when nominal value is zero",
+                            hint: "relErr computes error / |value|, which requires a non-zero nominal value");
+                    }
+
+                    return FromBinary64(e / Math.Abs(v), span, tightenIntegral: true);
+                }
+
+                if (u.Value == 0m)
+                {
+                    throw new CalcError(
+                        ErrorKind.DivisionByZero,
+                        span,
+                        "relative uncertainty is undefined when nominal value is zero",
+                        hint: "relErr computes error / |value|, which requires a non-zero nominal value");
+                }
+
+                try
+                {
+                    return TightenReal(u.Error / Math.Abs(u.Value));
+                }
+                catch (OverflowException)
+                {
+                    throw new CalcError(ErrorKind.Overflow, span, "relative uncertainty exceeds representable range");
+                }
+
+            case IntegerValue i:
+                if (i.Value == 0)
+                {
+                    throw new CalcError(
+                        ErrorKind.DivisionByZero,
+                        span,
+                        "relative uncertainty is undefined when nominal value is zero");
+                }
+
+                return useFloat64
+                    ? FromBinary64(0d, span, tightenIntegral: true)
+                    : new IntegerValue(0);
+
+            case ScalarValue s:
+                var zero = s.Binary64Value is { } bv ? bv == 0d : s.Value == 0m;
+                if (zero)
+                {
+                    throw new CalcError(
+                        ErrorKind.DivisionByZero,
+                        span,
+                        "relative uncertainty is undefined when nominal value is zero");
+                }
+
+                return (useFloat64 || s.Binary64Value is not null)
+                    ? FromBinary64(0d, span, tightenIntegral: true)
+                    : new IntegerValue(0);
+
+            default:
+                throw new CalcError(
+                    ErrorKind.Type,
+                    span,
+                    $"'relErr' expects an uncertain or real scalar value, got a {TypeName.Of(arg)}",
+                    hint: "pass an uncertain value (e.g. 10 +- 0.1) or a real number");
+        }
+    }
+
+    private static CalcValue TightenReal(decimal value) =>
+        value == Math.Truncate(value) && value >= long.MinValue && value <= long.MaxValue
+            ? new IntegerValue((long)value)
+            : new ScalarValue(value, IsFloat: false);
+
+    // -------------------------------------------------------------------------
     // P5-017: authoritative binary64 built-in kernels
     // -------------------------------------------------------------------------
 
@@ -1071,6 +1234,8 @@ public static partial class BuiltinFunctions
     private static bool HasBinary64Value(CalcValue value) => value switch
     {
         ScalarValue { Binary64Value: not null } => true,
+        DualValue { Binary64Value: not null } => true,
+        UncertainValue { Binary64Value: not null } => true,
         ComplexValue { Binary64Real: not null } => true,
         VectorValue { IsPackedFloat64: true } => true,
         VectorValue v when !v.IsPackedNumeric => v.Elements.Any(HasBinary64Value),

@@ -64,4 +64,7 @@ public enum BinaryOperator
 
     /// <summary>Elementwise subtract (<c>.-</c>).</summary>
     DotSub,
+
+    /// <summary>Gaussian uncertainty constructor (<c>+-</c> or <c>±</c>).</summary>
+    PlusMinus,
 }

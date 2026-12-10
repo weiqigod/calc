@@ -333,6 +333,10 @@ def build_grammar() -> dict:
                         "match": r"&&|\|\||!",
                     },
                     {
+                        "name": "keyword.operator.uncertainty.calc",
+                        "match": r"\+-|±",
+                    },
+                    {
                         "name": "keyword.operator.arithmetic.calc",
                         "match": r"[+\-*/^%]",
                     },

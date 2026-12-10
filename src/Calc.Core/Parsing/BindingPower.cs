@@ -80,48 +80,57 @@ internal static class BindingPower
     public static readonly (int L, int R) Multiplicative = (20, 21);
 
     /// <summary>
-    /// Prefix unary <c>-</c>. A single binding power used as the recursion floor for
-    /// the operand. Sits above multiplicative and just below power's right binding
-    /// power, so a trailing <c>^</c> binds before negation (<c>-2^2</c> is
-    /// <c>-(2^2)</c>, spec §5).
+    /// <c>+-</c> / <c>±</c> (Gaussian uncertainty, left-associative, Phase 11).
+    /// Sits just above <see cref="Multiplicative"/> and below <see cref="UnaryPrefix"/>
+    /// so <c>-10 +- 0.1</c> parses as <c>(-10) +- 0.1</c>,
+    /// <c>10 +- 0.1 / 2 +- 0.05</c> parses as <c>(10 +- 0.1) / (2 +- 0.05)</c>, and
+    /// <c>10 +- 0.1 m</c> parses as <c>10 +- (0.1 m)</c>.
     /// </summary>
-    public const int UnaryPrefix = 23;
+    public static readonly (int L, int R) PlusMinus = (22, 23);
+
+    /// <summary>
+    /// Prefix unary <c>-</c>. A single binding power used as the recursion floor for
+    /// the operand. Sits above <see cref="PlusMinus"/> and just below power's right
+    /// binding power, so a trailing <c>^</c> binds before negation (<c>-2^2</c> is
+    /// <c>-(2^2)</c>, spec §5) and <c>-10 +- 0.1</c> is <c>(-10) +- 0.1</c>.
+    /// </summary>
+    public const int UnaryPrefix = 25;
 
     /// <summary>
     /// <c>^</c> (power, right-associative, binds tightest of the arithmetic
     /// operators). Right-associativity is encoded as <c>R &lt; L</c>: recursing on
-    /// <c>R = 23</c> lets a following <c>^</c> (<c>L = 24 ≥ 23</c>) bind, so
+    /// <c>R = 25</c> lets a following <c>^</c> (<c>L = 26 ≥ 25</c>) bind, so
     /// <c>2 ^ 3 ^ 2</c> parses as <c>2 ^ (3 ^ 2)</c>.
     /// </summary>
-    public static readonly (int L, int R) Power = (24, 23);
+    public static readonly (int L, int R) Power = (26, 25);
 
     /// <summary>
     /// Postfix indexing <c>v[i]</c> (spec §5 level 2). Binds looser than function
-    /// application (32) and tighter than unit attachment (26).
+    /// application (34) and tighter than unit attachment (28).
     /// Left-associative so <c>v[0][1]</c> nests as <c>(v[0])[1]</c>.
     /// </summary>
-    public const int Indexing = 28;
+    public const int Indexing = 30;
 
     /// <summary>
     /// Postfix unit attachment (<c>5 m</c>), spec §5 precedence level 3. Binds tighter
-    /// than power (L=24) so <c>2 m^2</c> attaches the unit <c>m^2</c>, and looser than
-    /// function application (32) so <c>f 5 m</c> is <c>(f 5) m</c>. Realised as a
+    /// than power (L=26) so <c>2 m^2</c> attaches the unit <c>m^2</c>, and looser than
+    /// function application (34) so <c>f 5 m</c> is <c>(f 5) m</c>. Realised as a
     /// postfix operator in the <see cref="Parser.ParseExpr"/> precedence loop (P2-003):
-    /// when arguments are parsed at the Application floor (32), <c>26 &lt; 32</c>
+    /// when arguments are parsed at the Application floor (34), <c>28 &lt; 34</c>
     /// suppresses the postfix, so a trailing unit attaches to the whole call expression
     /// in the outer loop rather than to the last argument.
     /// </summary>
-    public const int UnitAttachment = 26;
+    public const int UnitAttachment = 28;
 
     /// <summary>
     /// Function application (left-associative, tightest precedence). Passed as the
     /// <c>minBp</c> floor to <see cref="Parser"/> when parsing each argument in the
-    /// prefix-tail loop. Because Application (32) exceeds every infix operator's
-    /// left binding power (the highest is <see cref="Power"/> at L=24), the argument
+    /// prefix-tail loop. Because Application (34) exceeds every infix operator's
+    /// left binding power (the highest is <see cref="Power"/> at L=26), the argument
     /// sub-expression never swallows a trailing infix: <c>sqrt 49 * 2</c> parses as
     /// <c>(sqrt 49) * 2</c>.
     /// </summary>
-    public const int Application = 32;
+    public const int Application = 34;
 
     /// <summary>
     /// The recursion floor for the three sub-expressions of an <c>if/then/else</c>

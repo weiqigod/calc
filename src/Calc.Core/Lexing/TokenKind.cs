@@ -205,4 +205,7 @@ public enum TokenKind
 
     /// <summary>The member access operator <c>.</c> (record field access).</summary>
     Dot,
+
+    /// <summary>The <c>+-</c> or <c>±</c> (U+00B1) Gaussian uncertainty operator (Phase 11).</summary>
+    PlusMinus,
 }

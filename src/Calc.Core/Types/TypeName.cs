@@ -17,6 +17,8 @@ public static class TypeName
     {
         IntegerValue => "integer",
         ScalarValue => "scalar",
+        UncertainValue => "uncertain",
+        DualValue => "dual",
         BooleanValue => "boolean",
         ComplexValue => "complex",
         StringValue => "string",

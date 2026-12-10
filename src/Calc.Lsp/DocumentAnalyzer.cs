@@ -52,6 +52,9 @@ public static class DocumentAnalyzer
             ["reduce"] = ("reduce fn init vec", "Folds `vec` left-to-right starting from `init` using binary function `fn`."),
             ["zipWith"] = ("zipWith fn a b", "Combines corresponding elements of vectors `a` and `b` using binary function `fn`."),
             ["sortBy"] = ("sortBy keyFn vec", "Returns `vec` sorted ascending by the key computed via `keyFn`."),
+            ["autodiff"] = ("autodiff fn x", "Forward-mode automatic differentiation of scalar function `fn` at `x`, returning `{ value, deriv }` to full decimal precision with units."),
+            ["adGrad"] = ("adGrad fn v0", "Exact forward-mode gradient vector of scalar function `fn(v)` at vector `v0` (with unit `unit(fn)/unit(v0)`)."),
+            ["adJacobian"] = ("adJacobian fn v0", "Exact forward-mode Jacobian matrix of vector function `fn(v)` at vector `v0` (`J[i, j] = d(fn_i)/d(v_j)`)."),
         };
 
     private static readonly string[] Keywords =
@@ -485,7 +488,7 @@ public static class DocumentAnalyzer
                     or TokenKind.AmpAmp or TokenKind.PipePipe or TokenKind.Bang
                     or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash
                     or TokenKind.Caret or TokenKind.Percent or TokenKind.DotDot
-                    or TokenKind.PipeForward or TokenKind.Dot
+                    or TokenKind.PipeForward or TokenKind.Dot or TokenKind.PlusMinus
                     or TokenKind.DotStar or TokenKind.DotSlash or TokenKind.DotCaret
                     or TokenKind.DotPlus or TokenKind.DotMinus => SemanticTokenKind.Operator,
                 TokenKind.Underscore => SemanticTokenKind.Parameter,
