@@ -159,6 +159,36 @@ public sealed class BuiltinUnitPolicyTests
         // ── Phase 9: records & PRNG ──────────────────────────────────────────
         { "keys", "keys { a: 1 m, b: 2 s }", "[a, b]" },
         { "randUniform", "(randUniform 1 (5 m) (500 cm)) => m", "[5] m" },
+
+        // ── Phase 8: linear algebra, polynomials & signal processing ─────────
+        { "trace", $"trace {M}", "5 m" },
+        { "diag", "diag ([2, 3] m)", "[2, 0; 0, 3] m" },
+        { "diag", $"diag {M}", "[1, 4] m" },
+        { "outer", "outer ([1, 2] N) ([3, 4] m)", "[3, 4; 6, 8] J" },
+        { "hstack", "hstack ([1; 2] m) ([300; 400] cm)", "[1, 3; 2, 4] m" },
+        { "vstack", "vstack ([1, 2] m) ([300, 400] cm)", "[1, 2; 3, 4] m" },
+        { "submatrix", $"submatrix {M} 0 1 0 2", "[1, 2] m" },
+        { "norm", "norm ([3, 0; 0, 4] m)", "5.0 m" },
+        { "qr", "(qr ([3, 0; 0, 4] m)).r", "[3, 0; 0, 4] m" },
+        { "chol", "chol ([4, 0; 0, 9] m^2)", "[2, 0; 0, 3] m" },
+        { "lstsq", "lstsq ([2, 0; 0, 4] s) ([6, 8] m)", "[3, 2] m/s" },
+        { "eigvals", "eigvals ([3, 0; 0, 1] N)", "[3, 1] N" },
+        { "eig", "(eig ([3, 0; 0, 1] N)).values", "[3, 1] N" },
+        { "svd", "(svd ([5, 0; 0, 2] m)).s", "[5, 2] m" },
+        { "pinv", "pinv ([2, 0; 0, 4] m)", "[0.5, 0; 0, 0.25] m^-1" },
+        { "rank", $"rank {M}", "2" },
+        { "cond", "cond ([10, 0; 0, 2] m)", "5" },
+        { "conjTranspose", "conjTranspose ([1+2i, 3; 4, 5-6i] Ohm)", "[1-2i, 4; 3, 5+6i] Ohm" },
+        { "ctranspose", "ctranspose ([1+2i, 3; 4, 5-6i] Ohm)", "[1-2i, 4; 3, 5+6i] Ohm" },
+        { "polyval", "polyval ([1, 0, 1] V) 2", "5 V" },
+        { "polyder", "polyder ([1, 2, 3] m)", "[2, 2] m" },
+        { "polyint", "polyint ([3, 2, 1] m)", "[1, 1, 1, 0] m" },
+        { "polyroots", "polyroots ([1, -3, 2] m)", "[2, 1]" },
+        { "polyfit", "polyfit [0, 1, 2] ([1, 3, 5] m) 1", "[2, 1] m" },
+        { "fft", "fft ([1, 1, 1, 1] V)", "[4, 0, 0, 0] V" },
+        { "ifft", "ifft ([4, 0, 0, 0] V)", "[1, 1, 1, 1] V" },
+        { "fftfreq", "fftfreq 4 (0.25 s)", "[0, 1, -2, -1] Hz" },
+        { "convolve", "convolve ([1, 2] V) ([3, 4] A)", "[3, 10, 8] W" },
     };
 
     /// <summary>Default-mode cases where the built-in must reject unit-bearing input.</summary>
@@ -246,6 +276,18 @@ public sealed class BuiltinUnitPolicyTests
         { "rand", "rand (5 m)", ErrorKind.UnitMismatch },
         { "randUniform", "randUniform 5 (1 m) (2 s)", ErrorKind.UnitMismatch },
         { "randNorm", "randNorm 5 (1 m) (1 s)", ErrorKind.UnitMismatch },
+
+        // ── Phase 8: unit rejections ─────────────────────────────────────────
+        { "hstack", "hstack ([1; 2] m) ([3; 4] s)", ErrorKind.UnitMismatch },
+        { "vstack", "vstack ([1, 2] m) ([3, 4] s)", ErrorKind.UnitMismatch },
+        { "submatrix", $"submatrix {M} (0 m) 1 0 1", ErrorKind.UnitMismatch },
+        { "chol", "chol ([4, 0; 0, 9] m)", ErrorKind.UnitMismatch },
+        { "polyval", "polyval [1, 0, 1] (2 m)", ErrorKind.UnitMismatch },
+        { "polyfit", "polyfit ([0, 1, 2] s) [1, 3, 5] 1", ErrorKind.UnitMismatch },
+        { "polyfit", "polyfit [0, 1, 2] [1, 3, 5] (1 m)", ErrorKind.UnitMismatch },
+        { "fftfreq", "fftfreq (4 m) (1 s)", ErrorKind.UnitMismatch },
+        { "hann", "hann (5 m)", ErrorKind.UnitMismatch },
+        { "hamming", "hamming (5 m)", ErrorKind.UnitMismatch },
     };
 
     /// <summary>Spec §12 "Strict Mode": transcendental functions need dimensionless input.</summary>
