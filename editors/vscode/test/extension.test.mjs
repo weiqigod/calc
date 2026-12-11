@@ -13,6 +13,13 @@ const EXT_DIR = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(EXT_DIR, '..', '..');
 
 function findCalcCommand() {
+  if (process.env.CALC_BIN && fs.existsSync(process.env.CALC_BIN)) {
+    const bin = process.env.CALC_BIN;
+    return bin.endsWith('.dll')
+      ? { command: 'dotnet', args: ['exec', bin, '--lsp'] }
+      : { command: bin, args: ['--lsp'] };
+  }
+
   const candidates = [
     path.join(REPO_ROOT, 'dist', 'osx-arm64', 'calc'),
     path.join(REPO_ROOT, 'dist', 'linux-x64', 'calc'),
@@ -46,11 +53,21 @@ test('all extension JSON files parse cleanly and declare expected contributions'
   assert.equal(pkg.contributes.languages[0].id, 'calc');
   assert.deepEqual(pkg.contributes.languages[0].extensions, ['.calc']);
   assert.ok(pkg.contributes.commands.some((c) => c.command === 'calc.openPreview'));
+  assert.ok(pkg.contributes.commands.some((c) => c.command === 'calc.openInBrowser'));
+  assert.ok(pkg.contributes.commands.some((c) => c.command === 'calc.exportHtml'));
+  assert.ok(pkg.contributes.commands.some((c) => c.command === 'calc.exportMarkdown'));
   assert.ok(pkg.contributes.menus['editor/title'].some((m) => m.command === 'calc.openPreview'));
   assert.equal(langCfg.comments.lineComment, '#');
   assert.equal(grammar.scopeName, 'source.calc');
   assert.equal(mdInj.scopeName, 'markdown.calc.codeblock');
   assert.ok(Object.keys(snippets).length >= 8);
+
+  const extSrc = fs.readFileSync(path.join(EXT_DIR, 'extension.js'), 'utf8');
+  assert.ok(extSrc.includes("default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"));
+  assert.ok(!extSrc.includes('onclick='));
+  for (const cmd of ['calc.openPreview', 'calc.openInBrowser', 'calc.exportHtml', 'calc.exportMarkdown']) {
+    assert.ok(extSrc.includes(`'${cmd}'`), `Expected extension.js to register ${cmd}`);
+  }
 });
 
 test('TextMate grammar regexes match key calc constructs from showcase scripts', () => {
@@ -174,14 +191,14 @@ test('LspClient speaks JSON-RPC 2.0 to real calc --lsp binary end-to-end', async
     assert.equal(actions.length, 1);
     assert.ok(actions[0].title.includes('sqrt'));
 
-    // Verify calc/preview JSON-RPC returns scalars, matrices, and inline SVG plots
+    // Verify calc/preview JSON-RPC returns rich notebook HTML/Markdown/CSS alongside items
     const previewUri = 'file:///tmp/vscode_lsp_preview.calc';
     client.notify('textDocument/didOpen', {
       textDocument: {
         uri: previewUri,
         languageId: 'calc',
         version: 1,
-        text: 'let M = [1, 2; 3, 4]\nplot (x -> sin x) 0 tau\n',
+        text: '# @title Live Preview Demo\n# ## Wave & Matrix\nlet M = [1, 2; 3, 4]\nplot (x -> sin x) 0 tau\n',
       },
     });
 
@@ -189,6 +206,14 @@ test('LspClient speaks JSON-RPC 2.0 to real calc --lsp binary end-to-end', async
       textDocument: { uri: previewUri },
     });
     assert.equal(preview.uri, previewUri);
+    assert.equal(preview.title, 'Live Preview Demo');
+    assert.equal(preview.cellCount, 2);
+    assert.ok(typeof preview.bodyHtml === 'string' && preview.bodyHtml.includes('<math'));
+    assert.ok(preview.bodyHtml.includes('<h2>Wave &amp; Matrix</h2>'));
+    assert.ok(preview.bodyHtml.includes('<svg'));
+    assert.ok(typeof preview.stylesheet === 'string' && preview.stylesheet.includes('.calc-notebook'));
+    assert.ok(typeof preview.standaloneHtml === 'string' && preview.standaloneHtml.startsWith('<!DOCTYPE html>'));
+    assert.ok(typeof preview.markdown === 'string' && preview.markdown.includes('$$'));
     assert.equal(preview.items.length, 2);
     assert.equal(preview.items[0].kind, 'matrix');
     assert.equal(preview.items[0].matrixRows.length, 2);
