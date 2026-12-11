@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const vscode = require('vscode');
 const { LspClient } = require('./lspClient');
@@ -32,6 +33,7 @@ let diagnosticCollection = null;
 let inlayHintsEmitter = null;
 let previewPanel = null;
 let previewUri = null;
+let lastPreviewPayload = null;
 let missingBinaryWarned = false;
 const changeTimers = new Map();
 
@@ -260,217 +262,501 @@ function getPreviewHtml(nonce) {
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Calc Preview</title>
-  <style>
-    :root {
+  <title>Calc Live Preview</title>
+  <style id="notebook-styles"></style>
+  <style id="vscode-overrides">
+    :root,
+    :root[data-theme="auto"],
+    :root[data-theme="dark"],
+    :root[data-theme="light"] {
       color-scheme: light dark;
+      --bg: var(--vscode-editor-background);
+      --surface: var(--vscode-sideBar-background, var(--vscode-editorWidget-background, var(--vscode-editor-background)));
+      --surface-alt: var(--vscode-editorWidget-background, var(--vscode-list-hoverBackground, rgba(128, 128, 128, 0.1)));
+      --border: var(--vscode-panel-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.25)));
+      --border-strong: var(--vscode-panel-border, var(--vscode-contrastBorder, rgba(128, 128, 128, 0.45)));
+      --text: var(--vscode-editor-foreground);
+      --text-muted: var(--vscode-descriptionForeground, var(--vscode-editorLineNumber-foreground));
+      --accent: var(--vscode-textLink-foreground, #3794ff);
+      --accent-soft: var(--vscode-textBlockQuote-background, rgba(55, 148, 255, 0.14));
+      --out-accent: var(--vscode-charts-green, var(--vscode-terminal-ansiCyan, #2dd4bf));
+      --warn-bg: var(--vscode-inputValidation-warningBackground, rgba(245, 158, 11, 0.15));
+      --warn-border: var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-foreground, #f59e0b));
+      --err-bg: var(--vscode-inputValidation-errorBackground, rgba(220, 38, 38, 0.15));
+      --err-border: var(--vscode-inputValidation-errorBorder, var(--vscode-editorError-foreground, #ef4444));
+      --err-text: var(--vscode-errorForeground, #f48771);
+      --code-bg: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
+      --mono: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+      --sans: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
     }
     body {
       margin: 0;
-      padding: 16px;
-      font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+      padding: 0 16px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
       font-size: var(--vscode-font-size, 13px);
-      color: var(--vscode-editor-foreground);
-      background: var(--vscode-editor-background);
     }
-    header {
+    .vscode-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
       display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      border-bottom: 1px solid var(--vscode-panel-border);
-      padding-bottom: 8px;
-      margin-bottom: 14px;
-    }
-    header h1 {
-      font-size: 15px;
-      margin: 0;
-      font-weight: 600;
-    }
-    .doc-label {
-      font-size: 12px;
-      opacity: 0.75;
-      font-family: var(--vscode-editor-font-family, monospace);
-    }
-    .empty {
-      opacity: 0.7;
-      font-style: italic;
-      padding: 24px 0;
-    }
-    .card {
-      border: 1px solid var(--vscode-panel-border);
-      border-radius: 6px;
-      padding: 10px 12px;
-      margin-bottom: 12px;
-      background: var(--vscode-sideBar-background, transparent);
-    }
-    .card.error {
-      border-color: var(--vscode-inputValidation-errorBorder, #f14c4c);
-    }
-    .card-head {
-      display: flex;
-      justify-content: space-between;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-      margin-bottom: 6px;
+      gap: 6px;
+      padding: 10px 0;
+      margin: 0 0 12px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
     }
-    .expr-btn {
-      background: none;
-      border: none;
-      padding: 0;
-      color: var(--vscode-textLink-foreground, #3794ff);
-      cursor: pointer;
-      font-family: var(--vscode-editor-font-family, monospace);
-      font-size: 12px;
-      text-align: left;
-      word-break: break-word;
-    }
-    .expr-btn:hover {
-      text-decoration: underline;
-    }
-    .badge {
-      font-size: 11px;
-      padding: 1px 6px;
-      border-radius: 10px;
-      border: 1px solid var(--vscode-panel-border);
-      opacity: 0.85;
-      white-space: nowrap;
-    }
-    .value {
-      font-family: var(--vscode-editor-font-family, monospace);
-      font-size: 13px;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .error-text {
-      color: var(--vscode-errorForeground, #f48771);
-      font-family: var(--vscode-editor-font-family, monospace);
-      white-space: pre-wrap;
-    }
-    table.matrix {
-      border-collapse: collapse;
-      font-family: var(--vscode-editor-font-family, monospace);
-      font-size: 12px;
-      margin-top: 4px;
-    }
-    table.matrix td {
-      border: 1px solid var(--vscode-panel-border);
-      padding: 3px 8px;
-      text-align: right;
-    }
-    .plot-wrap svg {
-      width: 100%;
-      height: auto;
-      display: block;
-      border-radius: 4px;
-    }
-    .plot-actions {
+    .vscode-toolbar-group {
       display: flex;
-      justify-content: flex-end;
-      margin-top: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
     }
-    .save-btn {
+    .vscode-toolbar-spacer {
+      flex: 1 1 auto;
+    }
+    .vscode-tb-btn {
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--vscode-button-secondaryBackground, var(--surface-alt));
+      color: var(--vscode-button-secondaryForeground, var(--text));
+      border-radius: 5px;
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      line-height: 1.4;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .vscode-tb-btn:hover {
+      background: var(--vscode-button-secondaryHoverBackground, var(--surface));
+      border-color: var(--accent);
+    }
+    .vscode-tb-btn[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--text);
+    }
+    .vscode-tb-btn.primary {
       background: var(--vscode-button-background, #0e639c);
       color: var(--vscode-button-foreground, #ffffff);
-      border: none;
-      border-radius: 4px;
-      padding: 4px 10px;
-      font-size: 12px;
+      border-color: transparent;
+    }
+    .vscode-tb-btn.primary:hover {
+      background: var(--vscode-button-hoverBackground, #1177bb);
+    }
+    .calc-notebook {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    .calc-cell {
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .calc-cell.calc-cell-active {
+      border-color: var(--vscode-focusBorder, var(--accent));
+      box-shadow: 0 0 0 1px var(--vscode-focusBorder, var(--accent));
+    }
+    .calc-prose.calc-cell-active,
+    .calc-callout.calc-cell-active {
+      outline: 1px solid var(--vscode-focusBorder, var(--accent));
+      outline-offset: 4px;
+      border-radius: 6px;
+    }
+    .calc-gutter {
       cursor: pointer;
     }
-    .save-btn:hover {
-      background: var(--vscode-button-hoverBackground, #1177bb);
+    .calc-gutter:hover .calc-line-badge {
+      color: var(--accent);
+    }
+    .empty {
+      opacity: 0.72;
+      font-style: italic;
+      padding: 28px 0;
+      text-align: center;
     }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Calc Live Preview</h1>
-    <span class="doc-label" id="docLabel"></span>
-  </header>
-  <main id="root"><div class="empty">Waiting for evaluation results…</div></main>
+  <div class="vscode-toolbar" role="toolbar" aria-label="Calc Notebook Controls">
+    <div class="vscode-toolbar-group">
+      <button type="button" class="vscode-tb-btn" id="btn-toggle-mode" aria-pressed="false" title="Toggle input cells between typeset MathML and raw .calc code">Math / Code</button>
+      <button type="button" class="vscode-tb-btn" id="btn-toggle-helpers" aria-pressed="true" title="Show or hide let, function, and unit helper definitions">Show Helpers</button>
+    </div>
+    <div class="vscode-toolbar-spacer"></div>
+    <div class="vscode-toolbar-group">
+      <button type="button" class="vscode-tb-btn primary" id="btn-open-browser" title="Open standalone HTML notebook in your default browser">Open in Browser</button>
+      <button type="button" class="vscode-tb-btn" id="btn-export-html" title="Save standalone HTML notebook to disk">Export HTML</button>
+      <button type="button" class="vscode-tb-btn" id="btn-export-md" title="Save GitHub-Flavored Markdown with LaTeX to disk">Export Markdown</button>
+    </div>
+  </div>
+  <div id="root"><div class="empty">Waiting for evaluation results…</div></div>
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
     const root = document.getElementById('root');
-    const docLabel = document.getElementById('docLabel');
+    const styleEl = document.getElementById('notebook-styles');
+    const modeBtn = document.getElementById('btn-toggle-mode');
+    const helpersBtn = document.getElementById('btn-toggle-helpers');
+    const openBrowserBtn = document.getElementById('btn-open-browser');
+    const exportHtmlBtn = document.getElementById('btn-export-html');
+    const exportMdBtn = document.getElementById('btn-export-md');
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+    let isCodeMode = false;
+    let hideHelpers = false;
+    let lastStylesheet = '';
+    let currentActiveLine = -1;
+
+    function applyViewClasses() {
+      const nb = root.querySelector('.calc-notebook');
+      if (!nb) {
+        return;
+      }
+      nb.classList.toggle('mode-code', isCodeMode);
+      nb.classList.toggle('mode-math', !isCodeMode);
+      nb.classList.toggle('hide-helpers', hideHelpers);
     }
 
-    function renderItems(items, title) {
-      docLabel.textContent = title || '';
-      if (!Array.isArray(items) || items.length === 0) {
-        root.innerHTML = '<div class="empty">No evaluated expressions yet.</div>';
+    function syncToolbarButtons() {
+      modeBtn.setAttribute('aria-pressed', String(isCodeMode));
+      modeBtn.textContent = isCodeMode ? 'Code / Math' : 'Math / Code';
+      helpersBtn.setAttribute('aria-pressed', String(!hideHelpers));
+    }
+
+    function highlightActiveLine(line, shouldScroll) {
+      if (typeof line !== 'number' || Number.isNaN(line) || line < 0) {
+        return;
+      }
+      currentActiveLine = line;
+      root.querySelectorAll('.calc-cell-active').forEach((el) => {
+        el.classList.remove('calc-cell-active');
+      });
+
+      let target = null;
+      const cells = root.querySelectorAll('.calc-cell[data-line]');
+      for (const cell of cells) {
+        const start = Number(cell.getAttribute('data-line'));
+        const endAttr = cell.getAttribute('data-end-line');
+        const end = endAttr !== null ? Number(endAttr) : start;
+        if (line >= start && line <= end) {
+          target = cell;
+          break;
+        }
+      }
+
+      if (!target) {
+        const blocks = root.querySelectorAll('[data-line]');
+        for (const blk of blocks) {
+          if (blk.classList.contains('calc-line-badge')) {
+            continue;
+          }
+          if (Number(blk.getAttribute('data-line')) === line) {
+            target = blk;
+            break;
+          }
+        }
+      }
+
+      if (!target) {
         return;
       }
 
-      const fragments = items.map((item, idx) => {
-        const lineNum = Number(item.line || 0);
-        const label = 'L' + (lineNum + 1) + ': ' + (item.expression || '');
-        const badgeText = item.unit ? item.kind + ' · ' + item.unit : item.kind;
-        let bodyHtml = '';
-
-        if (item.kind === 'plot' && item.svg) {
-          bodyHtml =
-            '<div class="plot-wrap">' + item.svg + '</div>' +
-            '<div class="plot-actions"><button class="save-btn" data-save-idx="' + idx + '">Save SVG</button></div>';
-        } else if (item.kind === 'matrix' && Array.isArray(item.matrixRows)) {
-          const rowsHtml = item.matrixRows
-            .map((row) => '<tr>' + row.map((cell) => '<td>' + escapeHtml(cell) + '</td>').join('') + '</tr>')
-            .join('');
-          bodyHtml = '<table class="matrix"><tbody>' + rowsHtml + '</tbody></table>';
-        } else if (item.kind === 'error') {
-          bodyHtml = '<div class="error-text">' + escapeHtml(item.text || '') + '</div>';
-        } else {
-          const prefix = item.bindingName ? escapeHtml(item.bindingName) + ' = ' : '';
-          bodyHtml = '<div class="value">' + prefix + escapeHtml(item.text || '') + '</div>';
+      target.classList.add('calc-cell-active');
+      if (shouldScroll) {
+        const rect = target.getBoundingClientRect();
+        const toolbar = document.querySelector('.vscode-toolbar');
+        const topMargin = toolbar ? toolbar.getBoundingClientRect().height + 8 : 48;
+        if (rect.top < topMargin || rect.bottom > window.innerHeight - 8) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
-
-        const cardCls = item.kind === 'error' ? 'card error' : 'card';
-        return (
-          '<section class="' + cardCls + '">' +
-            '<div class="card-head">' +
-              '<button class="expr-btn" data-reveal-line="' + lineNum + '">' + escapeHtml(label) + '</button>' +
-              '<span class="badge">' + escapeHtml(badgeText) + '</span>' +
-            '</div>' +
-            bodyHtml +
-          '</section>'
-        );
-      });
-
-      root.innerHTML = fragments.join('');
-
-      root.querySelectorAll('[data-reveal-line]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          vscode.postMessage({ type: 'revealLine', line: Number(btn.getAttribute('data-reveal-line')) });
-        });
-      });
-
-      root.querySelectorAll('[data-save-idx]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const item = items[Number(btn.getAttribute('data-save-idx'))];
-          if (item && item.svg) {
-            const base = (item.bindingName || 'plot').replace(/[^A-Za-z0-9_-]/g, '_');
-            vscode.postMessage({ type: 'saveSvg', svg: item.svg, defaultName: base + '.svg' });
-          }
-        });
-      });
+      }
     }
+
+    modeBtn.addEventListener('click', () => {
+      isCodeMode = !isCodeMode;
+      applyViewClasses();
+      syncToolbarButtons();
+    });
+
+    helpersBtn.addEventListener('click', () => {
+      hideHelpers = !hideHelpers;
+      applyViewClasses();
+      syncToolbarButtons();
+    });
+
+    openBrowserBtn.addEventListener('click', () => {
+      vscode.postMessage({ type: 'openInBrowser' });
+    });
+
+    exportHtmlBtn.addEventListener('click', () => {
+      vscode.postMessage({ type: 'exportHtml' });
+    });
+
+    exportMdBtn.addEventListener('click', () => {
+      vscode.postMessage({ type: 'exportMarkdown' });
+    });
+
+    root.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+
+      const copyBtn = target.closest('.calc-copy-latex');
+      if (copyBtn) {
+        const latex = copyBtn.getAttribute('data-latex') || '';
+        vscode.postMessage({ type: 'copyLatex', latex });
+        const orig = copyBtn.textContent;
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          copyBtn.textContent = orig;
+        }, 1200);
+        return;
+      }
+
+      const dlBtn = target.closest('.calc-dl-svg');
+      if (dlBtn) {
+        const wrap = dlBtn.closest('.calc-plot-wrap');
+        const svg = wrap && wrap.querySelector('svg');
+        if (svg) {
+          const cellNum = dlBtn.getAttribute('data-cell') || '1';
+          vscode.postMessage({
+            type: 'saveSvg',
+            svg: svg.outerHTML,
+            defaultName: 'calc-plot-' + cellNum + '.svg',
+          });
+        }
+        return;
+      }
+
+      const lineBadge = target.closest('.calc-line-badge, .calc-gutter');
+      if (lineBadge) {
+        const lineHost = lineBadge.hasAttribute('data-line')
+          ? lineBadge
+          : lineBadge.closest('[data-line]');
+        if (lineHost) {
+          const line = Number(lineHost.getAttribute('data-line'));
+          if (!Number.isNaN(line)) {
+            vscode.postMessage({ type: 'revealLine', line });
+          }
+        }
+      }
+    });
 
     window.addEventListener('message', (event) => {
       const msg = event.data;
-      if (msg && msg.type === 'update') {
-        renderItems(msg.items, msg.title);
+      if (!msg) {
+        return;
+      }
+
+      if (msg.type === 'update') {
+        if (typeof msg.stylesheet === 'string' && msg.stylesheet !== lastStylesheet) {
+          lastStylesheet = msg.stylesheet;
+          styleEl.textContent = msg.stylesheet;
+        }
+
+        const prevScrollY = window.scrollY;
+        if (typeof msg.bodyHtml === 'string' && msg.bodyHtml.trim().length > 0) {
+          root.innerHTML = msg.bodyHtml;
+          root.querySelectorAll('.calc-dl-svg').forEach((btn) => {
+            btn.textContent = 'Save SVG';
+          });
+          applyViewClasses();
+        } else {
+          root.innerHTML = '<div class="empty">No evaluated expressions yet.</div>';
+        }
+
+        const lineToHighlight = typeof msg.activeLine === 'number' ? msg.activeLine : currentActiveLine;
+        highlightActiveLine(lineToHighlight, false);
+        window.scrollTo(0, prevScrollY);
+      } else if (msg.type === 'activeLine') {
+        highlightActiveLine(msg.line, true);
       }
     });
+
+    syncToolbarButtons();
   </script>
 </body>
 </html>`;
+}
+
+function getSafeFileStem(uriStr) {
+  try {
+    const parsed = vscode.Uri.parse(uriStr);
+    const base = path.basename(parsed.fsPath || uriStr, path.extname(parsed.fsPath || uriStr));
+    const cleaned = base.replace(/[^A-Za-z0-9._-]/g, '_');
+    return cleaned || 'calc-notebook';
+  } catch {
+    return 'calc-notebook';
+  }
+}
+
+function getDefaultBaseDir(uriStr) {
+  if (!uriStr) {
+    return undefined;
+  }
+  try {
+    const parsed = vscode.Uri.parse(uriStr);
+    if (parsed.scheme === 'file' && parsed.fsPath) {
+      return path.dirname(parsed.fsPath);
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function findActiveCalcDocument(preferredUriStr) {
+  const active = vscode.window.activeTextEditor;
+  if (active && active.document.languageId === 'calc') {
+    return active.document;
+  }
+  if (preferredUriStr) {
+    const match = vscode.workspace.textDocuments.find(
+      (d) => d.languageId === 'calc' && d.uri.toString() === preferredUriStr,
+    );
+    if (match) {
+      return match;
+    }
+  }
+  return null;
+}
+
+async function fetchPreviewPayload(preferredUriStr) {
+  const doc = findActiveCalcDocument(preferredUriStr || previewUri);
+  const uriStr = doc ? doc.uri.toString() : preferredUriStr || previewUri;
+  if (!uriStr) {
+    vscode.window.showWarningMessage('Open a .calc file to render or export a Calc Notebook.');
+    return null;
+  }
+
+  if (!client || !client.isRunning) {
+    await startServer();
+  }
+  if (!client || !client.isRunning) {
+    vscode.window.showWarningMessage(
+      'Calc Language Server is not running. Check "calc.executablePath" and "calc.lsp.enable".',
+    );
+    return null;
+  }
+
+  if (doc) {
+    const pendingTimer = changeTimers.get(uriStr);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      changeTimers.delete(uriStr);
+    }
+    sendDidOpen(doc);
+  }
+
+  const res = await client.request('calc/preview', {
+    textDocument: { uri: uriStr },
+  });
+  return { uriStr, res };
+}
+
+async function openInBrowser(cachedPayload, preferredUriStr) {
+  try {
+    let uriStr = preferredUriStr || previewUri;
+    let payload = cachedPayload;
+    if (!payload || !payload.standaloneHtml) {
+      const fetched = await fetchPreviewPayload(uriStr);
+      if (!fetched) {
+        return;
+      }
+      uriStr = fetched.uriStr;
+      payload = fetched.res;
+    }
+
+    if (!payload || !payload.standaloneHtml) {
+      vscode.window.showWarningMessage('No rendered notebook HTML available to open.');
+      return;
+    }
+
+    const stem = getSafeFileStem(uriStr);
+    const hash = crypto.createHash('sha1').update(uriStr || stem).digest('hex').slice(0, 8);
+    const tmpPath = path.join(os.tmpdir(), `calc-notebook-${stem}-${hash}.html`);
+    fs.writeFileSync(tmpPath, payload.standaloneHtml, 'utf8');
+    await vscode.env.openExternal(vscode.Uri.file(tmpPath));
+  } catch (err) {
+    vscode.window.showErrorMessage(`Failed to open notebook in browser: ${err.message}`);
+  }
+}
+
+async function exportHtml(cachedPayload, preferredUriStr) {
+  try {
+    let uriStr = preferredUriStr || previewUri;
+    let payload = cachedPayload;
+    if (!payload || !payload.standaloneHtml) {
+      const fetched = await fetchPreviewPayload(uriStr);
+      if (!fetched) {
+        return;
+      }
+      uriStr = fetched.uriStr;
+      payload = fetched.res;
+    }
+
+    if (!payload || !payload.standaloneHtml) {
+      vscode.window.showWarningMessage('No rendered notebook HTML available to export.');
+      return;
+    }
+
+    const stem = getSafeFileStem(uriStr);
+    const baseDir = getDefaultBaseDir(uriStr);
+    const defaultUri = baseDir
+      ? vscode.Uri.file(path.join(baseDir, `${stem}.html`))
+      : undefined;
+    const saveUri = await vscode.window.showSaveDialog({
+      defaultUri,
+      filters: { 'HTML Notebook': ['html', 'htm'] },
+      saveLabel: 'Export HTML',
+    });
+    if (saveUri) {
+      fs.writeFileSync(saveUri.fsPath, payload.standaloneHtml, 'utf8');
+      vscode.window.showInformationMessage(`Exported HTML notebook to ${path.basename(saveUri.fsPath)}.`);
+    }
+  } catch (err) {
+    vscode.window.showErrorMessage(`Failed to export HTML notebook: ${err.message}`);
+  }
+}
+
+async function exportMarkdown(cachedPayload, preferredUriStr) {
+  try {
+    let uriStr = preferredUriStr || previewUri;
+    let payload = cachedPayload;
+    if (!payload || typeof payload.markdown !== 'string') {
+      const fetched = await fetchPreviewPayload(uriStr);
+      if (!fetched) {
+        return;
+      }
+      uriStr = fetched.uriStr;
+      payload = fetched.res;
+    }
+
+    if (!payload || typeof payload.markdown !== 'string') {
+      vscode.window.showWarningMessage('No rendered Markdown available to export.');
+      return;
+    }
+
+    const stem = getSafeFileStem(uriStr);
+    const baseDir = getDefaultBaseDir(uriStr);
+    const defaultUri = baseDir
+      ? vscode.Uri.file(path.join(baseDir, `${stem}.md`))
+      : undefined;
+    const saveUri = await vscode.window.showSaveDialog({
+      defaultUri,
+      filters: { Markdown: ['md', 'markdown'] },
+      saveLabel: 'Export Markdown',
+    });
+    if (saveUri) {
+      fs.writeFileSync(saveUri.fsPath, payload.markdown, 'utf8');
+      vscode.window.showInformationMessage(`Exported Markdown notebook to ${path.basename(saveUri.fsPath)}.`);
+    }
+  } catch (err) {
+    vscode.window.showErrorMessage(`Failed to export Markdown notebook: ${err.message}`);
+  }
 }
 
 async function refreshPreview(uriStr) {
@@ -485,13 +771,27 @@ async function refreshPreview(uriStr) {
     const res = await client.request('calc/preview', {
       textDocument: { uri: uriStr },
     });
+    lastPreviewPayload = res || null;
     const parsedUri = vscode.Uri.parse(uriStr);
-    const title = path.basename(parsedUri.fsPath || uriStr);
-    previewPanel.title = `Calc Preview: ${title}`;
+    const fileLabel = path.basename(parsedUri.fsPath || uriStr);
+    const displayTitle = (res && res.title) || fileLabel;
+    previewPanel.title = `Calc Preview: ${displayTitle}`;
+
+    const matchingEditor = vscode.window.visibleTextEditors.find(
+      (ed) => ed.document.uri.toString() === uriStr,
+    );
+    const activeLine = matchingEditor && matchingEditor.selection
+      ? matchingEditor.selection.active.line
+      : undefined;
+
     previewPanel.webview.postMessage({
       type: 'update',
-      title,
+      title: displayTitle,
+      bodyHtml: res && typeof res.bodyHtml === 'string' ? res.bodyHtml : '',
+      stylesheet: res && typeof res.stylesheet === 'string' ? res.stylesheet : '',
+      cellCount: res && typeof res.cellCount === 'number' ? res.cellCount : 0,
       items: res && Array.isArray(res.items) ? res.items : [],
+      activeLine,
     });
   } catch (err) {
     outputChannel.appendLine(`Failed to refresh Calc Preview: ${err.message}`);
@@ -521,6 +821,7 @@ async function openPreview() {
     previewPanel.onDidDispose(() => {
       previewPanel = null;
       previewUri = null;
+      lastPreviewPayload = null;
     });
     previewPanel.webview.onDidReceiveMessage(async (msg) => {
       if (!msg) {
@@ -529,8 +830,14 @@ async function openPreview() {
       if (msg.type === 'revealLine' && previewUri) {
         try {
           const targetUri = vscode.Uri.parse(previewUri);
-          const doc = await vscode.workspace.openTextDocument(targetUri);
-          const shown = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One, false);
+          const existingEditor = vscode.window.visibleTextEditors.find(
+            (ed) => ed.document.uri.toString() === previewUri,
+          );
+          const doc = existingEditor
+            ? existingEditor.document
+            : await vscode.workspace.openTextDocument(targetUri);
+          const targetCol = existingEditor ? existingEditor.viewColumn : vscode.ViewColumn.One;
+          const shown = await vscode.window.showTextDocument(doc, targetCol, false);
           const line = Math.max(0, Math.min(Number(msg.line || 0), Math.max(0, doc.lineCount - 1)));
           const pos = new vscode.Position(line, 0);
           shown.selection = new vscode.Selection(pos, pos);
@@ -538,9 +845,15 @@ async function openPreview() {
         } catch (err) {
           outputChannel.appendLine(`Failed to reveal line: ${err.message}`);
         }
+      } else if (msg.type === 'copyLatex' && typeof msg.latex === 'string') {
+        try {
+          await vscode.env.clipboard.writeText(msg.latex);
+        } catch (err) {
+          outputChannel.appendLine(`Failed to copy LaTeX: ${err.message}`);
+        }
       } else if (msg.type === 'saveSvg' && typeof msg.svg === 'string') {
         try {
-          const baseDir = previewUri ? path.dirname(vscode.Uri.parse(previewUri).fsPath) : undefined;
+          const baseDir = getDefaultBaseDir(previewUri);
           const defaultUri = baseDir
             ? vscode.Uri.file(path.join(baseDir, msg.defaultName || 'plot.svg'))
             : undefined;
@@ -556,6 +869,12 @@ async function openPreview() {
         } catch (err) {
           vscode.window.showErrorMessage(`Failed to save SVG: ${err.message}`);
         }
+      } else if (msg.type === 'openInBrowser') {
+        await openInBrowser(lastPreviewPayload, previewUri);
+      } else if (msg.type === 'exportHtml') {
+        await exportHtml(lastPreviewPayload, previewUri);
+      } else if (msg.type === 'exportMarkdown') {
+        await exportMarkdown(lastPreviewPayload, previewUri);
       }
     });
   } else {
@@ -607,6 +926,17 @@ function activate(context) {
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (previewPanel && editor && editor.document.languageId === 'calc') {
         refreshPreview(editor.document.uri.toString());
+      }
+    }),
+    vscode.window.onDidChangeTextEditorSelection((e) => {
+      if (
+        previewPanel
+        && e.textEditor
+        && e.textEditor.document.languageId === 'calc'
+        && previewUri === e.textEditor.document.uri.toString()
+      ) {
+        const line = e.selections[0] ? e.selections[0].active.line : 0;
+        previewPanel.webview.postMessage({ type: 'activeLine', line });
       }
     }),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
@@ -828,6 +1158,9 @@ function activate(context) {
     ),
 
     vscode.commands.registerCommand('calc.openPreview', () => openPreview()),
+    vscode.commands.registerCommand('calc.openInBrowser', () => openInBrowser(null, null)),
+    vscode.commands.registerCommand('calc.exportHtml', () => exportHtml(null, null)),
+    vscode.commands.registerCommand('calc.exportMarkdown', () => exportMarkdown(null, null)),
     vscode.commands.registerCommand('calc.runFile', () => runInTerminal(false)),
     vscode.commands.registerCommand('calc.watchFile', () => runInTerminal(true)),
     vscode.commands.registerCommand('calc.restartServer', () => startServer()),
@@ -841,6 +1174,7 @@ function deactivate() {
     previewPanel.dispose();
     previewPanel = null;
     previewUri = null;
+    lastPreviewPayload = null;
   }
   return stopServer();
 }

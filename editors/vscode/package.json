@@ -98,6 +98,19 @@
         "icon": "$(open-preview)"
       },
       {
+        "command": "calc.openInBrowser",
+        "title": "Calc: Open Notebook in Browser",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "calc.exportHtml",
+        "title": "Calc: Export Notebook as HTML"
+      },
+      {
+        "command": "calc.exportMarkdown",
+        "title": "Calc: Export Notebook as Markdown"
+      },
+      {
         "command": "calc.runFile",
         "title": "Calc: Run Active File in Terminal",
         "icon": "$(play)"

@@ -7,6 +7,7 @@ using Calc.Core.Evaluation;
 using Calc.Core.Functions;
 using Calc.Core.Lexing;
 using Calc.Core.Parsing;
+using Calc.Core.Presentation;
 using Calc.Core.Types;
 using Calc.Core.Units;
 using CalcEnv = Calc.Core.Evaluation.Environment;
@@ -347,6 +348,16 @@ public static class DocumentAnalyzer
             .ThenBy(t => t.Character)
             .ToImmutableArray();
 
+        var notebookResolver = options.EvaluateLoads == LoadEvaluationMode.Off ? null : importResolver;
+        var notebookTimeoutMs = options.EvalTimeoutMs;
+        var preCanceled = cancellation.IsCancellationRequested;
+        var notebook = new Lazy<CalcDocument>(() =>
+            DocumentBuilder.Build(
+                source,
+                importResolver: notebookResolver,
+                cancellation: preCanceled ? new CancellationToken(true) : CancellationToken.None,
+                evalTimeoutMs: notebookTimeoutMs));
+
         return new AnalyzedDocument(
             lines,
             sortedTokens,
@@ -354,6 +365,7 @@ public static class DocumentAnalyzer
             symbols.ToImmutable(),
             inlayHints.ToImmutable(),
             previewItems.ToImmutable(),
+            notebook,
             occurrences.ToImmutableArray(),
             units,
             settings,
@@ -1362,6 +1374,7 @@ internal sealed record UserUnitRecord(string Name, LspRange DefinitionRange, str
 public sealed class AnalyzedDocument
 {
     private readonly string[] _lines;
+    private readonly Lazy<CalcDocument> _notebook;
     private readonly ImmutableArray<TokenOccurrence> _occurrences;
     private readonly UnitRegistry _units;
     private readonly CalcSettings _settings;
@@ -1376,6 +1389,7 @@ public sealed class AnalyzedDocument
         ImmutableArray<SymbolInfo> symbols,
         ImmutableArray<InlayHintItem> inlayHints,
         ImmutableArray<PreviewItem> previewItems,
+        Lazy<CalcDocument> notebook,
         ImmutableArray<TokenOccurrence> occurrences,
         UnitRegistry units,
         CalcSettings settings,
@@ -1389,6 +1403,7 @@ public sealed class AnalyzedDocument
         Symbols = symbols;
         InlayHints = inlayHints;
         PreviewItems = previewItems;
+        _notebook = notebook;
         _occurrences = occurrences;
         _units = units;
         _settings = settings;
@@ -1411,6 +1426,12 @@ public sealed class AnalyzedDocument
 
     /// <summary>Evaluated statement entries rendered by the VS Code live preview panel.</summary>
     public ImmutableArray<PreviewItem> PreviewItems { get; }
+
+    /// <summary>
+    /// Evaluated notebook document model containing prose blocks, directives, MathML/LaTeX equations,
+    /// rich typed outputs, and non-fatal diagnostics, built lazily on first access.
+    /// </summary>
+    public CalcDocument Notebook => _notebook.Value;
 
     /// <summary>
     /// Encodes <see cref="SemanticTokens"/> into the flat LSP delta-encoded integer array

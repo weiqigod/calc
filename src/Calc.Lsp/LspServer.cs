@@ -5,6 +5,7 @@ using System.Text.Json;
 using Calc.Core.Ast;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
+using Calc.Core.Presentation;
 using Calc.IO;
 
 namespace Calc.Lsp;
@@ -663,6 +664,8 @@ public sealed class LspServer
 
     private void HandleCalcPreview(JsonElement id, JsonElement p)
     {
+        var stylesheet = HtmlDocumentRenderer.GetNotebookStylesheet();
+
         if (!TryGetDocument(p, out var doc))
         {
             var requestedUri = p.ValueKind == JsonValueKind.Object
@@ -671,11 +674,26 @@ public sealed class LspServer
                 && uriProp.ValueKind == JsonValueKind.String
                 ? uriProp.GetString() ?? string.Empty
                 : string.Empty;
+            var fallbackTitle = ExtractDisplayFileName(requestedUri);
 
             WriteResult(id, w =>
             {
                 w.WriteStartObject();
                 w.WriteString("uri", requestedUri);
+                if (fallbackTitle is not null)
+                {
+                    w.WriteString("title", fallbackTitle);
+                }
+                else
+                {
+                    w.WriteNull("title");
+                }
+
+                w.WriteString("bodyHtml", string.Empty);
+                w.WriteString("stylesheet", stylesheet);
+                w.WriteString("standaloneHtml", string.Empty);
+                w.WriteString("markdown", string.Empty);
+                w.WriteNumber("cellCount", 0);
                 w.WritePropertyName("items");
                 w.WriteStartArray();
                 w.WriteEndArray();
@@ -684,10 +702,37 @@ public sealed class LspServer
             return;
         }
 
+        var notebook = doc.Analyzed.Notebook;
+        var effectiveTitle = !string.IsNullOrWhiteSpace(notebook.Title)
+            ? notebook.Title
+            : ExtractDisplayFileName(doc.Uri);
+        var bodyHtml = HtmlDocumentRenderer.RenderBodyFragment(
+            notebook,
+            new HtmlRenderOptions(TitleOverride: effectiveTitle, IncludeToolbar: false));
+        var standaloneHtml = HtmlDocumentRenderer.Render(
+            notebook,
+            new HtmlRenderOptions(TitleOverride: effectiveTitle));
+        var markdown = MarkdownDocumentRenderer.Render(notebook);
+        var cellCount = notebook.Blocks.Count(static b => b is CellBlock);
+
         WriteResult(id, w =>
         {
             w.WriteStartObject();
             w.WriteString("uri", doc.Uri);
+            if (effectiveTitle is not null)
+            {
+                w.WriteString("title", effectiveTitle);
+            }
+            else
+            {
+                w.WriteNull("title");
+            }
+
+            w.WriteString("bodyHtml", bodyHtml);
+            w.WriteString("stylesheet", stylesheet);
+            w.WriteString("standaloneHtml", standaloneHtml);
+            w.WriteString("markdown", markdown);
+            w.WriteNumber("cellCount", cellCount);
             w.WritePropertyName("items");
             w.WriteStartArray();
             foreach (var item in doc.Analyzed.PreviewItems)
@@ -736,6 +781,30 @@ public sealed class LspServer
             w.WriteEndArray();
             w.WriteEndObject();
         });
+    }
+
+    private static string? ExtractDisplayFileName(string uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri))
+        {
+            return null;
+        }
+
+        var localPath = TryUriToLocalPath(uri);
+        if (!string.IsNullOrEmpty(localPath))
+        {
+            var fileName = Path.GetFileName(localPath);
+            return string.IsNullOrEmpty(fileName) ? null : fileName;
+        }
+
+        if (Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && !string.IsNullOrEmpty(parsed.AbsolutePath))
+        {
+            var fileName = Path.GetFileName(Uri.UnescapeDataString(parsed.AbsolutePath));
+            return string.IsNullOrEmpty(fileName) ? null : fileName;
+        }
+
+        var fallback = Path.GetFileName(uri);
+        return string.IsNullOrEmpty(fallback) ? null : fallback;
     }
 
     private Func<string, ImportResult>? BuildImportResolverForUri(string uri)
