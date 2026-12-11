@@ -27,6 +27,14 @@ public sealed class Session
     private Evaluator _evaluator;
     private Environment _environment = Environment.Empty;
 
+    internal UnitRegistry Units => _units;
+    internal Evaluator CurrentEvaluator => _evaluator;
+    internal Environment CurrentEnvironment
+    {
+        get => _environment;
+        set => _environment = value;
+    }
+
     // Per-file binding provenance: canonical path → names introduced by that file's
     // last load. Used by MergeImport to clear prior bindings from a file before
     // re-introducing fresh ones (behavior 7: reload clears only the file's bindings).
