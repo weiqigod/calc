@@ -338,7 +338,18 @@ comments in plain `.calc` execution:
 
 In VS Code, open any `.calc` file and run **`Calc: Open Live Preview`** to view
 the same interactive MathML + SVG notebook side-by-side with live updates as you
-edit.
+edit (plus **`Calc: Open Notebook in Browser`**, **`Calc: Export Notebook as HTML`**,
+and **`Calc: Export Notebook as Markdown`**).
+
+### Notebook preview gallery
+
+| Numerical Calculus & Integrals (Light) | Autodiff, `±` Uncertainty & CODATA `phys.*` (Dark) |
+|---|---|
+| ![Numerical Calculus & Integrals Notebook](docs/screenshots/notebook-calculus-light.png) | ![Autodiff, Uncertainty & CODATA Constants Notebook](docs/screenshots/notebook-uncertainty-phys-dark.png) |
+
+| Monte Carlo Sparkline, Histogram & RC Bode Plot (Light) | Linear Algebra, Bracketed Matrices & QR (Dark) |
+|---|---|
+| ![Monte Carlo Histogram & Bode Plot Notebook](docs/screenshots/notebook-plots-bode-light.png) | ![Linear Algebra & Matrices Notebook](docs/screenshots/notebook-linalg-dark.png) |
 
 ## REPL commands
 
