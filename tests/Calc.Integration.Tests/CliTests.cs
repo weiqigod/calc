@@ -5578,4 +5578,289 @@ public class CliTests
         Assert.Equal(3, bad.ExitCode);
         Assert.Contains("Error[domain]", bad.Stderr);
     }
+
+    // ─── Phase 13: CLI --format html / markdown, -o / --output, --open ──────────
+
+    [Fact]
+    public void Cli_FormatHtml_Expression_RendersStandaloneHtmlWithMathMlAndPrintStyles()
+    {
+        var result = RunCli("--format", "html", "-e", "let v = (100 m) / (4 s); v");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+        Assert.StartsWith("<!DOCTYPE html>", result.Stdout);
+        Assert.Contains("<math", result.Stdout);
+        Assert.Contains("<mfrac>", result.Stdout);
+        Assert.Contains("m/s", result.Stdout);
+        Assert.Contains("@media print", result.Stdout);
+        Assert.Contains("</html>", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_FormatHtml_ShowcaseCalculusAndOdes_RendersNotebookWithZeroErrors()
+    {
+        var path = SamplePath(Path.Combine("showcase", "07_calculus_and_odes.calc"));
+        var result = RunCli("--format", "html", "-f", path);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+        Assert.StartsWith("<!DOCTYPE html>", result.Stdout);
+        Assert.Contains("Chapter 7: Numerical Calculus", result.Stdout);
+        Assert.Contains("<math", result.Stdout);
+        Assert.Contains("&#x222B;", result.Stdout);
+        Assert.Contains("<table class=\"calc-table\">", result.Stdout);
+        Assert.Contains("<svg", result.Stdout);
+        Assert.DoesNotContain("<div class=\"calc-error-box\">", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_FormatHtml_ShowcasePlottingAndMonteCarlo_RendersInlineSvgPlotsAndSparkline()
+    {
+        var path = SamplePath(Path.Combine("showcase", "10_plotting_and_monte_carlo.calc"));
+        var result = RunCli("--format", "html", "-f", path);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(string.Empty, result.Stderr.Trim());
+        Assert.StartsWith("<!DOCTYPE html>", result.Stdout);
+        Assert.Contains("calc-plot-svg", result.Stdout);
+        Assert.Contains("<svg", result.Stdout);
+        Assert.Contains("calc-sparkline", result.Stdout);
+        Assert.Contains("Bode Plot", result.Stdout);
+        Assert.DoesNotContain("<div class=\"calc-error-box\">", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_FormatHtml_DataPipelineWithRelativeLoad_ResolvesImportFromScriptDir()
+    {
+        var path = SamplePath(Path.Combine("showcase", "06_data_pipeline.calc"));
+        var result = RunCli("--format", "html", "-f", path);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.StartsWith("<!DOCTYPE html>", result.Stdout);
+        Assert.Contains("Ohm", result.Stdout);
+        Assert.DoesNotContain("<div class=\"calc-error-box\">", result.Stdout);
+    }
+
+    [Fact]
+    public void Cli_FormatMarkdown_AndMdAlias_ShowcaseAutodiffAndUncertainty_RendersLatexAndTables()
+    {
+        var path = SamplePath(Path.Combine("showcase", "09_autodiff_and_uncertainty.calc"));
+        var markdown = RunCli("--format", "markdown", "-f", path);
+        var mdAlias = RunCli("--format", "md", "-f", path);
+
+        Assert.Equal(0, markdown.ExitCode);
+        Assert.Equal(string.Empty, markdown.Stderr.Trim());
+        Assert.Contains("# Chapter 9:", markdown.Stdout);
+        Assert.Contains("$$", markdown.Stdout);
+        Assert.Contains(@"\frac", markdown.Stdout);
+        Assert.Contains("±", markdown.Stdout);
+        Assert.Contains("| --- |", markdown.Stdout);
+        Assert.DoesNotContain("[!CAUTION]", markdown.Stdout);
+
+        Assert.Equal(0, mdAlias.ExitCode);
+        Assert.Equal(markdown.Stdout, mdAlias.Stdout);
+    }
+
+    [Fact]
+    public void Cli_FormatHtmlAndMarkdown_PipedStdin_AndDefaultTitleFromFilename()
+    {
+        var piped = RunCliWithStdin("# @title Pipe Notebook\nlet a = 3 m\na * 2\n", "--format", "html");
+        Assert.Equal(0, piped.ExitCode);
+        Assert.Contains("Pipe Notebook", piped.Stdout);
+        Assert.Contains("6", piped.Stdout);
+
+        var tempScript = WriteTemp("let x = 2 + 2\nx\n", ".calc");
+        try
+        {
+            var fileName = Path.GetFileName(tempScript);
+            var htmlRes = RunCli("--format", "html", "-f", tempScript);
+            Assert.Equal(0, htmlRes.ExitCode);
+            Assert.Contains($"<title>{fileName}</title>", htmlRes.Stdout);
+            Assert.Contains($"<h1 class=\"calc-doc-title\">{fileName}</h1>", htmlRes.Stdout);
+
+            var mdRes = RunCli("--format", "markdown", "-f", tempScript);
+            Assert.Equal(0, mdRes.ExitCode);
+            Assert.StartsWith($"# {fileName}", mdRes.Stdout);
+        }
+        finally
+        {
+            if (File.Exists(tempScript)) File.Delete(tempScript);
+        }
+    }
+
+    [Fact]
+    public void Cli_FormatHtmlAndMarkdown_WithRuntimeError_RendersInlineErrorCalloutAndExits3()
+    {
+        var html = RunCli("--format", "html", "-e", "1 / 0; 2 + 2");
+        Assert.Equal(3, html.ExitCode);
+        Assert.StartsWith("<!DOCTYPE html>", html.Stdout);
+        Assert.Contains("calc-error-box", html.Stdout);
+        Assert.Contains("division-by-zero", html.Stdout);
+        Assert.Contains(">4<", html.Stdout);
+
+        var md = RunCli("--format", "markdown", "-e", "1 / 0; 2 + 2");
+        Assert.Equal(3, md.ExitCode);
+        Assert.Contains("[!CAUTION]", md.Stdout);
+        Assert.Contains("division-by-zero", md.Stdout);
+        Assert.Contains("**Result:** `4`", md.Stdout);
+    }
+
+    [Fact]
+    public void Cli_FormatHtmlAndMarkdown_OutputFlagShortAndLong_WritesUtf8Files()
+    {
+        var htmlPath = Path.Combine(Path.GetTempPath(), $"calc-p13-{Guid.NewGuid():N}.html");
+        var mdPath = Path.Combine(Path.GetTempPath(), $"calc-p13-{Guid.NewGuid():N}.md");
+        try
+        {
+            var htmlRes = RunCli("--format", "html", "-o", htmlPath, "-e", "(10 m) / (2 s)");
+            Assert.Equal(0, htmlRes.ExitCode);
+            Assert.Equal(string.Empty, htmlRes.Stdout.Trim());
+            Assert.True(File.Exists(htmlPath));
+            var htmlContent = File.ReadAllText(htmlPath);
+            Assert.StartsWith("<!DOCTYPE html>", htmlContent);
+            Assert.Contains("<math", htmlContent);
+
+            var mdRes = RunCli("--format", "markdown", "--output", mdPath, "-e", "(10 +- 0.1) m");
+            Assert.Equal(0, mdRes.ExitCode);
+            Assert.Equal(string.Empty, mdRes.Stdout.Trim());
+            Assert.True(File.Exists(mdPath));
+            var mdContent = File.ReadAllText(mdPath);
+            Assert.Contains("$$", mdContent);
+            Assert.Contains("±", mdContent);
+        }
+        finally
+        {
+            if (File.Exists(htmlPath)) File.Delete(htmlPath);
+            if (File.Exists(mdPath)) File.Delete(mdPath);
+        }
+    }
+
+    [Fact]
+    public void Cli_FormatHtml_OpenFlag_WithCalcNoOpen_CreatesHtmlFileAndExits0()
+    {
+        var env = new Dictionary<string, string?> { ["CALC_NO_OPEN"] = "1" };
+
+        // Case 1: --open with explicit -o path
+        var outPath = Path.Combine(Path.GetTempPath(), $"calc-p13-open-{Guid.NewGuid():N}.html");
+        try
+        {
+            var withOut = RunCliWithEnv(env, "--format", "html", "--open", "-o", outPath, "-e", "3 m + 4 m");
+            Assert.Equal(0, withOut.ExitCode);
+            Assert.Equal(string.Empty, withOut.Stdout.Trim());
+            Assert.Contains("Opened", withOut.Stderr);
+            Assert.Contains(outPath, withOut.Stderr);
+            Assert.True(File.Exists(outPath));
+            var content = File.ReadAllText(outPath);
+            Assert.StartsWith("<!DOCTYPE html>", content);
+            Assert.Contains("7", content);
+        }
+        finally
+        {
+            if (File.Exists(outPath)) File.Delete(outPath);
+        }
+
+        // Case 2: --open without -o writes to a temp HTML file and reports its path
+        string? tempPreviewPath = null;
+        try
+        {
+            var autoTemp = RunCliWithEnv(env, "--open", "--format", "html", "-e", "2 + 3");
+            Assert.Equal(0, autoTemp.ExitCode);
+            Assert.Equal(string.Empty, autoTemp.Stdout.Trim());
+            var openedLine = autoTemp.Stderr
+                .Replace("\r\n", "\n")
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault(l => l.StartsWith("Opened ", StringComparison.Ordinal));
+            Assert.NotNull(openedLine);
+            tempPreviewPath = openedLine!["Opened ".Length..].Trim();
+            Assert.EndsWith(".html", tempPreviewPath, StringComparison.OrdinalIgnoreCase);
+            Assert.True(File.Exists(tempPreviewPath));
+            var tempHtml = File.ReadAllText(tempPreviewPath);
+            Assert.StartsWith("<!DOCTYPE html>", tempHtml);
+            Assert.Contains(">5<", tempHtml);
+        }
+        finally
+        {
+            if (tempPreviewPath is not null && File.Exists(tempPreviewPath))
+            {
+                File.Delete(tempPreviewPath);
+            }
+        }
+    }
+
+    [Fact]
+    public void Cli_OpenFlag_WithNonHtmlFormat_Exits2WithHelpfulMessage()
+    {
+        var textRes = RunCli("--format", "text", "--open", "-e", "2 + 2");
+        Assert.Equal(2, textRes.ExitCode);
+        Assert.Contains("--open requires --format html", textRes.Stderr);
+
+        var mdRes = RunCli("--format", "markdown", "--open", "-e", "2 + 2");
+        Assert.Equal(2, mdRes.ExitCode);
+        Assert.Contains("--open requires --format html", mdRes.Stderr);
+
+        var missingOutArg = RunCli("--format", "html", "-e", "2 + 2", "--output");
+        Assert.Equal(2, missingOutArg.ExitCode);
+        Assert.Contains("--output", missingOutArg.Stderr);
+
+        var env = new Dictionary<string, string?> { ["CALC_NO_OPEN"] = "1" };
+        var missingFile = RunCliWithEnv(env, "--format", "html", "--open", "-f", SamplePath("does-not-exist.calc"));
+        Assert.Equal(4, missingFile.ExitCode);
+        Assert.DoesNotContain("Opened ", missingFile.Stderr);
+    }
+
+    [Fact]
+    public void Cli_InvalidFormat_MentionsHtmlAndMarkdown_AndHelpDocumentsPresentationFlags()
+    {
+        var invalid = RunCli("--format", "xml", "-e", "2 + 2");
+        Assert.Equal(2, invalid.ExitCode);
+        Assert.Contains("valid values: text, json, csv, html, markdown", invalid.Stderr);
+
+        var help = RunCli("--help");
+        Assert.Equal(0, help.ExitCode);
+        Assert.Contains("text|json|csv|html|markdown", help.Stdout);
+        Assert.Contains("--output", help.Stdout);
+        Assert.Contains("--open", help.Stdout);
+    }
+
+    private static (string Stdout, string Stderr, int ExitCode) RunCliWithEnv(
+        IReadOnlyDictionary<string, string?> env,
+        params string[] args)
+    {
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add(CliDllPath());
+        foreach (var arg in args)
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        foreach (var (k, v) in env)
+        {
+            if (v is null)
+            {
+                startInfo.Environment.Remove(k);
+            }
+            else
+            {
+                startInfo.Environment[k] = v;
+            }
+        }
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("failed to start the calc process");
+
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        if (!process.WaitForExit(milliseconds: 30_000))
+        {
+            process.Kill(entireProcessTree: true);
+            throw new InvalidOperationException("calc did not exit within 30s");
+        }
+
+        return (stdout, stderr, process.ExitCode);
+    }
 }

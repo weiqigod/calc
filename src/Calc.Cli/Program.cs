@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -6,6 +7,7 @@ using Calc.Core;
 using Calc.Core.Errors;
 using Calc.Core.Evaluation;
 using Calc.Core.Functions;
+using Calc.Core.Presentation;
 using Calc.IO;
 using Calc.Lsp;
 
@@ -153,6 +155,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
     var logLevel = LogLevel.Info;
     string? langVersionOpt = null;   // --lang-version; null = not explicitly pinned (→ latest)
     var repl = false;
+    var openInBrowser = false;
 
     for (var i = 0; i < args.Length; i++)
     {
@@ -190,9 +193,17 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
                 {
                     format = OutputFormat.Csv;
                 }
+                else if (fmtArg == "html")
+                {
+                    format = OutputFormat.Html;
+                }
+                else if (fmtArg is "markdown" or "md")
+                {
+                    format = OutputFormat.Markdown;
+                }
                 else
                 {
-                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json, csv", Array.Empty<CalcWarning>());
+                    return (default, $"unknown --format value '{fmtArg}'; valid values: text, json, csv, html, markdown", Array.Empty<CalcWarning>());
                 }
 
                 break;
@@ -248,12 +259,17 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
                 break;
 
             case "-o":
+            case "--output":
                 if (args.Length <= i + 1)
                 {
-                    return (default, "missing argument for -o; try --help", Array.Empty<CalcWarning>());
+                    return (default, $"missing argument for {args[i]}; try --help", Array.Empty<CalcWarning>());
                 }
 
                 output = args[++i];
+                break;
+
+            case "--open":
+                openInBrowser = true;
                 break;
 
             case "--timeout":
@@ -425,6 +441,11 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
         }
     }
 
+    if (openInBrowser && format != OutputFormat.Html)
+    {
+        return (default, "--open requires --format html", Array.Empty<CalcWarning>());
+    }
+
     var config = ConfigLoader.Load();   // best-effort; never throws
     var precision = precisionOpt ?? config.Precision ?? ValueFormatter.DefaultPrecision;
     var notation = notationOpt ?? config.Notation ?? NotationMode.Auto;
@@ -443,7 +464,7 @@ static (CliRequest Request, string? Error, IReadOnlyList<CalcWarning> ConfigWarn
         Notation = notation,
         HistorySize = historySize,
     };
-    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel, langVersionOpt, repl),
+    return (new CliRequest(expr, files, format, precision, notation, showExpr, cont, output, timeoutMs, settings, logLevel, langVersionOpt, repl, openInBrowser),
         null, config.Warnings);
 }
 
@@ -456,6 +477,16 @@ static int ExitCodeFor(ErrorKind kind) => kind switch
     ErrorKind.FileNotFound or ErrorKind.UnsupportedFormat
         or ErrorKind.CsvParse or ErrorKind.JsonParse or ErrorKind.CircularLoad or ErrorKind.Io => 4,
     ErrorKind.Timeout => 5,
+    _ => 3,
+};
+
+// Map kebab-case diagnostic codes from Presentation CellDiagnostic back to the CLI exit-code contract.
+static int ExitCodeForDiagnosticCode(string code) => code switch
+{
+    "parse" or "unsupported" => 2,
+    "file-not-found" or "unsupported-format"
+        or "csv-parse" or "json-parse" or "circular-load" or "io" => 4,
+    "timeout" => 5,
     _ => 3,
 };
 
@@ -522,7 +553,10 @@ static int RunBatch(in CliRequest req)
         cts.Cancel();
     };
 
-    if (req.Output is null)
+    var targetPath = req.Output ?? (req.Open ? BuildPreviewTempPath(req.Files) : null);
+    var autoCreatedTemp = req.Output is null && req.Open;
+
+    if (targetPath is null)
     {
         var exit = RunBatchTo(req, Console.Out, cts.Token, ref sigintRequested);
         // If the evaluation was cancelled (exit 5 from a Timeout CalcError), and
@@ -534,21 +568,123 @@ static int RunBatch(in CliRequest req)
     StreamWriter writer;
     try
     {
-        writer = new StreamWriter(req.Output);   // create/truncate, UTF-8 no BOM
+        writer = new StreamWriter(
+            targetPath,
+            append: false,
+            encoding: new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
     catch (Exception ex) when (ex is DirectoryNotFoundException
         or UnauthorizedAccessException or IOException
         or NotSupportedException or System.Security.SecurityException)
     {
-        Console.Error.WriteLine($"Error[io] cannot write to '{req.Output}': {ex.Message}");
+        Console.Error.WriteLine($"Error[io] cannot write to '{targetPath}': {ex.Message}");
         return 4;
     }
 
-    using (writer)                               // flush + dispose on every exit path
+    int fileExit;
+    using (writer)                               // flush + dispose before launching browser
     {
-        var exit = RunBatchTo(req, writer, cts.Token, ref sigintRequested);
-        var sigint = Volatile.Read(ref sigintRequested);
-        return exit == 5 && sigint ? MapCancellation(sigint) : exit;
+        fileExit = RunBatchTo(req, writer, cts.Token, ref sigintRequested);
+    }
+
+    if (req.Open)
+    {
+        var info = new FileInfo(targetPath);
+        if (info.Exists && info.Length > 0)
+        {
+            var fullPath = Path.GetFullPath(targetPath);
+            Console.Error.WriteLine($"Opened {fullPath}");
+            TryOpenInBrowser(fullPath);
+        }
+        else if (autoCreatedTemp && info.Exists)
+        {
+            try
+            {
+                File.Delete(targetPath);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup of empty preview temp file.
+            }
+        }
+    }
+
+    var fileSigint = Volatile.Read(ref sigintRequested);
+    return fileExit == 5 && fileSigint ? MapCancellation(fileSigint) : fileExit;
+}
+
+static string BuildPreviewTempPath(IReadOnlyList<string> files)
+{
+    string? rawStem = null;
+    foreach (var f in files)
+    {
+        if (DataImporter.Classify(f) == DataImporter.ImportKind.Calc)
+        {
+            rawStem = Path.GetFileNameWithoutExtension(f);
+            break;
+        }
+    }
+
+    rawStem ??= files.Count > 0 ? Path.GetFileNameWithoutExtension(files[0]) : null;
+    var stem = SanitizeFileStem(rawStem) ?? $"notebook-{System.Environment.ProcessId}";
+    return Path.Combine(Path.GetTempPath(), $"{stem}-calc-preview.html");
+}
+
+static string? SanitizeFileStem(string? stem)
+{
+    if (string.IsNullOrWhiteSpace(stem))
+    {
+        return null;
+    }
+
+    var sb = new StringBuilder(stem.Length);
+    foreach (var ch in stem)
+    {
+        sb.Append(char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-');
+    }
+
+    var cleaned = sb.ToString().Trim('-');
+    return cleaned.Length > 0 ? cleaned : null;
+}
+
+static void TryOpenInBrowser(string filePath)
+{
+    var noOpen = System.Environment.GetEnvironmentVariable("CALC_NO_OPEN");
+    if (string.Equals(noOpen, "1", StringComparison.Ordinal)
+        || string.Equals(noOpen, "true", StringComparison.OrdinalIgnoreCase))
+    {
+        return;
+    }
+
+    try
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            using var _ = Process.Start(new ProcessStartInfo("open")
+            {
+                UseShellExecute = false,
+                ArgumentList = { filePath },
+            });
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            using var _ = Process.Start(new ProcessStartInfo("xdg-open")
+            {
+                UseShellExecute = false,
+                ArgumentList = { filePath },
+            });
+        }
+        else
+        {
+            using var _ = Process.Start(new ProcessStartInfo(filePath)
+            {
+                UseShellExecute = true,
+            });
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Warning[open] could not launch browser for '{filePath}': {ex.Message}");
     }
 }
 
@@ -562,7 +698,8 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
     var session = new Session();
     session.ApplySettings(req.Settings);   // seed --angle/--base/--complex into the session; --precision flows via req.Precision to RunSessionText (spec §3, §12)
     session.SetSvgWriter((svgPath, svgContent) => plotExporter.SaveSvg(svgPath, svgContent));
-    var accumulated = new StringBuilder(); // JSON/CSV mode: accumulates .calc file texts
+    var accumulated = new StringBuilder(); // JSON/CSV/HTML/Markdown mode: accumulates .calc file texts
+    string? defaultTitle = null;           // fallback notebook title from first -f .calc filename
     var batchExit = 0;                     // --continue: remembers the first non-zero exit
 
     foreach (var path in req.Files)
@@ -627,6 +764,7 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
             var scriptDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
             loader.WireImportResolver(session, scriptDir, Path.GetFullPath(path));
             session.SetSvgWriter((svgPath, svgContent) => plotExporter.SaveSvg(svgPath, svgContent, scriptDir));
+            defaultTitle ??= Path.GetFileName(path);
 
             // P5-011: emit file-size advisory before evaluating the script text.
             EmitWarnings(ScriptLoader.PerfWarningFor(Path.GetFullPath(path), text), req.LogLevel);
@@ -706,6 +844,17 @@ static int RunBatchTo(in CliRequest req, TextWriter output,
         return req.Continue
             ? RunSessionCsvContinue(session, csvProgram, req.Precision, req.ShowExpr, req.Notation, output, cancellation, req.LogLevel)
             : RunSessionCsv(session, csvProgram, req.ShowExpr, output, cancellation, req.LogLevel);
+    }
+
+    if (req.Format is OutputFormat.Html or OutputFormat.Markdown)
+    {
+        var docProgram = CombineForJson(accumulated, trailing);
+        if (defaultTitle is null && req.Files.Count > 0)
+        {
+            defaultTitle = Path.GetFileName(req.Files[0]);
+        }
+
+        return RunSessionDocument(session, docProgram, req.Format, req.Settings, defaultTitle, output, cancellation);
     }
 
     if (req.Files.Count > 0)
@@ -863,6 +1012,52 @@ static int RunSessionCsvContinue(Session session, string source, int precision, 
     return jr.SafeErrors.IsDefaultOrEmpty ? 0 : ExitCodeFor(jr.SafeErrors[0].Kind);
 }
 
+// Build an evaluated CalcDocument from the combined source and render it as a
+// standalone interactive HTML5 notebook or GitHub-Flavored Markdown with LaTeX.
+// Preserves inline error callouts in the rendered document while still returning
+// the appropriate non-zero exit code when any cell failed.
+static int RunSessionDocument(
+    Session session,
+    string source,
+    OutputFormat format,
+    CalcSettings settings,
+    string? defaultTitle,
+    TextWriter output,
+    CancellationToken cancellation)
+{
+    var doc = DocumentBuilder.Build(
+        source,
+        existingSession: session,
+        settings: settings,
+        cancellation: cancellation);
+
+    if (doc.Title is null && !string.IsNullOrWhiteSpace(defaultTitle))
+    {
+        doc = doc with { Title = defaultTitle };
+    }
+
+    var rendered = format == OutputFormat.Html
+        ? HtmlDocumentRenderer.Render(doc)
+        : MarkdownDocumentRenderer.Render(doc);
+
+    output.Write(rendered);
+
+    if (cancellation.IsCancellationRequested)
+    {
+        return 5;
+    }
+
+    foreach (var block in doc.Blocks)
+    {
+        if (block is CellBlock { Error: { } err })
+        {
+            return ExitCodeForDiagnosticCode(err.Code);
+        }
+    }
+
+    return 0;
+}
+
 // The trailing program applied after all -f files: -e if present; else piped
 // stdin treated as `-f -` when files are present and stdin is redirected; else null.
 // With --continue or --timeout and no files, bare piped stdin is also consumed here.
@@ -978,7 +1173,7 @@ static string HelpText()
     Usage:
       calc -e <expression>    Evaluate <expression> and print the result
       calc -f FILE            Load a .calc/.csv/.tsv/.json file (repeatable; shared scope)
-      calc -o FILE            Write results to FILE instead of stdout
+      calc -o, --output FILE  Write results to FILE instead of stdout
       calc --repl             Start the interactive REPL (reads expressions until EOF)
       calc --lsp              Start the Language Server Protocol (LSP) server over stdio
       calc                    Start the REPL at an interactive terminal
@@ -990,9 +1185,16 @@ static string HelpText()
       -f FILE                 Load a .calc script or .csv/.tsv/.json data file; repeat to
                               chain files in one shared scope (data files add named columns/
                               bindings; -e and piped stdin run last in that scope)
-      -o FILE                 Write results to FILE instead of stdout (text, JSON, or CSV
-                              per --format); warnings and errors still go to stderr
-      --format text|json|csv  Output format: 'text' (default), 'json', or 'csv' (spec §10)
+      -o, --output FILE       Write results to FILE instead of stdout (text, JSON, CSV,
+                              HTML, or Markdown per --format); warnings and errors still go
+                              to stderr
+      --format text|json|csv|html|markdown
+                              Output format: 'text' (default), 'json', 'csv', 'html'
+                              (standalone interactive notebook with MathML & inline SVG),
+                              or 'markdown' (alias 'md', GFM + LaTeX) (spec §10)
+      --open                  Open rendered HTML notebook in the default browser (requires
+                              --format html; writes to -o FILE or a temp file; set
+                              CALC_NO_OPEN=1 to skip launching the browser)
       --notation MODE         Number notation: 'auto' (default), 'scientific', or
                               'engineering' (exponents in multiples of 3) (spec §10)
       --precision N           Significant digits for decimal output (default: 12)
@@ -1044,6 +1246,8 @@ static string HelpText()
       calc -f sample/linear-algebra.calc  # runs a script file
       calc -f model.calc -e "result"      # chain a file with a follow-up expression
       calc -f params.json -e "g * t^2"    # load JSON bindings, evaluate expression
+      calc -f analysis.calc --format html --open          # render HTML notebook & preview in browser
+      calc -f analysis.calc --format markdown -o report.md # export GFM + LaTeX Markdown report
 
     Separate statements with ';' or a newline; '#' starts a comment.
     Use 'let name = expr' to bind a name; later bindings shadow earlier ones.
@@ -1224,7 +1428,7 @@ static string RenderUnitsSection()
 // ─── Option types (must follow all top-level code in a top-level-statements file) ──
 
 /// <summary>The requested output format for evaluation results.</summary>
-enum OutputFormat { Text, Json, Csv }
+enum OutputFormat { Text, Json, Csv, Html, Markdown }
 
 /// <summary>Diagnostic verbosity (spec §3, default <see cref="Info"/>).
 /// Parsed and validated in P5-006; no log output is emitted on the happy path.
@@ -1245,4 +1449,5 @@ readonly record struct CliRequest(
     CalcSettings Settings,   // angle/base/complex/precision seeded into the batch Session
     LogLevel LogLevel,       // --log-level; parsed + validated (routing is P5-011)
     string? LangVersion,     // --lang-version; null = not explicitly pinned (→ latest)
-    bool Repl = false);      // --repl; force interactive REPL even on piped stdin
+    bool Repl = false,       // --repl; force interactive REPL even on piped stdin
+    bool Open = false);      // --open; open rendered HTML notebook in default browser

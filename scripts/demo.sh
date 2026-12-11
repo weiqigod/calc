@@ -16,7 +16,7 @@
 #  11. calculus     Unit-preserving deriv/deriv2/integrate/trapz, root, minimize, fsolve, ode
 #  12. spectral     QR/Cholesky/SVD/pinv/eig, complex AC nodal analysis, polyfit/roots, FFT
 #  13. autodiff     28-digit forward-mode autodiff, +- / ± uncertainty, CODATA 2022 phys.*
-#  14. plotting     Seeded Monte Carlo, Braille plots & Bode, saveSvg export, --format csv
+#  14. plotting     Seeded Monte Carlo, Braille plots & Bode, saveSvg, --format csv/html/markdown
 #
 # Usage:
 #   ./scripts/demo.sh                    Run the full showcase
@@ -80,7 +80,7 @@ Chapters:
   calculus     Unit-preserving deriv/deriv2/integrate/trapz, root, minimize, fsolve, ode/rk4Trace
   spectral     QR/Cholesky/SVD/pinv/eig, complex nodal solve, polyfit/polyroots, hann + fft/fftfreq
   autodiff     Exact forward-mode autodiff/adGrad/adJacobian, ± uncertainty, CODATA 2022 phys.*
-  plotting     Seeded Monte Carlo, Unicode Braille plot/plotMulti/semilogx/bode, saveSvg, --format csv
+  plotting     Seeded Monte Carlo, Unicode Braille plot/plotMulti/semilogx/bode, saveSvg, --format csv/html/markdown
 EOF
 }
 
@@ -744,6 +744,37 @@ chapter_plotting() {
   assert_out_contains "t,v" "csv header row"
   assert_out_contains "1,9.8" "csv data row 1"
   assert_out_contains "2,19.6" "csv data row 2"
+
+  step_label "Standalone HTML5 notebook export (--format html -o) with MathML & inline SVG plots"
+  local html_target="$TMP_DIR/plotting_notebook.html"
+  run_calc --format html -f "$SHOWCASE_DIR/10_plotting_and_monte_carlo.calc" -o "$html_target"
+  assert_exit 0 "html notebook export exit"
+  assert_err_empty "html notebook clean stderr"
+  if [ -s "$html_target" ] \
+    && grep -Fq '<!DOCTYPE html>' "$html_target" \
+    && grep -Fq '<math' "$html_target" \
+    && grep -Fq '<svg' "$html_target"; then
+    PASS_COUNT=$((PASS_COUNT + 1))
+    printf '    %s[wrote %s (%d bytes)]%s\n' "$C_DIM" "$html_target" "$(wc -c < "$html_target" | tr -d ' ')" "$C_RESET"
+  else
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+    printf '  %sFAIL [--format html]%s HTML notebook missing <!DOCTYPE html>, <math, or <svg\n' "$C_RED" "$C_RESET" >&2
+  fi
+
+  step_label "GitHub-Flavored Markdown + LaTeX export (--format markdown -o)"
+  local md_target="$TMP_DIR/autodiff_report.md"
+  run_calc --format markdown -f "$SHOWCASE_DIR/09_autodiff_and_uncertainty.calc" -o "$md_target"
+  assert_exit 0 "markdown notebook export exit"
+  assert_err_empty "markdown notebook clean stderr"
+  if [ -s "$md_target" ] \
+    && grep -Fq '$$' "$md_target" \
+    && grep -Fq '| --- |' "$md_target"; then
+    PASS_COUNT=$((PASS_COUNT + 1))
+    printf '    %s[wrote %s (%d bytes)]%s\n' "$C_DIM" "$md_target" "$(wc -c < "$md_target" | tr -d ' ')" "$C_RESET"
+  else
+    FAIL_COUNT=$((FAIL_COUNT + 1))
+    printf '  %sFAIL [--format markdown]%s Markdown export missing $$ LaTeX or GFM table\n' "$C_RED" "$C_RESET" >&2
+  fi
 }
 
 # ---------------------------------------------------------------------------

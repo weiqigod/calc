@@ -60,9 +60,11 @@ $ calc -e "let f x = x^3 - 4*x^2 + 2*x + 7; autodiff f 3"
 - **Terminal Unicode Braille & standalone SVG plotting** — `plot`, `plotXY`,
   `plotMulti`, `semilogx`, `loglog`, `hist`, two-panel `bode` plots (Magnitude
   dB + unwrapped Phase deg), and standalone SVG export via `saveSvg`.
-- **Three ways to run & three output formats** — one-shot (`-e`), interactive
+- **Three ways to run & five output formats** — one-shot (`-e`), interactive
   REPL, or batch over `.calc`/`.csv`/`.tsv`/`.json` files; emit human-readable
-  text, `--format json`, or `--format csv` tables.
+  text, `--format json`, `--format csv` tables, standalone interactive
+  `--format html` notebooks (with native MathML & inline SVG plots), or
+  `--format markdown` (`md`) reports with LaTeX equations.
 - **NativeAOT Language Server (`calc --lsp`) & zero-dependency VS Code
   extension** — semantic highlighting, live `# => value` inlay hints, unit
   diagnostics + Quick Fixes, hover with SI dimensions, completions, and a
@@ -128,7 +130,7 @@ CODATA 2022 `phys.*`, and seeded Monte Carlo + Braille/Bode/SVG/`--format csv`):
 ./scripts/demo.sh --list             # list available chapters
 ./scripts/demo.sh calculus autodiff  # run specific chapters
 ./scripts/demo.sh --pause            # presenter mode (pause between chapters)
-./scripts/demo.sh --check            # strict dogfooding gate (213 assertions)
+./scripts/demo.sh --check            # strict dogfooding gate (219 assertions)
 ./scripts/demo.sh --binary ./dist/osx-arm64/calc --check  # dogfood NativeAOT binary
 ```
 
@@ -167,7 +169,7 @@ Neovim/Helix/Zed LSP usage.
 ```
 calc -e <expression>    Evaluate an expression and print the result
 calc -f FILE            Load a .calc/.csv/.tsv/.json file (repeatable; shared scope)
-calc -o FILE            Write results to FILE instead of stdout
+calc -o, --output FILE  Write results to FILE instead of stdout
 calc --repl             Start the interactive REPL
 calc --lsp              Start the Language Server Protocol (LSP) server over stdio
 calc                    Start the REPL at an interactive terminal
@@ -305,6 +307,38 @@ t,v
 Other display controls: `--precision N`, `--notation auto|scientific|engineering`,
 `--angle rad|deg|grad`, `--base 2|8|10|16`. See `calc --help` for the complete
 list.
+
+## Presentation & Notebook Export
+
+Turn any `.calc` script into a shareable, printable engineering notebook — zero
+external JS/CSS or network requests required:
+
+```bash
+# Render a standalone HTML5 notebook (native MathML, inline SVG plots, dark/light toggle, print CSS)
+calc -f sample/showcase/07_calculus_and_odes.calc --format html -o report.html
+
+# Render and open immediately in your default browser (writes to -o or a temp HTML file)
+calc -f sample/showcase/10_plotting_and_monte_carlo.calc --format html --open
+
+# Export GitHub-Flavored Markdown with $$...$$ display LaTeX and GFM tables (--format md alias)
+calc -f sample/showcase/09_autodiff_and_uncertainty.calc --format markdown --output report.md
+```
+
+Ordinary `#` comments become narrative prose and section headings automatically.
+Optional comment directives control notebook layout while remaining valid
+comments in plain `.calc` execution:
+
+| Directive | Effect |
+|---|---|
+| `# @title <text>` | Set the notebook title (`<h1>` / HTML `<title>` / Markdown `#`) |
+| `# @note <text>` | Informational callout box (`> [!NOTE]` in Markdown) |
+| `# @warn <text>` | Warning callout box (`> [!WARNING]` in Markdown) |
+| `# @collapse` | Collapse the next calculation cell behind a `<details>` toggle |
+| `# @hide` | Evaluate the next cell without rendering it in the notebook |
+
+In VS Code, open any `.calc` file and run **`Calc: Open Live Preview`** to view
+the same interactive MathML + SVG notebook side-by-side with live updates as you
+edit.
 
 ## REPL commands
 
