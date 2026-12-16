@@ -404,6 +404,7 @@ own `let` bindings and functions are available on the first prompt.
 
 ## Documentation
 
+- **[`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md)** — concise, verified language & CLI manual for AI agents (decision matrix vs Python, full v2 function/unit tables, notebook directives, and syntax pitfalls).
 - **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** — example-driven guide to calc.
 - **[`docs/ROADMAP_V2.md`](docs/ROADMAP_V2.md)** — v2.0 architecture and phase roadmap.
 - **[`calc-unified-spec.md`](calc-unified-spec.md)** — authoritative product specification.

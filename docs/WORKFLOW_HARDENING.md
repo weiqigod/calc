@@ -9,11 +9,12 @@ refuses invalid state regardless of whether the prompt was followed. Principle:
 
 | Guard | Catches | Enforced by | Bypass |
 |-------|---------|-------------|--------|
-| No commits to `main` | Committing on the protected branch | `.githooks/pre-commit` (git) + `.claude/hooks/git-guard.sh` (Claude PreToolUse) | `ALLOW_MAIN_COMMIT=1` / `--no-verify` |
+| No commits to `main` | Committing on the protected branch | `.githooks/pre-commit` (git) + `.claude/hooks/git-guard.mjs` (cross-platform Node.js Claude PreToolUse) | `ALLOW_MAIN_COMMIT=1` / `--no-verify` |
 | Conventional commit subject | Malformed commit messages | `.githooks/commit-msg` | `--no-verify` |
-| Task YAML schema | Malformed/invalid-status task files | `scripts/validate-tasks.py` via PostToolUse hook, pre-push, CI | fix the file |
+| Task YAML schema | Malformed/invalid-status task files | `scripts/validate-tasks.py` via `.claude/hooks/validate-task-edit.mjs` (PostToolUse), pre-push, CI | fix the file |
 | Backlog ↔ git consistency | `done` tasks with no commits; index/file drift | `scripts/reconcile-backlog.sh` via pre-push, CI, `/status` | fix the state |
 | Golden corpus freshness | Tests drifting from spec examples | `scripts/gen-golden.py --check` via pre-push, CI | regenerate + commit |
+| VS Code grammar freshness | TextMate grammar drifting from `Calc.Core` | `scripts/gen-vscode-grammar.py --check` | regenerate + commit |
 | Build · test · format | Broken / unformatted code | `scripts/ci-local.sh` (local, authoritative) + CI `gate` job | — |
 
 Three layers run the same checks: **Claude hooks** (immediate, in-loop),

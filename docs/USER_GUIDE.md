@@ -869,7 +869,9 @@ Warning[performance] vector has 20000 elements (over 10000); operations may be s
 | `-f FILE` | Load a `.calc`/`.csv`/`.tsv`/`.json` file (repeatable; shared scope) |
 | `-o FILE` | Write results to FILE instead of stdout |
 | `--repl` | Start the interactive REPL |
-| `--format text\|json` | Output format (default `text`) |
+| `--lsp` | Start the LSP 3.17 language server over stdin/stdout |
+| `--format text\|json\|csv\|html\|markdown` | Output format (default `text`; `md` aliases `markdown`) |
+| `--open` | Open rendered HTML notebook in the default browser (requires `--format html`; `CALC_NO_OPEN=1` skips launch) |
 | `--notation auto\|scientific\|engineering` | Number notation (default `auto`) |
 | `--precision N` | Significant digits (default 12) |
 | `--float64` | Use IEEE-754 binary64 arithmetic instead of exact decimal |
@@ -884,6 +886,21 @@ Warning[performance] vector has 20000 elements (over 10000); operations may be s
 | `--lang-version X.Y` | Pin the language version (supported: 1.0) |
 | `--show-expr` | Label text results and emit value `let` bindings (text and JSON) |
 | `--help`, `-h` | Full help (includes the live unit catalog) |
+
+---
+
+## v2.0 Scientific & Notebook Extensions
+
+Beyond the core v1 tour above, the current build also includes:
+
+- **Expressive language:** left-associative pipelines (`|>`), immutable records (`{ q: Q, r: R }`, `r.q`, `keys r`), and first-class closures.
+- **CODATA 2022 constants:** `phys.c`, `phys.g0`, `phys.h`, `phys.hbar`, `phys.kB`, `phys.NA`, `phys.R`, `phys.G`, `phys.qe`, `phys.me`, `phys.mp`, `phys.eps0`, `phys.mu0`, `phys.sigma`.
+- **Calculus, roots & ODEs:** `deriv`, `deriv2`, `grad`, `integrate`, `trapz`, `root`, `minimize`, `fsolve`, `rk4`, `rk4Trace`, `ode` (all unit-aware).
+- **Advanced linear algebra, polynomials & FFT:** `qr`, `chol`, `lstsq`, `eig`/`eigvals`, `svd`, `pinv`, `rank`, `cond`, complex matrix `solve`/`det`/`inv`/`conjTranspose`, `polyfit`/`polyval`/`polyroots`, `fft`/`ifft`/`fftfreq`/`hann`/`hamming`.
+- **Forward-mode autodiff & `±` uncertainty:** `autodiff`, `adGrad`, `adJacobian`, `(10 +- 0.1) m`, `nominal`, `uncertainty`, `relErr`.
+- **Monte Carlo, plots & notebooks:** `randSeed`/`rand`/`randUniform`/`randNorm`, `plot`/`plotXY`/`plotMulti`/`semilogx`/`loglog`/`hist`/`bode`/`saveSvg`, plus `--format csv`, `--format html` (`--open`), and `--format markdown`.
+
+See [`docs/AGENT_GUIDE.md`](AGENT_GUIDE.md) for the complete compact reference and [`sample/showcase/`](../sample/showcase/) for runnable scripts covering every capability.
 
 ---
 
