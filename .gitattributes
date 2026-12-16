@@ -1,0 +1,9 @@
+* text=auto
+
+# Keep shell scripts, git hooks, Python scripts, and generated check-verified
+# files with LF line endings on Windows even when core.autocrlf=true.
+*.sh text eol=lf
+.githooks/* text eol=lf
+*.py text eol=lf
+tests/Calc.Golden.Tests/golden-examples.tsv text eol=lf
+editors/vscode/syntaxes/calc.tmLanguage.json text eol=lf

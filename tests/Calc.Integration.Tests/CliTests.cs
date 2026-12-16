@@ -27,7 +27,7 @@ public class CliTests
         var svgPath = Path.Combine(Path.GetTempPath(), $"calc-p10-{Guid.NewGuid():N}.svg");
         try
         {
-            var res = RunCli("-e", $"saveSvg \"{svgPath.Replace("\\", "\\\\")}\" (plot (x -> cos x) 0 tau)");
+            var res = RunCli("-e", $"saveSvg \"{svgPath}\" (plot (x -> cos x) 0 tau)");
             Assert.Equal(0, res.ExitCode);
             Assert.Equal(svgPath, res.Stdout.Trim());
             Assert.True(File.Exists(svgPath));

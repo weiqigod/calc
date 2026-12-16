@@ -20,22 +20,34 @@ have_solution() {
   ls ./*.sln >/dev/null 2>&1 || find src -name '*.csproj' 2>/dev/null | grep -q .
 }
 
+find_python() {
+  for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" --version >/dev/null 2>&1; then
+      echo "$py"
+      return 0
+    fi
+  done
+  return 1
+}
+
+PYTHON="$(find_python || true)"
+
 # --- state-integrity validators (always run; fast; no .NET needed) ---
 echo "=== validate tasks ==="
-if command -v python3 >/dev/null 2>&1; then
-  python3 scripts/validate-tasks.py
+if [ -n "$PYTHON" ]; then
+  "$PYTHON" scripts/validate-tasks.py
 else
-  echo "python3 not found — skipping task validation"
+  echo "python not found — skipping task validation"
 fi
 
 echo "=== reconcile backlog ==="
 bash scripts/reconcile-backlog.sh
 
 echo "=== golden corpus fresh ==="
-if command -v python3 >/dev/null 2>&1; then
-  python3 scripts/gen-golden.py --check
+if [ -n "$PYTHON" ]; then
+  "$PYTHON" scripts/gen-golden.py --check
 else
-  echo "python3 not found — skipping golden freshness check"
+  echo "python not found — skipping golden freshness check"
 fi
 
 if ! have_solution; then
@@ -85,10 +97,10 @@ echo "=== format ==="
 dotnet format --verify-no-changes
 
 echo "=== smoke ==="
-if [ -x ./smoke/run.sh ]; then
-  ./smoke/run.sh
+if [ -f ./smoke/run.sh ]; then
+  bash ./smoke/run.sh
 else
-  echo "smoke/run.sh not executable — skipping"
+  echo "smoke/run.sh not found — skipping"
 fi
 
 echo "=== ci-local: PASS ==="

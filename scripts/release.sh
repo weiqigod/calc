@@ -125,6 +125,17 @@ elif [ "${#SELECTED_RIDS[@]}" -eq 0 ]; then
   SELECTED_RIDS=("$(detect_host_rid)")
 fi
 
+find_python() {
+  for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" --version >/dev/null 2>&1; then
+      echo "$py"
+      return 0
+    fi
+  done
+  echo "Error: python3/python not found on PATH." >&2
+  return 1
+}
+
 sha256_file() {
   local file="$1"
   if command -v sha256sum >/dev/null 2>&1; then
@@ -132,7 +143,9 @@ sha256_file() {
   elif command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$file"
   else
-    python3 -c '
+    local py
+    py="$(find_python)"
+    "$py" -c '
 import hashlib, sys
 p = sys.argv[1]
 h = hashlib.sha256()
@@ -210,7 +223,8 @@ for rid in "${SELECTED_RIDS[@]}"; do
   cp README.md "${stage_dir}/README.md"
 
   if [ "$rid" = "win-x64" ]; then
-    python3 -c '
+    py="$(find_python)"
+    "$py" -c '
 import os, sys, zipfile
 stage_root, pkg_name, out_zip = sys.argv[1], sys.argv[2], sys.argv[3]
 src_dir = os.path.join(stage_root, pkg_name)

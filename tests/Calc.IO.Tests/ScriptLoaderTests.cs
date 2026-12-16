@@ -222,7 +222,7 @@ public class ScriptLoaderTests
 
         Assert.False(result.Succeeded);
         Assert.Equal(ErrorKind.Parse, result.Error!.Kind);
-        Assert.Equal("/scripts/constants.calc", result.Error.Span.FileName);
+        Assert.Equal(fs.GetFullPath("/scripts/constants.calc"), result.Error.Span.FileName);
         Assert.Equal(2, result.Error.Span.Line);
     }
 

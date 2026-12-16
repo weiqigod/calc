@@ -13,6 +13,7 @@ detect_rid() {
     Darwin-x86_64) echo "osx-x64" ;;
     Linux-x86_64) echo "linux-x64" ;;
     Linux-aarch64|Linux-arm64) echo "linux-arm64" ;;
+    MINGW*|MSYS*|CYGWIN*) echo "win-x64" ;;
     *)
       echo "cannot infer a .NET runtime identifier for ${os}-${arch}; pass one explicitly" >&2
       exit 2
@@ -30,7 +31,10 @@ dotnet publish src/Calc.Cli \
   -p:StripSymbols=true \
   -o "${output}"
 
-binary="${output}/calc"
+case "${rid}" in
+  win-*) binary="${output}/calc.exe" ;;
+  *)     binary="${output}/calc" ;;
+esac
 [ -x "${binary}" ] || { echo "publish: ${binary} was not created" >&2; exit 1; }
-[ "$("${binary}" -e '2 + 2')" = "4" ] || { echo "publish: binary smoke test failed" >&2; exit 1; }
+[ "$("${binary}" -e '2 + 2' | tr -d '\r')" = "4" ] || { echo "publish: binary smoke test failed" >&2; exit 1; }
 echo "publish: PASS binary=${binary} rid=${rid}"

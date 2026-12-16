@@ -391,7 +391,7 @@ def main(argv: list[str]) -> int:
         if not OUTPUT_PATH.exists():
             print(f"gen-vscode-grammar: missing {OUTPUT_PATH}", file=sys.stderr)
             return 1
-        existing = OUTPUT_PATH.read_text(encoding="utf-8")
+        existing = OUTPUT_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
         if existing != rendered:
             print(
                 f"gen-vscode-grammar: {OUTPUT_PATH} is out of date; run python3 scripts/gen-vscode-grammar.py",
@@ -402,7 +402,7 @@ def main(argv: list[str]) -> int:
         return 0
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_PATH.write_text(rendered, encoding="utf-8")
+    OUTPUT_PATH.write_text(rendered, encoding="utf-8", newline="\n")
     print(f"gen-vscode-grammar: wrote {OUTPUT_PATH.relative_to(ROOT)}")
     return 0
 

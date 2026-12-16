@@ -23,6 +23,7 @@ function findCalcCommand() {
   const candidates = [
     path.join(REPO_ROOT, 'dist', 'osx-arm64', 'calc'),
     path.join(REPO_ROOT, 'dist', 'linux-x64', 'calc'),
+    path.join(REPO_ROOT, 'dist', 'win-x64', 'calc.exe'),
   ];
   for (const bin of candidates) {
     if (fs.existsSync(bin)) {

@@ -39,7 +39,7 @@ HEADER = (
 
 
 def extract(path: str) -> list[tuple[str, str, str]]:
-    rel = os.path.relpath(path, ROOT)
+    rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
     out: list[tuple[str, str, str]] = []
     in_fence = False
     is_calc = False  # only ```calc fences are scanned — fully opt-in, no false positives
@@ -95,7 +95,7 @@ def main() -> int:
         return 0
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as fh:
+    with open(OUT, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(content)
     print(f"gen-golden: wrote {count} golden example(s) to {os.path.relpath(OUT, ROOT)}")
     return 0
