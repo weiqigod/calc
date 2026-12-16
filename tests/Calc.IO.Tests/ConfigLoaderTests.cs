@@ -264,7 +264,7 @@ public class ConfigLoaderTests
         {
             System.Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", "/custom/config");
             var path = ConfigLoader.ResolvePath();
-            Assert.Equal("/custom/config/calc/config.toml", path);
+            Assert.Equal(System.IO.Path.Combine("/custom/config", "calc", "config.toml"), path);
         }
         finally
         {

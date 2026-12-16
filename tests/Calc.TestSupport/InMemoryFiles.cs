@@ -16,7 +16,7 @@ public sealed class InMemoryFiles : IFileSystem
 
     /// <summary>Creates an in-memory filesystem pre-seeded with <paramref name="files"/>.</summary>
     public InMemoryFiles(IEnumerable<KeyValuePair<string, string>> files) =>
-        _files = new Dictionary<string, string>(files);
+        _files = files.ToDictionary(kv => Canonical(kv.Key), kv => kv.Value, StringComparer.Ordinal);
 
     /// <summary>Adds or replaces a file in the in-memory filesystem.</summary>
     public void Add(string path, string content, long? reportedSize = null)
@@ -37,19 +37,25 @@ public sealed class InMemoryFiles : IFileSystem
     public string GetFullPath(string path) => Canonical(path);
 
     /// <inheritdoc />
-    public bool Exists(string fullPath) => _files.ContainsKey(fullPath);
+    public bool Exists(string fullPath) => _files.ContainsKey(Canonical(fullPath));
 
     /// <inheritdoc />
-    public string ReadAllText(string fullPath) =>
-        _files.TryGetValue(fullPath, out var content)
+    public string ReadAllText(string fullPath)
+    {
+        var canonical = Canonical(fullPath);
+        return _files.TryGetValue(canonical, out var content)
             ? content
             : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
+    }
 
     /// <inheritdoc />
-    public Stream OpenRead(string fullPath) =>
-        _files.TryGetValue(fullPath, out var content)
+    public Stream OpenRead(string fullPath)
+    {
+        var canonical = Canonical(fullPath);
+        return _files.TryGetValue(canonical, out var content)
             ? new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content), writable: false)
             : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
+    }
 
     /// <inheritdoc />
     public void WriteAllText(string fullPath, string content)
@@ -60,26 +66,30 @@ public sealed class InMemoryFiles : IFileSystem
     }
 
     /// <inheritdoc />
-    public long GetFileSize(string fullPath) =>
-        _reportedSizes.TryGetValue(fullPath, out var reported)
+    public long GetFileSize(string fullPath)
+    {
+        var canonical = Canonical(fullPath);
+        return _reportedSizes.TryGetValue(canonical, out var reported)
             ? reported
-            : _files.TryGetValue(fullPath, out var content)
+            : _files.TryGetValue(canonical, out var content)
                 ? System.Text.Encoding.UTF8.GetByteCount(content)
                 : throw new FileNotFoundException($"In-memory file not found: '{fullPath}'");
+    }
 
     /// <inheritdoc />
     public bool DirectoryExists(string fullPath)
     {
         // A directory is considered to exist when at least one file lives under it.
-        return _files.Keys.Any(k => k.StartsWith(fullPath + Path.DirectorySeparatorChar,
-            StringComparison.Ordinal));
+        var prefix = Canonical(fullPath).TrimEnd(Path.DirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        return _files.Keys.Any(k => k.StartsWith(prefix, StringComparison.Ordinal));
     }
 
     /// <inheritdoc />
     public IEnumerable<string> EnumerateEntries(string directoryFullPath)
     {
         // Return the canonical paths of files directly under directoryFullPath.
-        var prefix = directoryFullPath.TrimEnd(Path.DirectorySeparatorChar)
+        var prefix = Canonical(directoryFullPath).TrimEnd(Path.DirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
         return _files.Keys
             .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
@@ -93,7 +103,7 @@ public sealed class InMemoryFiles : IFileSystem
             .Distinct(StringComparer.Ordinal);
     }
 
-    // Normalise to an absolute path so relative refs resolve consistently.
-    private static string Canonical(string path) =>
-        Path.IsPathRooted(path) ? path : Path.GetFullPath(path);
+    // Normalise to a platform-canonical absolute path so relative refs and Unix-style
+    // test paths (e.g. "/scripts/a.calc") resolve consistently on Windows and Unix.
+    private static string Canonical(string path) => Path.GetFullPath(path);
 }

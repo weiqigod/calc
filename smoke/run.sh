@@ -38,8 +38,8 @@ dotnet build "${CLI_PROJECT}" >/dev/null
 # --- assertions (extend as slices land) ---
 check "arithmetic: 2 + 2"        "4"   "$(run -e '2 + 2' | tr -d '[:space:]')"
 check "precedence: 2 * 3 + 1"    "7"   "$(run -e '2 * 3 + 1' | tr -d '[:space:]')"
-check "separators: 1+1; 2+2; 3+3" "2 4 6" "$(run -e '1 + 1; 2 + 2; 3 + 3' | tr '\n' ' ' | sed 's/ *$//')"
-check "ans: 2 + 3; ans * 10"     "5 50" "$(run -e '2 + 3; ans * 10' | tr '\n' ' ' | sed 's/ *$//')"
+check "separators: 1+1; 2+2; 3+3" "2 4 6" "$(run -e '1 + 1; 2 + 2; 3 + 3' | tr -d '\r' | tr '\n' ' ' | sed 's/ *$//')"
+check "ans: 2 + 3; ans * 10"     "5 50" "$(run -e '2 + 3; ans * 10' | tr -d '\r' | tr '\n' ' ' | sed 's/ *$//')"
 
 # P1-018: user-defined functions
 check "function: let f x y = x + y; f 2 3" "5" "$(run -e 'let f x y = x + y; f 2 3' | tr -d '[:space:]')"
@@ -84,9 +84,19 @@ check "complex: 4 ^ 0.5 fixed"    "2"     "$(run -e '4 ^ 0.5' | tr -d '[:space:]
 check "repl: :load testdata/physics.calc then h 2 prints 19.6133" "true" \
   "$(printf ':load testdata/physics.calc\nh 2\n:quit\n' | dotnet run --project "${CLI_PROJECT}" --no-build -- --repl | grep -q '19.6133' && echo 'true' || echo 'false')"
 
+find_python() {
+  for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" --version >/dev/null 2>&1; then
+      echo "$py"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # VS Code TextMate grammar freshness check
-if [ -f ./scripts/gen-vscode-grammar.py ]; then
-  if grammar_summary="$(python3 ./scripts/gen-vscode-grammar.py --check 2>&1)"; then
+if [ -f ./scripts/gen-vscode-grammar.py ] && PYTHON="$(find_python)"; then
+  if grammar_summary="$("$PYTHON" ./scripts/gen-vscode-grammar.py --check 2>&1)"; then
     echo "ok   - vscode grammar: ${grammar_summary}"
   else
     echo "FAIL - vscode grammar: ${grammar_summary}"
@@ -95,8 +105,8 @@ if [ -f ./scripts/gen-vscode-grammar.py ]; then
 fi
 
 # Full Phases 1-5 dogfood showcase (units, complex, collections, linalg, data, REPL, config, diagnostics)
-if [ -x ./scripts/demo.sh ]; then
-  if demo_summary="$(./scripts/demo.sh --no-build --check 2>&1 | tail -n 1)"; then
+if [ -f ./scripts/demo.sh ]; then
+  if demo_summary="$(bash ./scripts/demo.sh --no-build --check 2>&1 | tail -n 1)"; then
     echo "ok   - showcase: ${demo_summary}"
   else
     echo "FAIL - showcase: ${demo_summary}"

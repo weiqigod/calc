@@ -131,7 +131,7 @@ public class ReplEngineTests
         Assert.Contains(ReplEngine.ContinuationPrompt, output);
         // Assert the evaluated result "1" appears on its own output line, not merely
         // as a substring of the prompt ("calc(rad, p=12)>" contains "1" but not "1\n").
-        Assert.Contains("1\n", output);
+        Assert.Contains("1" + System.Environment.NewLine, output);
     }
 
     // --- P1-031: multiline body continuation without a blank-line separator ---

@@ -7,11 +7,21 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root" || exit 1
 fail=0
 
-if command -v python3 >/dev/null 2>&1; then
-  python3 scripts/validate-tasks.py || fail=1
-  python3 scripts/gen-golden.py --check || fail=1
+find_python() {
+  for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" --version >/dev/null 2>&1; then
+      echo "$py"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if PYTHON="$(find_python)"; then
+  "$PYTHON" scripts/validate-tasks.py || fail=1
+  "$PYTHON" scripts/gen-golden.py --check || fail=1
 else
-  echo "⚠ pre-push: python3 not found — skipping task/golden validation." >&2
+  echo "⚠ pre-push: python not found — skipping task/golden validation." >&2
 fi
 
 bash scripts/reconcile-backlog.sh || fail=1

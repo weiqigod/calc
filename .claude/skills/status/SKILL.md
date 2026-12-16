@@ -21,11 +21,12 @@ Show the current project status.
    - `done` — Verified and merged
    - `blocked` — Dependencies not met
 
-4. **Phase Progress** — For each phase (P1–P5):
+4. **Phase Progress** — For each v1 phase in `management/backlog.yaml` (P1–P5):
    - **Complete** — All tasks done
    - **In Progress** — Some tasks done or in progress
    - **Ready** — Tasks generated, none started
    - **Not Generated** — No tasks exist yet
+   - If all v1 phases (P1–P5) are complete, also note v2 phases (P6–P13) tracked in `docs/ROADMAP_V2.md` and `CHANGELOG.md`.
 
 5. **Next Available Tasks** — Find tasks where:
    - Status is `backlog`

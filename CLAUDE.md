@@ -9,14 +9,18 @@
 
 **calc** is a command-line calculator for engineers, scientists, and professionals — REPL and batch modes, F#-inspired `let` bindings, type-safe units with dimensional checking, and structured (text/JSON) output composable with Unix pipelines.
 
-**One codebase:** a .NET 10 / C# 14 solution distributed as a single static binary (`calc`). There is no backend or network component — calc is self-contained and offline by design.
+**One codebase:** a .NET 11 / C# 15 solution distributed as a single self-contained NativeAOT binary (`calc`; install under an alternate name such as `cmdcalc` on Windows to avoid colliding with `C:\Windows\System32\calc.exe`). There is no backend or network component — calc is self-contained and offline by design.
 
-**Current Status:** Pre-implementation. The product specification and engineering design are complete; no application code exists yet. The first task (`P1-001`) scaffolds the .NET solution.
+**Current Status:** v2.0 implemented. All 112 v1 backlog tasks (`P1`–`P5`) are complete, plus v2 phases (scientific math, calculus/ODEs, linear algebra/FFT, pipelines/records/closures, CODATA `phys.*`, Braille/SVG plotting, forward-mode autodiff, `±` uncertainty propagation, HTML/Markdown presentation notebooks, `Calc.Lsp`, and the zero-dependency VS Code extension under `editors/vscode/`).
 
 ## Key Documentation
 
-- **`calc-unified-spec.md`** — the authoritative product specification (what calc does: syntax, semantics, behaviour, examples). This is authoritative for *behaviour*.
+- **`calc-unified-spec.md`** — the authoritative v1 product specification (what calc does: syntax, semantics, behaviour, examples). Authoritative for *behaviour*.
 - **`calc-engineering-design.md`** — the engineering design (how to build it: types, parser strategy, module boundaries, algorithms). Authoritative for *implementation strategy*. If the two disagree on behaviour, the product spec wins.
+- **`docs/AGENT_GUIDE.md`** — concise, verified language & CLI reference for AI agents using `calc` over Python.
+- **`docs/USER_GUIDE.md`** — example-driven user guide.
+- **`docs/ROADMAP_V2.md`** — v2.0 feature phases (`P6`–`P12`) and vertical-slice architecture.
+- **`docs/PERFORMANCE.md`** — measured NativeAOT and Release DLL benchmarks.
 - **`docs/DEVELOPMENT_PHILOSOPHY.md`** — always-runnable, vertical slices, the completeness contract.
 - **`docs/TECH_CHOICES.md`** — language, tooling, and convention choices.
 - **`docs/WORKFLOW_TEMPLATE.md`** — reference walkthrough of the task-managed workflow.
@@ -49,7 +53,7 @@ Every slice is complete before moving on: input to output, error handling includ
 
 ### Numeric and Value Model
 - `decimal` is the primary numeric type (28–29 digits, exact base-10). Do **not** prototype with `double` — precision behaviour differs and tests won't transfer. The `--float64` engine is a separate, deliberate path.
-- Runtime values are an **immutable discriminated union**: a sealed `record` hierarchy under `CalcValue` (`ScalarValue`, `IntegerValue`, `BooleanValue`, `ComplexValue`, `VectorValue`, `MatrixValue`, `NaNValue`, `StringValue`). Keep `IntegerValue` distinct from `ScalarValue` (see engineering §2.1).
+- Runtime values are an **immutable discriminated union**: a sealed `record` hierarchy under `CalcValue` (`ScalarValue`, `IntegerValue`, `BooleanValue`, `ComplexValue`, `VectorValue`, `MatrixValue`, `NaNValue`, `StringValue`, `RecordValue`, `FunctionValue`, `DualValue`, `UncertainValue`, `PlotValue`). Keep `IntegerValue` distinct from `ScalarValue` (see engineering §2.1).
 - Immutability everywhere: `init`-only properties, `ImmutableArray<T>` for collections. This keeps the environment snapshot-able for `:undo`.
 
 ### Error Handling
@@ -72,11 +76,11 @@ Every slice is complete before moving on: input to output, error handling includ
 
 ### Code Organization (from engineering §1)
 - `Calc.Core` has **zero** I/O, console, or filesystem dependencies — it must be testable in isolation and embeddable (editor plugins, WASM). This boundary is load-bearing; do not breach it.
-- Module boundaries: `Calc.Core` (Lexer, Parser, Ast, Types, Evaluation, Units, Functions, Errors) → `Calc.IO` (CSV/JSON/script loading) → `Calc.Repl` → `Calc.Cli` (entry point only).
-- Dependency flow is one-way: `Calc.Cli → Calc.Repl → Calc.IO → Calc.Core`.
+- Module boundaries: `Calc.Core` (`Lexing`, `Parsing`, `Ast`, `Types`, `Evaluation`, `Units`, `Functions`, `Numerics`, `Plotting`, `Presentation`, `Errors`) → `Calc.IO` (CSV/JSON/script/config/SVG I/O) → `Calc.Repl` + `Calc.Lsp` → `Calc.Cli` (entry point only), plus zero-dependency VS Code extension in `editors/vscode/`.
+- Dependency flow is strictly one-way: `Calc.Cli → Calc.Repl / Calc.Lsp → Calc.IO → Calc.Core`.
 
 ### Dependencies
-- Standard library first. Evaluate every package against its cost. The sanctioned set (engineering §15): `System.Collections.Immutable`, a REPL line editor (e.g. `Spectre.Console`), `xunit` + `FsCheck.Xunit`, `System.Text.Json`, a TOML parser (Phase 5), and `MathNet.Numerics` only for the optional float64 matrix path.
+- Standard library first; NativeAOT-compatible everywhere. `Calc.Core`, `Calc.Repl`, `Calc.Lsp`, and `Calc.Cli` have **zero** external NuGet dependencies; `Calc.IO` uses only `Tommy` for `config.toml`; tests use `xunit`, `FsCheck.Xunit`, and `coverlet.collector`. All numerical linear algebra, calculus, ODE, FFT, autodiff, and plotting routines are pure C#.
 
 ### Testing (xUnit + FsCheck)
 - Framework: **xUnit** (decided over NUnit, spec §25). Property tests via **FsCheck.Xunit**.
@@ -183,14 +187,18 @@ Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 ## Build Commands
 
 ```bash
-./scripts/install-hooks.sh                    # ONE-TIME per clone: enable git hooks
-dotnet build                                  # Build the solution
-dotnet run --project src/Calc.Cli -- -e "2+2" # Run the CLI
-dotnet test                                   # Run all tests
-dotnet test --collect:"XPlat Code Coverage"   # Tests with coverage
-dotnet format --verify-no-changes             # Format / style check (lint)
-./smoke/run.sh                                # Smoke test the built binary
-./scripts/ci-local.sh                         # Full local CI gate (authoritative)
+./scripts/install-hooks.sh                          # ONE-TIME per clone: enable git hooks
+dotnet build -warnaserror                           # Build the solution
+dotnet run --project src/Calc.Cli -- -e "2+2"       # Run the CLI
+dotnet test                                         # Run all .NET tests
+dotnet test --collect:"XPlat Code Coverage"         # Tests with coverage
+dotnet format --verify-no-changes                   # Format / style check (lint)
+python scripts/gen-vscode-grammar.py --check        # Verify VS Code grammar sync
+node --test editors/vscode/test/extension.test.mjs  # Run VS Code extension & LSP tests
+./smoke/run.sh                                      # Smoke test the built binary
+./scripts/demo.sh --check                           # 14-chapter showcase assertions
+./scripts/publish.sh                                # Self-contained NativeAOT binary
+./scripts/ci-local.sh                               # Full local CI gate (authoritative)
 ```
 
 ## Enforced Guards (mechanism, not discipline)
@@ -198,13 +206,13 @@ dotnet format --verify-no-changes             # Format / style check (lint)
 Beyond the prompt-level rules above, these are enforced automatically — see
 `docs/WORKFLOW_HARDENING.md`:
 
-- **No commits to `main`** — git `pre-commit` hook + a Claude PreToolUse hook.
+- **No commits to `main`** — git `pre-commit` hook + cross-platform Node.js Claude PreToolUse hook (`.claude/hooks/git-guard.mjs`).
 - **Conventional commit subjects** — git `commit-msg` hook.
-- **Task YAML schema** — `scripts/validate-tasks.py` (PostToolUse hook on task
-  edits, pre-push, CI), against `management/schemas/task.schema.json`.
+- **Task YAML schema** — `scripts/validate-tasks.py` (cross-platform Node.js PostToolUse hook `.claude/hooks/validate-task-edit.mjs` on task edits, pre-push, CI), against `management/schemas/task.schema.json`.
 - **Backlog ↔ git consistency** — `scripts/reconcile-backlog.sh` (pre-push, CI).
 - **Golden corpus freshness** — `scripts/gen-golden.py --check` (pre-push, CI):
   the spec's `#=>` examples are the unfakeable test oracle.
+- **VS Code grammar freshness** — `scripts/gen-vscode-grammar.py --check`: keeps TextMate grammar synced with `Calc.Core`.
 
 Run `./scripts/install-hooks.sh` once per clone to activate the git hooks.
 

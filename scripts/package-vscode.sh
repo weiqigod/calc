@@ -68,8 +68,20 @@ if [ ! -f "${EXT_DIR}/package.json" ]; then
   exit 1
 fi
 
-PKG_NAME="$(python3 -c 'import json; print(json.load(open("editors/vscode/package.json"))["name"])')"
-PKG_VER="$(python3 -c 'import json; print(json.load(open("editors/vscode/package.json"))["version"])')"
+find_python() {
+  for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" --version >/dev/null 2>&1; then
+      echo "$py"
+      return 0
+    fi
+  done
+  echo "Error: python3/python not found on PATH." >&2
+  return 1
+}
+
+PYTHON="$(find_python)"
+PKG_NAME="$("$PYTHON" -c 'import json; print(json.load(open("editors/vscode/package.json"))["name"])')"
+PKG_VER="$("$PYTHON" -c 'import json; print(json.load(open("editors/vscode/package.json"))["version"])')"
 VERSION="${VERSION_OVERRIDE:-$PKG_VER}"
 
 mkdir -p "${OUT_DIR}"
@@ -83,7 +95,7 @@ if command -v vsce >/dev/null 2>&1 && [ -z "${VERSION_OVERRIDE}" ]; then
   )
 else
   echo "Packaging ${EXT_DIR} via zero-dependency Python 3 OPC packager -> ${OUT_FILE}"
-  python3 - "${ROOT}/${EXT_DIR}" "${ROOT}/LICENSE" "${ROOT}/${OUT_FILE}" "${VERSION}" <<'PY'
+  "$PYTHON" - "${ROOT}/${EXT_DIR}" "${ROOT}/LICENSE" "${ROOT}/${OUT_FILE}" "${VERSION}" <<'PY'
 import json
 import os
 import sys

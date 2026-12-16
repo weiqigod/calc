@@ -20,16 +20,24 @@ output after the `#=>` marker.
 - [Conditionals](#conditionals)
 - [Functions](#functions)
 - [Lambdas](#lambdas)
+- [Pipelines, records, and closures](#pipelines-records-and-closures)
 - [Units](#units)
+- [Physical constants (`phys.*`)](#physical-constants-phys)
 - [Vectors and matrices](#vectors-and-matrices)
 - [Ranges and construction](#ranges-and-construction)
 - [Higher-order functions and comprehensions](#higher-order-functions-and-comprehensions)
-- [Statistics](#statistics)
+- [Statistics and probability](#statistics-and-probability)
+- [Complex, special, and bitwise math](#complex-special-and-bitwise-math)
+- [Numerical calculus, roots, and ODEs](#numerical-calculus-roots-and-odes)
+- [Advanced linear algebra, polynomials, and FFT](#advanced-linear-algebra-polynomials-and-fft)
+- [Automatic differentiation and `±` uncertainty](#automatic-differentiation-and--uncertainty)
+- [Monte Carlo simulation and plotting](#monte-carlo-simulation-and-plotting)
 - [Function reference](#function-reference)
-- [Output formats](#output-formats)
+- [Output formats and notebooks](#output-formats-and-notebooks)
 - [Data import (CSV / TSV / JSON)](#data-import-csv--tsv--json)
 - [Batch mode and pipelines](#batch-mode-and-pipelines)
 - [The REPL](#the-repl)
+- [Editor integration (VS Code & LSP)](#editor-integration-vs-code--lsp)
 - [Configuration](#configuration)
 - [Errors and exit codes](#errors-and-exit-codes)
 - [CLI flag reference](#cli-flag-reference)
@@ -366,15 +374,16 @@ abs((3+4i) Ohm)             #=> 5 Ohm
 
 ### Built-in unit catalog
 
-~70 units across 14 categories. Run `:units` in the REPL (or `calc --help`) for
+~75 units across 15 categories. Run `:units` in the REPL (or `calc --help`) for
 the live list.
 
 | Category | Units |
 |---|---|
 | length | mm, cm, m, km, inch, ft, yard, mile |
 | mass | mg, g, kg, tonne, oz, lb, ton |
-| time | ms, s, min, h, day, week, month, year |
+| time | ms, s, min, h, day, week, month, year, Hz |
 | temperature | K, degC, degF, deltaC, deltaF |
+| amount | mol |
 | volume | mL, L, gal, qt, pt, cup, fl_oz |
 | speed | mph, knot |
 | force | N, lbf, kgf |
@@ -383,8 +392,76 @@ the live list.
 | pressure | Pa, kPa, bar, psi, atm |
 | area | acre, hectare |
 | data | B, KB, MB, GB, TB |
-| electrical | A, V, Ohm, F, H |
+| electrical | A, C, V, Ohm, F, H |
 | angle | rad, deg, grad |
+
+---
+
+## Pipelines, records, and closures
+
+### Pipeline operator (`|>`)
+
+`|>` feeds the value on the left as the last argument to the function on the
+right, letting multi-step data transformations read left-to-right:
+
+```calc
+[1..10] |> filter (_ % 2 == 0) |> map (_^2) |> mean   #=> 44.0
+```
+
+> **Note:** `|>` binds tighter than `..`, so always wrap ranges in brackets
+> before piping (`[1..10] |> ...`, not `1..10 |> ...`).
+
+### Immutable records
+
+Records group named fields (`{ key: expr, ... }`), accessed with dot notation
+(`r.key`) and inspectable via `keys r`. Multi-output algorithms (`qr`, `svd`,
+`eig`, `ode`, `rk4Trace`, `autodiff`) return records so every output is
+self-documenting.
+
+```calc
+let r = { x: 3 m, y: 4 m }; hypot r.x r.y    #=> 5 m
+let r = { x: 3, y: 4 }; keys r                #=> [x, y]
+```
+
+### First-class functions and closures
+
+Lambdas and named functions can be stored in `let` bindings, passed to
+user-defined higher-order functions, and returned from functions:
+
+```calc
+let double = (x -> x * 2)
+let compose f g x = f (g x)
+compose (_ + 1) double 5                      #=> 11
+```
+
+---
+
+## Physical constants (`phys.*`)
+
+Exact CODATA 2022 SI physical constants live in the read-only `phys` record so
+they never collide with user variables like `c`, `h`, or `G`:
+
+| Constant | Meaning | Unit |
+|---|---|---|
+| `phys.c` | Speed of light in vacuum | `m/s` |
+| `phys.g0` | Standard gravity | `m/s^2` |
+| `phys.h` | Planck constant | `J*s` |
+| `phys.hbar` | Reduced Planck constant (`h / 2π`) | `J*s` |
+| `phys.kB` | Boltzmann constant | `J/K` |
+| `phys.NA` | Avogadro constant | `1/mol` |
+| `phys.R` | Molar gas constant | `J/(mol*K)` |
+| `phys.G` | Newtonian gravitational constant | `m^3/(kg*s^2)` |
+| `phys.qe` | Elementary charge | `C` |
+| `phys.me` | Electron mass | `kg` |
+| `phys.mp` | Proton mass | `kg` |
+| `phys.eps0` | Vacuum electric permittivity | `F/m` |
+| `phys.mu0` | Vacuum magnetic permeability | `H/m` |
+| `phys.sigma` | Stefan–Boltzmann constant | `W/(m^2*K^4)` |
+
+```calc
+# Thermal photon wavelength at solar photosphere (5778 K)
+round ((phys.h * phys.c / (phys.kB * 5778 K)) => nm) 1   #=> 2490.1 nm
+```
 
 ---
 
@@ -492,51 +569,290 @@ List comprehensions support filtering and multiple clauses:
 
 ---
 
-## Statistics
+## Statistics and probability
 
-Standard aggregates plus NaN-skipping variants and boolean aggregation. Note the
-distinction between `length` (element count) and `count` (non-NaN count):
+Standard aggregates plus NaN-skipping variants, extended bivariate/order
+statistics, and boolean aggregation. Note the distinction between `length`
+(element count) and `count` (non-NaN count):
 
 ```calc
-sum [1, 2, 3, 4, 5]    #=> 15
-mean [1, 2, 3, 4, 5]   #=> 3.0
-median [1, 2, 3, 4]    #=> 2.5
+sum [1, 2, 3, 4, 5]      #=> 15
+mean [1, 2, 3, 4, 5]     #=> 3.0
+median [1, 2, 3, 4]      #=> 2.5
 variance [1, 2, 3, 4, 5] #=> 2.5
-stdev [1, 2, 3, 4, 5]  #=> 1.58113883008
-length [1, NaN, 3]     #=> 3
-count [1, NaN, 3]      #=> 2
-sum [1, NaN, 3]        #=> NaN
-nansum [1, NaN, 3]     #=> 4
-nanmean [1, NaN, 3]    #=> 2.0
-any [true, false]      #=> true
-all [true, false]      #=> false
+stdev [1, 2, 3, 4, 5]    #=> 1.58113883008
+length [1, NaN, 3]       #=> 3
+count [1, NaN, 3]        #=> 2
+sum [1, NaN, 3]          #=> NaN
+nansum [1, NaN, 3]       #=> 4
+nanmean [1, NaN, 3]      #=> 2.0
+any [true, false]        #=> true
+all [true, false]        #=> false
+```
+
+Extended descriptive & bivariate statistics (unit-preserving where meaningful):
+
+```calc
+percentile 90 [10, 20, 30, 40, 50]     #=> 46
+iqr [1, 2, 3, 4, 5, 6, 7, 8]           #=> 3.5
+cumsum [1, 2, 3, 4]                    #=> [1, 3, 6, 10]
+diff [10, 14, 19, 21]                  #=> [4, 5, 2]
+round (corr [1, 2, 3, 4] [2, 4, 6, 8]) 6  #=> 1.0
+weightedMean [1, 3] [10, 20]           #=> 17.5
+```
+
+Probability distributions (`normPdf`, `normCdf`, `normInv`, `binomPmf`,
+`poissonPmf`, `tCdf`):
+
+```calc
+round (normCdf 1.96 0 1) 4             #=> 0.975
+round (normInv 0.975 0 1) 4            #=> 1.96
+round (binomPmf 3 5 0.5) 4             #=> 0.3125
+round (poissonPmf 2 3) 4               #=> 0.224
+```
+
+---
+
+## Complex, special, and bitwise math
+
+### Complex dissection and polar form
+
+`re`, `im`, `conj`, `arg` (returns the phase angle in the active `--angle` mode),
+and `polar r theta`:
+
+```calc
+re (3+4i)               #=> 3
+im (3+4i)               #=> 4
+conj (3+4i)             #=> 3-4i
+polar 10 (60 deg)       #=> 5.0+8.66025403784i
+```
+
+### Hyperbolic, log, rounding, and special functions
+
+```calc
+sinh 0                  #=> 0
+log2 1024               #=> 10
+logb 3 81               #=> 4
+trunc -3.7              #=> -3
+fract 3.75              #=> 0.75
+mod -1 5                #=> 4       # Euclidean non-negative modulo
+gamma 5                 #=> 24
+round (erf 1) 6         #=> 0.842701
+beta 2 3                #=> 0.0833333333333
+```
+
+### Bitwise integer operations
+
+Bitwise ops require plain dimensionless integers and pair naturally with
+`0x`/`0b` literals and `--base`:
+
+```calc
+bitAnd 0xF0 0x3C        #=> 48
+bitOr 0x0A 0x05         #=> 15
+bitXor 0xFF 0x0F        #=> 240
+shl 1 8                 #=> 256
+shr 64 2                #=> 16
+popcount 0xFF           #=> 8
+```
+
+---
+
+## Numerical calculus, roots, and ODEs
+
+All numerical calculus and solver routines preserve physical units (`d[U]/d[V]`
+gives `U/V`; `∫ [U] d[V]` gives `U*V`):
+
+### Derivatives and integration
+
+- `deriv f x` / `deriv2 f x` — Richardson-extrapolated 1st and 2nd derivatives.
+- `grad f v0` — numerical gradient vector of a scalar function at `v0`.
+- `integrate f a b` — adaptive Gauss–Kronrod (G7/K15) quadrature.
+- `trapz xs ys` — trapezoidal quadrature over sampled vectors (such as CSV columns).
+
+```calc
+deriv (t -> 0.5 * phys.g0 * t^2) (3 s)                 #=> 29.41995 m/s
+deriv2 (t -> 0.5 * phys.g0 * t^2) (3 s)                #=> 9.80665 m/s^2
+grad (v -> v[0]^2 + 3 * v[1]) [2, 5]                   #=> [4.0, 3.0]
+integrate (x -> (250 N/m) * x) (0 m) (0.4 m) => J      #=> 20.0 J
+trapz ([0, 1, 2, 3] s) ([0, 4, 8, 4] m/s)              #=> 14 m
+```
+
+### Root finding and optimization
+
+- `root f a b` — Brent's bracketed root finder (requires opposite signs at `a` and `b`).
+- `minimize f a b` — Brent's 1D minimization on `[a, b]`.
+- `fsolve f x0` — damped Newton solver for scalar or vector systems `F(x) = 0`.
+
+```calc
+round (root (x -> x^2 - 2) 1 2) 8                      #=> 1.41421356
+round (minimize (x -> (x - 3)^2 + 1.5) 0 6) 6          #=> 3.0
+let inter = fsolve (v -> [v[0]^2 + v[1]^2 - 25, v[1] - v[0] - 1]) [2, 3]
+map (v -> round v 4) inter                             #=> [3.0, 4.0]
+```
+
+### Ordinary differential equations (ODEs)
+
+- `rk4 f t0 y0 t1 steps` — fixed-step 4th-order Runge–Kutta returning final `y(t1)`.
+- `rk4Trace f t0 y0 t1 steps` — fixed-step RK4 returning trajectory `{ t, y }`.
+- `ode f t0 y0 t1` — adaptive Dormand–Prince RK45 solver returning `{ t, y }` for scalar or coupled vector states.
+
+```calc
+round (rk4 (t y -> -0.5 * y) 0 1 2 40) 6               #=> 0.367879
+
+# Harmonic oscillator y'' = -y, y(0) = 1, y'(0) = 0 integrated to t = pi
+let sol = ode (t y -> [y[1], -y[0]]) 0 [1, 0] pi
+map (v -> round v 6) (last sol.y)                      #=> [-1.0, 0]
+```
+
+---
+
+## Advanced linear algebra, polynomials, and FFT
+
+### Matrix utilities and decompositions
+
+```calc
+trace [4, 2; 1, 5]                                     #=> 9
+diag [4, 2; 1, 5]                                      #=> [4, 5]
+diag [1, 2, 3]                                         #=> [1, 0, 0; 0, 2, 0; 0, 0, 3]
+outer [1, 2] [3, 4, 5]                                 #=> [3, 4, 5; 6, 8, 10]
+chol [4, 2; 2, 5]                                      #=> [2, 0; 1, 2]
+eigvals [0, -1; 1, 0]                                  #=> [0+1i, 0-1i]
+rank [1, 2, 3; 2, 4, 6; 0, 1, 1]                       #=> 2
+round (cond [3, 0; 0, 4]) 4                            #=> 1.3333
+conjTranspose [1+2i, 3-1i; 0+4i, 2+0i]                 #=> [1-2i, 0-4i; 3+1i, 2]
+```
+
+Structured decompositions return records:
+
+```calc
+let qr_r = qr [1, 1; 1, 2; 1, 3]; shape qr_r.q         #=> [3, 2]
+let s = svd [3, 0; 0, 4]; map (v -> round v 4) s.s     #=> [4.0, 3.0]
+map (v -> round v 4) (lstsq [1, 1; 1, 2; 1, 3; 1, 4] [2.1, 3.9, 6.2, 8.0])  #=> [0.05, 2.0]
+```
+
+`det`, `inv`, `solve`, `transpose`, and `conjTranspose` (`ctranspose`) also work
+on complex matrices (e.g. AC circuit nodal analysis `Y * V = I`).
+
+### Polynomials and spectral analysis (FFT)
+
+Polynomial coefficients are ordered highest-degree first (`[a_n, ..., a_1, a_0]`):
+
+```calc
+let c = polyfit [0, 1, 2, 3] [1, 4, 9, 16] 2
+map (v -> round v 6) c                                 #=> [1.0, 2.0, 1.0]
+round (polyval c 4) 6                                  #=> 25.0
+map (v -> round v 6) (polyder c)                       #=> [2.0, 2.0]
+map (r -> round (re r) 4) (polyroots [1, 0, -5, 0, 4]) |> sort  #=> [-2.0, -1.0, 1.0, 2.0]
+```
+
+Arbitrary-length `fft`/`ifft`, frequency bins `fftfreq n dt` (carrying `1/dt`
+units such as `Hz`), `convolve`, and `hann`/`hamming` windows:
+
+```calc
+let freqs = fftfreq 64 (1 / (64 Hz)); freqs[8]         #=> 8 Hz
+```
+
+---
+
+## Automatic differentiation and `±` uncertainty
+
+### Forward-mode automatic differentiation
+
+Unlike finite differences, `autodiff`, `adGrad`, and `adJacobian` propagate dual
+numbers through arithmetic, transcendentals, `if/then/else`, and units to full
+28-digit decimal precision:
+
+```calc
+autodiff (x -> x^3 - 4*x^2 + 2*x + 7) 3                #=> { value: 4, deriv: 5 }
+adGrad (v -> v[0]^2 * v[1] + sin(v[1])) [3, 0]         #=> [0, 10]
+adJacobian (v -> [v[0] * cos(v[1]), v[0] * sin(v[1])]) [2, 0]  #=> [1, 0; 0, 2]
+```
+
+### Automatic Gaussian uncertainty propagation (`±`)
+
+Construct uncertain values with `+-`, Unicode `±`, or `pm val err`. Errors
+propagate automatically through formulas and unit conversions; inspect components
+with `nominal`, `uncertainty`, and `relErr`:
+
+```calc
+(10 +- 0.1) m / (2 +- 0.05) s => km/h                  #=> 18 ± 0.484664832642 km/h
+10 m ± 5 cm                                            #=> 10 ± 0.05 m
+toFahrenheit ((20 ± 0.5) degC)                         #=> 68 ± 0.9 degF
+
+let sp = (10 +- 0.1) m / (2 +- 0.05) s
+nominal sp                                             #=> 5 m/s
+round (uncertainty sp) 4                               #=> 0.1346 m/s
+round (relErr sp) 4                                    #=> 0.0269
+```
+
+---
+
+## Monte Carlo simulation and plotting
+
+### Deterministic PRNG (`randSeed`)
+
+Seed the session's Xoshiro256** generator with `randSeed` so simulations are
+100% reproducible. `randUniform` and `randNorm` accept unit-bearing parameters:
+
+```calc
+let _s = randSeed 42
+let xs = randNorm 1000 (25 mm) (0.05 mm)
+round (mean xs) 3                                      #=> 25.0 mm
+round (stdev xs) 4                                     #=> 0.0511 mm
+```
+
+### Terminal Braille plots and SVG export
+
+Plot functions render high-resolution Unicode Braille in text mode and inline
+SVG in HTML notebooks / VS Code Live Preview. Export any plot to a standalone
+`.svg` file with `saveSvg`:
+
+```calc
+plot (x -> sin x) 0 tau
+plotXY [0, 1, 2, 3] [0, 1, 4, 9]
+plotMulti [0, 1, 2, 3] { linear: [0, 1, 2, 3], quad: [0, 1, 4, 9] }
+semilogx (f -> 1 / sqrt(1 + (f / 1000)^2)) 10 100000
+hist (randNorm 500 0 1) 15
+
+# Two-panel Bode plot (Magnitude dB + unwrapped Phase deg) and SVG export
+let H_rc f = 1 / (1 + (0+1i) * 2 * pi * f * (1 kOhm) * (1 µF))
+let p = bode H_rc (10 Hz) (10000 Hz)
+saveSvg "rc-bode.svg" p
 ```
 
 ---
 
 ## Function reference
 
-All built-ins, grouped. `:info NAME` in the REPL prints a function's signature and
-description. (Signatures show argument *names*; calls are space-separated, e.g.
-`atan2 1 1`.)
+All 170+ built-ins, grouped. `:info NAME` in the REPL prints any function's
+signature and description. (Calls are space-separated `f a b` or parenthesized
+`f(a, b)`.)
 
 | Group | Functions |
 |---|---|
 | Elementary | `sqrt` `cbrt` `abs` `sign` `floor` `ceil` |
 | Trigonometric | `sin` `cos` `tan` `asin` `acos` `atan` `atan2` `hypot` |
-| Exp / log | `exp` `ln` `log` (base-10) `log10` |
-| Rounding | `round` (optional 2nd arg = decimal places) |
+| Hyperbolic | `sinh` `cosh` `tanh` `asinh` `acosh` `atanh` |
+| Exp / log | `exp` `ln` `log` (base-10) `log10` `log2` `logb` |
+| Rounding | `round` (optional 2nd arg = decimal places) `trunc` `fract` |
 | Interpolation | `clamp` `lerp` |
-| Integer | `gcd` `lcm` `rem` |
+| Integer & bitwise | `gcd` `lcm` `rem` `mod` `bitAnd` `bitOr` `bitXor` `bitNot` `shl` `shr` `popcount` |
 | Combinatorics | `factorial` `nCr` `nPr` |
+| Complex | `re` `im` `conj` `arg` `polar` |
+| Special | `gamma` `lgamma` `erf` `erfc` `beta` |
 | Temperature | `toK` `toCelsius` `toFahrenheit` |
-| Linear algebra | `transpose` `det` `inv` `norm` `dot` `cross` `solve` |
+| Linear algebra | `transpose` `conjTranspose` (`ctranspose`) `det` `inv` `norm` `dot` `cross` `solve` `trace` `diag` `outer` `hstack` `vstack` `submatrix` `qr` `chol` `lstsq` `eigvals` `eig` `svd` `pinv` `rank` `cond` |
 | Construction | `zeros` `ones` `identity` `linspace` |
-| Collections | `shape` `length` `first` `last` `reverse` `take` `drop` `sort` `unique` `zip` `flatten` `contains` |
+| Collections | `shape` `length` `first` `last` `reverse` `take` `drop` `sort` `unique` `zip` `flatten` `contains` `keys` |
 | Higher-order | `map` `filter` `reduce` `zipWith` `sortBy` |
-| Statistics | `sum` `mean` `count` `min` `max` `median` `variance` `stdev` |
+| Statistics | `sum` `mean` `count` `min` `max` `median` `variance` `stdev` `percentile` `quantile` `iqr` `cov` `corr` `cumsum` `diff` `weightedMean` |
 | NaN-skipping stats | `nansum` `nanmean` `nanmedian` `nanstdev` |
 | Boolean aggregation | `any` `all` |
+| Probability & PRNG | `normPdf` `normCdf` `normInv` `binomPmf` `poissonPmf` `tCdf` `randSeed` `rand` `randUniform` `randNorm` |
+| Calculus, roots & ODEs | `deriv` `deriv2` `grad` `integrate` `trapz` `root` `minimize` `fsolve` `rk4` `rk4Trace` `ode` |
+| Autodiff & uncertainty | `autodiff` `adGrad` `adJacobian` `pm` `nominal` `uncertainty` `relErr` |
+| Polynomials & FFT | `polyval` `polyder` `polyint` `polyroots` `polyfit` `fft` `ifft` `fftfreq` `convolve` `hann` `hamming` |
+| Plotting | `plot` `plotXY` `plotMulti` `semilogx` `loglog` `hist` `bode` `saveSvg` |
 
 A few worth noting:
 
@@ -554,7 +870,7 @@ contains [1, 2, 3] 2     #=> true
 
 ---
 
-## Output formats
+## Output formats and notebooks
 
 ### Text (default)
 
@@ -631,6 +947,44 @@ beyond ~15 significant digits carry both a machine `value` and a lossless `repr`
 $ calc -e "1.234567890123456789" --format json
 {"results":[{"expr":"1.234567890123456789","repr":"1.234567890123456789","value":1.2345678901234567}],...}
 ```
+
+### CSV (`--format csv`)
+
+Emits RFC-4180 CSV tables — a vector produces a `value` column, a matrix
+produces numbered columns, and a record of equal-length vectors produces named
+columns:
+
+```console
+$ calc -e "{ t: [0, 1, 2], v: [0, 9.8, 19.6] }" --format csv
+t,v
+0,0
+1,9.8
+2,19.6
+```
+
+### HTML and Markdown notebooks (`--format html` / `--format markdown`)
+
+Any `.calc` script renders directly into a self-contained HTML5 notebook (native
+MathML equations, inline SVG plots, dark/light toggle, print CSS, zero external
+JS/CSS) or GitHub-Flavored Markdown with LaTeX (`--format md` alias):
+
+```bash
+calc -f analysis.calc --format html -o report.html      # standalone HTML file
+calc -f analysis.calc --format html --open              # render & open in default browser
+calc -f analysis.calc --format markdown -o report.md    # GFM + LaTeX report
+```
+
+Plain `#` comments become narrative prose; `# ## Heading`, `# ### Subheading`,
+and `# ---` become headings and dividers. Optional comment directives control
+notebook layout while remaining ordinary comments in normal execution:
+
+| Directive | Effect |
+|---|---|
+| `# @title <text>` | Document title (`<h1>` / HTML `<title>` / Markdown `#`) |
+| `# @note <text>` | Informational callout box (`> [!NOTE]` in Markdown) |
+| `# @warn <text>` | Warning callout box (`> [!WARNING]` in Markdown) |
+| `# @collapse` | Collapse the next cell inside a `<details>` toggle |
+| `# @hide` | Evaluate the next cell without rendering it |
 
 ### Output to a file (`-o`)
 
@@ -759,14 +1113,38 @@ current session); Left/Right, Home/End, and Tab provide line editing and complet
 | `:quit` | Exit |
 
 `:type` reports calc's value types — `integer`, `scalar` (non-integer real),
-`complex`, `boolean`, `string`, `vector`, `matrix`:
+`complex`, `boolean`, `string`, `vector`, `matrix`, `record`, `function`,
+`uncertain`, and `plot`:
 
 ```console
 calc> :type 3+4i
   3+4i : complex
 calc> :type [1,2,3]
   [1,2,3] : vector
+calc> :type { a: 1 }
+  { a: 1 } : record
+calc> :type (10 +- 0.1) m
+  (10 +- 0.1) m : uncertain
 ```
+
+---
+
+## Editor integration (VS Code & LSP)
+
+`calc --lsp` runs a built-in LSP 3.17 server over stdio (usable from VS Code,
+Neovim, Helix, or Zed). The zero-dependency VS Code extension in
+[`editors/vscode/`](../editors/vscode/) provides:
+
+- Semantic highlighting distinguishing physical units from shadowed variables
+- Live inline `# => value` results (inlay hints) as you type
+- Real-time unit/parse/arity diagnostics with did-you-mean Quick Fixes
+- Hover with live values & SI dimensions, unit completions, Go to Definition, and Outline
+- Side-by-side **Live Preview** (`Calc: Open Live Preview`) rendering MathML equations, matrices, and inline SVG plots, plus one-click HTML/Markdown export
+
+> **Windows note:** Windows already ships `C:\Windows\System32\calc.exe`
+> (Windows Calculator) on the System `PATH`. Install this binary under another
+> name (such as `C:\tools\cmdcalc\cmdcalc.exe`) and set `"calc.executablePath"`
+> in VS Code settings to that path.
 
 ---
 
@@ -869,7 +1247,9 @@ Warning[performance] vector has 20000 elements (over 10000); operations may be s
 | `-f FILE` | Load a `.calc`/`.csv`/`.tsv`/`.json` file (repeatable; shared scope) |
 | `-o FILE` | Write results to FILE instead of stdout |
 | `--repl` | Start the interactive REPL |
-| `--format text\|json` | Output format (default `text`) |
+| `--lsp` | Start the LSP 3.17 language server over stdin/stdout |
+| `--format text\|json\|csv\|html\|markdown` | Output format (default `text`; `md` aliases `markdown`) |
+| `--open` | Open rendered HTML notebook in the default browser (requires `--format html`; `CALC_NO_OPEN=1` skips launch) |
 | `--notation auto\|scientific\|engineering` | Number notation (default `auto`) |
 | `--precision N` | Significant digits (default 12) |
 | `--float64` | Use IEEE-754 binary64 arithmetic instead of exact decimal |

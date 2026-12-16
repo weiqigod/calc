@@ -3122,7 +3122,7 @@ public class EvaluatorTests
         sb.Append("f510 0");
 
         var s = new Session();
-        var r = s.Evaluate(sb.ToString());
+        var r = RecursionLimitTests.RunWithLargeStack(() => s.Evaluate(sb.ToString()));
         Assert.Null(r.Error);
         var stackWarnings = r.SafeWarnings.Where(w => w.Kind == "performance" && w.Message.Contains("500 levels")).ToList();
         Assert.Single(stackWarnings);
@@ -3152,7 +3152,7 @@ public class EvaluatorTests
             sb.AppendLine($"let f{i} x = f{i - 1} x");
         sb.Append("f550 42");
 
-        var r = new Session().Evaluate(sb.ToString());
+        var r = RecursionLimitTests.RunWithLargeStack(() => new Session().Evaluate(sb.ToString()));
         Assert.Null(r.Error);
         Assert.Equal("42", r.Output);
         Assert.Contains(r.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("500 levels"));
@@ -3169,7 +3169,7 @@ public class EvaluatorTests
         for (int i = 1; i <= 550; i++)
             sb.AppendLine($"let f{i} x = f{i - 1} x");
         sb.Append("f550 0");
-        var r1 = s.Evaluate(sb.ToString());
+        var r1 = RecursionLimitTests.RunWithLargeStack(() => s.Evaluate(sb.ToString()));
         Assert.Contains(r1.SafeWarnings, w => w.Kind == "performance" && w.Message.Contains("500 levels"));
 
         // Second eval: shallow — counter was reset → no stack warning

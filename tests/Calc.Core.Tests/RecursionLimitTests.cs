@@ -19,7 +19,7 @@ public class RecursionLimitTests
     // (uncatchably crashing the whole test host) before the evaluator's guard even runs.
     // 64 MB comfortably fits the boundary-shaped parser and evaluator tests, so the
     // modeled guards — not the test host's own stack — determine the outcome.
-    private static T RunWithLargeStack<T>(Func<T> body)
+    internal static T RunWithLargeStack<T>(Func<T> body)
     {
         T result = default!;
         Exception? captured = null;

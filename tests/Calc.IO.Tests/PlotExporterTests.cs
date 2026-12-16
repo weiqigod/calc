@@ -18,7 +18,7 @@ public sealed class PlotExporterTests
 
         var written = exporter.SaveSvg("charts/wave.svg", "<svg></svg>", baseDirectory: "/work/project");
 
-        Assert.Equal(Path.Combine("/work/project", "charts/wave.svg"), written);
+        Assert.Equal(fs.GetFullPath(Path.Combine("/work/project", "charts/wave.svg")), written);
         Assert.True(fs.Exists(written));
         Assert.Equal("<svg></svg>", fs.ReadAllText(written));
     }

@@ -143,7 +143,7 @@ else
     echo "${C_DIM}Building calc (src/Calc.Cli)...${C_RESET}"
     dotnet build src/Calc.Cli --nologo -v quiet || exit 1
   fi
-  CALC_BIN="$(find src/Calc.Cli/bin/Debug -maxdepth 2 -type f -name calc 2>/dev/null | head -n 1)"
+  CALC_BIN="$(find src/Calc.Cli/bin/Debug -maxdepth 2 -type f \( -name calc -o -name calc.exe \) 2>/dev/null | head -n 1)"
   if [ -z "$CALC_BIN" ] || [ ! -x "$CALC_BIN" ]; then
     echo "Error: built calc binary not found under src/Calc.Cli/bin/Debug; run without --no-build." >&2
     exit 1
@@ -209,8 +209,8 @@ run_calc() {
     LAST_EXIT=$?
   fi
 
-  LAST_OUT="$(cat "$out_file")"
-  LAST_ERR="$(cat "$err_file")"
+  LAST_OUT="$(tr -d '\r' < "$out_file")"
+  LAST_ERR="$(tr -d '\r' < "$err_file")"
 
   if [ -n "$LAST_OUT" ]; then
     printf '%s\n' "$LAST_OUT" | sed 's/^/    /'
@@ -728,7 +728,11 @@ chapter_plotting() {
 
   step_label "Export standalone SVG Bode plot via saveSvg"
   local svg_target="$TMP_DIR/bode_rc.svg"
-  run_calc -e "saveSvg \"$svg_target\" (bode (f -> 1 / (1 + (0+1i) * 2 * pi * f * (1 kOhm) * (1 µF))) (10 Hz) (10000 Hz))"
+  local svg_calc_path="$svg_target"
+  if command -v cygpath >/dev/null 2>&1; then
+    svg_calc_path="$(cygpath -m "$svg_target")"
+  fi
+  run_calc -e "saveSvg \"$svg_calc_path\" (bode (f -> 1 / (1 + (0+1i) * 2 * pi * f * (1 kOhm) * (1 µF))) (10 Hz) (10000 Hz))"
   assert_exit 0 "saveSvg exit"
   if [ -s "$svg_target" ] && grep -Fq '<svg xmlns="http://www.w3.org/2000/svg"' "$svg_target" && grep -Fq 'Bode Plot' "$svg_target"; then
     PASS_COUNT=$((PASS_COUNT + 1))
